@@ -4,6 +4,8 @@
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
 #include "MainApp.h"
+#include "FreeRTOS.h"
+#include "task.h"
 // ***************************************************************************
 void StartMainAppTask(void *argument){
   sPlcInit();
@@ -15,6 +17,8 @@ void StartMainAppTask(void *argument){
     dcHmiLoop();
     sPlcProcessEnd();
     hmiUartErrorReset();
+    // 每轮让出至少 1 个 tick, 使低优先级任务(如 cliTask)可被调度
+    vTaskDelay(1);
   }
 }
 

@@ -20,7 +20,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
   uint32_t crc32_eprom_cfg, crc32_cfg, i, tmp;
   printf("deviceConfig size:%d byte\n", sizeof(deviceConfig));
   printf("deviceLogInfo size:%d byte\n", sizeof(deviceLogInfo));
-  
+
   tmp = CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1;
   if(sizeof(deviceConfig) > tmp){
     printf("WARNING:struce deviceConfig size overflow!!!\n");
@@ -35,7 +35,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
   if(crc32_eprom_cfg != crc32_cfg){//校验码错误使用默认配置
     printf("%s,%d,%s:load device config crc fail!!!\n",__FILE__, __LINE__, __func__);
     printf("%s,%d,%s:using default device config!\n",__FILE__, __LINE__, __func__);
-    
+
 #if defined(MODLE_M1470_640_10_15_02_D200_22_G5W_PK)//1470 V1
     deviceConfig.calibrationPwr0[0] = 1;
     deviceConfig.calibrationPwr0[1] = 8;
@@ -67,7 +67,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
       deviceConfig.calibrationPwr6[i] = i;
       deviceConfig.calibrationPwr7[i] = i;
     }
-    
+
 #endif
 
 #if defined(MODLE_M1470_980_640_10_15_35_05_D200_22_G5W_PK) //1470-980 V1
@@ -168,7 +168,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.calibrationPwr1[17] = 144;
     deviceConfig.calibrationPwr1[18] = 149;
     deviceConfig.calibrationPwr1[19] = 153;
-    
+
     for(i = 0;i <= 19;i ++){//清空其他波长
       //deviceConfig.calibrationPwr1[i] = i;
       deviceConfig.calibrationPwr2[i] = i;
@@ -202,7 +202,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.calibrationPwr0[17] = 144;
     deviceConfig.calibrationPwr0[18] = 149;
     deviceConfig.calibrationPwr0[19] = 153;
-    
+
     //980
     deviceConfig.calibrationPwr1[0] = 9;
     deviceConfig.calibrationPwr1[1] = 15;
@@ -440,7 +440,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
       deviceConfig.calibrationPwr6[i] = i;
       deviceConfig.calibrationPwr7[i] = i;
     }
-    
+
 #endif
 
 #if defined(MODLE_JL_FC_1470_1940_22W_200_22_1D)
@@ -465,7 +465,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.calibrationPwr0[17] = 63;
     deviceConfig.calibrationPwr0[18] = 66;
     deviceConfig.calibrationPwr0[19] = 70;
-    
+
     //1470
     deviceConfig.calibrationPwr1[0] = 9;
     deviceConfig.calibrationPwr1[1] = 15;
@@ -502,7 +502,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.mfg_year = 2026;
     deviceConfig.mfg_month = 8;
     deviceConfig.mfg_day = 6;
-      
+
     sprintf(deviceConfig.serialNumber, "XXXX-XXXX");
     deviceConfig.greenLedDc = CONFIG_GREEN_LED_DEFAULT_DC;
     deviceConfig.redLedDc = CONFIG_RED_LED_DEFAULT_DC;
@@ -520,7 +520,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
 }
 void saveDeviceConfig(void){//将配置写入EPROM
   uint32_t crc32_cfg;
-  epromWrite(CONFIG_EPROM_CONFIG_START, (uint8_t*)&deviceConfig, sizeof(deviceConfig));//写入EPROM  
+  epromWrite(CONFIG_EPROM_CONFIG_START, (uint8_t*)&deviceConfig, sizeof(deviceConfig));//写入EPROM
   crc32_cfg = sPlcCrc32Calc((uint32_t *)&deviceConfig, (sizeof(deviceConfig) / 4));
   epromWriteDword(CONFIG_EPROM_CFG_CRC, &crc32_cfg);//写入校验值
   printf("%s,%d,%s:save device config to eprom done...(CFG CRC:0x%08X)\n",__FILE__, __LINE__, __func__, crc32_cfg);
@@ -532,7 +532,7 @@ void saveCalibrationTable(uint8_t channel){//储存选定通道的功率校准�
   uint32_t writeSize, epromWriteAddr;
   structAddr = (uint8_t*)&deviceConfig;
   switch(channel){
-    case LASER_DAC_CHANNEL_CH0:{  
+    case LASER_DAC_CHANNEL_CH0:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr0;
       writeSize = sizeof(deviceConfig.calibrationPwr0);
       break;
@@ -575,7 +575,7 @@ void saveCalibrationTable(uint8_t channel){//储存选定通道的功率校准�
     default:break;
   }
   epromWriteAddr = CONFIG_EPROM_CONFIG_START + structAddr - memberAddr;//计算EPROM
-  epromWrite(epromWriteAddr, memberAddr, writeSize);//写入EPROM  
+  epromWrite(epromWriteAddr, memberAddr, writeSize);//写入EPROM
   crc32_cfg = sPlcCrc32Calc((uint32_t *)&deviceConfig, (sizeof(deviceConfig) / 4));
   epromWriteDword(CONFIG_EPROM_CFG_CRC, &crc32_cfg);//写入校验值
   printf("%s,%d,%s:save laser channle:%d calibration table to eprom done...(CRC:0x%08X)\n",__FILE__, __LINE__, __func__, channel,crc32_cfg);

@@ -5,6 +5,7 @@
  // ----------------------------------------------------------------------------
 // ***************************************************************************
 #include "hmiLib.h"
+#include "cliPort.h"
 // ***************************************************************************
 uint8_t dchmi_rxDat;
 // ***************************************************************************
@@ -35,6 +36,9 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
     queue_push(dchmi_rxDat);
     HAL_UART_Receive_IT(&CONFIG_GDDC_UART, &dchmi_rxDat, 1);
   }
+  else if(huart->Instance == CONFIG_DEBUG_UART.Instance){//调试串口(CLI)
+    CliPortRxFromISR();
+  }
 }
 void HAL_UART_RxHalfCpltCallback(UART_HandleTypeDef *huart){
   if(huart->Instance == CONFIG_GDDC_UART_INSTANCE){//触摸屏串口
@@ -45,6 +49,9 @@ void HAL_UART_RxHalfCpltCallback(UART_HandleTypeDef *huart){
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart){
   if(huart->Instance == CONFIG_GDDC_UART_INSTANCE){
     HAL_UART_Receive_IT(&CONFIG_GDDC_UART, &dchmi_rxDat, 1);
+  }
+  else if(huart->Instance == CONFIG_DEBUG_UART.Instance){//调试串口(CLI)
+    CliPortErrorFromISR();
   }
 }
 void hmiUartErrorReset(void){

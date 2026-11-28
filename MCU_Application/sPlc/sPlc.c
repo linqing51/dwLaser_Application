@@ -6,6 +6,7 @@
 
 #include "sPlc.h"
 #include "elog_ext.h"
+#include "term.h"
 extern void restoreDefault(void);//预设方案恢复默认设置(MainAppLib层, DM区CRC校验失败时使用)
 //避免指针和动态RAM分配 移植大部分8BIT和16BIT单片机效率低存在问题
 #pragma pack(push, 4)
@@ -152,14 +153,14 @@ void sPlcNvramSave(void){//强制将NVRAM存入EPROM
     epromReadDword(CONFIG_EPROM_MR_CRC, &rdCrcMr);
     epromReadDword(CONFIG_EPROM_DM_CRC, &rdCrcDm);
     if((rdCrcMr != crc32_mr) || (rdCrcDm != crc32_dm)){
-      LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save NVRAM CRC区FAIL!(MR:0x%08X exp:0x%08X, DM:0x%08X exp:0x%08X)\n",__FILE__, __LINE__, __func__, rdCrcMr, crc32_mr, rdCrcDm, crc32_dm);
+      LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save NVRAM CRC region FAIL!(MR:0x%08X exp:0x%08X, DM:0x%08X exp:0x%08X)\n",__FILE__, __LINE__, __func__, rdCrcMr, crc32_mr, rdCrcDm, crc32_dm);
       bkFail = 1;
     }
     for(rdIdx = 0;rdIdx < (CONFIG_MR_SIZE * 2);rdIdx += 64){//MR区逐段读回逐字节比对(128B=2段)
       memset(rdBuf, 0, sizeof(rdBuf));
       epromRead((CONFIG_EPROM_MR_START + rdIdx), rdBuf, 64);
       if(memcmp(rdBuf, ((uint8_t*)(NVRAM0 + MR_START) + rdIdx), 64) != 0){
-        LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save NVRAM MR数据FAIL at:0x%08X!\n",__FILE__, __LINE__, __func__, (unsigned)(CONFIG_EPROM_MR_START + rdIdx));
+        LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save NVRAM MR data FAIL at:0x%08X!\n",__FILE__, __LINE__, __func__, (unsigned)(CONFIG_EPROM_MR_START + rdIdx));
         bkFail = 1;
         break;
       }
@@ -168,7 +169,7 @@ void sPlcNvramSave(void){//强制将NVRAM存入EPROM
       memset(rdBuf, 0, sizeof(rdBuf));
       epromRead((CONFIG_EPROM_DM_START + rdIdx), rdBuf, 256);
       if(memcmp(rdBuf, ((uint8_t*)(NVRAM0 + DM_START) + rdIdx), 256) != 0){
-        LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save NVRAM DM数据FAIL at:0x%08X!\n",__FILE__, __LINE__, __func__, (unsigned)(CONFIG_EPROM_DM_START + rdIdx));
+        LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save NVRAM DM data FAIL at:0x%08X!\n",__FILE__, __LINE__, __func__, (unsigned)(CONFIG_EPROM_DM_START + rdIdx));
         bkFail = 1;
         break;
       }
@@ -341,14 +342,14 @@ void sPlcFdramSave(void){//强制将FDRAM存入EPROM
     uint8_t bkFail = 0;
     epromReadDword(CONFIG_EPROM_FD_CRC, &rdCrcFd);
     if(rdCrcFd != crc32_eprom_fd){
-      LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save FD RAM CRC区FAIL!(0x%08X exp:0x%08X)\n",__FILE__, __LINE__, __func__, rdCrcFd, crc32_eprom_fd);
+      LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save FD RAM CRC region FAIL!(0x%08X exp:0x%08X)\n",__FILE__, __LINE__, __func__, rdCrcFd, crc32_eprom_fd);
       bkFail = 1;
     }
     for(rdIdx = 0;rdIdx < (CONFIG_FDRAM_SIZE * 2);rdIdx += 256){//FDRAM区逐段读回逐字节比对(4096B=16段)
       memset(rdBuf, 0, sizeof(rdBuf));
       epromRead((CONFIG_EPROM_FD_START + rdIdx), rdBuf, 256);
       if(memcmp(rdBuf, ((uint8_t*)FDRAM0 + rdIdx), 256) != 0){
-        LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save FD RAM 数据FAIL at:0x%08X!\n",__FILE__, __LINE__, __func__, (unsigned)(CONFIG_EPROM_FD_START + rdIdx));
+        LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save FD RAM data FAIL at:0x%08X!\n",__FILE__, __LINE__, __func__, (unsigned)(CONFIG_EPROM_FD_START + rdIdx));
         bkFail = 1;
         break;
       }
@@ -556,6 +557,7 @@ void sPlcRtcProcess(void){//RTC轮询(万年历同步到NVRAM EM_RTC_*,NVRAM中y
 }
 // ---------------------------------------------------------------------------
 void sPlcInit(void){//软逻辑初始化
+  term_init();//终端初始化(板级互斥量, 须在 elog_init 前完成)
   elog_init();//日志分级库初始化(默认过滤级别 ELOG_OUTPUT_LVL)
   LOG_PRINT(ELOG_LVL_INFO, "%s,%d,%s:start App......\n",__FILE__, __LINE__, __func__);
   epromInit();

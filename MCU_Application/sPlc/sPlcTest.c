@@ -30,17 +30,17 @@ static void sPlcTest_XTAB(void){
   NVRAM0[EM_START + 17] = 14507;
   NVRAM0[EM_START + 18] = 15329;
   NVRAM0[EM_START + 19] = 16901;
-  
+
   srcX = 3343;
   length = 10;
   XTAB(&distY, &srcX, (NVRAM0 + EM_START + 0), &length);
 }
 void sPlcTest_YTAB(void){
-  
+
 }
 void sPlcTest_TNTC(void){
 }
-  
+
 void sPlcTest_TENV(void){
 }
 

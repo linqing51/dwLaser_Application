@@ -31,12 +31,12 @@ typedef struct {
   float kp;               // 比例系数
   float ki;               // 积分系数
   float kd;               // 微分系数
-  
+
   // --- 运算中间变量 ---
   float integral;         // 积分累积项
   float prev_error;       // 上一次的温度误差
   float prev_measurement; // 上一次的实测温度（用于微分先行计算）
-  
+
   // --- 开环辨识专用变量 ---
   IdentifyState_t identify_state; // 当前辨识状态
   uint32_t identify_start_time;    // 阶跃激励开始的时间戳(ms, xTaskGetTickCount×portTICK_PERIOD_MS)

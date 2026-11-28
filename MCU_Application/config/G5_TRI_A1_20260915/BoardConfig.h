@@ -44,7 +44,7 @@ extern SPI_HandleTypeDef hspi3;//EPROM SPI3
 extern TIM_HandleTypeDef htim3;//FAN TIM
 extern TIM_HandleTypeDef htim4;//RGB LED TIM
 extern TIM_HandleTypeDef htim5;//AIM TIM
-  
+
 extern TIM_HandleTypeDef htim7;//LASER TIM
 extern TIM_HandleTypeDef htim8;//SKP TIM
 
@@ -92,6 +92,7 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_EPROM_BUS           SPI3
 
 #define CONFIG_DEBUG_UART           huart3//调试串口
+#define CONFIG_CLI_RX_QUEUE_LEN     64//CLI 中断->任务字符队列深度
 
 #define CONFIG_GDDC_UART           huart1//GDDC串口
 #define CONFIG_GDDC_UART_INSTANCE       USART1//GDDC串口中断
@@ -409,11 +410,11 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_EPROM_LOGINFO_END       (CONFIG_EPROM_SIZE - 1L)
 
 #if (CONFIG_EPROM_BK_END >= CONFIG_EPROM_MR_CRC)
-  #error "EPROM 容量不足：BK数据区与CRC区块重叠，请调小分区或更换更大容量芯片"
+  #error "EPROM capacity insufficient: BK data region overlaps CRC block, reduce partition size or use a larger capacity chip"
 #endif
 //病历区块浮动容量校验: 固定数据区+CRC区(即病历起始)不得越过病历末端(配置区), 否则剩余空间不足
 #if (CONFIG_EPROM_TREATMENT_START > CONFIG_EPROM_TREATMENT_END)
-  #error "EPROM 容量不足：固定数据区与CRC区已侵入病历/配置区，请调小分区或更换更大容量芯片"
+  #error "EPROM capacity insufficient: fixed data region and CRC region intrude into treatment/config region, reduce partition size or use a larger capacity chip"
 #endif
 // ***************************************************************************
 #ifdef __cplusplus

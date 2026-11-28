@@ -25,10 +25,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "adc.h"
-#include "dac.h"
 #include "fatfs.h"
-#include "rng.h"
 #include "spi.h"
 #include "tim.h"
 #include "usart.h"
@@ -103,21 +100,16 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
-  MX_DAC_Init();
   MX_SPI3_Init();
   MX_TIM3_Init();
   MX_TIM5_Init();
   MX_TIM8_Init();
-  MX_TIM9_Init();
   MX_USART1_UART_Init();
   MX_USART3_UART_Init();
   MX_TIM4_Init();
-  MX_RNG_Init();
   MX_FATFS_Init();
   MX_USB_HOST_Init();
-  MX_TIM7_Init();
   MX_TIM14_Init();
-  MX_ADC1_Init();
   /* USER CODE BEGIN 2 */
 	/* 时钟安全系统CSS: HSE在运行中一旦失效(晶振/负载电容/焊接批次问题),
 	 * 硬件自动把SYSCLK切回HSI并产生NMI, 由NMI_Handler给出"蓝灯慢闪"的确定指示.

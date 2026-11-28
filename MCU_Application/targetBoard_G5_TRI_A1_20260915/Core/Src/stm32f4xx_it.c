@@ -237,6 +237,7 @@ extern TIM_HandleTypeDef htim7;
 extern TIM_HandleTypeDef htim8;
 extern TIM_HandleTypeDef htim14;
 extern UART_HandleTypeDef huart1;
+extern UART_HandleTypeDef huart3;
 extern TIM_HandleTypeDef htim13;
 
 /* USER CODE BEGIN EV */
@@ -264,26 +265,20 @@ void NMI_Handler(void)
 /**
   * @brief This function handles Hard fault interrupt.
   */
-#if (CONFIG_FAULT_DIAG == 1) && defined(__CC_ARM)
-/* AC5(armcc) 不支持内联取LR: __asm volatile("MOV %0, LR" : "=r"(v)) 会报 Error #18。
- * 且 EXC_RETURN 必须在任何 BL 之前取出, 一旦调用函数 LR 即被改写,
- * 所以整个入口改用 AC5 嵌入式汇编实现: 先把 LR 送 r0, 再调用 faultDiagDump, 返回后原地挂死。 */
-__asm void HardFault_Handler(void)
-{
-    IMPORT  faultDiagDump
-    MOV     r0, lr
-    BL      faultDiagDump
-    B       .
-}
-#else
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
 #if (CONFIG_FAULT_DIAG == 1)
   uint32_t faultExcReturn;
 
-  /* 必须在任何函数调用之前取LR(=EXC_RETURN): 一旦执行BL, LR即被改写 */
+  // 取入口LR(=EXC_RETURN), 必须在任何函数调用之前取得, 一旦执行BL, LR即被改写
+  // AC5(armcc)不支持GCC扩展内联汇编(报Error #18), 改用编译器内建__return_address()
+  // 取本函数返回地址; GCC下沿用内联汇编, 两者实测O0/O1均能正确恢复入口LR
+#if defined(__CC_ARM)
+  faultExcReturn = (uint32_t)__return_address();
+#else
   __asm volatile ("MOV %0, LR" : "=r" (faultExcReturn));
+#endif
   faultDiagDump(faultExcReturn);
 #endif
 
@@ -294,7 +289,6 @@ void HardFault_Handler(void)
     /* USER CODE END W1_HardFault_IRQn 0 */
   }
 }
-#endif
 
 /**
   * @brief This function handles Memory management fault.
@@ -361,20 +355,6 @@ void DebugMon_Handler(void)
 /* please refer to the startup file (startup_stm32f4xx.s).                    */
 /******************************************************************************/
 
-//*
-// @brief This function handles PVD interrupt through EXTI line 16.
-//
-void PVD_IRQHandler(void)
-{
-  // USER CODE BEGIN PVD_IRQn 0
-
-  // USER CODE END PVD_IRQn 0
-  HAL_PWR_PVD_IRQHandler();
-  // USER CODE BEGIN PVD_IRQn 1
-
-  // USER CODE END PVD_IRQn 1
-}
-
 /**
   * @brief This function handles ADC1, ADC2 and ADC3 global interrupts.
   */
@@ -401,6 +381,20 @@ void USART1_IRQHandler(void)
   /* USER CODE BEGIN USART1_IRQn 1 */
 
   /* USER CODE END USART1_IRQn 1 */
+}
+
+/**
+  * @brief This function handles USART3 global interrupt.
+  */
+void USART3_IRQHandler(void)
+{
+  /* USER CODE BEGIN USART3_IRQn 0 */
+
+  /* USER CODE END USART3_IRQn 0 */
+  HAL_UART_IRQHandler(&huart3);
+  /* USER CODE BEGIN USART3_IRQn 1 */
+
+  /* USER CODE END USART3_IRQn 1 */
 }
 
 /**

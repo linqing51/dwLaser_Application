@@ -45,6 +45,8 @@
 
 /* USER CODE BEGIN Includes */
 /* Section where include file can be added */
+// 引入板级 CLI 全局配置(实际配置在 config/G5_TRI_A1_20260915/CliConfig.h)
+#include "CliConfig.h"
 /* USER CODE END Includes */
 
 /* Ensure definitions are only used by the compiler, and not by the assembler. */

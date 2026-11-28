@@ -14,7 +14,7 @@ void sPlcDacInit(void){//DAC初始化
   HAL_TIM_PWM_Start(&htim9, TIM_CHANNEL_2);//启动TIM9 CH2 PWM输出(TEC驱动, 经GP8101C-SH转模拟电压)
   //writeDac7311(0);
 #if CONFIG_DEBUG_DAC == 1
-  printf("%s,%d,%s:DAC1/2初始化输出0, TIM9 CH2 PWM启动\n",__FILE__, __LINE__, __func__);
+  printf("%s,%d,%s:DAC1/2 init output 0, TIM9 CH2 PWM started\n",__FILE__, __LINE__, __func__);
 #endif
 }
 void UPDAC0(void){//立即从SPREG_DAC_0中更新DAC0
@@ -60,7 +60,7 @@ void UPDAC16(void){
   }
   setRedLaserPwm(NVRAM0[SPREG_DAC_16]);
 #if CONFIG_DEBUG_DAC == 1
-  printf("%s,%d,%s:SPREG_DAC_16=%d -> 红激光PWM(635)\n",__FILE__, __LINE__, __func__, (int)NVRAM0[SPREG_DAC_16]);
+  printf("%s,%d,%s:SPREG_DAC_16=%d -> red laser PWM(635)\n",__FILE__, __LINE__, __func__, (int)NVRAM0[SPREG_DAC_16]);
 #endif
 }
 void UPDAC17(void){
@@ -72,7 +72,7 @@ void CLDAC(void){//立即清空全部DAC
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, 0); // 设置DAC输出值
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, 1); // 设置DAC输出值
 #if CONFIG_DEBUG_DAC == 1
-  printf("%s,%d,%s:DAC1=0 DAC2=1 清空输出\n",__FILE__, __LINE__, __func__);
+  printf("%s,%d,%s:DAC1=0 DAC2=1 output cleared\n",__FILE__, __LINE__, __func__);
 #endif
 }
 

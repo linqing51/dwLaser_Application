@@ -21,6 +21,7 @@
 #include "libdbg.h"
 #include "compiler.h"
 #include "sPlcConfig.h"
+#include "term.h"
 // ***************************************************************************
 #ifndef CONFIG_MORSECODE_DOT_MS
   #define CONFIG_MORSECODE_DOT_MS          200
@@ -37,11 +38,8 @@
 // ***************************************************************************
 extern UART_HandleTypeDef CONFIG_DEBUG_UART;
 // ***************************************************************************
-// printf重定向保护: 原实现等待TXE与HAL_UART_Transmit均无超时, 一旦UART异常
-// (时钟/使能位/线序问题) printf就会永久阻塞, 整机表现为"卡在打印处", 且灯状态冻结.
-// 这里改为有界轮询 + 直接写DR, 完全不依赖HAL的uwTick超时(时基停摆时同样不会死等).
-#define CONFIG_DEBUG_UART_TXE_TIMEOUT    200000UL//TXE轮询上限(约数ms量级; 正常一个字节约0.1ms)
-volatile uint32_t dbgUartStall = 0;//UART发送阻塞(丢弃字符)计数, 供现场调试观察
+// printf 重定向: 实际输出经统一终端 term(见 lib/term), 板级有界轮询、互斥
+// 串行化与异常丢字符保护均在 sPlcTerm.c 实现, 本文件不直接操作串口寄存器
 // ***************************************************************************
 SPLC_NO_SEMIHOSTING
 
@@ -137,20 +135,9 @@ void listEpromTable(void){//输出EPROM分布表
 }
 
 int fputc(int ch,FILE *f){
-  uint8_t dat;
-  uint32_t wait;
-  dat = (ch & 0xFF);
-  // 等待发送寄存器为空: 有界轮询, UART异常时丢弃字符而不是永久阻塞
-  for(wait = 0;wait < CONFIG_DEBUG_UART_TXE_TIMEOUT;wait ++){
-    if(__HAL_UART_GET_FLAG(&CONFIG_DEBUG_UART, UART_FLAG_TXE) != RESET){
-      break;
-    }
-  }
-  if(wait >= CONFIG_DEBUG_UART_TXE_TIMEOUT){//UART卡死: 不再等待
-    dbgUartStall ++;
-    return ch;
-  }
-  CONFIG_DEBUG_UART.Instance->DR = dat;//TXE已置位, 直接写DR即可, 不再走HAL_UART_Transmit
+  (void)f;
+  // 统一终端输出(板级 port 负责互斥与有界发送)
+  term_putc((char)(ch & 0xFF));
   return ch;
 }
 

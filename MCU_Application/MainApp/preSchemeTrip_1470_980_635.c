@@ -173,7 +173,7 @@ void goNextScheme(void){//切换下一个方案
       break;
     }
     case SCHEME_DENTISTRY:{
-      if(NVRAM0[DM_SCHEME_INDEX] < (CONFIG_DENTISRTY_SIZE - 1)){
+      if(NVRAM0[DM_SCHEME_INDEX] < (CONFIG_DENTISTRY_SIZE - 1)){
           ADDS1(DM_SCHEME_INDEX);
       }
       break;
@@ -301,8 +301,8 @@ void loadSelectScheme(int16_t classify, int16_t index){//将方案写入EM
       break;
     }
     case SCHEME_DENTISTRY:{
-      if(index > (CONFIG_DENTISRTY_SIZE - 1)){
-        index = (CONFIG_DENTISRTY_SIZE - 1);
+      if(index > (CONFIG_DENTISTRY_SIZE - 1)){
+        index = (CONFIG_DENTISTRY_SIZE - 1);
       }
       strcpy((char*)(&NVRAM0[EM_LASER_SCHEME_NAME]), (char*)(sDentistry[index].name));
       NVRAM0[EM_LASER_CHANNEL_SELECT] = sDentistry[index].channel;

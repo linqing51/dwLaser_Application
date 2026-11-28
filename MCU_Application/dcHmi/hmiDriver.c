@@ -982,7 +982,7 @@ void SetTextFloat(uint16_t screen_id,uint16_t control_id,float value,uint8_t pre
   TX_16(control_id);
   TX_8(0x02);
   TX_8((precision&0x0f)|(show_zeros?0x80:0x00));
-  
+
   for (i=0;i<4;++i)
   {
    //需要区分大小端

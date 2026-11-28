@@ -25,7 +25,7 @@ void sPlcAdcInit(void){//ADC模块初始化
   HAL_ADC_Start_DMA(&hadc1, (uint32_t*)&adcDmaBuffer0, CONFIG_ADC1_CHANNEL); //启用DMA的ADC转换，AD_DMA 0~3 对应ADC 0~3，这里注意最后一个参数的大小
   printf("%s,%d,%s:start adc init......\n",__FILE__, __LINE__, __func__);
 #if CONFIG_DEBUG_ADC == 1
-  printf("%s,%d,%s:ADC1 DMA启动 len=%d buffer0=%08X buffer1=%08X alpha=%d%%\n",__FILE__, __LINE__, __func__, CONFIG_ADC1_DMA_BUFFER_SIZE, (uint32_t)adcDmaBuffer0, (uint32_t)adcDmaBuffer1, (int)(ADC_FILTER_ALPHA * 100.0f));
+  printf("%s,%d,%s:ADC1 DMA started len=%d buffer0=%08X buffer1=%08X alpha=%d%%\n",__FILE__, __LINE__, __func__, CONFIG_ADC1_DMA_BUFFER_SIZE, (uint32_t)adcDmaBuffer0, (uint32_t)adcDmaBuffer1, (int)(ADC_FILTER_ALPHA * 100.0f));
 #endif
 }
 

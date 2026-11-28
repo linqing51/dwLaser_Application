@@ -2,7 +2,7 @@
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
-> 最后更新：2026-11-27。
+> 最后更新：2026-11-28。
 
 ## 第 0 章 总则
 
@@ -97,6 +97,10 @@
    - 诊断采集默认**纯只读、无副作用**，不得为采集诊断而改变业务状态或写入病历数据，诊断函数不得在正常写/提交事务上引入额外 FRAM 写入；
    - 诊断相关的自编代码改动仍属本仓库自编源码，**必须按第 12 章完成编译验证并在真实设备上经串口实读验证后，才可声称闭环通过**；
    - 本授权只覆盖“诊断能力本身及其直接发现的问题”，不得借诊断之名擅自修改其他业务逻辑。
+5. **临时调试代码用后即弃（强制）**：
+   - 为定位某个具体问题，AI 临时加入的串口打印（`printf`/`LOG_PRINT`/`term_printf` 等）、探针变量、临时诊断行、临时宏开关，以及被注释保留的临时代码，统称**临时调试代码**；它与第 3 条规定的长期正式诊断（`@DIAG` 结构化行、CLI 命令、正式 EasyLogger 日志）相区别，后者属正式能力、不在移除范围。
+   - 问题一旦解决（或本次调试任务结束），AI 必须**主动、完整移除**全部临时调试代码，恢复相关文件到无临时调试残留的状态，不遗留仅用于排查的打印、变量、宏或注释，并按第 12 章重新编译验证，确保不产生无关 diff。
+   - 每次软件审计/规则核对必须把“**AI 临时调试代码是否移除干净**”列为必检项，逐文件检查临时打印、探针变量、临时宏与注释残留；发现残留即记为审计问题，移除并复检通过后方可闭环。
 
 ## 第 7 章 授权 AI 操作 Keil 进行编译调试
 
@@ -162,6 +166,10 @@
 - 第三方库（STM32 HAL、FreeRTOS、FatFs、USB Host、mbedTLS 等）不要求零警告；自编代码对第三方库的调用方式在两个编译器下都可编译，是 `master` 主线双编译目标的一部分。
 - **软件版本号关联 Git（构建前自动生成，手工 SW_VERSION 暂时保留）**：Keil 工程在 BeforeMake 构建前钩子自动运行 `MCU_Application/config/gen_version.py`，依据 Git 信息生成 `MCU_Application/config/version_generated.h`（含 `FW_GIT_HASH`、`FW_GIT_BRANCH`、`FW_GIT_BUILD_NO`、`FW_GIT_DIRTY`、`FW_GIT_DESCRIBE`、`FW_VERSION_GIT`、`FW_BUILD_TIME`）；信息页 `GDDC_PAGE_INFORMATION` 软件版本行引用 `FW_VERSION_GIT` 显示，原 `__DATE__`/`__TIME__` 已替换。
   - `version_generated.h` 已被 `.gitignore` 忽略，不入库、禁止手工编辑；脚本仅在内容变化时写回，避免无谓全量重编译；无 `.git`、Git 调用失败或浅克隆时一律兜底 `unknown` 且退出码为 0，不阻断构建，所有输出做 ASCII 清洗。
+- **microlib 精简工程的 printf 级别隔离（强制，容量规则）**：
+  - 机制：在使用 microlib（`useUlib=1`）的容量敏感工程里，引用带 size 参数的裸 `snprintf`/`vsnprintf` 时，armlink 在 `--remove`（gc）**之前的符号解析阶段**就会把整套 microlib printf 引擎从精简整数版 `printf8.o` 绑定到含浮点支持的最高级 `printfa.o`，并连带 `dmul/ddiv/dadd` 等 double 运算库；即使该调用点随后被 gc，printf 级别也不会回退，导致 Flash 暴涨（实测单引擎差约 1KB）。注意裸 `sprintf` 在 microlib 中有 printf8 级别的 `__0sprintf$8` 精简实现，引用它不会拉高（bootloader 路径拼接用 sprintf 实测仍保持 printf8）；`vsprintf` 未在本工程实测，使用前须先以 map 验证。
+  - 规则：64KB 分区等容量敏感的 microlib 工程（当前为 bootloader），禁止在实际编译的代码路径中直接引用裸 `snprintf`/`vsnprintf`；board 无关终端库需要格式化时用工程级宏（bootloader 为 `TERM_OMIT_LIBC_FORMAT`，仅在该工程 Define 中声明）隔离掉不使用的 `term_printf`，或改用手工整数转字符串（如 `term_u16_to_str`），把 printf 维持在 `printf8`。裸 `sprintf` 可保留，但不得用于需要浮点或宽度裁剪的场景。使用标准 ARM C 库（`useUlib=0`，当前为主应用）不受此限。
+  - 验证口径：以干净 Rebuild 的 `.map` 中 microlib 成员为 `mc_w.l(printf8.o)` 为准；一旦出现 `mc_w.l(printfa.o)`、`_fp_digits` 或 double 库成员即判违规，须重新隔离后再构建，不得用增量报错字节估算净增量。
 
 ## 第 13 章 唯一活跃工程（铁律）
 - 唯一允许修改与编译的工程：`MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（芯片 STM32F405，板型宏 `G5_TRI_A1_20260915`）；板级配置在 `MCU_Application/config/G5_TRI_A1_20260915`。
@@ -190,3 +198,33 @@
 - STM32CubeProgrammer（SWD 连接/复位/烧录）：`C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe`；SWD 复位为 `... -c port=SWD --rst`，烧录为 `... -c port=SWD -d <hex> --hardRst`。
 - 调试串口：ST-Link V3 虚拟 COM 端口（115200 8N1）；主机侧诊断/捕获脚本统一放 `host_diag/`，是否纳入提交按第 15 章提交纪律甄别。
 - 若工具路径/版本发生变化，重新实测并更新本文件。
+
+## 第 17 章 FreeRTOS CLI 必开与移植恢复（强制）
+
+1. **功能定位**：FreeRTOS+CLI 命令行控制台是本工程**必须启用、不得关闭或裁剪**的基础功能，用于调试、状态查询与维护操作；任何工程、任何板型都必须保留可工作的 CLI 控制台。
+2. **目录与改动边界**：
+   - 官方源文件 `lib/cli/FreeRTOS_CLI.c`、`lib/cli/FreeRTOS_CLI.h` 保持官方原样，**禁止改动**；board 无关的控制台与通用命令在 `lib/cli`（`cli_console.c`、`cmd_fun.c`、`cliPort.h`）。
+   - 板级移植（调试串口中断接收、字符队列、板级命令、运行时间统计时钟）放在对应板的 `sPlcPort/<board>/`（当前 G5 为 `sPlcPort/G5_TRI_A1_20260915/sPlcCli.c`）。
+   - CLI 全局配置集中在 `config/<board>/CliConfig.h`（当前为 `config/G5_TRI_A1_20260915/CliConfig.h`），经 `FreeRTOSConfig.h` 的 USER CODE 区 `#include` 引入，不得散落在库文件或 `FreeRTOSConfig.h` 内直接定义。
+3. **移植恢复（强制）**：移植到其他 board 或 MCU（含新建板级工程、更换芯片/串口/定时器）时，必须恢复**完整且可工作**的 CLI 功能，不得因换平台而丢弃或仅留空壳：
+   - 重新实现板级串口接收（中断 + 字符队列）、控制台任务与命令注册，保证 cliTask 能被调度（任务须有 FreeRTOS 阻塞点，避免高优先级任务饥饿）；
+   - 恢复运行时间统计时钟与 trace 等条件命令所需的 port 接入；平台不具备 Percepio 时按现状明确提示，不得假装录制；
+   - 板级命令（EPROM 清空、DAC、RTC、BKRAM、LED 等）须按新平台的底层接口重新对接，语义保持一致。
+4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及板级 `led_ctrl`、`eprom_clear`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset`；新增命令不得减少既有命令。
+5. **验证口径**：按第 12 章完成 AC5 完整 Rebuild（0 Error、自编代码零警告、出 hex）；实际收发与命令副作用按第 0 章 0.4 由所有者上板实测，AI 仅可称编译级验证。
+
+## 第 18 章 串口调试终端升级为 VT100/ANSI 兼容（强制）
+
+1. **目标与定位**：调试串口终端从纯文本升级为 **VT100/ANSI 兼容终端**，支持彩色字符、光标控制、清屏与定位；FreeRTOS+CLI 的提示符、回显、命令输出与全部日志统一经该终端交互。MCU 侧只负责**生成**标准 ANSI 转义序列，序列解释由主机端终端程序完成，**不在 MCU 内实现带屏幕缓冲的终端模拟器**。
+2. **编码合规**：所有转义序列以 ESC（`0x1B`）引导、其余字节为 7 位 ASCII，符合第 1 章，禁止输出非 ASCII 字节。颜色用 SGR（`ESC[...m`）；每次着色后必须用复位序列（`ESC[0m`）恢复默认属性，避免颜色串到后续输出。
+3. **开源库选型（强制）**：
+   - 彩色日志复用已集成的开源库 **EasyLogger（armink/EasyLogger，MIT）**，使能 `ELOG_COLOR_ENABLE`，按日志级别（assert/error/warn/info/debug/verbose）输出 ANSI 颜色；不改动其官方源码，配置走板级配置。
+   - 新增一个**轻量 VT100/ANSI 终端抽象层**（薄封装 SGR 颜色、光标移动、清屏、定位等公共序列，无屏幕缓冲、无动态内存）作为统一终端接口；禁止引入 FabGL、SwiftTerm 等带显示/屏幕缓冲的重型终端库。
+4. **目录与改动边界**：
+   - 第三方库（EasyLogger、FreeRTOS_CLI）保持原样不改；
+   - 终端抽象层的 board 无关部分放 `lib`（终端序列头），板级输出 port 放 `sPlcPort/<board>/`（当前 G5 为 USART3）；
+   - 终端与颜色的全局配置集中在 `config/<board>/`（`CliConfig.h` 或专用终端配置头），经 `FreeRTOSConfig.h` USER CODE 区引入，不散落库文件。
+5. **统一输出通道**：printf（libdbg.c 的 fputc）、EasyLogger（elog_port_output）与 CLI 输出统一走调试串口 `CONFIG_DEBUG_UART`（当前 USART3）；多任务输出须串行化，避免字符交错；输出实现不得在中断中阻塞。
+6. **主机端要求（强制）**：连接工具必须使用支持 VT100/ANSI 的终端（如 PuTTY、Tera Term、MobaXterm、minicom、picocom、VSCode 终端），按 115200 8N1 配置；不支持 ANSI 的工具（如 Arduino Serial Monitor）会显示裸序列，不在兼容范围。
+7. **移植恢复（强制）**：移植到其他 board 或 MCU 时，按第 17 章一并恢复 VT100 终端与彩色能力，重新对接串口输出 port 与配置，颜色语义保持一致；平台资源受限时可提供 DUMB 纯文本降级，但默认目标为 VT100 彩色，且降级不得删除 CLI 功能。
+8. **验证口径**：按第 12 章 AC5 完整 Rebuild 0 Error、自编代码零警告、出 hex；颜色、光标定位与实际显示属终端视觉行为，按第 0 章 0.4 由所有者在兼容终端上实测，AI 仅可称编译级验证。

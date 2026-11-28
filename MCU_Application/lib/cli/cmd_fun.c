@@ -37,7 +37,6 @@
  //
  // ****************************************************************************
 #include "cmd_fun.h"
-#include "..\config\myConfig.h"
 
 
 
@@ -95,13 +94,6 @@ static const CLI_Command_Definition_t CLI_Definition_All[] = {
     1 // One parameter is expected.  Valid values are "start" and "stop".
   },
 #endif // configINCLUDE_TRACE_RELATED_CLI_COMMANDS
-
-    {
-        "led_ctrl", // 命令名称
-        "\r\nled_ctrl <on|off>:\r\n Controls the LED state (on/off)\r\n\r\n", // 帮助信息
-        prvLedCtrlCommand, // 命令处理函数
-        1 // 参数数量（1个参数：on或off）
-    },
 
     {
         "system_info", // 命令名称
@@ -488,34 +480,6 @@ static UBaseType_t uxParameterNumber = 0;
   }
 
 #endif // configINCLUDE_TRACE_RELATED_CLI_COMMANDS
-
-
-static BaseType_t prvLedCtrlCommand( char * pcWriteBuffer, size_t xWriteBufferLen, const char * pcCommandString ) {
-    const char * pcParameter;
-    BaseType_t lParameterStringLength;
-
-    // 获取参数
-    pcParameter = FreeRTOS_CLIGetParameter(pcCommandString, 1, &lParameterStringLength);
-    configASSERT(pcParameter);
-
-    // 解析参数并控制LED
-    if( strncmp(pcParameter, "on", lParameterStringLength) == 0 ) {
-        // 打开LED的代码
-        sprintf(pcWriteBuffer, "LED turned on\r\n");
-        SET_BLUE_LED_ON;
-    }
-    else if( strncmp(pcParameter, "off", lParameterStringLength) == 0 ) {
-        // 关闭LED的代码
-        sprintf(pcWriteBuffer, "LED turned off\r\n");
-        SET_BLUE_LED_OFF;
-    }
-    else {
-        sprintf(pcWriteBuffer, "Invalid parameter. Usage: led_ctrl <on|off>\r\n");
-    }
-
-    return pdFALSE; // 没有更多输出数据
-}
-
 
 
 static BaseType_t prvSystemInfoCommand( char * pcWriteBuffer, size_t xWriteBufferLen, const char * pcCommandString ) {

@@ -81,7 +81,7 @@
           </BeforeMake>
           <AfterMake>
             <RunUserProg1>0</RunUserProg1>
-            <RunUserProg2>0</RunUserProg2>
+            <RunUserProg2>1</RunUserProg2>
             <UserProg1Name>D:\GitHub\dwLaser_Application\MCU_Application\targetBoard_G5_TRI_A1\MDK-ARM\convert.bat</UserProg1Name>
             <UserProg2Name></UserProg2Name>
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>
@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,USER_VECT_TAB_ADDRESS,MBEDTLS_CONFIG_FILE=&lt;mbedtls_config.h&gt;,STM32F405xx,G5_TRI_A1_20260915</Define>
               <Undefine></Undefine>
-              <IncludePath>../FATFS/Target;../FATFS/App;../USB_HOST/App;../USB_HOST/Target;../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FatFs/src;../Middlewares/ST/STM32_USB_Host_Library/Core/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/HID/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/DSP/PrivateInclude;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../../sPlc;../../sPlcPort;../../lib;../../lib/EasyLogger;../../MainApp;../../deviceInfo;../../dcHmi;../../minicsv-master;../../config;../../config/G5_TRI_A1_20260915;../../sPlcPort/G5_TRI_A1_20260915;../Middlewares/Third_Party/ARM_CMSIS/CMSIS/Core/Include/;../Middlewares/Third_Party/ARM_CMSIS/CMSIS/Core_A/Include/;../Middlewares/Third_Party/ARM_CMSIS/CMSIS/DSP/Include;../Middlewares/ST/STM32_USB_Host_Library/Class/AUDIO/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/CDC/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MTP/Inc;../LIBJPEG/App;../LIBJPEG/Target;../MBEDTLS/App;../Middlewares/Third_Party/LibJPEG/include;../Middlewares/Third_Party/mbedTLS/include/mbedtls;../Middlewares/Third_Party/mbedTLS/include</IncludePath>
+              <IncludePath>../FATFS/Target;../FATFS/App;../USB_HOST/App;../USB_HOST/Target;../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FatFs/src;../Middlewares/ST/STM32_USB_Host_Library/Core/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/HID/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/DSP/PrivateInclude;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../../sPlc;../../sPlcPort;../../lib;../../lib/cli;../../lib/EasyLogger;../../lib/term;../../MainApp;../../deviceInfo;../../dcHmi;../../minicsv-master;../../config;../../config/G5_TRI_A1_20260915;../../sPlcPort/G5_TRI_A1_20260915;../Middlewares/Third_Party/ARM_CMSIS/CMSIS/Core/Include/;../Middlewares/Third_Party/ARM_CMSIS/CMSIS/Core_A/Include/;../Middlewares/Third_Party/ARM_CMSIS/CMSIS/DSP/Include;../Middlewares/ST/STM32_USB_Host_Library/Class/AUDIO/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/CDC/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MTP/Inc;../LIBJPEG/App;../LIBJPEG/Target;../MBEDTLS/App;../Middlewares/Third_Party/LibJPEG/include;../Middlewares/Third_Party/mbedTLS/include/mbedtls;../Middlewares/Third_Party/mbedTLS/include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -2758,6 +2758,11 @@
               <FilePath>..\..\lib\cli\cli_console.c</FilePath>
             </File>
             <File>
+              <FileName>term.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\term\term.c</FilePath>
+            </File>
+            <File>
               <FileName>minicsv.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\lib\minicsv.c</FilePath>
@@ -2846,6 +2851,16 @@
               <FileName>sPlcEprom_SPI.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\sPlcEprom_SPI.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcCli.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcCli.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcTerm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcTerm.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -1,89 +1,91 @@
-﻿/*
- * This file is part of the EasyLogger Library.
- *
- * Copyright (c) 2015-2016, Armink, <armink.ztl@gmail.com>
- *
- * Permission is hereby granted, free of charge, to any person obtaining
- * a copy of this software and associated documentation files (the
- * 'Software'), to deal in the Software without restriction, including
- * without limitation the rights to use, copy, modify, merge, publish,
- * distribute, sublicense, and/or sell copies of the Software, and to
- * permit persons to whom the Software is furnished to do so, subject to
- * the following conditions:
- *
- * The above copyright notice and this permission notice shall be
- * included in all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
- * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
- * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
- * IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
- * CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
- * TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
- * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
- *
- * Function: It is the configure head file for this library.
- * Created on: 2015-07-30
- */
+﻿// This file is part of the EasyLogger Library.
+//
+// Copyright (c) 2015-2016, Armink, <armink.ztl@gmail.com>
+//
+// Permission is hereby granted, free of charge, to any person obtaining
+// a copy of this software and associated documentation files (the
+// 'Software'), to deal in the Software without restriction, including
+// without limitation the rights to use, copy, modify, merge, publish,
+// distribute, sublicense, and/or sell copies of the Software, and to
+// permit persons to whom the Software is furnished to do so, subject to
+// the following conditions:
+//
+// The above copyright notice and this permission notice shall be
+// included in all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+// MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+// IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+// CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+// TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+// SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//
+// Function: It is the configure head file for this library.
+// Created on: 2015-07-30
 
 #ifndef _ELOG_CFG_H_
 #define _ELOG_CFG_H_
 #ifdef __cplusplus
 extern "C" {
 #endif
-/*---------------------------------------------------------------------------*/
-/* enable log output. */
+// 板级终端配置(终端模式/颜色开关, 见 config/<board>/TermConfig.h)
+#include "TermConfig.h"
+// ---------------------------------------------------------------------------
+// enable log output.
 #define ELOG_OUTPUT_ENABLE
-/* setting static output log level. range: from ELOG_LVL_ASSERT to ELOG_LVL_VERBOSE */
+// setting static output log level. range: from ELOG_LVL_ASSERT to ELOG_LVL_VERBOSE
 #define ELOG_OUTPUT_LVL                          ELOG_LVL_VERBOSE
-/* enable assert check */
-/* #define ELOG_ASSERT_ENABLE */
-/* buffer size for every line's log */
+// enable assert check
+// #define ELOG_ASSERT_ENABLE
+// buffer size for every line's log
 #define ELOG_LINE_BUF_SIZE                       256
-/* output line number max length */
+// output line number max length
 #define ELOG_LINE_NUM_MAX_LEN                    5
-/* output filter's tag max length */
+// output filter's tag max length
 #define ELOG_FILTER_TAG_MAX_LEN                  30
-/* output filter's keyword max length */
+// output filter's keyword max length
 #define ELOG_FILTER_KW_MAX_LEN                   16
-/* output filter's tag level max num */
+// output filter's tag level max num
 #define ELOG_FILTER_TAG_LVL_MAX_NUM              5
-/* output newline sign */
+// output newline sign
 #define ELOG_NEWLINE_SIGN                        "\n"
-/*---------------------------------------------------------------------------*/
-/* enable log color */
-/* #define ELOG_COLOR_ENABLE */
-/* change the some level logs to not default color if you want */
-/* #define ELOG_COLOR_ASSERT (disabled) */
-/* #define ELOG_COLOR_ERROR (disabled) */
-/* #define ELOG_COLOR_WARN (disabled) */
-/* #define ELOG_COLOR_INFO (disabled) */
-/* #define ELOG_COLOR_DEBUG (disabled) */
-/* #define ELOG_COLOR_VERBOSE (disabled) */
-/*---------------------------------------------------------------------------*/
-/* enable log fmt */
-/* comment it if you don't want to output them at all */
-/* #define ELOG_FMT_USING_FUNC */
-/* #define ELOG_FMT_USING_DIR */
-/* #define ELOG_FMT_USING_LINE */
-/*---------------------------------------------------------------------------*/
-/* enable asynchronous output mode */
-/* #define ELOG_ASYNC_OUTPUT_ENABLE */
-/* the highest output level for async mode, other level will sync output */
+// ---------------------------------------------------------------------------
+// enable log color: 由板级 TermConfig 统一控制(VT100 且颜色使能时打开)
+#if (TERM_VT100_ENABLE == 1) && (TERM_COLOR_ENABLE == 1)
+#define ELOG_COLOR_ENABLE
+#endif
+// change the some level logs to not default color if you want
+// #define ELOG_COLOR_ASSERT (disabled)
+// #define ELOG_COLOR_ERROR (disabled)
+// #define ELOG_COLOR_WARN (disabled)
+// #define ELOG_COLOR_INFO (disabled)
+// #define ELOG_COLOR_DEBUG (disabled)
+// #define ELOG_COLOR_VERBOSE (disabled)
+// ---------------------------------------------------------------------------
+// enable log fmt
+// comment it if you don't want to output them at all
+// #define ELOG_FMT_USING_FUNC
+// #define ELOG_FMT_USING_DIR
+// #define ELOG_FMT_USING_LINE
+// ---------------------------------------------------------------------------
+// enable asynchronous output mode
+// #define ELOG_ASYNC_OUTPUT_ENABLE
+// the highest output level for async mode, other level will sync output
 #define ELOG_ASYNC_OUTPUT_LVL                    ELOG_LVL_ASSERT
-/* buffer size for asynchronous output mode */
+// buffer size for asynchronous output mode
 #define ELOG_ASYNC_OUTPUT_BUF_SIZE               (ELOG_LINE_BUF_SIZE * 10)
-/* each asynchronous output's log which must end with newline sign */
+// each asynchronous output's log which must end with newline sign
 #define ELOG_ASYNC_LINE_OUTPUT
-/* asynchronous output mode using POSIX pthread implementation */
+// asynchronous output mode using POSIX pthread implementation
 #define ELOG_ASYNC_OUTPUT_USING_PTHREAD
-/*---------------------------------------------------------------------------*/
-/* enable buffered output mode */
-/* #define ELOG_BUF_OUTPUT_ENABLE */
-/* buffer size for buffered output mode */
+// ---------------------------------------------------------------------------
+// enable buffered output mode
+// #define ELOG_BUF_OUTPUT_ENABLE
+// buffer size for buffered output mode
 #define ELOG_BUF_OUTPUT_BUF_SIZE                 (ELOG_LINE_BUF_SIZE * 10)
 
 #ifdef __cplusplus
 }
 #endif
-#endif /* _ELOG_CFG_H_ */
+#endif // _ELOG_CFG_H_

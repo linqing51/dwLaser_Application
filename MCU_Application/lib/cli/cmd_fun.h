@@ -1,45 +1,42 @@
-﻿/*----------------------------------------------------------------------------
- * 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
- * 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
- * 请以 UTF-8 编码保存, 并在文件头保留本注释。
- *----------------------------------------------------------------------------*/
-/******************************************************************************
-
-                  版权所有 (C), 2013-2023, 深圳博思高科技有限公司
-
- ******************************************************************************
-  文 件 名   : cmd_fun.h
-  版 本 号   : 初稿
-  作    者   : 张舵
-  生成日期   : 2019年5月31日
-  最近修改   :
-  功能描述   : CLI 指令的初始化及实现
-  函数列表   :
-  修改历史   :
-  1.日    期   : 2019年5月31日
-    作    者   : 张舵
-    修改内容   : 创建文件
-
-******************************************************************************/
+﻿// ----------------------------------------------------------------------------
+// 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+// 本工程自编源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
+// 请以 UTF-8 编码保存, 并在文件头保留本注释。
+// ----------------------------------------------------------------------------
+// ----------------------------------------------------------------------------
+// 版权所有 (C), 2013-2023, 深圳博思高科技有限公司
+// ----------------------------------------------------------------------------
+// 文 件 名   : cmd_fun.h
+// 版 本 号   : 初稿
+// 作    者   : 张舵
+// 生成日期   : 2019年5月31日
+// 最近修改   :
+// 功能描述   : CLI 指令的初始化及实现
+// 函数列表   :
+// 修改历史   :
+// 1.日  期   : 2019年5月31日
+//   作  者   : 张舵
+//   修改内容 : 创建文件
+// ----------------------------------------------------------------------------
 #ifndef __CMD_FUN_H
 #define __CMD_FUN_H
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/*----------------------------------------------*
- * 包含头文件                                   *
- *----------------------------------------------*/
-/* Standard includes. */
+// ----------------------------------------------------------------------------
+// 包含头文件
+// ----------------------------------------------------------------------------
+// Standard includes.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* FreeRTOS includes. */
+// FreeRTOS includes.
 #include "FreeRTOS.h"
 #include "task.h"
-/* FreeRTOS+CLI includes. */
+// FreeRTOS+CLI includes.
 #include "FreeRTOS_CLI.h"
 
 typedef enum {
@@ -54,80 +51,63 @@ typedef enum {
 } EfErrCode;
 
 
-/*----------------------------------------------*
- * 宏定义                                       *
- *----------------------------------------------*/
+// ----------------------------------------------------------------------------
+// 宏定义
+// ----------------------------------------------------------------------------
 #ifndef  configINCLUDE_TRACE_RELATED_CLI_COMMANDS
-	#define configINCLUDE_TRACE_RELATED_CLI_COMMANDS 0
+  #define configINCLUDE_TRACE_RELATED_CLI_COMMANDS 0
 #endif
-    
+
 #ifndef configINCLUDE_QUERY_HEAP_COMMAND
-	#define configINCLUDE_QUERY_HEAP_COMMAND 0
+  #define configINCLUDE_QUERY_HEAP_COMMAND 0
 #endif
 
 
-/*----------------------------------------------*
- * 常量定义                                     *
- *----------------------------------------------*/
+// ----------------------------------------------------------------------------
+// 常量定义
+// ----------------------------------------------------------------------------
 
 
-/*----------------------------------------------*
- * 模块级变量                                   *
- *----------------------------------------------*/
+// ----------------------------------------------------------------------------
+// 模块级变量
+// ----------------------------------------------------------------------------
 
 
 
-/*----------------------------------------------*
- * 内部函数原型说明                             *
- *----------------------------------------------*/
+// ----------------------------------------------------------------------------
+// 内部函数原型说明
+// ----------------------------------------------------------------------------
 
 extern void CMD_Init(void);
 
-/*
- * The function that registers the commands that are defined within this file.
- */
+// The function that registers the commands that are defined within this file.
 //extern void vRegisterSampleCLICommands( void );
 
-/*
- * Implements the task-stats command.
- */
+// Implements the task-stats command.
 static BaseType_t prvTaskStatsCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 
-/*
- * Implements the run-time-stats command.
- */
+// Implements the run-time-stats command.
 #if( configGENERATE_RUN_TIME_STATS == 1 )
     static BaseType_t prvRunTimeStatsCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
-#endif /* configGENERATE_RUN_TIME_STATS */
+#endif // configGENERATE_RUN_TIME_STATS
 
-/*
- * Implements the echo-three-parameters command.
- */
+// Implements the echo-three-parameters command.
 static BaseType_t prvThreeParameterEchoCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 
-/*
- * Implements the echo-parameters command.
- */
+// Implements the echo-parameters command.
 static BaseType_t prvParameterEchoCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 
-/*
- * Implements the "query heap" command.
- */
+// Implements the "query heap" command.
 #if( configINCLUDE_QUERY_HEAP_COMMAND == 1 )
     static BaseType_t prvQueryHeapCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 #endif
 
-/*
- * Implements the "trace start" and "trace stop" commands;
- */
+// Implements the "trace start" and "trace stop" commands;
 #if( configINCLUDE_TRACE_RELATED_CLI_COMMANDS == 1 )
     static BaseType_t prvStartStopTraceCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 #endif
 
-static BaseType_t prvLedCtrlCommand( char * pcWriteBuffer, size_t xWriteBufferLen, const char * pcCommandString );
 static BaseType_t prvSystemInfoCommand( char * pcWriteBuffer, size_t xWriteBufferLen, const char * pcCommandString );
-
-
 
 
 

@@ -2242,8 +2242,8 @@ void updateSchemeInfo(int16_t classify, int16_t index){//更新SCHEME 详细参�
       break;
     }
     case SCHEME_DENTISTRY:{
-      if(index > (CONFIG_DENTISRTY_SIZE - 1)){
-        index = (CONFIG_DENTISRTY_SIZE - 1);
+      if(index > (CONFIG_DENTISTRY_SIZE - 1)){
+        index = (CONFIG_DENTISTRY_SIZE - 1);
       }
       select = sDentistry[index].channel;
       power_ch0 = sDentistry[index].power_ch0;

@@ -135,7 +135,7 @@ extern "C" {
 #define CONFIG_NEUROSURGERY_SIZE           3
 #define CONFIG_DERMATOLOGY_SIZE            9
 #define CONFIG_LIPOSUCTION_SIZE            7
-#define CONFIG_DENTISRTY_SIZE              23
+#define CONFIG_DENTISTRY_SIZE              23
 #define CONFIG_THERAPY_SIZE               3
 // ***************************************************************************
 // 配置蜂鸣器

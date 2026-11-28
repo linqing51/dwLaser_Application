@@ -115,7 +115,7 @@ uint8_t sPlcEpromTest(void){//EPROM 读写自测试(含长批量/边界/CRC回�
         bndCnt ++;
       }
     }
-    if(bndCnt == 0) printf("%s,%d,%s:hword diag: 逐组比对全过(读回与期望一致), 疑CRC累计/端序问题\r\n", __FILE__, __LINE__, __func__);
+    if(bndCnt == 0) printf("%s,%d,%s:hword diag: all pair checks pass (readback matches expected), suspect accumulated CRC/endianness issue\r\n", __FILE__, __LINE__, __func__);
     res = false;
   }
   //5.双字(32bit)顺序写入+CRC比对
@@ -146,7 +146,7 @@ uint8_t sPlcEpromTest(void){//EPROM 读写自测试(含长批量/边界/CRC回�
         bndCnt ++;
       }
     }
-    if(bndCnt == 0) printf("%s,%d,%s:dword diag: 逐组比对全过(读回与期望一致), 疑CRC累计/端序问题\r\n", __FILE__, __LINE__, __func__);
+    if(bndCnt == 0) printf("%s,%d,%s:dword diag: all pair checks pass (readback matches expected), suspect accumulated CRC/endianness issue\r\n", __FILE__, __LINE__, __func__);
     res = false;
   }
   //5.5 非4对齐地址 hword/dword 读写校验(0x0001/0x0003 起各8组,覆盖奇数/未对齐地址盲区)
