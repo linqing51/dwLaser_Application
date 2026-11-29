@@ -16,6 +16,7 @@ static volatile uint16_t s_hmiTxTail;
 static volatile uint16_t s_hmiTxCount;
 static volatile uint16_t s_hmiTxChunkLen;
 static volatile uint8_t s_hmiTxBusy;
+static volatile uint8_t s_hmiTxBackpressureFault;
 static volatile uint32_t s_hmiTxDropCount;
 static volatile uint32_t s_hmiTxErrorCount;
 static DMA_HandleTypeDef s_hmiTxDma;
@@ -112,10 +113,35 @@ void hmiProcessResetRequest(void){
 void hmiUartSendChar(uint8_t sdat){
 #if defined(CONFIG_GDDC_UART_TX_DMA_ENABLE) && (CONFIG_GDDC_UART_TX_DMA_ENABLE)
   uint32_t primask = __get_PRIMASK();
+  uint16_t waitMs = 0U;
 
   if(s_hmiUartReady == 0U){
     s_hmiTxDropCount++;
     return;
+  }
+  //背压超时后进入快速失败: 队列未排空时直接丢弃, 避免HMI异常时每个字节都等100ms。
+  //队列与DMA都空闲后自动清除故障标志, 下一次发送恢复正常背压。
+  if(s_hmiTxBackpressureFault != 0U){
+    if((s_hmiTxCount == 0U) && (s_hmiTxBusy == 0U)){
+      s_hmiTxBackpressureFault = 0U;
+    }
+    else{
+      s_hmiTxDropCount++;
+      return;
+    }
+  }
+  //发送背压: 环形缓冲满时等待DMA中断排空, 不再静默丢弃HMI命令。
+  //方案详情页一次刷新超过旧768B缓冲, 末尾的SetScreen会被丢掉, 表现为按键无响应。
+  //等待期间保持调用前的PRIMASK; 超时(默认100ms)才计丢包, 防止HMI异常时死等。
+  while(s_hmiTxCount >= CONFIG_GDDC_UART_TX_BUF_SIZE){
+    if(waitMs >= CONFIG_GDDC_UART_TX_WAIT_MS){
+      s_hmiTxBackpressureFault = 1U;
+      s_hmiTxDropCount++;
+      return;
+    }
+    __set_PRIMASK(primask);
+    softDelayMs(1U);
+    waitMs++;
   }
   __disable_irq();
   if(s_hmiTxCount < CONFIG_GDDC_UART_TX_BUF_SIZE){

@@ -1,4 +1,4 @@
-// ----------------------------------------------------------------------------
+﻿// ----------------------------------------------------------------------------
  // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
  // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
@@ -101,7 +101,8 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_GDDC_UART_TX_DMA_STREAM  DMA2_Stream7 //USART1 TX DMA
 #define CONFIG_GDDC_UART_TX_DMA_CHANNEL DMA_CHANNEL_4 //USART1 TX DMA通道
 #define CONFIG_GDDC_UART_TX_DMA_IRQN    DMA2_Stream7_IRQn //USART1 TX DMA中断
-#define CONFIG_GDDC_UART_TX_BUF_SIZE    768 //GDDC发送环形缓冲(字节)
+#define CONFIG_GDDC_UART_TX_BUF_SIZE    2048 //GDDC发送环形缓冲(字节): 妇科方案页一次刷新约1KB, 768B会丢SetScreen
+#define CONFIG_GDDC_UART_TX_WAIT_MS     100U //环形缓冲满时等待DMA排空的超时(ms), 超时才计丢包
 // ***************************************************************************
 //引脚功能定义
 #define GET_ESTOP_NC     HAL_GPIO_ReadPin(ESTOP_NC_GPIO_Port, ESTOP_NC_Pin)
