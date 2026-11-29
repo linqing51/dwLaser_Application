@@ -33,6 +33,8 @@ static BaseType_t prvBkramClearCommand(char *pcWriteBuffer, size_t xWriteBufferL
                                        const char *pcCommandString);
 static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString);
+static BaseType_t prvEpromTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString);
 
 // 板级命令表(在 CliPortInit 中统一注册)
 static const CLI_Command_Definition_t s_cliCommands[] = {
@@ -77,6 +79,12 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "\r\nrtc_reset:\r\n Resets the RTC to the default time\r\n",
     prvRtcResetCommand,
     0
+  },
+  {
+    "eprom_test",
+    "\r\neprom_test <loops>:\r\n DESTRUCTIVE EPROM self-test (erases all EPROM data), loops=benchmark read/write count (1-200000)\r\n",
+    prvEpromTestCommand,
+    1
   }
 };
 
@@ -339,5 +347,40 @@ static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   RtcInitTimeDefault();
   sprintf(pcWriteBuffer, "RTC reset to default time.\r\n");
 
+  return pdFALSE;
+}
+
+// eprom_test 命令实现: 运行整段 EPROM 自检, 参数为性能基准读写次数
+static BaseType_t prvEpromTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  const char *pcParam;
+  BaseType_t xParamLen;
+  int loops = 1000;
+  uint8_t pass;
+
+  (void)xWriteBufferLen;
+
+  pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xParamLen);
+  if(pcParam != NULL){
+    loops = prvParamToInt(pcParam, xParamLen);
+  }
+  if(loops <= 0){
+    loops = 1000;
+  }
+  if(loops > 200000){
+    loops = 200000;
+  }
+
+  // 自检会覆盖整个 EPROM(含 NVRAM/方案/病历), 仅限产线或调试环境使用
+  printf("\r\n[EPROM TEST] DESTRUCTIVE: all EPROM data will be overwritten, loops=%d\r\n", loops);
+  pass = sPlcEpromTest((uint32_t)loops);//自检内部取EPROM独占锁: sPLC等所有EPROM访问被阻塞, 结束时保持锁定
+  printf("[EPROM TEST] %s\r\n", (pass != 0U) ? "PASS" : "FAIL");
+
+  if(pass != 0U){
+    sprintf(pcWriteBuffer, "EPROM self-test PASS (loops=%d).\r\n", loops);
+  }
+  else{
+    sprintf(pcWriteBuffer, "EPROM self-test FAIL (loops=%d), see log above.\r\n", loops);
+  }
   return pdFALSE;
 }

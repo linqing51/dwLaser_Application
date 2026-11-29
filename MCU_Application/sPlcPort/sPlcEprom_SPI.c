@@ -5,8 +5,27 @@
  // ----------------------------------------------------------------------------
 #include "sPlc.h"
 #include "sPlcEprom.h"
+#include "FreeRTOS.h"
+#include "semphr.h"
+#include "task.h"
 // ***************************************************************************
 #if defined(CONFIG_EPROM_SPI)
+// EPROM 独占访问锁: 所有数据读写入口都取同一把递归互斥量。
+// 自检程序整段持锁, sPLC/病历/其他任务在自检与清空完成前全部阻塞, 不会穿插读写。
+static SemaphoreHandle_t s_epromMutex = NULL;
+
+void epromLock(void){
+  if(s_epromMutex != NULL){
+    (void)xSemaphoreTakeRecursive(s_epromMutex, portMAX_DELAY);
+  }
+}
+
+void epromUnlock(void){
+  if(s_epromMutex != NULL){
+    (void)xSemaphoreGiveRecursive(s_epromMutex);
+  }
+}
+
 typedef enum {
   WREN    = 0x06,   // 写使能
   WRDI    = 0x04,   // 写禁止
@@ -73,6 +92,9 @@ epromIdStatus_t epromVerifyDeviceId(void){
 
 void epromInit(void){
   uint8_t wtmp, rtmp;
+  if(s_epromMutex == NULL){
+    s_epromMutex = xSemaphoreCreateRecursiveMutex();//调度器已启动, 所有任务共用同一把EPROM锁
+  }
   EPROM_SPI_NSS_DESEL;
   epromVerifyDeviceId();//读取并核对设备ID(同时打印), 结果经epromGetIdStatus可查
   // 关闭硬件块保护: 病历记录从区块高端向下增长, 历史遗留 BP1=1 会保护高1/2阵列(0x8000-0xFFFF),
@@ -149,6 +171,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){
   HAL_StatusTypeDef ret;
   uint8_t tempBuf[8], rxBuf[8];//命令+地址+数据一次收发: 必须容纳txLen(3或4)+1字节, 原[4]在24bit地址(txLen=4)时rxBuf[4]越界
   uint16_t txLen;
+  epromLock();
   EPROM_SPI_NSS_SEL;
   __ASM volatile ("NOP");
   if(CONFIG_EPROM_SIZE > 0x10000){
@@ -171,12 +194,14 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){
   ret = HAL_SPI_TransmitReceive(&CONFIG_EPROM_BUS_HANDLE, tempBuf, rxBuf, (uint16_t)(txLen + 1), CONFIG_EPROM_TIMEOUT);
   *rdat = rxBuf[txLen];
   EPROM_SPI_NSS_DESEL;
+  epromUnlock();
   return ret;
 }
 
 SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteByte(uint32_t addr, uint8_t *wdat){//写1字节addr: 24位地址wdat: 输入1字节
   HAL_StatusTypeDef ret;
   uint8_t tempBuf[5];//命令+地址+数据一次发送(减少HAL调用)
+  epromLock();
   epromWriteEnable(true);
   EPROM_SPI_NSS_SEL;
   if(CONFIG_EPROM_SIZE > 0x10000){
@@ -195,6 +220,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteByte(uint32_t addr, uint8_t *wdat)
     ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, tempBuf, 4, CONFIG_EPROM_TIMEOUT);
   }
   EPROM_SPI_NSS_DESEL;
+  epromUnlock();
   return ret;
 }
 
@@ -204,6 +230,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromRead(uint32_t addr, uint8_t *pBuf, uint
                                //原tempBuf[4]在txLen=3/len=4时memset(&tempBuf[3],0xFF,4)会越界3字节,
                                //-Otime内联后正好踩进本函数的保存寄存器区, 导致调用者指针被改坏
   uint16_t txLen;
+  epromLock();
   EPROM_SPI_NSS_SEL;
   if(CONFIG_EPROM_SIZE > 0x10000){
     tempBuf[0] = READ;
@@ -231,6 +258,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromRead(uint32_t addr, uint8_t *pBuf, uint
     ret = HAL_SPI_Receive(&CONFIG_EPROM_BUS_HANDLE, pBuf, len, 100);
   }
   EPROM_SPI_NSS_DESEL;
+  epromUnlock();
   return ret;
 }
 
@@ -238,6 +266,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWrite(uint32_t addr, uint8_t *pBuf, uin
   HAL_StatusTypeDef ret;
   uint8_t tempBuf[8];//小批量(≤4B)命令+地址+数据合并缓冲
   uint16_t txLen;
+  epromLock();
   epromWriteEnable(true);
   EPROM_SPI_NSS_SEL;
   if(CONFIG_EPROM_SIZE > 0x10000){
@@ -262,6 +291,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWrite(uint32_t addr, uint8_t *pBuf, uin
     ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, (uint8_t*)pBuf, len, CONFIG_EPROM_TIMEOUT);
   }
   EPROM_SPI_NSS_DESEL;
+  epromUnlock();
   return ret;
 }
 

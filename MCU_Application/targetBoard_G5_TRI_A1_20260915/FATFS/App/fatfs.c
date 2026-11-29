@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file   fatfs.c
@@ -17,6 +17,8 @@
   */
 /* USER CODE END Header */
 #include "fatfs.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
 uint8_t retUSBH;    /* Return value for USBH */
 char USBHPath[4];   /* USBH logical drive path */
@@ -24,7 +26,9 @@ FATFS USBHFatFS;    /* File system object for USBH logical drive */
 FIL USBHFile;       /* File object for USBH */
 
 /* USER CODE BEGIN Variables */
-
+// U盘卷全局唯一挂载状态: CLI/病历导出/固件升级共用 USBHFatFS, 只挂载一次, 不再各自卸载。
+static volatile uint8_t s_usbhMounted = 0U;
+static volatile uint8_t s_usbhMountBusy = 0U;
 /* USER CODE END Variables */
 
 void MX_FATFS_Init(void)
@@ -50,5 +54,43 @@ DWORD get_fattime(void)
 }
 
 /* USER CODE BEGIN Application */
+// 确保 U 盘卷已挂载: 首次调用挂载, 之后直接复用同一 FATFS 对象。
+// 挂载标记用临界区保护, 避免 CLI 与病历导出同时首次挂载同一卷。
+FRESULT USBH_FatFsMount(void){
+  FRESULT fr;
 
+  for(;;){
+    taskENTER_CRITICAL();
+    if(s_usbhMounted != 0U){
+      taskEXIT_CRITICAL();
+      return FR_OK;
+    }
+    if(s_usbhMountBusy == 0U){
+      s_usbhMountBusy = 1U;
+      taskEXIT_CRITICAL();
+      break;
+    }
+    taskEXIT_CRITICAL();
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+
+  fr = f_mount(&USBHFatFS, (const TCHAR*)USBHPath, 1);
+  taskENTER_CRITICAL();
+  s_usbhMountBusy = 0U;
+  if(fr == FR_OK){
+    s_usbhMounted = 1U;
+  }
+  taskEXIT_CRITICAL();
+  return fr;
+}
+
+// 强制重挂载同一卷: 仅用于固件升级等独占流程(切换USB供电后FATFS缓存需刷新)
+FRESULT USBH_FatFsRemount(void){
+  FRESULT fr = f_mount(&USBHFatFS, (const TCHAR*)USBHPath, 1);
+
+  taskENTER_CRITICAL();
+  s_usbhMounted = (fr == FR_OK) ? 1U : 0U;
+  taskEXIT_CRITICAL();
+  return fr;
+}
 /* USER CODE END Application */

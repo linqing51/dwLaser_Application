@@ -4,6 +4,7 @@
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
 #include "treatmentCsv.h"
+#include "fatfs.h"//全局 USBHFatFS 与统一挂载入口
 #include <stdlib.h>//strtol
 #include "FreeRTOS.h"//vTaskDelay
 #include "task.h"//pdMS_TO_TICKS
@@ -244,12 +245,12 @@ static uint8_t treatmentCsvParseRecord(const char *line, treatmentLog_t *rec){
   return 1U;
 }
 
-//挂载U盘(偶发枚举慢, 最多重试3次)
-static uint8_t treatmentUsbMount(FATFS *fs){
+//挂载U盘(偶发枚举慢, 最多重试3次); 共用 fatfs.c 的全局 USBHFatFS, 不卸载
+static uint8_t treatmentUsbMount(void){
   FRESULT fr = FR_INT_ERR;
   uint8_t retry;
   for(retry = 0U; retry < 3U; retry++){
-    fr = f_mount(fs, (const TCHAR*)FATFS_ROOT, 1);
+    fr = USBH_FatFsMount();
     if(fr == FR_OK){
       return 1U;
     }
@@ -262,7 +263,6 @@ static uint8_t treatmentUsbMount(FATFS *fs){
 //把机内全部病历写入U盘CSV(同一文件名先删后建, 覆盖旧文件)
 treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   FIL file;
-  FATFS fs;
   FRESULT fr;
   UINT bw = 0U;
   uint16_t count, outLen, i, written = 0U;
@@ -274,12 +274,11 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   if(count == 0U){
     return TREATMENT_USB_ERR_EMPTY;//没有病历, 不生成空文件
   }
-  if(treatmentUsbMount(&fs) == 0U){
+  if(treatmentUsbMount() == 0U){
     return TREATMENT_USB_ERR_MOUNT;
   }
   fr = f_open(&file, TREATMENTLOG_FILENAME, FA_CREATE_ALWAYS | FA_WRITE);
   if(fr != FR_OK){
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     printf("%s,%d,%s:open %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_FILENAME, (int)fr);
     return TREATMENT_USB_ERR_OPEN;
   }
@@ -291,7 +290,6 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   treatmentCsvLineBuf[strlen(treatmentCsvHeader) + 1U] = '\n';
   if((f_write(&file, treatmentCsvLineBuf, outLen, &bw) != FR_OK) || (bw != outLen)){
     f_close(&file);
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     return TREATMENT_USB_ERR_IO;
   }
   //开始逐条写入前确保进度为0%(进入确认页时已清零, 这里再确保一次), 经回调上报不直接调HMI
@@ -304,12 +302,10 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
     outLen = treatmentCsvBuildRow(&rec);
     if(outLen == 0U){
       f_close(&file);
-      f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
       return TREATMENT_USB_ERR_FORMAT;
     }
     if((f_write(&file, treatmentCsvLineBuf, outLen, &bw) != FR_OK) || (bw != outLen)){
       f_close(&file);
-      f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
       return TREATMENT_USB_ERR_IO;
     }
     written++;
@@ -317,7 +313,6 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
     treatmentReportProgress((uint8_t)((uint32_t)written * 100U / count));
   }
   f_close(&file);
-  f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
   if(saved != NULL){
     *saved = written;
   }
@@ -328,7 +323,6 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
 //读取U盘CSV覆盖机内病历: 先整份预检, 通过后才清空并写入(避免坏文件把机内数据抹掉)
 treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
   FIL file;
-  FATFS fs;
   FRESULT fr;
   uint16_t capacity, validCount = 0U, written = 0U;
   uint16_t pass;
@@ -342,12 +336,11 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
   if(capacity == 0U){
     return TREATMENT_USB_ERR_FORMAT;
   }
-  if(treatmentUsbMount(&fs) == 0U){
+  if(treatmentUsbMount() == 0U){
     return TREATMENT_USB_ERR_MOUNT;
   }
   fr = f_open(&file, TREATMENTLOG_FILENAME, FA_OPEN_EXISTING | FA_READ);
   if(fr != FR_OK){
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     printf("%s,%d,%s:open %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_FILENAME, (int)fr);
     return TREATMENT_USB_ERR_OPEN;
   }
@@ -369,7 +362,6 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
     }
     if(treatmentCsvParseRecord(treatmentCsvReadBuf, &rec) == 0U){
       f_close(&file);
-      f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
       printf("%s,%d,%s:bad csv row\n", __FILE__, __LINE__, __func__);
       return TREATMENT_USB_ERR_FORMAT;
     }
@@ -380,20 +372,17 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
   }
   if(validCount == 0U){
     f_close(&file);
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     return TREATMENT_USB_ERR_FORMAT;//文件里没有有效病历
   }
 
   //预检通过: 清空区块后按索引逐条写入(索引顺序即列表顺序)
   if(treatmentEpromClear() != TREATMENT_EPROM_OK){
     f_close(&file);
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     return TREATMENT_USB_ERR_IO;
   }
   fr = f_lseek(&file, 0);
   if(fr != FR_OK){
     f_close(&file);
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     return TREATMENT_USB_ERR_IO;
   }
   pass = 0U;
@@ -417,7 +406,6 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
       + (uint32_t)written * (TREATMENT_USB_PROGRESS_WRITE_END - TREATMENT_USB_PROGRESS_PRECHECK_END) / validCount));
   }
   f_close(&file);
-  f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
   if(pass != 0U){
     NVRAM0[DM_TREATMENT_NUM] = (int16_t)written;//写入中断: 数量与实际已写入条数保持一致
     return TREATMENT_USB_ERR_IO;
@@ -460,7 +448,6 @@ static uint8_t treatmentRecordEqual(const treatmentLog_t *a, const treatmentLog_
 //载入后核对: 重新读U盘CSV, 与本机当前病历按索引逐条逐字段比较; 条数与内容全部相同返回1, 任一差异/读取失败返回0
 uint8_t treatmentLogVerifyUdisk(void){
   FIL file;
-  FATFS fs;
   FRESULT fr;
   uint16_t localCount, i = 0U;
   uint8_t mismatch = 0U, result = 0U;
@@ -470,12 +457,11 @@ uint8_t treatmentLogVerifyUdisk(void){
   if(localCount == 0U){
     return 0U;
   }
-  if(treatmentUsbMount(&fs) == 0U){
+  if(treatmentUsbMount() == 0U){
     return 0U;
   }
   fr = f_open(&file, TREATMENTLOG_FILENAME, FA_OPEN_EXISTING | FA_READ);
   if(fr != FR_OK){
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     printf("%s,%d,%s:open %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_FILENAME, (int)fr);
     return 0U;
   }
@@ -497,7 +483,6 @@ uint8_t treatmentLogVerifyUdisk(void){
       + (uint32_t)i * (TREATMENT_USB_PROGRESS_VERIFY_END - TREATMENT_USB_PROGRESS_WRITE_END) / localCount));
   }
   f_close(&file);
-  f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
   if((mismatch == 0U) && (i == localCount)){
     result = 1U;
   }

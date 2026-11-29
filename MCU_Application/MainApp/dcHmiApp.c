@@ -1,9 +1,10 @@
-//----------------------------------------------------------------------------
+﻿//----------------------------------------------------------------------------
 // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
 // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
 // 请以 UTF-8 编码保存, 并在文件头保留本注释。
 //----------------------------------------------------------------------------
 #include "dcHmiApp.h"
+#include "fatfs.h"//全局 USBHFatFS 与统一挂载入口
 #include "treatment.h"
 #include "treatmentHmi.h"//病历HMI交互(列表/编辑/核对/U盘页), 实现已平移至treatmentHmi.c
 #include "version_generated.h"//构建时自动生成的Git版本信息(commit/分支/提交数/dirty), 该文件不入库
@@ -24,7 +25,6 @@ uint32_t newBootloadCrc32;
 FanController FanTec;
 // ***************************************************************************
 FRESULT retUsbH;
-FATFS USBH_fatfs;
 FIL BootLoadFile;//FATFS File Object 记录信息
 extern ApplicationTypeDef Appli_state;
 static uint16_t legalUsbDev[5] = {0x16C0, 0, 0, 0, 0};
@@ -63,7 +63,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
   printf("Bootloader:switch ext usb,power off int usb power\n");
   vTaskDelay(2000);
   //挂载USB DISK FAT文件系统
-  retUsbH = f_mount(&USBH_fatfs, (const TCHAR*)FATFS_ROOT, 1);
+  retUsbH = USBH_FatFsRemount();
   if(retUsbH != FR_OK){//挂载U盘失败
     printf("Bootloader:Mount Fatfs errror:%d!\n", retUsbH);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Mount usb disk errror,exit update!"));
@@ -73,8 +73,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
   //打开文件
   retUsbH = f_open(&BootLoadFile, (const TCHAR*)(BOOTLOAD_FILENAME), FA_OPEN_EXISTING | FA_READ);//
   if(retUsbH != FR_OK){//读取失败跳过固件更新直接运行程序
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
-    printf("BootLoader:Open %s fail,unmount usb disk,ECODE=0x%02XH\n", BOOTLOAD_FILENAME, retUsbH);
+    printf("BootLoader:Open %s fail,keep usb disk mounted,ECODE=0x%02XH\n", BOOTLOAD_FILENAME, retUsbH);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Open file errror,exit update!"));
     return false;
   }
@@ -82,8 +81,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
   f_lseek(&BootLoadFile, 0);//读取指针移动到开头
   if(f_size(&BootLoadFile) > BOOTLOADER_FLASH_SIZE){//MCU固件大于FLSAH容量
     f_close(&BootLoadFile);
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
-    printf("BootLoader:File %s is over length, close file and unmount disk!\n", BOOTLOAD_FILENAME);
+    printf("BootLoader:File %s is over length, close file!\n", BOOTLOAD_FILENAME);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("File is over length,exit update!"));
     return false;
   }
@@ -107,7 +105,6 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
     LastPGAddress += TmpReadSize;
   }
   f_close(&BootLoadFile);
-  f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
   if(LastPGAddress < BOOTLOADER_FLASH_END_ADDRESS){//仅在剩余空间为正时补FF: 文件超长时自然跳过, 否则无符号相减回绕成死循环
     newBootloadCrc32 = crc32SwUpdateFill(newBootloadCrc32, 0xFF, (uint32_t)(BOOTLOADER_FLASH_END_ADDRESS - LastPGAddress));//补完剩余CRC(未编程区域按0xFF参与)
   }
@@ -143,12 +140,11 @@ void confirmBootloadUpdate(void){//执行Bootload更新（分块边读边写：�
   FRESULT res;
 
   // 重新挂载并打开固件文件（正常上下文，USB 协议栈依赖中断，必须开中断读）
-  f_mount(&USBH_fatfs, (const TCHAR*)FATFS_ROOT, 1);
+  (void)USBH_FatFsRemount();
   res = f_open(&BootLoadFile, (const TCHAR*)(BOOTLOAD_FILENAME), FA_OPEN_EXISTING | FA_READ);
   if(res != FR_OK){//打开失败，保留旧固件
     printf("BootLoader:Open %s fail,exit update!\n", BOOTLOAD_FILENAME);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Open file fail,Game Over!"));
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     return;
   }
   if(f_size(&BootLoadFile) > BOOTLOADER_FLASH_SIZE){//超长防护
@@ -156,7 +152,6 @@ void confirmBootloadUpdate(void){//执行Bootload更新（分块边读边写：�
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("File is over length,exit update!"));
     f_close(&BootLoadFile);
     HAL_FLASH_Lock();//恢复锁定
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
     return;
   }
   f_lseek(&BootLoadFile, 0);//读取指针移动到开头
@@ -187,7 +182,6 @@ void confirmBootloadUpdate(void){//执行Bootload更新（分块边读边写：�
         printf("BootLoader:Erase bootload fail, GameOver!!!!!\n");
         SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Erase bootload fail,Game Over!"));
         f_close(&BootLoadFile);
-        f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
         return;
       }
       if(checkBlank(BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_SIZE)){//FLASH 查空
@@ -202,7 +196,6 @@ void confirmBootloadUpdate(void){//执行Bootload更新（分块边读边写：�
         printf("Bootloader:Check mcu booload blank not empty!\n");
         SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Erase bootload fail,Game Over!"));
         f_close(&BootLoadFile);
-        f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
         return;
       }
     }
@@ -239,7 +232,6 @@ void confirmBootloadUpdate(void){//执行Bootload更新（分块边读边写：�
     printf("BootLoader:Checksum bootload fail,flash crc:%08X, file crc:%08X\n,Game Over!!!\n", BootloadCrc , newBootloadCrc32);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Checksum bootload fail,Game Over!!!"));
     f_close(&BootLoadFile);
-    f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
   }
   softDelayMs(100);
   REBOOT();
@@ -248,7 +240,6 @@ void confirmBootloadUpdate(void){//执行Bootload更新（分块边读边写：�
 
 void exitBootloadUpdate(void){//退出Bootload更新
   f_close(&BootLoadFile);
-  f_mount(NULL, (const TCHAR*)FATFS_ROOT, 1);
   vTaskDelay(300);
   //切换回内部USB
 #if defined(LDR2P1_G5_A1_20250731_DUAL) || defined(LDR2P1_G5_A1_20250731_TRIP)

@@ -5,8 +5,8 @@
 // ----------------------------------------------------------------------------
 // sPlcDisk.c - G5_TRI_A1_20260915 板级 U 盘(USBH MSC + FatFs) CLI 命令
 // 提供 DOS 风格目录/文件操作: dir cd pwd type copy del ren mkdir rmdir disk
-// 约束: 只操作 USBFS 口 U 盘(FATFS_ROOT 映射), 命令内部按"挂载->操作->卸载"
-//       使用, 与病历导出等既有 FatFs 使用方式一致, 避免长期占用卷
+// 约束: 只操作 USBFS 口 U 盘(FATFS_ROOT 映射), 与病历导出共用 fatfs.c 的全局
+//       USBHFatFS: 首次命令挂载, 之后一直保持挂载, 不再每条命令卸载
 #include "cli_console.h"
 #include "cli_utf8.h"
 #include "FreeRTOS_CLI.h"
@@ -33,8 +33,6 @@
 
 // 当前目录(CLI 自己的 cwd, FatFs 未开相对路径 _FS_RPATH=0)
 static char s_diskCwd[DISK_CWD_MAX] = FATFS_ROOT "/";
-// 挂载对象(每条命令内挂载一次)
-static FATFS s_diskFs;
 
 // dir 流式列目录状态(CLI 输出缓冲仅 1024 字节, 条目多时分多次返回)
 static struct {
@@ -257,13 +255,13 @@ static void prvResolvePath(const char *arg, char *out, size_t outLen){
   }
 }
 
-// 挂载 U 盘(枚举偶发慢, 重试 3 次)
+// 挂载 U 盘(枚举偶发慢, 重试 3 次); 与病历导出共用 fatfs.c 的全局卷, 只挂载一次
 static FRESULT prvDiskMount(void){
   FRESULT fr = FR_INT_ERR;
   uint8_t retry;
 
   for(retry = 0U; retry < 3U; retry++){
-    fr = f_mount(&s_diskFs, (const TCHAR *)FATFS_ROOT, 1);
+    fr = USBH_FatFsMount();
     if(fr == FR_OK){
       break;
     }
@@ -272,9 +270,8 @@ static FRESULT prvDiskMount(void){
   return fr;
 }
 
-// 卸载 U 盘卷
+// 命令结束不卸载卷: 共享挂载状态由 fatfs.c 统一管理, 避免卸载掉其他任务正在使用的卷
 static void prvDiskUnmount(void){
-  (void)f_mount(NULL, (const TCHAR *)FATFS_ROOT, 1);
 }
 
 // 命令前置检查: U 盘在位并挂载成功; 失败时把原因写进输出缓冲

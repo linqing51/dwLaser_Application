@@ -65,10 +65,12 @@ HAL_StatusTypeDef epromReadDword(uint32_t addr, uint32_t *dat);
 HAL_StatusTypeDef epromWriteDword(uint32_t addr, uint32_t *dat);
 HAL_StatusTypeDef epromRead(uint32_t addr, uint8_t *buf, uint16_t len);
 HAL_StatusTypeDef epromWrite(uint32_t addr, uint8_t *buf, uint16_t len);
+void epromLock(void);//取EPROM独占锁(递归); 自检整段持锁, 其他任务读写全部阻塞
+void epromUnlock(void);//释放EPROM独占锁
 // ***************************************************************************
 uint8_t checkBlank(uint32_t adr, uint32_t size);//MCU Flash 查空
 void clearEprom(clarmEpromCmd_t cmd);//清除EPROM内容
-uint8_t sPlcEpromTest(void);//EPROM 读写自测试
+uint8_t sPlcEpromTest(uint32_t loops);//EPROM 读写自测试(loops: 性能基准读写次数)
 
 #ifdef __cplusplus
 }

@@ -16,18 +16,37 @@ static uint8_t cmpByte(uint8_t *psrc, uint8_t *pdist, uint16_t len){
   return true;
 }
 
-uint8_t sPlcEpromTest(void){//EPROM 读写自测试(含长批量/边界/CRC回读校验)
+// ----------------------------------------------------------------------------
+ // 本板 EPROM 读写性能基准(MB85RS512T/SPI3 实测值), 作为评分 100 分基准。
+ // 其他型号 EPROM(含 I2C 接口)按同一四项指标相对本板归一化评分。
+ // 实测后如硬件/时钟变化, 只改这里四个基准常数即可。
+// ----------------------------------------------------------------------------
+#define EPROM_PERF_BASE_SEQ_WRITE_KBPS   1371U
+#define EPROM_PERF_BASE_SEQ_READ_KBPS     658U
+#define EPROM_PERF_BASE_RND_WRITE_OPS     61447U
+#define EPROM_PERF_BASE_RND_READ_OPS      54244U
+#define EPROM_TEST_LOOPS_DEFAULT          1000U
+#define EPROM_TEST_LOOPS_MAX              200000U
+// 实测值/基准值 -> 以0.1分为单位的评分(100.0分=1000)
+#define EPROM_PERF_SCORE10(meas, base)    ((uint32_t)(((uint64_t)(meas) * 1000ULL) / ((base) == 0U ? 1U : (uint64_t)(base))))
+
+uint8_t sPlcEpromTest(uint32_t loops){//EPROM 读写自测试(含长批量/边界/CRC回读校验 + 性能评分)
   uint32_t i, crcRead = 0, crcWrite = 0;
   uint32_t bk, remain;
   uint8_t rblock[256], wblock[256];
   static uint8_t bigbuf[2048];//长批量测试缓冲(静态,不占栈)
   uint32_t tempRead, tempWrite;
-  uint8_t res = 0;
+  uint8_t res = true;
+  uint8_t clearOk = true;
   uint32_t longLen;
   uint16_t j;
   uint32_t bndAdr[8] = {0};//边界地址表
   uint32_t bndNum = 0;
   uint32_t bndCnt;
+
+  //整段独占EPROM: 取锁后 sPLC/病历/其他任务的所有EPROM读写都会阻塞到重启,
+  //自检与末尾清空期间不会有外部读写穿插; 本函数结束时故意不释放锁。
+  epromLock();
 
   //1.字节填充写入0x55(全区)
   printf("%s,%d,%s:byte(8bit) start write 0x55\r\n", __FILE__, __LINE__, __func__);
@@ -299,107 +318,166 @@ uint8_t sPlcEpromTest(void){//EPROM 读写自测试(含长批量/边界/CRC回�
     }
   }
   printf("%s,%d,%s:random write pass!\r\n", __FILE__, __LINE__, __func__);
-  //11.读写性能基准测试(累计计时形成性能基准: 各类操作平均耗时+吞吐量)
-  printf("%s,%d,%s:perf benchmark start!\r\n", __FILE__, __LINE__, __func__);
+  //11.读写性能基准评分: 连续/随机 x 读/写四项; 本板实测性能=100分
+  printf("%s,%d,%s:perf benchmark start (loops=%u)!\r\n", __FILE__, __LINE__, __func__, (unsigned)loops);
   {
-    uint32_t t0, t1, loops, k, totalW, totalR, avgUs, thrKB;
-    //11.1 单字节顺序读写吞吐
-    loops = 1024;
-    if(loops > CONFIG_EPROM_SIZE){ loops = CONFIG_EPROM_SIZE; }
-    t0 = HAL_GetTick();
-    for(k = 0;k < loops;k ++){
-      tempWrite = (uint8_t)(k * 13 + 7);
-      epromWriteByte(k, (uint8_t*)&tempWrite);
+    uint32_t benchLoops, blk, k, addr, seqSpan, randSpan;
+    uint32_t cyc0, cycW, cycR, cycRW, cycRR;
+    uint32_t tick0, msW, msR, msRW, msRR;
+    uint64_t usW, usR, usRW, usRR;
+    uint32_t seqWKB, seqRKB, rndWOps, rndROps;
+    uint32_t scoreW, scoreR, scoreRW, scoreRR, scoreAll;
+    uint64_t bytes;
+    uint8_t okW, okR, okRW, okRR;
+
+    benchLoops = loops;
+    if(benchLoops == 0U) benchLoops = EPROM_TEST_LOOPS_DEFAULT;
+    if(benchLoops > EPROM_TEST_LOOPS_MAX) benchLoops = EPROM_TEST_LOOPS_MAX;
+    //连续测试块256B; 适配任意容量EPROM(含I2C), 只用通用epromRead/epromWrite
+    blk = 256U;
+    if(blk > CONFIG_EPROM_SIZE) blk = CONFIG_EPROM_SIZE;
+    if(blk < 4U) blk = 4U;
+    seqSpan = (CONFIG_EPROM_SIZE / blk) * blk;
+    if(seqSpan == 0U) seqSpan = blk;
+    randSpan = (CONFIG_EPROM_SIZE > 4U) ? (CONFIG_EPROM_SIZE - 3U) : 1U;
+    softDelayUs(1U);//确保DWT CYCCNT已启动
+
+    //11.1 连续写(256B块顺序写)
+    memset(wblock, 0x5A, sizeof(wblock));
+    okW = true;
+    tick0 = HAL_GetTick();
+    cyc0 = DWT->CYCCNT;
+    for(k = 0U; k < benchLoops; k++){
+      addr = (k * blk) % seqSpan;
+      if(epromWrite(addr, wblock, (uint16_t)blk) != HAL_OK){ okW = false; break; }
     }
-    t1 = HAL_GetTick();
-    totalW = (t1 >= t0) ? (t1 - t0) : 0;
-    t0 = HAL_GetTick();
-    for(k = 0;k < loops;k ++){
-      tempRead = 0;
-      epromReadByte(k, (uint8_t*)&tempRead);
+    msW = HAL_GetTick() - tick0;
+    cycW = DWT->CYCCNT - cyc0;
+    //11.2 连续读(同一区域顺序读)
+    memset(rblock, 0x00, sizeof(rblock));
+    okR = true;
+    tick0 = HAL_GetTick();
+    cyc0 = DWT->CYCCNT;
+    for(k = 0U; k < benchLoops; k++){
+      addr = (k * blk) % seqSpan;
+      if(epromRead(addr, rblock, (uint16_t)blk) != HAL_OK){ okR = false; break; }
     }
-    t1 = HAL_GetTick();
-    totalR = (t1 >= t0) ? (t1 - t0) : 0;
-    avgUs = (totalW * 1000UL) / loops;
-    thrKB = (loops * 1000UL) / ((totalW > 0) ? totalW : 1);
-    printf("%s,%d,%s:perf byte write %uB: %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)loops, (unsigned)totalW, (unsigned)avgUs, (unsigned)thrKB);
-    avgUs = (totalR * 1000UL) / loops;
-    thrKB = (loops * 1000UL) / ((totalR > 0) ? totalR : 1);
-    printf("%s,%d,%s:perf byte read %uB: %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)loops, (unsigned)totalR, (unsigned)avgUs, (unsigned)thrKB);
-    //11.2 64B块顺序读写吞吐
-    loops = 128;
-    if((loops * sizeof(wblock)) > CONFIG_EPROM_SIZE){ loops = CONFIG_EPROM_SIZE / sizeof(wblock); }
-    t0 = HAL_GetTick();
-    for(k = 0;k < loops;k ++){
-      memset(wblock, (uint8_t)(k & 0xFF), sizeof(wblock));
-      epromWrite((k * sizeof(wblock)), wblock, sizeof(wblock));
-    }
-    t1 = HAL_GetTick();
-    totalW = (t1 >= t0) ? (t1 - t0) : 0;
-    t0 = HAL_GetTick();
-    for(k = 0;k < loops;k ++){
-      memset(rblock, 0x00, sizeof(rblock));
-      epromRead((k * sizeof(wblock)), rblock, sizeof(wblock));
-    }
-    t1 = HAL_GetTick();
-    totalR = (t1 >= t0) ? (t1 - t0) : 0;
-    avgUs = (totalW * 1000UL) / (loops * sizeof(wblock));
-    thrKB = ((loops * sizeof(wblock)) * 1000UL) / ((totalW > 0) ? totalW : 1);
-    printf("%s,%d,%s:perf 64B-block write %uB(%u blk): %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)(loops * sizeof(wblock)), (unsigned)loops, (unsigned)totalW, (unsigned)avgUs, (unsigned)thrKB);
-    avgUs = (totalR * 1000UL) / (loops * sizeof(wblock));
-    thrKB = ((loops * sizeof(wblock)) * 1000UL) / ((totalR > 0) ? totalR : 1);
-    printf("%s,%d,%s:perf 64B-block read %uB(%u blk): %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)(loops * sizeof(wblock)), (unsigned)loops, (unsigned)totalR, (unsigned)avgUs, (unsigned)thrKB);
-    //11.3 2048B长批量读写吞吐(直击NVFSAVE全量保存场景)
-    loops = 8;
-    if((loops * 2048) > CONFIG_EPROM_SIZE){ loops = CONFIG_EPROM_SIZE / 2048; }
-    if(loops > 0){
-      t0 = HAL_GetTick();
-      for(k = 0;k < loops;k ++){
-        memset(bigbuf, (uint8_t)(k & 0xFF), 2048);
-        epromWrite((k * 2048), bigbuf, 2048);
-      }
-      t1 = HAL_GetTick();
-      totalW = (t1 >= t0) ? (t1 - t0) : 0;
-      t0 = HAL_GetTick();
-      for(k = 0;k < loops;k ++){
-        memset(bigbuf, 0x00, 2048);
-        epromRead((k * 2048), bigbuf, 2048);
-      }
-      t1 = HAL_GetTick();
-      totalR = (t1 >= t0) ? (t1 - t0) : 0;
-      avgUs = (totalW * 1000UL) / (loops * 2048);
-      thrKB = ((loops * 2048) * 1000UL) / ((totalW > 0) ? totalW : 1);
-      printf("%s,%d,%s:perf 2048B-bulk write %uB(%u blk): %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)(loops * 2048), (unsigned)loops, (unsigned)totalW, (unsigned)avgUs, (unsigned)thrKB);
-      avgUs = (totalR * 1000UL) / (loops * 2048);
-      thrKB = ((loops * 2048) * 1000UL) / ((totalR > 0) ? totalR : 1);
-      printf("%s,%d,%s:perf 2048B-bulk read %uB(%u blk): %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)(loops * 2048), (unsigned)loops, (unsigned)totalR, (unsigned)avgUs, (unsigned)thrKB);
-    }
-    //11.4 随机4B读写吞吐(寻址开销+读写)
-    loops = 1000;
-    t0 = HAL_GetTick();
-    for(k = 0;k < loops;k ++){
+    msR = HAL_GetTick() - tick0;
+    cycR = DWT->CYCCNT - cyc0;
+    //11.3 随机写(4B随机地址)
+    okRW = true;
+    tick0 = HAL_GetTick();
+    cyc0 = DWT->CYCCNT;
+    for(k = 0U; k < benchLoops; k++){
       HAL_RNG_GenerateRandomNumber(&hrng, &bk);
-      bk = bk % (CONFIG_EPROM_SIZE - 4);
+      addr = bk % randSpan;
       tempWrite = HAL_RNG_GetRandomNumber(&hrng);
-      epromWrite(bk, (uint8_t*)&tempWrite, 4);
+      if(epromWrite(addr, (uint8_t*)&tempWrite, 4) != HAL_OK){ okRW = false; break; }
     }
-    t1 = HAL_GetTick();
-    totalW = (t1 >= t0) ? (t1 - t0) : 0;
-    t0 = HAL_GetTick();
-    for(k = 0;k < loops;k ++){
+    msRW = HAL_GetTick() - tick0;
+    cycRW = DWT->CYCCNT - cyc0;
+    //11.4 随机读(4B随机地址)
+    okRR = true;
+    tick0 = HAL_GetTick();
+    cyc0 = DWT->CYCCNT;
+    for(k = 0U; k < benchLoops; k++){
       HAL_RNG_GenerateRandomNumber(&hrng, &bk);
-      bk = bk % (CONFIG_EPROM_SIZE - 4);
-      epromRead(bk, (uint8_t*)&tempRead, 4);
+      addr = bk % randSpan;
+      if(epromRead(addr, (uint8_t*)&tempRead, 4) != HAL_OK){ okRR = false; break; }
     }
-    t1 = HAL_GetTick();
-    totalR = (t1 >= t0) ? (t1 - t0) : 0;
-    avgUs = (totalW * 1000UL) / (loops * 4);
-    thrKB = ((loops * 4) * 1000UL) / ((totalW > 0) ? totalW : 1);
-    printf("%s,%d,%s:perf random-4B write %u ops: %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)loops, (unsigned)totalW, (unsigned)avgUs, (unsigned)thrKB);
-    avgUs = (totalR * 1000UL) / (loops * 4);
-    thrKB = ((loops * 4) * 1000UL) / ((totalR > 0) ? totalR : 1);
-    printf("%s,%d,%s:perf random-4B read %u ops: %ums avg=%uus/B thr=%uKB/s\r\n", __FILE__, __LINE__, __func__, (unsigned)loops, (unsigned)totalR, (unsigned)avgUs, (unsigned)thrKB);
+    msRR = HAL_GetTick() - tick0;
+    cycRR = DWT->CYCCNT - cyc0;
+
+    //DWT在168MHz下约25.6s回绕一次: 耗时超过阈值且周期折算明显小于tick时改用tick(慢速I2C/大规模循环)
+    if(msW >= 26U && (((uint64_t)cycW * 1000ULL) / SystemCoreClock < (uint64_t)msW / 2U)){
+      usW = (uint64_t)msW * 1000ULL;
+    }
+    else{
+      usW = ((uint64_t)cycW * 1000000ULL) / SystemCoreClock;
+    }
+    if(msR >= 26U && (((uint64_t)cycR * 1000ULL) / SystemCoreClock < (uint64_t)msR / 2U)){
+      usR = (uint64_t)msR * 1000ULL;
+    }
+    else{
+      usR = ((uint64_t)cycR * 1000000ULL) / SystemCoreClock;
+    }
+    if(msRW >= 26U && (((uint64_t)cycRW * 1000ULL) / SystemCoreClock < (uint64_t)msRW / 2U)){
+      usRW = (uint64_t)msRW * 1000ULL;
+    }
+    else{
+      usRW = ((uint64_t)cycRW * 1000000ULL) / SystemCoreClock;
+    }
+    if(msRR >= 26U && (((uint64_t)cycRR * 1000ULL) / SystemCoreClock < (uint64_t)msRR / 2U)){
+      usRR = (uint64_t)msRR * 1000ULL;
+    }
+    else{
+      usRR = ((uint64_t)cycRR * 1000000ULL) / SystemCoreClock;
+    }
+    if(usW == 0U){ usW = 1U; }
+    if(usR == 0U){ usR = 1U; }
+    if(usRW == 0U){ usRW = 1U; }
+    if(usRR == 0U){ usRR = 1U; }
+    bytes = (uint64_t)benchLoops * blk;
+    seqWKB = (uint32_t)((bytes * 1000000ULL) / ((uint64_t)1024U * usW));
+    seqRKB = (uint32_t)((bytes * 1000000ULL) / ((uint64_t)1024U * usR));
+    rndWOps = (uint32_t)(((uint64_t)benchLoops * 1000000ULL) / usRW);
+    rndROps = (uint32_t)(((uint64_t)benchLoops * 1000000ULL) / usRR);
+
+    scoreW = okW ? EPROM_PERF_SCORE10(seqWKB, EPROM_PERF_BASE_SEQ_WRITE_KBPS) : 0U;
+    scoreR = okR ? EPROM_PERF_SCORE10(seqRKB, EPROM_PERF_BASE_SEQ_READ_KBPS) : 0U;
+    scoreRW = okRW ? EPROM_PERF_SCORE10(rndWOps, EPROM_PERF_BASE_RND_WRITE_OPS) : 0U;
+    scoreRR = okRR ? EPROM_PERF_SCORE10(rndROps, EPROM_PERF_BASE_RND_READ_OPS) : 0U;
+    if(scoreW > 9999U){ scoreW = 9999U; }
+    if(scoreR > 9999U){ scoreR = 9999U; }
+    if(scoreRW > 9999U){ scoreRW = 9999U; }
+    if(scoreRR > 9999U){ scoreRR = 9999U; }
+    scoreAll = (scoreW + scoreR + scoreRW + scoreRR) / 4U;
+
+    printf("%s,%d,%s:perf seq-write %uB/%u blk: %uKB/s score=%u.%u\r\n", __FILE__, __LINE__, __func__, (unsigned)(benchLoops * blk), (unsigned)benchLoops, (unsigned)seqWKB, (unsigned)(scoreW / 10U), (unsigned)(scoreW % 10U));
+    printf("%s,%d,%s:perf seq-read  %uB/%u blk: %uKB/s score=%u.%u\r\n", __FILE__, __LINE__, __func__, (unsigned)(benchLoops * blk), (unsigned)benchLoops, (unsigned)seqRKB, (unsigned)(scoreR / 10U), (unsigned)(scoreR % 10U));
+    printf("%s,%d,%s:perf rnd-write %u ops: %u ops/s score=%u.%u\r\n", __FILE__, __LINE__, __func__, (unsigned)benchLoops, (unsigned)rndWOps, (unsigned)(scoreRW / 10U), (unsigned)(scoreRW % 10U));
+    printf("%s,%d,%s:perf rnd-read  %u ops: %u ops/s score=%u.%u\r\n", __FILE__, __LINE__, __func__, (unsigned)benchLoops, (unsigned)rndROps, (unsigned)(scoreRR / 10U), (unsigned)(scoreRR % 10U));
+    printf("%s,%d,%s:perf total score=%u.%u (seqW=%u.%u seqR=%u.%u rndW=%u.%u rndR=%u.%u, 100=this board)\r\n", __FILE__, __LINE__, __func__, (unsigned)(scoreAll / 10U), (unsigned)(scoreAll % 10U), (unsigned)(scoreW / 10U), (unsigned)(scoreW % 10U), (unsigned)(scoreR / 10U), (unsigned)(scoreR % 10U), (unsigned)(scoreRW / 10U), (unsigned)(scoreRW % 10U), (unsigned)(scoreRR / 10U), (unsigned)(scoreRR % 10U));
+    if(okW == false){ printf("%s,%d,%s:perf seq-write aborted on I/O error!\r\n", __FILE__, __LINE__, __func__); res = false; }
+    if(okR == false){ printf("%s,%d,%s:perf seq-read aborted on I/O error!\r\n", __FILE__, __LINE__, __func__); res = false; }
+    if(okRW == false){ printf("%s,%d,%s:perf rnd-write aborted on I/O error!\r\n", __FILE__, __LINE__, __func__); res = false; }
+    if(okRR == false){ printf("%s,%d,%s:perf rnd-read aborted on I/O error!\r\n", __FILE__, __LINE__, __func__); res = false; }
   }
   printf("%s,%d,%s:perf benchmark done!\r\n", __FILE__, __LINE__, __func__);
+  //12.测试结束后整片清空EPROM(0xFF->0x00->回读确认), 使设备回到已知空片状态
+  printf("%s,%d,%s:EPROM test done, clearing entire EPROM...\r\n", __FILE__, __LINE__, __func__);
+  clearEprom(CLEAR_EPROM_ALL);
+  for(i = 0U; i < CONFIG_EPROM_SIZE;){
+    longLen = CONFIG_EPROM_SIZE - i;
+    if(longLen > 2048U){
+      longLen = 2048U;
+    }
+    memset(bigbuf, 0xFF, longLen);
+    if(epromRead(i, bigbuf, (uint16_t)longLen) != HAL_OK){
+      printf("%s,%d,%s:clear verify read fail at 0x%08X!\r\n", __FILE__, __LINE__, __func__, (unsigned)i);
+      clearOk = false;
+      break;
+    }
+    for(j = 0U; j < longLen; j++){
+      if(bigbuf[j] != 0x00U){
+        printf("%s,%d,%s:clear verify fail at 0x%08X got=0x%02X!\r\n", __FILE__, __LINE__, __func__, (unsigned)(i + j), (unsigned)bigbuf[j]);
+        clearOk = false;
+        break;
+      }
+    }
+    if(clearOk == false){
+      break;
+    }
+    i += longLen;
+  }
+  if(clearOk != false){
+    printf("%s,%d,%s:EPROM cleared to 0x00, reboot required!\r\n", __FILE__, __LINE__, __func__);
+  }
+  else{
+    printf("%s,%d,%s:EPROM clear verify FAIL!\r\n", __FILE__, __LINE__, __func__);
+    res = false;
+  }
+  //注意: 本函数故意不释放EPROM独占锁; 清空后的内容不会再被sPLC/其他任务写回,
+  //必须重启设备重新初始化NVRAM/配置/病历缓存。
   return res;
 }
