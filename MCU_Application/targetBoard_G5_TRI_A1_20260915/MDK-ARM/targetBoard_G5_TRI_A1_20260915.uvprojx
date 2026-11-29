@@ -2858,6 +2858,11 @@
               <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcCli.c</FilePath>
             </File>
             <File>
+              <FileName>sPlcDisk.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcDisk.c</FilePath>
+            </File>
+            <File>
               <FileName>sPlcTerm.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcTerm.c</FilePath>

@@ -11,6 +11,9 @@
 #include "dac.h"
 #include "tim.h"
 
+// 板级 U 盘(USBH MSC + FatFs) CLI 命令注册(实现在 sPlcDisk.c)
+extern void CliDiskInit(void);
+
 // 中断->任务字符队列与单字节接收缓冲(由 HAL 写入)
 static QueueHandle_t s_cliRxQueue = NULL;
 static uint8_t s_cliUartRxDat;
@@ -130,6 +133,9 @@ void CliPortInit(void){
   for(i = 0; i < cnt; i++){
     CliRegisterCommand(&s_cliCommands[i]);
   }
+
+  // 注册 U 盘磁盘操作命令(dir/cd/pwd/type/copy/del/ren/mkdir/rmdir/disk)
+  CliDiskInit();
 
   // 启动首次中断接收(USART3 已在 main 阶段完成初始化)
   s_cliUartRxDat = 0;
