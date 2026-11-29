@@ -673,14 +673,30 @@ static void prvBootShowStatus(char *pcWriteBuffer, size_t xWriteBufferLen){
   uint32_t ulBackupCrc;
   uint8_t ucVerMain;
   uint8_t ucVerMinor;
+  char pcGit[BOOTLOAD_GIT_VERSION_SIZE];
   char pcError[80];
+  size_t i;
+  uint8_t ucChar;
+
+  // 读取 bootloader 固定地址的 Git 版本字符串, 非可打印/0xFF 即视为未写入
+  for(i = 0U; i < (sizeof(pcGit) - 1U); i++){
+    ucChar = *((volatile uint8_t *)(BOOTLOAD_GIT_VERSION_ADDRESS + i));
+    if((ucChar == 0U) || (ucChar == 0xFFU) || (ucChar < 0x20U) || (ucChar > 0x7EU)){
+      break;
+    }
+    pcGit[i] = (char)ucChar;
+  }
+  pcGit[i] = 0;
+  if(i == 0U){
+    (void)snprintf(pcGit, sizeof(pcGit), "unknown");
+  }
 
   ulCrc = prvBootCurrentCrc();
   ucVerMain = *((volatile uint8_t *)BOOTLOAD_MAIN_ADDRESS);
   ucVerMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
   xUsed = prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
-                     "Bootloader: crc=%08lX ver=%c.%c size=%luB\r\n",
-                     (unsigned long)ulCrc, (int)ucVerMain, (int)ucVerMinor,
+                     "Bootloader: crc=%08lX ver=%c.%c git=%s size=%luB\r\n",
+                     (unsigned long)ulCrc, (int)ucVerMain, (int)ucVerMinor, pcGit,
                      (unsigned long)BOOTLOADER_FLASH_SIZE);
 
   if(sPlcDiskPortPresent() == 0U){

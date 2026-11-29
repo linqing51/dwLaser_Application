@@ -2,8 +2,8 @@
 ; *** Scatter-Loading Description File - custom for bootloader ***
 ; *************************************************************
 
-LR_IROM1 0x08000000 0x0000FFFC  {
-  ER_IROM1 0x08000000 0x0000FFFC  {
+LR_IROM1 0x08000000 0x0000FE00  {
+  ER_IROM1 0x08000000 0x0000FE00  {
    *.o (RESET, +First)
    *(InRoot$$Sections)
    .ANY (+RO)
@@ -11,6 +11,11 @@ LR_IROM1 0x08000000 0x0000FFFC  {
   }
   RW_IRAM1 0x20000000 0x0001C000  {
    .ANY (+RW +ZI)
+  }
+}
+LR_GITVER 0x0800FE00 0x00000100  {
+  ER_GITVER 0x0800FE00 0x00000100  {
+   bootloader.o(.ARM.__AT_0x0800FE00)
   }
 }
 LR_VER 0x0800FFFC 0x00000004  {

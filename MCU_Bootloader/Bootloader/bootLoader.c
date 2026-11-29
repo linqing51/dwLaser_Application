@@ -4,6 +4,7 @@
 // 请以 UTF-8 编码保存, 并在文件头保留本注释。
 // ----------------------------------------------------------------------------
 #include "bootLoader.h"
+#include "version_generated.h"//构建前由gen_version.py生成的Git版本信息
 #include "usb_host.h"
 #include "term.h"
 // ----------------------------------------------------------------------------
@@ -80,6 +81,7 @@ uint8_t RAM_Buf[BUFFER_SIZE] = {0x00};//文件读写缓冲
 // ----------------------------------------------------------------------------
 const char BootLoadMainVer __attribute__((at(BOOTLOAD_MAIN_ADDRESS)))  = '2';
 const char BootLoadMinorVer __attribute__((at(BOOTLOAD_MINOR_ADDRESS))) = '4';
+const char BootLoadGitVer[BOOTLOAD_GIT_VERSION_SIZE] __attribute__((at(BOOTLOAD_GIT_VERSION_ADDRESS))) = FW_VERSION_GIT;//Git版本: 构建号-g短哈希[-dirty]
 const char BoardVendor __attribute__((at(BOOTLOAD_BOARD_VENDOR)))       = 0x10;
 const char LaserVendor __attribute__((at(BOOTLOAD_LASER_VENDOR)))       = 0xA0;
 // ----------------------------------------------------------------------------
@@ -357,6 +359,7 @@ void bootLoadProcess(void){//bootload 执行程序
         printf("Bootloader:Read eprom LCD FW CRC32 fail!\n");
       }
       printf("Bootloader:Version->%c.%c\n", BootLoadMainVer, BootLoadMinorVer);
+      printf("Bootloader:GitVersion->%s\n", BootLoadGitVer);
       printf("Bootloader:Board Vendor:0x%02X, Laser Vendor:0x%02X\n", BoardVendor, LaserVendor);
       printf("Bootloader:Build->%s:%s\n", __DATE__, __TIME__);
       printf("Bootloader:Bootload Start  :0x%08X,End:0x%08X,Size:0x%08X\n", BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_END_ADDRESS, BOOTLOADER_FLASH_SIZE);

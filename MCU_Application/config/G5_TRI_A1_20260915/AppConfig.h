@@ -65,6 +65,8 @@ extern "C" {
 #define BOOTLOAD_BOARD_VENDOR  0x0800FFFD //主板识别码
 #define BOOTLOAD_MAIN_ADDRESS  0x0800FFFE //主版本标识地址
 #define BOOTLOAD_MINOR_ADDRESS 0x0800FFFF //次版本标识地址
+#define BOOTLOAD_GIT_VERSION_ADDRESS 0x0800FE00 //Bootloader Git版本字符串地址
+#define BOOTLOAD_GIT_VERSION_SIZE   48          //Git版本字符串预留字节
 #define STM32_UNIQUE_ID_SIZE   12 //MCU序列号  8*12=96Bit
 #define DEVID_H                '1' //设备ID
 #define DEVID_L                'D' //设备ID
