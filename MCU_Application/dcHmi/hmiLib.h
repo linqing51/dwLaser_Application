@@ -22,6 +22,7 @@ extern void hmiRequestReset(void);//只置位复位请求, 由主循环串行发
 extern void hmiProcessResetRequest(void);//主循环消费复位请求
 extern uint32_t hmiUartGetTxDropCount(void);//发送环形缓冲满丢弃计数
 extern uint32_t hmiUartGetTxErrorCount(void);//GDDC发送DMA错误计数
+extern void hmiUartClearTxStats(void);//清零上述发送统计
 // ***************************************************************************
 #ifdef __cplusplus
 }

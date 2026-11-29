@@ -48,6 +48,8 @@ static BaseType_t prvResetMcuCommand(char *pcWriteBuffer, size_t xWriteBufferLen
                                      const char *pcCommandString);
 static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString);
+static BaseType_t prvHmiTxStatCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString);
 static BaseType_t prvBootUpdateCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                        const char *pcCommandString);
 static void prvResetMcuTimerCallback(TimerHandle_t xTimer);
@@ -83,6 +85,12 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "\r\nreset_hmi:\r\n Queues the GDDC HMI reboot request\r\n",
     prvResetHmiCommand,
     0
+  },
+  {
+    "hmi_txstat",
+    "\r\nhmi_txstat [clear]:\r\n Shows HMI USART1 TX ring drop and DMA error counts; clear resets both\r\n",
+    prvHmiTxStatCommand,
+    -1
   },
   {
     "boot_update",
@@ -316,6 +324,38 @@ static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   hmiRequestReset();
   snprintf(pcWriteBuffer, xWriteBufferLen,
            "HMI reboot request queued (EE 07 35 5A 53 A5).\r\n");
+  return pdFALSE;
+}
+
+// hmi_txstat: 读取HMI发送环形缓冲丢弃与DMA/HAL发送错误计数; clear 清零便于复测
+static BaseType_t prvHmiTxStatCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  const char *pcParam;
+  BaseType_t xParamLen = 0;
+  uint32_t ulDrop;
+  uint32_t ulErr;
+
+  pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xParamLen);
+  ulDrop = hmiUartGetTxDropCount();
+  ulErr = hmiUartGetTxErrorCount();
+
+  if(pcParam == NULL){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "HMI TX STAT drop=%lu err=%lu\r\n",
+             (unsigned long)ulDrop, (unsigned long)ulErr);
+    return pdFALSE;
+  }
+
+  if((xParamLen == 5) && (strncmp(pcParam, "clear", 5) == 0)){
+    hmiUartClearTxStats();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "HMI TX stats cleared (drop=%lu err=%lu before).\r\n",
+             (unsigned long)ulDrop, (unsigned long)ulErr);
+    return pdFALSE;
+  }
+
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "hmi_txstat: unknown option, use clear\r\n");
   return pdFALSE;
 }
 

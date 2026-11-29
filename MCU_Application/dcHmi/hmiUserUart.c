@@ -157,6 +157,17 @@ uint32_t hmiUartGetTxErrorCount(void){
 #endif
 }
 
+void hmiUartClearTxStats(void){
+#if defined(CONFIG_GDDC_UART_TX_DMA_ENABLE) && (CONFIG_GDDC_UART_TX_DMA_ENABLE)
+  uint32_t primask = __get_PRIMASK();
+
+  __disable_irq();
+  s_hmiTxDropCount = 0U;
+  s_hmiTxErrorCount = 0U;
+  __set_PRIMASK(primask);
+#endif
+}
+
 #if defined(CONFIG_GDDC_UART_TX_DMA_ENABLE) && (CONFIG_GDDC_UART_TX_DMA_ENABLE)
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart){
   if(huart->Instance == CONFIG_GDDC_UART_INSTANCE){
