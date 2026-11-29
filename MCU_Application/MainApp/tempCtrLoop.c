@@ -77,6 +77,8 @@ void tempControlLoop(void){//温度风扇控制循环
   ftmp1 = !ftmp1;
   //温控执行 激光等待发射及错误状态启动温控
   if(LDP(SPCOIL_PS250MS)){//1秒间隔
+    fanTachSample();
+    NVRAM0[EM_FAN0_GET_SPEED] = (int16_t)getFanRpm(FAN_CH0);//同步诊断页实际转速
     if(LD(R_TEMP_FAULT)){//温度异常无条件打开风扇
         NVRAM0[EM_FAN0_SET_SPEED] = 100;
     }
@@ -90,9 +92,8 @@ void tempControlLoop(void){//温度风扇控制循环
       AutoFan6.current_temp = ((float32_t)NVRAM0[EM_HWATER_TEMP] / 10.0F);//关联温度->热水温度
       AutoFan7.current_temp = ((float32_t)NVRAM0[EM_HDC1080_TEMP] / 10.0F);//关联温度->板载传感器温度
 
-      fanTachSample();
 #if CONFIG_FAN_CLOSED_LOOP
-      uint16_t fanRpm0 = getFanRpm(FAN_CH0);
+      uint16_t fanRpm0 = (uint16_t)NVRAM0[EM_FAN0_GET_SPEED];
       uint8_t fanTachValid = 1;
       uint32_t nowTick = HAL_GetTick();
       if(fanRpm0 > 0){
