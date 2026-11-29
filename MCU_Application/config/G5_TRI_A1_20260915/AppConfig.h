@@ -125,6 +125,10 @@ extern "C" {
 #define APP_CONFIG_WFSW_PORT   hUsbHostHS
 #define CONFIG_FSWITCH_USB_VID 0x16C0
 #define CONFIG_FSWITCH_USB_PID 0x05E2
+//Experimental: USB wireless foot switch custom HID class (ST USB library untouched), 1=enable, 0=disable
+#define CONFIG_WFSWITCH_EXPERIMENTAL 1
+#define CONFIG_WFSWITCH_KEY_USAGE_C  0x06 //HID keyboard usage: C
+#define CONFIG_WFSWITCH_KEY_USAGE_1  0x1E //HID keyboard usage: 1, legacy adapter
 // ***************************************************************************
 //定义分类方案个数
 #define CONFIG_PHLEBOLOGY_SIZE   3

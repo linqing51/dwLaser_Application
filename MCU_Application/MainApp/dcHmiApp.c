@@ -3218,7 +3218,9 @@ static void powerManagementLoop(void){//电源管理轮询程序
 void dcHmiLoop(void){//HMI轮训程序
   uint8_t tmp8;
   powerManagementLoop();
-  //wfswLoop(&APP_CONFIG_WFSW_PORT);
+#if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
+  wfswLoop(&APP_CONFIG_WFSW_PORT);//试验性USB无线脚踏
+#endif
   speakerLoop();
   statusLoop();
   tempControlLoop();

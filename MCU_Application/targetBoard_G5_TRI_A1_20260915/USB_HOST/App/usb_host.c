@@ -65,7 +65,9 @@ static void USBH_UserProcess2(USBH_HandleTypeDef *phost, uint8_t id);
  * -- Insert your external function declaration here --
  */
 /* USER CODE BEGIN 1 */
-
+#if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
+extern void USBH_WfswInstall(void);//experimental WFSW: override HID class callbacks at runtime
+#endif
 /* USER CODE END 1 */
 
 /**
@@ -75,7 +77,9 @@ static void USBH_UserProcess2(USBH_HandleTypeDef *phost, uint8_t id);
 void MX_USB_HOST_Init(void)
 {
   /* USER CODE BEGIN USB_HOST_Init_PreTreatment */
-
+#if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
+  USBH_WfswInstall();
+#endif
   /* USER CODE END USB_HOST_Init_PreTreatment */
 
   /* Init host Library, add supported class and start the library. */
