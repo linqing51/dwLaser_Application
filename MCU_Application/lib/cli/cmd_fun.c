@@ -485,13 +485,16 @@ static UBaseType_t uxParameterNumber = 0;
 
 
 static BaseType_t prvSystemInfoCommand( char * pcWriteBuffer, size_t xWriteBufferLen, const char * pcCommandString ) {
+    // SystemCoreClock 由 HAL_RCC_ClockConfig() 按实际 PLL/分频结果更新, 不写死频点
+    extern uint32_t SystemCoreClock;
     const char * const pcSystemInfo = "FreeRTOS Version: V202212.00\r\n"
-                                      "System Uptime: %d seconds\r\n"
-                                      "CPU Frequency: 100 MHz\r\n";
-    uint32_t ulUptimeSeconds = xTaskGetTickCount() / configTICK_RATE_HZ;
+                                      "System Uptime: %lu seconds\r\n"
+                                      "CPU Frequency: %lu MHz\r\n";
+    uint32_t ulUptimeSeconds = (uint32_t)(xTaskGetTickCount() / configTICK_RATE_HZ);
+    uint32_t ulCpuMhz = SystemCoreClock / 1000000UL;
 
     // 输出系统信息
-    sprintf(pcWriteBuffer, pcSystemInfo, ulUptimeSeconds);
+    sprintf(pcWriteBuffer, pcSystemInfo, (unsigned long)ulUptimeSeconds, (unsigned long)ulCpuMhz);
 
     return pdFALSE;
 }
