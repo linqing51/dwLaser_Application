@@ -37,6 +37,7 @@
  //
  // ****************************************************************************
 #include "cmd_fun.h"
+#include "cli_console.h"
 
 
 
@@ -110,10 +111,10 @@ static const CLI_Command_Definition_t CLI_Definition_All[] = {
 // //a table that gives information on each task in the system.
 //static const CLI_Command_Definition_t xTaskStats =
 //{
-// "tasklist", /* The command string to type. */
+// "tasklist", The command string to type.
 // "\r\ntasklist:\r\n Displays a table showing the state of each FreeRTOS task\r\n",
-// prvTaskStatsCommand, /* The function to run. */
-// 0 /* No parameters are expected. */
+// prvTaskStatsCommand, The function to run.
+// 0 No parameters are expected.
 //};
 
 // Structure that defines the "echo_3_parameters" command line command.  This
@@ -123,8 +124,8 @@ static const CLI_Command_Definition_t CLI_Definition_All[] = {
 //{
 // "echo-3-parameters",
 // "\r\necho <param1> <param2> <param3>:\r\n Expects three parameters, echos each in turn\r\n",
-// prvThreeParameterEchoCommand, /* The function to run. */
-// 3 /* Three parameters are expected, which can take any value. */
+// prvThreeParameterEchoCommand, The function to run.
+// 3 Three parameters are expected, which can take any value.
 //};
 
 // Structure that defines the "echo_parameters" command line command.  This
@@ -134,44 +135,44 @@ static const CLI_Command_Definition_t CLI_Definition_All[] = {
 //{
 // "echo-parameters",
 // "\r\necho-parameters <...>:\r\n Take variable number of parameters, echos each in turn\r\n",
-// prvParameterEchoCommand, /* The function to run. */
-// -1 /* The user can enter any number of commands. */
+// prvParameterEchoCommand, The function to run.
+// -1 The user can enter any number of commands.
 //};
 
 //#if( configGENERATE_RUN_TIME_STATS == 1 )
-// /* Structure that defines the "run-time-stats" command line command.   This
-// generates a table that shows how much run time each task has */
+// Structure that defines the "run-time-stats" command line command.   This
+// generates a table that shows how much run time each task has
 // static const CLI_Command_Definition_t xRunTimeStats =
 // {
-// "run-time-stats", /* The command string to type. */
+// "run-time-stats", The command string to type.
 // "\r\nrun-time-stats:\r\n Displays a table showing how much processing time each FreeRTOS task has used\r\n",
-// prvRunTimeStatsCommand, /* The function to run. */
-// 0 /* No parameters are expected. */
+// prvRunTimeStatsCommand, The function to run.
+// 0 No parameters are expected.
 // };
-//#endif /* configGENERATE_RUN_TIME_STATS */
+//#endif configGENERATE_RUN_TIME_STATS
 
 //#if( configINCLUDE_QUERY_HEAP_COMMAND == 1 )
-// /* Structure that defines the "query_heap" command line command. */
+// Structure that defines the "query_heap" command line command.
 // static const CLI_Command_Definition_t xQueryHeap =
 // {
 // "query-heap",
 // "\r\nquery-heap:\r\n Displays the free heap space, and minimum ever free heap space.\r\n",
-// prvQueryHeapCommand, /* The function to run. */
-// 0 /* The user can enter any number of commands. */
+// prvQueryHeapCommand, The function to run.
+// 0 The user can enter any number of commands.
 // };
-//#endif /* configQUERY_HEAP_COMMAND */
+//#endif configQUERY_HEAP_COMMAND
 
 //#if configINCLUDE_TRACE_RELATED_CLI_COMMANDS == 1
-// /* Structure that defines the "trace" command line command.  This takes a single
-// parameter, which can be either "start" or "stop". */
+// Structure that defines the "trace" command line command.  This takes a single
+// parameter, which can be either "start" or "stop".
 // static const CLI_Command_Definition_t xStartStopTrace =
 // {
 // "trace",
 // "\r\ntrace [start | stop]:\r\n Starts or stops a trace recording for viewing in FreeRTOS+Trace\r\n",
-// prvStartStopTraceCommand, /* The function to run. */
-// 1 /* One parameter is expected.  Valid values are "start" and "stop". */
+// prvStartStopTraceCommand, The function to run.
+// 1 One parameter is expected.  Valid values are "start" and "stop".
 // };
-//#endif /* configINCLUDE_TRACE_RELATED_CLI_COMMANDS */
+//#endif configINCLUDE_TRACE_RELATED_CLI_COMMANDS
 
 // -----------------------------------------------------------
 
@@ -180,7 +181,8 @@ void CMD_Init(void) {
   size_t i;
 
   for (i = 0; i < cnt; i++) {
-    FreeRTOS_CLIRegisterCommand(&CLI_Definition_All[i]);
+    // 经控制台注册入口登记, 使命令名参与 Tab 补全
+    CliRegisterCommand(&CLI_Definition_All[i]);
   }
 }
 
@@ -188,7 +190,7 @@ void CMD_Init(void) {
 
 //void vRegisterSampleCLICommands( void )
 //{
-// /* Register all the command line commands defined immediately above. */
+// Register all the command line commands defined immediately above.
 // FreeRTOS_CLIRegisterCommand( &xTaskStats );
 // FreeRTOS_CLIRegisterCommand( &xThreeParameterEcho );
 // FreeRTOS_CLIRegisterCommand( &xParameterEcho );

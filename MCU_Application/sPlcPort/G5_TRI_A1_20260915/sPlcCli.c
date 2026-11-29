@@ -2,6 +2,7 @@
 // 职责: 调试串口(CONFIG_DEBUG_UART)中断接收、字符队列、板级命令
 // 本文件直接依赖 HAL 与板级配置, 是唯一与硬件耦合的 CLI 模块
 #include "cliPort.h"
+#include "cli_console.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
@@ -125,9 +126,9 @@ void CliPortInit(void){
   s_cliRxQueue = xQueueCreate(CONFIG_CLI_RX_QUEUE_LEN, sizeof(char));
   configASSERT(s_cliRxQueue);
 
-  // 注册全部板级命令
+  // 注册全部板级命令(经控制台注册入口登记, 使命令名参与 Tab 补全)
   for(i = 0; i < cnt; i++){
-    (void)FreeRTOS_CLIRegisterCommand(&s_cliCommands[i]);
+    CliRegisterCommand(&s_cliCommands[i]);
   }
 
   // 启动首次中断接收(USART3 已在 main 阶段完成初始化)

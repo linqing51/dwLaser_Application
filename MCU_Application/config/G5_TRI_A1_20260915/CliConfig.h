@@ -22,6 +22,12 @@
 // 启用 trace 命令(本工程未集成 Percepio, port 层提供状态桩, 见 sPlcCli.c)
 #define configINCLUDE_TRACE_RELATED_CLI_COMMANDS 1
 
+// 命令行历史深度(控制台任务按上下方向键可翻阅的最近命令条数)
+#define CONFIG_CLI_HISTORY_DEPTH                 8
+
+// Tab 命令补全表容量(通用命令 + 板级命令总数上限, 超出的命令不参与补全)
+#define CONFIG_CLI_CMD_TABLE_SIZE                32
+
 // run-time-stats 统计时钟 port 函数(在 sPlcCli.c 实现)
 void vCliPortInitRunTimeStatsTimer(void);
 uint32_t ulCliPortGetRunTimeCounter(void);
