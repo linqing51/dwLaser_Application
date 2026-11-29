@@ -46,6 +46,7 @@
 #include "sPlc.h"
 extern void sPlcTimerIsr(void);
 extern void sPlcLaserTimerIsr(void);
+extern void sPlcIrqPriorityInit(void);
 
 /* USER CODE END Includes */
 
@@ -135,6 +136,7 @@ int main(void)
   MX_MBEDTLS_Init();
   /* USER CODE BEGIN 2 */
   treatmentPvdInit();
+  sPlcIrqPriorityInit();//统一覆盖外设中断优先级, 见 sPlcMisc.c
   /* USER CODE END 2 */
 
   /* Init scheduler */

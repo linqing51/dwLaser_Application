@@ -23,7 +23,7 @@
 #include "usbh_platform.h"
 
 /* USER CODE BEGIN Includes */
-
+#include "myConfig.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -90,7 +90,7 @@ void HAL_HCD_MspInit(HCD_HandleTypeDef* hcdHandle)
     HAL_NVIC_SetPriority(OTG_FS_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(OTG_FS_IRQn);
   /* USER CODE BEGIN USB_OTG_FS_MspInit 1 */
-
+    HAL_NVIC_SetPriority(OTG_FS_IRQn, CONFIG_IRQ_PRIO_USB, 0);
   /* USER CODE END USB_OTG_FS_MspInit 1 */
   }
   else if(hcdHandle->Instance==USB_OTG_HS)
@@ -118,7 +118,7 @@ void HAL_HCD_MspInit(HCD_HandleTypeDef* hcdHandle)
     HAL_NVIC_SetPriority(OTG_HS_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(OTG_HS_IRQn);
   /* USER CODE BEGIN USB_OTG_HS_MspInit 1 */
-
+    HAL_NVIC_SetPriority(OTG_HS_IRQn, CONFIG_IRQ_PRIO_USB, 0);
   /* USER CODE END USB_OTG_HS_MspInit 1 */
   }
 }

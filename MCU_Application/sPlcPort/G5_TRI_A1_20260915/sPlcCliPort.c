@@ -52,6 +52,8 @@ static BaseType_t prvHmiTxStatCommand(char *pcWriteBuffer, size_t xWriteBufferLe
                                       const char *pcCommandString);
 static BaseType_t prvBootUpdateCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                        const char *pcCommandString);
+static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString);
 static void prvResetMcuTimerCallback(TimerHandle_t xTimer);
 
 // 板级命令表(仅直接操作本板外设)
@@ -72,6 +74,12 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "fan_info",
     "\r\nfan_info:\r\n Shows FAN0 measured RPM, PWM duty and control mode\r\n",
     prvFanInfoCommand,
+    0
+  },
+  {
+    "irq_info",
+    "\r\nirq_info:\r\n Shows NVIC priorities of laser, SPLC, ADC, UART and USB IRQs\r\n",
+    prvIrqInfoCommand,
     0
   },
   {
@@ -968,6 +976,40 @@ static size_t prvSysInfoAppend(char *pcWriteBuffer, size_t xWriteBufferLen,
     return xWriteBufferLen - 1U;
   }
   return xUsed + (size_t)iRet;
+}
+
+// irq_info: 读取 NVIC 实际优先级, 用于确认激光脉冲中断不受 FreeRTOS 临界区影响
+typedef struct{
+  const char *pcName;
+  IRQn_Type eIrq;
+}IRQ_INFO_ITEM;
+
+static const IRQ_INFO_ITEM s_irqInfoItems[] = {
+  {"TIM7 LASER", TIM7_IRQn},
+  {"TIM14 SPLC", TIM8_TRG_COM_TIM14_IRQn},
+  {"ADC", ADC_IRQn},
+  {"DMA2S0 ADC", DMA2_Stream0_IRQn},
+  {"USART1 HMI", USART1_IRQn},
+  {"USART3 CLI", USART3_IRQn},
+  {"DMA2S7 HMI_TX", DMA2_Stream7_IRQn},
+  {"OTG_FS USB", OTG_FS_IRQn},
+  {"OTG_HS USB", OTG_HS_IRQn}
+};
+
+static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+  size_t used = 0;
+  uint32_t i;
+
+  (void)pcCommandString;
+  used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                          "\r\nIRQ PRIORITY (0=highest, 15=lowest, FreeRTOS syscall floor=5)\r\n");
+  for(i = 0; i < (sizeof(s_irqInfoItems) / sizeof(s_irqInfoItems[0])); i ++){
+    used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                            "%-16s %lu\r\n", s_irqInfoItems[i].pcName,
+                            (unsigned long)NVIC_GetPriority(s_irqInfoItems[i].eIrq));
+  }
+  return pdFALSE;
 }
 
 // 单个定时器信息: name 运行状态 用途 时钟 PSC ARR CNT 计数频率

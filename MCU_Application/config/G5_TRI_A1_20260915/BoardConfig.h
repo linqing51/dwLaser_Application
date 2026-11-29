@@ -63,6 +63,16 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_SPLC_TIM_HANDLE htim14 //SPLC 计时器定义
 #define CONFIG_SPLC_TIM        TIM14
 
+//中断优先级: 数值越小越高; FreeRTOS 的 configMAX_SYSCALL_INTERRUPT_PRIORITY=5,
+//调用 FromISR API 的中断必须 >=5。激光 TIM7 只做 GPIO/DAC 更新, 不调用 FreeRTOS,
+//因此放到 0, 保证脉冲宽度不受内核临界区影响; SPLC/ADC 同样不调用 FreeRTOS。
+#define CONFIG_IRQ_PRIO_LASER_TIM   0
+#define CONFIG_IRQ_PRIO_SPLC_TIM    1
+#define CONFIG_IRQ_PRIO_ADC         2
+#define CONFIG_IRQ_PRIO_UART        5
+#define CONFIG_IRQ_PRIO_USB         6
+#define CONFIG_IRQ_PRIO_HMI_TX_DMA  6
+
 #define CONFIG_SPK_HANDLE      htim8 //SPK 计时器定义
 #define CONFIG_SPK_TIM         TIM8
 #define CONFIG_SPK_PWM_CHANNEL TIM_CHANNEL_1

@@ -64,7 +64,7 @@ static void prvHmiTxDmaInit(void){
     Error_Handler();
   }
   __HAL_LINKDMA(&CONFIG_GDDC_UART, hdmatx, s_hmiTxDma);
-  HAL_NVIC_SetPriority(CONFIG_GDDC_UART_TX_DMA_IRQN, 5, 0);
+  HAL_NVIC_SetPriority(CONFIG_GDDC_UART_TX_DMA_IRQN, CONFIG_IRQ_PRIO_HMI_TX_DMA, 0);
   HAL_NVIC_EnableIRQ(CONFIG_GDDC_UART_TX_DMA_IRQN);
 }
 #endif

@@ -705,6 +705,20 @@ void saveCalibrationTable(uint8_t channel){//储存选定通道的功率校准�
 }
 
 
+// 中断优先级统一收口: CubeMX 各外设初始化都会写默认优先级 5, 这里在进入
+// FreeRTOS 调度前统一覆盖。激光 TIM7 置 0, 只做 GPIO/DAC 更新, 不调用
+// FreeRTOS API; USART3 CLI 在 ISR 中调用 xQueueSendFromISR, 必须保持 >=5。
+void sPlcIrqPriorityInit(void){
+  HAL_NVIC_SetPriority(TIM7_IRQn, CONFIG_IRQ_PRIO_LASER_TIM, 0);
+  HAL_NVIC_SetPriority(TIM8_TRG_COM_TIM14_IRQn, CONFIG_IRQ_PRIO_SPLC_TIM, 0);
+  HAL_NVIC_SetPriority(ADC_IRQn, CONFIG_IRQ_PRIO_ADC, 0);
+  HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, CONFIG_IRQ_PRIO_ADC, 0);
+  HAL_NVIC_SetPriority(USART1_IRQn, CONFIG_IRQ_PRIO_UART, 0);
+  HAL_NVIC_SetPriority(USART3_IRQn, CONFIG_IRQ_PRIO_UART, 0);
+  HAL_NVIC_SetPriority(OTG_FS_IRQn, CONFIG_IRQ_PRIO_USB, 0);
+  HAL_NVIC_SetPriority(OTG_HS_IRQn, CONFIG_IRQ_PRIO_USB, 0);
+}
+
 void sPlcPortInit(void){//sPlcPort端口驱动初始化(ADC/IO/DAC)
   sPlcInputInit();
   sPlcOutputInit();
