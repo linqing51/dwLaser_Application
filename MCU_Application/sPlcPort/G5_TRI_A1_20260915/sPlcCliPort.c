@@ -17,6 +17,8 @@
 #include "timers.h"
 #include "FreeRTOS_CLI.h"
 #include "sPlc.h"
+#include "version_generated.h"//构建时自动生成的Git版本信息(与bootloader共用)
+#include "myConfig.h"
 #include "dac.h"
 #include "adc.h"
 #include "rtc.h"
@@ -382,6 +384,27 @@ static uint32_t prvBootCurrentCrc(void){
   return crc32SwBlock((const void *)BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_SIZE);
 }
 
+// 读取bootloader固定地址的Git版本字符串; 0/0xFF/非可打印字符即视为未写入
+static void prvBootReadGitVersion(char *pcGit, size_t xLen){
+  size_t i;
+  uint8_t ucChar;
+
+  if((pcGit == NULL) || (xLen == 0U)){
+    return;
+  }
+  for(i = 0U; i < (xLen - 1U); i++){
+    ucChar = *((volatile uint8_t *)(BOOTLOAD_GIT_VERSION_ADDRESS + i));
+    if((ucChar == 0U) || (ucChar == 0xFFU) || (ucChar < 0x20U) || (ucChar > 0x7EU)){
+      break;
+    }
+    pcGit[i] = (char)ucChar;
+  }
+  pcGit[i] = 0;
+  if(i == 0U){
+    (void)snprintf(pcGit, xLen, "unknown");
+  }
+}
+
 // 读取并校验一个 64KB bootloader 镜像。
 // compareVendor=1 时要求镜像尾部的板卡/激光器识别码与当前 bootloader 一致;
 // 恢复备份时 compareVendor=0, 因为当前 bootloader 可能已被部分擦除。
@@ -675,22 +698,8 @@ static void prvBootShowStatus(char *pcWriteBuffer, size_t xWriteBufferLen){
   uint8_t ucVerMinor;
   char pcGit[BOOTLOAD_GIT_VERSION_SIZE];
   char pcError[80];
-  size_t i;
-  uint8_t ucChar;
 
-  // 读取 bootloader 固定地址的 Git 版本字符串, 非可打印/0xFF 即视为未写入
-  for(i = 0U; i < (sizeof(pcGit) - 1U); i++){
-    ucChar = *((volatile uint8_t *)(BOOTLOAD_GIT_VERSION_ADDRESS + i));
-    if((ucChar == 0U) || (ucChar == 0xFFU) || (ucChar < 0x20U) || (ucChar > 0x7EU)){
-      break;
-    }
-    pcGit[i] = (char)ucChar;
-  }
-  pcGit[i] = 0;
-  if(i == 0U){
-    (void)snprintf(pcGit, sizeof(pcGit), "unknown");
-  }
-
+  prvBootReadGitVersion(pcGit, sizeof(pcGit));
   ulCrc = prvBootCurrentCrc();
   ucVerMain = *((volatile uint8_t *)BOOTLOAD_MAIN_ADDRESS);
   ucVerMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
@@ -985,12 +994,46 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   uint8_t crcFail;
   uint32_t dac1, dac2;
   const char *adcStateText;
+  uint32_t ulAppStoredCrc = 0xFFFFFFFFUL;
+  uint32_t ulHmiCrc = 0xFFFFFFFFUL;
+  uint32_t ulBootCrc;
+  uint8_t ucBootMain;
+  uint8_t ucBootMinor;
+  char pcBootGit[BOOTLOAD_GIT_VERSION_SIZE];
+  const char *pcAppMatch;
 
-  // EPROM: 容量/分区/ID/核对结果/四区CRC失败标志
+  // 固件版本/CRC: APP 当前CRC与bootloader记录的EPROM CRC比较; BOOT为当前完整64KB CRC
   epromLock();
   epSt = epromReadDeviceId(epId);
+  (void)epromReadDword(CONFIG_EPROM_MCU_FW_CRC, &ulAppStoredCrc);
+  (void)epromReadDword(CONFIG_EPROM_LCD_FW_CRC, &ulHmiCrc);
   epromUnlock();
 
+  if((ulAppStoredCrc == 0U) || (ulAppStoredCrc == 0xFFFFFFFFUL)){
+    pcAppMatch = "NA";
+  }
+  else if(ulAppStoredCrc == ApplicationCrc){
+    pcAppMatch = "YES";
+  }
+  else{
+    pcAppMatch = "NO";
+  }
+
+  prvBootReadGitVersion(pcBootGit, sizeof(pcBootGit));
+  ulBootCrc = prvBootCurrentCrc();
+  ucBootMain = *((volatile uint8_t *)BOOTLOAD_MAIN_ADDRESS);
+  ucBootMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
+
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "FW APP ver=%s git=%s crc=%08lX store=%08lX match=%s\r\n",
+                           SW_VERSION, FW_VERSION_GIT, (unsigned long)ApplicationCrc,
+                           (unsigned long)ulAppStoredCrc, pcAppMatch);
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "FW BOOT ver=%c.%c git=%s crc=%08lX\r\n",
+                           (int)ucBootMain, (int)ucBootMinor, pcBootGit,
+                           (unsigned long)ulBootCrc);
+
+  // EPROM: 容量/分区/ID/核对结果/四区CRC失败标志
   crcFail = (uint8_t)((LD(SPCOIL_MR_CRC_FAIL) ? 1U : 0U) |
                       (LD(SPCOIL_DM_CRC_FAIL) ? 2U : 0U) |
                       (LD(SPCOIL_FD_CRC_FAIL) ? 4U : 0U) |
@@ -1086,11 +1129,23 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (unsigned long)hrtc.Init.SynchPrediv,
                            (hrtc.State == HAL_RTC_STATE_READY) ? "READY" : "BUSY");
 
-  // HMI: 串口/波特率/当前页面/操作步骤/复位与恢复状态
-  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                           "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d\r\n",
-                           (unsigned long)huart1.Init.BaudRate,
-                           (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
-                           (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
-                           (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN));
+  // HMI: 串口/波特率/当前页面/操作步骤/复位与恢复状态; IMG_CRC为最近一次屏幕固件升级写入值
+  if((ulHmiCrc == 0U) || (ulHmiCrc == 0xFFFFFFFFUL)){
+    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=NA DRV=%d\r\n",
+                             (unsigned long)huart1.Init.BaudRate,
+                             (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
+                             (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
+                             (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN),
+                             (int)FIRMWARE_VER);
+  }
+  else{
+    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=%08lX DRV=%d\r\n",
+                             (unsigned long)huart1.Init.BaudRate,
+                             (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
+                             (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
+                             (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN),
+                             (unsigned long)ulHmiCrc, (int)FIRMWARE_VER);
+  }
 }
