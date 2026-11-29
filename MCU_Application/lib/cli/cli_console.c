@@ -22,6 +22,7 @@
 #include "FreeRTOS.h"
 #include "FreeRTOS_CLI.h"
 #include "cmd_fun.h"
+#include "cli_utf8.h"
 #include "term.h"
 #include <string.h>
 
@@ -88,11 +89,9 @@ static void prv_redrawLine(const char *line, size_t len, size_t cursor){
   n += promptLen;
   memcpy(buf + n, line, len);
   n += len;
-  while(len > cursor){
-    buf[n++] = '\b';
-    cursor++;
-  }
   term_write(buf, n);
+  // 按终端列宽回退(中文占 2 列, 不能按字节退格)
+  term_cursor_back(cliUtf8Cols(line, len, cursor, len));
 }
 
 // 增量重画光标后的尾部: 输出 line[cursor..len), 清掉尾部残留, 再把光标退回原位
@@ -103,7 +102,7 @@ static void prv_tailRedraw(const char *line, size_t len, size_t cursor){
     term_write(line + cursor, len - cursor);
   }
   term_clear_line();
-  term_cursor_back((uint16_t)(len - cursor));
+  term_cursor_back(cliUtf8Cols(line, len, cursor, len));
 #else
   prv_redrawLine(line, len, cursor);
 #endif
@@ -279,45 +278,57 @@ static void prv_recallHistory(uint8_t older, char *line, size_t *len, size_t *cu
 
 // ---- bash 风格行编辑 -----------------------------------------------------
 
-// 行尾/行中插入同一字符: 行尾直接回显; 行中右移后只重画尾部
-static void prv_insertChar(char *line, size_t *len, size_t *cursor, char c){
-  if(*cursor == *len){
-    line[*len] = c;
-    (*len)++;
-    line[*len] = 0;
-    (*cursor)++;
-    term_putc(c);
+// 行尾/行中插入一个完整 UTF-8 码点: 行尾直接回显; 行中右移后只重画尾部
+static void prv_insertSeq(char *line, size_t *len, size_t *cursor,
+                          const char *seq, size_t n){
+  if((*len + n) >= CLI_INPUT_MAX_LEN){
     return;
   }
-  memmove(line + *cursor + 1U, line + *cursor, *len - *cursor);
-  line[*cursor] = c;
-  (*len)++;
+  if(*cursor == *len){
+    memcpy(line + *len, seq, n);
+    *len += n;
+    *cursor += n;
+    line[*len] = 0;
+    term_write(seq, n);
+    return;
+  }
+  memmove(line + *cursor + n, line + *cursor, *len - *cursor);
+  memcpy(line + *cursor, seq, n);
+  *len += n;
+  *cursor += n;
   line[*len] = 0;
-  (*cursor)++;
-  term_putc(c);
+  term_write(seq, n);
   prv_tailRedraw(line, *len, *cursor);
 }
 
-// 删除光标前一个字符(Backspace)
+// 删除光标前一个码点(Backspace); 中文按整字删除
 static void prv_backspace(char *line, size_t *len, size_t *cursor){
+  size_t prev;
+  uint16_t cols;
+
   if(*cursor == 0U){
     return;
   }
-  memmove(line + *cursor - 1U, line + *cursor, *len - *cursor);
-  (*cursor)--;
-  (*len)--;
+  prev = cliUtf8Prev(line, *cursor);
+  cols = cliUtf8Cols(line, *len, prev, *cursor);
+  memmove(line + prev, line + *cursor, *len - *cursor);
+  *len -= (*cursor - prev);
+  *cursor = prev;
   line[*len] = 0;
-  term_cursor_back(1U);
+  term_cursor_back(cols);
   prv_tailRedraw(line, *len, *cursor);
 }
 
-// 删除光标处字符(Delete)
+// 删除光标处一个码点(Delete)
 static void prv_deleteAt(char *line, size_t *len, size_t *cursor){
+  size_t next;
+
   if(*cursor >= *len){
     return;
   }
-  memmove(line + *cursor, line + *cursor + 1U, *len - *cursor - 1U);
-  (*len)--;
+  next = cliUtf8Next(line, *len, *cursor);
+  memmove(line + *cursor, line + next, *len - next);
+  *len -= (next - *cursor);
   line[*len] = 0;
   prv_tailRedraw(line, *len, *cursor);
 }
@@ -338,14 +349,16 @@ static size_t prv_wordStart(const char *line, size_t cursor){
 // Ctrl-U: 删除光标前全部内容, 保留光标后的部分并前移
 static void prv_killStart(char *line, size_t *len, size_t *cursor){
   size_t rest = *len - *cursor;
+  uint16_t cols;
 
   if(*cursor == 0U){
     return;
   }
+  cols = cliUtf8Cols(line, *len, 0U, *cursor);
   memmove(line, line + *cursor, rest);
   *len = rest;
   line[*len] = 0;
-  term_cursor_back((uint16_t)(*cursor));
+  term_cursor_back(cols);
   *cursor = 0U;
   prv_tailRedraw(line, *len, *cursor);
 }
@@ -361,46 +374,55 @@ static void prv_killEnd(char *line, size_t *len, size_t *cursor){
 static void prv_killWord(char *line, size_t *len, size_t *cursor){
   size_t start = prv_wordStart(line, *cursor);
   size_t removed = *cursor - start;
+  uint16_t cols;
 
   if(removed == 0U){
     return;
   }
+  cols = cliUtf8Cols(line, *len, start, *cursor);
   memmove(line + start, line + *cursor, *len - *cursor);
   *len -= removed;
   line[*len] = 0;
   *cursor = start;
-  term_cursor_back((uint16_t)removed);
+  term_cursor_back(cols);
   prv_tailRedraw(line, *len, *cursor);
 }
 
-// 光标左移一格
-static void prv_cursorLeft(size_t *cursor){
-  if(*cursor == 0U){
+// 光标左移一个码点(中文整字跨过)
+static void prv_cursorLeft(const char *line, size_t len, size_t *cursor){
+  size_t prev = cliUtf8Prev(line, *cursor);
+
+  if(prev == *cursor){
     return;
   }
-  (*cursor)--;
-  term_cursor_back(1U);
+  term_cursor_back(cliUtf8Cols(line, len, prev, *cursor));
+  *cursor = prev;
 }
 
-// 光标右移一格: VT100 下发 ESC[C; DUMB 模式回显该字符达到同样效果
+// 光标右移一个码点: VT100 下发 ESC[C; DUMB 模式回显该码点达到同样效果
 static void prv_cursorRight(const char *line, size_t len, size_t *cursor){
+  size_t next;
+  uint16_t cols;
+
   if(*cursor >= len){
     return;
   }
+  next = cliUtf8Next(line, len, *cursor);
+  cols = cliUtf8Cols(line, len, *cursor, next);
 #if TERM_VT100_ENABLE
-  term_cursor_fwd(1U);
+  term_cursor_fwd(cols);
 #else
-  term_putc(line[*cursor]);
+  term_write(line + *cursor, next - *cursor);
 #endif
-  (*cursor)++;
+  *cursor = next;
 }
 
 // 光标移到行首
-static void prv_cursorHome(size_t *cursor){
+static void prv_cursorHome(const char *line, size_t len, size_t *cursor){
   if(*cursor == 0U){
     return;
   }
-  term_cursor_back((uint16_t)(*cursor));
+  term_cursor_back(cliUtf8Cols(line, len, 0U, *cursor));
   *cursor = 0U;
 }
 
@@ -450,10 +472,10 @@ static void prv_handleCsi(const char *param, uint8_t final, char *line,
       prv_cursorRight(line, *len, cursor);
       break;
     case 'D':
-      prv_cursorLeft(cursor);
+      prv_cursorLeft(line, *len, cursor);
       break;
     case 'H':
-      prv_cursorHome(cursor);
+      prv_cursorHome(line, *len, cursor);
       break;
     case 'F':
       prv_cursorEnd(line, *len, cursor);
@@ -461,7 +483,7 @@ static void prv_handleCsi(const char *param, uint8_t final, char *line,
     case '~':
       value = prv_csiParam(param);
       if((value == 1) || (value == 7)){
-        prv_cursorHome(cursor);        // Home
+        prv_cursorHome(line, *len, cursor); // Home
       }
       else if((value == 4) || (value == 8)){
         prv_cursorEnd(line, *len, cursor); // End
@@ -492,6 +514,9 @@ void StartCliTask(void *argument){
   size_t csiParamLen = 0;
   BaseType_t xMoreDataToFollow;
   uint8_t ucLastOutputChar = '\n';
+  char cUtf8Seq[4];        // 正在收集的 UTF-8 多字节序列
+  uint8_t ucUtf8Len = 0U;  // 已收到字节数
+  uint8_t ucUtf8Need = 0U; // 该序列总字节数
 
   (void)argument;
 
@@ -546,6 +571,11 @@ void StartCliTask(void *argument){
         // 其它中间字节(如 '?')忽略, 继续等终结字节
       }
       continue;
+    }
+
+    // 多字节 UTF-8 序列只允许续字节跟随; 被其它按键打断则丢弃半截序列
+    if((ucUtf8Len != 0U) && ((((uint8_t)cRxedChar & 0xC0U) != 0x80U))){
+      ucUtf8Len = 0U;
     }
 
     if((cRxedChar == '\r') || (cRxedChar == '\n')){
@@ -625,10 +655,10 @@ void StartCliTask(void *argument){
       ucPromptShown = 1U;
     }
     else if((uint8_t)cRxedChar == 0x01U){
-      prv_cursorHome(&uxCursorPos);         // Ctrl-A
+      prv_cursorHome(pcInputString, uxInputStringLength, &uxCursorPos); // Ctrl-A
     }
     else if((uint8_t)cRxedChar == 0x02U){
-      prv_cursorLeft(&uxCursorPos);         // Ctrl-B = 左移一格(与 Ctrl-F 成对)
+      prv_cursorLeft(pcInputString, uxInputStringLength, &uxCursorPos); // Ctrl-B = 左移一格(与 Ctrl-F 成对)
     }
     else if((uint8_t)cRxedChar == 0x06U){
       prv_cursorRight(pcInputString, uxInputStringLength, &uxCursorPos); // Ctrl-F
@@ -658,10 +688,35 @@ void StartCliTask(void *argument){
       term_clear_screen();                  // Ctrl-L: 清屏并重画当前行
       prv_redrawLine(pcInputString, uxInputStringLength, uxCursorPos);
     }
-    else if(((uint8_t)cRxedChar >= 0x20U) && ((uint8_t)cRxedChar <= 0x7EU) &&
-            (uxInputStringLength < (CLI_INPUT_MAX_LEN - 1))){
-      // 可打印字符: 在光标处插入
-      prv_insertChar(pcInputString, &uxInputStringLength, &uxCursorPos, cRxedChar);
+    else{
+      uint8_t ucByte = (uint8_t)cRxedChar;
+
+      if(ucUtf8Len != 0U){
+        // 收齐一个完整 UTF-8 序列后再整体插入, 避免半截字节造成光标错位
+        cUtf8Seq[ucUtf8Len++] = cRxedChar;
+        if(ucUtf8Len >= ucUtf8Need){
+          prv_insertSeq(pcInputString, &uxInputStringLength, &uxCursorPos,
+                        cUtf8Seq, (size_t)ucUtf8Len);
+          ucUtf8Len = 0U;
+        }
+      }
+      else if(ucByte < 0x80U){
+        if((ucByte >= 0x20U) && (ucByte <= 0x7EU) &&
+           (uxInputStringLength < (CLI_INPUT_MAX_LEN - 1))){
+          prv_insertSeq(pcInputString, &uxInputStringLength, &uxCursorPos,
+                        (const char *)&cRxedChar, 1U);
+        }
+      }
+      else{
+        size_t need = cliUtf8SeqLen(ucByte);
+
+        if(need >= 2U){
+          cUtf8Seq[0] = cRxedChar;
+          ucUtf8Len = 1U;
+          ucUtf8Need = (uint8_t)need;
+        }
+        // need 为 0/1 表示非法首字节(孤立续字节), 直接丢弃
+      }
     }
   }
 }

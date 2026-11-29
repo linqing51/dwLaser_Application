@@ -8,6 +8,7 @@
 // 约束: 只操作 USBFS 口 U 盘(FATFS_ROOT 映射), 命令内部按"挂载->操作->卸载"
 //       使用, 与病历导出等既有 FatFs 使用方式一致, 避免长期占用卷
 #include "cli_console.h"
+#include "cli_utf8.h"
 #include "FreeRTOS_CLI.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -28,6 +29,7 @@
 #define DISK_TEXT_CHUNK    700U   // type 每次输出字节数
 #define DISK_TEXT_LIMIT    (32U * 1024U) // type 单次最大输出, 防止刷屏卡住终端
 #define DISK_DIR_CHUNK     900U   // dir 每次输出字节上限
+#define DISK_DISP_MAX      (DISK_PATH_MAX * 3U) // GBK 路径转 UTF-8 后的显示缓冲
 
 // 当前目录(CLI 自己的 cwd, FatFs 未开相对路径 _FS_RPATH=0)
 static char s_diskCwd[DISK_CWD_MAX] = FATFS_ROOT "/";
@@ -76,6 +78,88 @@ static size_t prvOut(char *pcWriteBuffer, size_t used, size_t limit, const char 
   return used + (size_t)n;
 }
 
+// UTF-8(终端输入) -> GBK(FatFs OEM 936 路径)
+// _LFN_UNICODE=0 + _CODE_PAGE=936 时 FatFs 按 GBK 解析路径, 中文参数必须先转码
+static void prvUtf8ToOem(const char *in, char *out, size_t outLen){
+  size_t inLen = strlen(in);
+  size_t pos = 0U;
+  size_t oi = 0U;
+
+  while((pos < inLen) && ((oi + 1U) < outLen)){
+    size_t seq = 1U;
+    uint32_t cp = cliUtf8DecodeAt(in, inLen, pos, &seq);
+    WCHAR oem;
+
+    pos += seq;
+    if(cp < 0x80U){
+      out[oi++] = (char)cp;
+      continue;
+    }
+    oem = ff_convert((WCHAR)cp, 0U);
+    if(oem == 0U){
+      out[oi++] = '?';
+    }
+    else if(oem >= 0x100U){
+      if((oi + 2U) >= outLen){
+        break;
+      }
+      out[oi++] = (char)(oem >> 8);
+      out[oi++] = (char)(oem & 0xFFU);
+    }
+    else{
+      out[oi++] = (char)oem;
+    }
+  }
+  out[oi] = 0;
+}
+
+// GBK(FatFs OEM 936) -> UTF-8(终端显示); 双字节先合成 16 位再查码表
+static void prvOemToUtf8(const char *in, char *out, size_t outLen){
+  size_t oi = 0U;
+
+  while((*in != 0) && ((oi + 3U) < outLen)){
+    uint8_t b = (uint8_t)in[0];
+    WCHAR uni;
+
+    if(b < 0x80U){
+      out[oi++] = (char)b;
+      in++;
+      continue;
+    }
+    if((b >= 0x81U) && (in[1] != 0) &&
+       ((uint8_t)in[1] >= 0x40U) && ((uint8_t)in[1] != 0x7FU) && ((uint8_t)in[1] <= 0xFEU)){
+      uni = ff_convert((WCHAR)(((WORD)b << 8) | (WORD)(uint8_t)in[1]), 1U);
+      in += 2;
+    }
+    else{
+      uni = ff_convert((WCHAR)b, 1U);
+      in++;
+    }
+    if(uni == 0U){
+      out[oi++] = '?';
+    }
+    else if(uni < 0x80U){
+      out[oi++] = (char)uni;
+    }
+    else if(uni < 0x800U){
+      out[oi++] = (char)(0xC0U | (uni >> 6));
+      out[oi++] = (char)(0x80U | (uni & 0x3FU));
+    }
+    else{
+      out[oi++] = (char)(0xE0U | (uni >> 12));
+      out[oi++] = (char)(0x80U | ((uni >> 6) & 0x3FU));
+      out[oi++] = (char)(0x80U | (uni & 0x3FU));
+    }
+  }
+  out[oi] = 0;
+}
+
+// 路径输出前转成 UTF-8(内部 cwd/路径始终保存 GBK)
+static const char *prvDispPath(const char *oem, char *buf, size_t len){
+  prvOemToUtf8(oem, buf, len);
+  return buf;
+}
+
 // 把第 index 个参数复制为 null 结尾字符串, 无参数返回 0
 static uint8_t prvGetParam(const char *pcCommandString, unsigned index, char *out, size_t outLen){
   const char *pcParameter;
@@ -90,6 +174,13 @@ static uint8_t prvGetParam(const char *pcCommandString, unsigned index, char *ou
   }
   memcpy(out, pcParameter, (size_t)xLen);
   out[xLen] = 0;
+  {
+    // 终端输入为 UTF-8, FatFs 路径为 GBK: 这里统一转成 OEM, 后续直接拼路径
+    char oem[DISK_PATH_MAX];
+
+    prvUtf8ToOem(out, oem, sizeof(oem));
+    (void)snprintf(out, outLen, "%s", oem);
+  }
   return 1U;
 }
 
@@ -214,6 +305,7 @@ static BaseType_t prvDirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                 const char *pcCommandString){
   size_t used = 0U;
   FRESULT fr;
+  char disp[DISK_DISP_MAX];
 
   if(s_dirState.active == 0U){
     char arg[DISK_PATH_MAX];
@@ -234,7 +326,8 @@ static BaseType_t prvDirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     if(fr != FR_OK){
       prvDiskUnmount();
       (void)prvOut(pcWriteBuffer, 0U, xWriteBufferLen,
-                   "dir: cannot open '%s', code=%d\r\n", s_dirState.path, (int)fr);
+                   "dir: cannot open '%s', code=%d\r\n",
+                   prvDispPath(s_dirState.path, disp, sizeof(disp)), (int)fr);
       return pdFALSE;
     }
     s_dirState.files = 0U;
@@ -242,7 +335,7 @@ static BaseType_t prvDirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     s_dirState.bytes = 0U;
     s_dirState.active = 1U;
     used = prvOut(pcWriteBuffer, used, xWriteBufferLen, "\r\n Directory of %s\r\n\r\n",
-                  s_dirState.path);
+                  prvDispPath(s_dirState.path, disp, sizeof(disp)));
   }
   else{
     used = prvOut(pcWriteBuffer, used, xWriteBufferLen, "");
@@ -251,6 +344,7 @@ static BaseType_t prvDirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   // 持续输出直到本块接近上限, 余下条目下一次调用继续
   while(used < DISK_DIR_CHUNK){
     const char *name;
+    char nameUtf8[DISK_DISP_MAX];
 
     fr = f_readdir(&s_dirState.dir, &s_dirState.fno);
     if((fr != FR_OK) || (s_dirState.fno.fname[0] == 0)){
@@ -273,6 +367,8 @@ static BaseType_t prvDirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
       return pdFALSE;
     }
     name = prvEntryName(&s_dirState.fno);
+    prvOemToUtf8(name, nameUtf8, sizeof(nameUtf8));
+    name = nameUtf8;
     // DOS 风格默认不显示隐藏/系统项(如 System Volume Information)
     if((s_dirState.fno.fattrib & (AM_HID | AM_SYS)) != 0U){
       continue;
@@ -309,11 +405,13 @@ static BaseType_t prvCdCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                const char *pcCommandString){
   char arg[DISK_PATH_MAX];
   char path[DISK_PATH_MAX];
+  char disp[DISK_DISP_MAX];
   DIR dir;
   FRESULT fr;
 
   if(prvGetParam(pcCommandString, 1U, arg, sizeof(arg)) == 0U){
-    snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n", s_diskCwd);
+    snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n",
+             prvDispPath(s_diskCwd, disp, sizeof(disp)));
     return pdFALSE;
   }
   prvResolvePath(arg, path, sizeof(path));
@@ -324,11 +422,13 @@ static BaseType_t prvCdCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   if(fr == FR_OK){
     (void)f_closedir(&dir);
     snprintf(s_diskCwd, sizeof(s_diskCwd), "%s", path);
-    snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n", s_diskCwd);
+    snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n",
+             prvDispPath(s_diskCwd, disp, sizeof(disp)));
   }
   else{
     snprintf(pcWriteBuffer, xWriteBufferLen,
-             "cd: '%s' not found or not a directory, code=%d\r\n", path, (int)fr);
+             "cd: '%s' not found or not a directory, code=%d\r\n",
+             prvDispPath(path, disp, sizeof(disp)), (int)fr);
   }
   prvDiskUnmount();
   return pdFALSE;
@@ -337,8 +437,11 @@ static BaseType_t prvCdCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 // pwd: 显示当前目录
 static BaseType_t prvPwdCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                 const char *pcCommandString){
+  char disp[DISK_DISP_MAX];
+
   (void)pcCommandString;
-  snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n", s_diskCwd);
+  snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n",
+           prvDispPath(s_diskCwd, disp, sizeof(disp)));
   return pdFALSE;
 }
 
@@ -346,6 +449,7 @@ static BaseType_t prvPwdCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 static BaseType_t prvTypeCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                  const char *pcCommandString){
   char arg[DISK_PATH_MAX];
+  char disp[DISK_DISP_MAX];
   FRESULT fr;
   UINT br = 0U;
   size_t used;
@@ -363,14 +467,16 @@ static BaseType_t prvTypeCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     if(fr != FR_OK){
       prvDiskUnmount();
       snprintf(pcWriteBuffer, xWriteBufferLen,
-               "type: cannot open '%s', code=%d\r\n", s_typeState.path, (int)fr);
+               "type: cannot open '%s', code=%d\r\n",
+               prvDispPath(s_typeState.path, disp, sizeof(disp)), (int)fr);
       return pdFALSE;
     }
     s_typeState.total = (uint32_t)f_size(&s_typeState.file);
     s_typeState.sent = 0U;
     s_typeState.active = 1U;
     snprintf(pcWriteBuffer, xWriteBufferLen, "--- %s (%lu byte) ---\r\n",
-             s_typeState.path, (unsigned long)s_typeState.total);
+             prvDispPath(s_typeState.path, disp, sizeof(disp)),
+             (unsigned long)s_typeState.total);
     return pdTRUE;
   }
 
@@ -425,6 +531,7 @@ static BaseType_t prvCopyCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   char dstArg[DISK_PATH_MAX];
   char srcPath[DISK_PATH_MAX];
   char dstPath[DISK_PATH_MAX];
+  char disp[DISK_DISP_MAX];
   FIL fsrc;
   FIL fdst;
   FRESULT fr;
@@ -447,7 +554,7 @@ static BaseType_t prvCopyCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   if(fr != FR_OK){
     prvDiskUnmount();
     snprintf(pcWriteBuffer, xWriteBufferLen, "copy: cannot open '%s', code=%d\r\n",
-             srcPath, (int)fr);
+             prvDispPath(srcPath, disp, sizeof(disp)), (int)fr);
     return pdFALSE;
   }
   fr = f_open(&fdst, (const TCHAR *)dstPath, FA_CREATE_ALWAYS | FA_WRITE);
@@ -455,7 +562,7 @@ static BaseType_t prvCopyCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     (void)f_close(&fsrc);
     prvDiskUnmount();
     snprintf(pcWriteBuffer, xWriteBufferLen, "copy: cannot create '%s', code=%d\r\n",
-             dstPath, (int)fr);
+             prvDispPath(dstPath, disp, sizeof(disp)), (int)fr);
     return pdFALSE;
   }
   for(;;){
@@ -492,6 +599,7 @@ static BaseType_t prvDelCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                 const char *pcCommandString){
   char arg[DISK_PATH_MAX];
   char path[DISK_PATH_MAX];
+  char disp[DISK_DISP_MAX];
   FRESULT fr;
 
   if(prvGetParam(pcCommandString, 1U, arg, sizeof(arg)) == 0U){
@@ -505,11 +613,12 @@ static BaseType_t prvDelCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   fr = f_unlink((const TCHAR *)path);
   prvDiskUnmount();
   if(fr == FR_OK){
-    snprintf(pcWriteBuffer, xWriteBufferLen, "Deleted %s\r\n", path);
+    snprintf(pcWriteBuffer, xWriteBufferLen, "Deleted %s\r\n",
+             prvDispPath(path, disp, sizeof(disp)));
   }
   else{
     snprintf(pcWriteBuffer, xWriteBufferLen, "del: cannot delete '%s', code=%d\r\n",
-             path, (int)fr);
+             prvDispPath(path, disp, sizeof(disp)), (int)fr);
   }
   return pdFALSE;
 }
@@ -521,6 +630,8 @@ static BaseType_t prvRenCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   char newArg[DISK_PATH_MAX];
   char oldPath[DISK_PATH_MAX];
   char newPath[DISK_PATH_MAX];
+  char disp[DISK_DISP_MAX];
+  char disp2[DISK_DISP_MAX];
   FRESULT fr;
 
   if((prvGetParam(pcCommandString, 1U, oldArg, sizeof(oldArg)) == 0U) ||
@@ -536,7 +647,9 @@ static BaseType_t prvRenCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   fr = f_rename((const TCHAR *)oldPath, (const TCHAR *)newPath);
   prvDiskUnmount();
   if(fr == FR_OK){
-    snprintf(pcWriteBuffer, xWriteBufferLen, "%s -> %s\r\n", oldPath, newPath);
+    snprintf(pcWriteBuffer, xWriteBufferLen, "%s -> %s\r\n",
+             prvDispPath(oldPath, disp, sizeof(disp)),
+             prvDispPath(newPath, disp2, sizeof(disp2)));
   }
   else{
     snprintf(pcWriteBuffer, xWriteBufferLen, "ren: rename failed, code=%d\r\n", (int)fr);
@@ -549,6 +662,7 @@ static BaseType_t prvMkdirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                   const char *pcCommandString){
   char arg[DISK_PATH_MAX];
   char path[DISK_PATH_MAX];
+  char disp[DISK_DISP_MAX];
   FRESULT fr;
 
   if(prvGetParam(pcCommandString, 1U, arg, sizeof(arg)) == 0U){
@@ -562,7 +676,8 @@ static BaseType_t prvMkdirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   fr = f_mkdir((const TCHAR *)path);
   prvDiskUnmount();
   if(fr == FR_OK){
-    snprintf(pcWriteBuffer, xWriteBufferLen, "Directory created: %s\r\n", path);
+    snprintf(pcWriteBuffer, xWriteBufferLen, "Directory created: %s\r\n",
+             prvDispPath(path, disp, sizeof(disp)));
   }
   else{
     snprintf(pcWriteBuffer, xWriteBufferLen, "mkdir: failed, code=%d\r\n", (int)fr);
@@ -575,6 +690,7 @@ static BaseType_t prvRmdirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                    const char *pcCommandString){
   char arg[DISK_PATH_MAX];
   char path[DISK_PATH_MAX];
+  char disp[DISK_DISP_MAX];
   FRESULT fr;
 
   if(prvGetParam(pcCommandString, 1U, arg, sizeof(arg)) == 0U){
@@ -588,7 +704,8 @@ static BaseType_t prvRmdirCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   fr = f_unlink((const TCHAR *)path);
   prvDiskUnmount();
   if(fr == FR_OK){
-    snprintf(pcWriteBuffer, xWriteBufferLen, "Directory removed: %s\r\n", path);
+    snprintf(pcWriteBuffer, xWriteBufferLen, "Directory removed: %s\r\n",
+             prvDispPath(path, disp, sizeof(disp)));
   }
   else{
     snprintf(pcWriteBuffer, xWriteBufferLen,

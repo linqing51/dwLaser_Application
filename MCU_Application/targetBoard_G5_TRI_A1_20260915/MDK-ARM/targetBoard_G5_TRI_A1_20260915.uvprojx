@@ -1730,9 +1730,9 @@
               <FilePath>../Middlewares/Third_Party/FatFs/src/option/syscall.c</FilePath>
             </File>
             <File>
-              <FileName>ccsbcs.c</FileName>
+              <FileName>cc936.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Middlewares/Third_Party/FatFs/src/option/ccsbcs.c</FilePath>
+              <FilePath>../Middlewares/Third_Party/FatFs/src/option/cc936.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -2756,6 +2756,11 @@
               <FileName>cli_console.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\lib\cli\cli_console.c</FilePath>
+            </File>
+            <File>
+              <FileName>cli_utf8.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\cli\cli_utf8.c</FilePath>
             </File>
             <File>
               <FileName>term.c</FileName>
