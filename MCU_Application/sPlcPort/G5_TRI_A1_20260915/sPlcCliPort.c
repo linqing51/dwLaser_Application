@@ -25,6 +25,7 @@
 #include "tim.h"
 #include "tempCtrLoop.h"
 #include "hmiDriver.h"
+#include "hmiLib.h"//HMI发送统计与主循环复位请求接口
 #include <stdarg.h>
 
 // 中断->任务字符队列与单字节接收缓冲(由 HAL 写入)
@@ -79,7 +80,7 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
   },
   {
     "reset_hmi",
-    "\r\nreset_hmi:\r\n Sends the GDDC HMI reboot command\r\n",
+    "\r\nreset_hmi:\r\n Queues the GDDC HMI reboot request\r\n",
     prvResetHmiCommand,
     0
   },
@@ -307,14 +308,14 @@ static BaseType_t prvResetMcuCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   return pdFALSE;
 }
 
-// reset_hmi: 发送大彩屏重启命令(EE 07 35 5A 53 A5), 屏会自行重启
+// reset_hmi: 只投递复位请求, 由主循环在HMI发送上下文拼帧, 避免CLI任务与主循环争抢串口
 static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString){
   (void)pcCommandString;
 
-  resetGddcHmi();
+  hmiRequestReset();
   snprintf(pcWriteBuffer, xWriteBufferLen,
-           "HMI reboot command sent (EE 07 35 5A 53 A5).\r\n");
+           "HMI reboot request queued (EE 07 35 5A 53 A5).\r\n");
   return pdFALSE;
 }
 
@@ -1001,6 +1002,8 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   uint8_t ucBootMinor;
   char pcBootGit[BOOTLOAD_GIT_VERSION_SIZE];
   const char *pcAppMatch;
+  uint32_t ulHmiTxDrop;
+  uint32_t ulHmiTxErr;
 
   // 固件版本/CRC: APP 当前CRC与bootloader记录的EPROM CRC比较; BOOT为当前完整64KB CRC
   epromLock();
@@ -1130,22 +1133,25 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (hrtc.State == HAL_RTC_STATE_READY) ? "READY" : "BUSY");
 
   // HMI: 串口/波特率/当前页面/操作步骤/复位与恢复状态; IMG_CRC为最近一次屏幕固件升级写入值
+  ulHmiTxDrop = hmiUartGetTxDropCount();
+  ulHmiTxErr = hmiUartGetTxErrorCount();
   if((ulHmiCrc == 0U) || (ulHmiCrc == 0xFFFFFFFFUL)){
     xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=NA DRV=%d\r\n",
+                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=NA DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
                              (unsigned long)huart1.Init.BaudRate,
                              (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
                              (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
                              (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN),
-                             (int)FIRMWARE_VER);
+                             (int)FIRMWARE_VER, (unsigned long)ulHmiTxDrop, (unsigned long)ulHmiTxErr);
   }
   else{
     xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=%08lX DRV=%d\r\n",
+                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=%08lX DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
                              (unsigned long)huart1.Init.BaudRate,
                              (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
                              (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
                              (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN),
-                             (unsigned long)ulHmiCrc, (int)FIRMWARE_VER);
+                             (unsigned long)ulHmiCrc, (int)FIRMWARE_VER,
+                             (unsigned long)ulHmiTxDrop, (unsigned long)ulHmiTxErr);
   }
 }

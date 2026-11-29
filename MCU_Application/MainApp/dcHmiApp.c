@@ -3242,6 +3242,7 @@ static void powerManagementLoop(void){//电源管理轮询程序
 
 void dcHmiLoop(void){//HMI轮训程序
   uint8_t tmp8;
+  hmiProcessResetRequest();//CLI投递的HMI复位请求, 由主循环统一串行发送
   powerManagementLoop();
 #if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
   wfswLoop(&APP_CONFIG_WFSW_PORT);//试验性USB无线脚踏

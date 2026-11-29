@@ -18,6 +18,10 @@ extern "C" {
 extern void hmiUartSendChar(uint8_t t);
 extern void hmiUartInit(void);
 extern void hmiUartErrorReset(void);
+extern void hmiRequestReset(void);//只置位复位请求, 由主循环串行发送
+extern void hmiProcessResetRequest(void);//主循环消费复位请求
+extern uint32_t hmiUartGetTxDropCount(void);//发送环形缓冲满丢弃计数
+extern uint32_t hmiUartGetTxErrorCount(void);//GDDC发送DMA错误计数
 // ***************************************************************************
 #ifdef __cplusplus
 }

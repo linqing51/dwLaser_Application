@@ -95,8 +95,13 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_DEBUG_UART       huart3 //调试串口
 #define CONFIG_CLI_RX_QUEUE_LEN 64 //CLI 中断->任务字符队列深度
 
-#define CONFIG_GDDC_UART          huart1 //GDDC串口
-#define CONFIG_GDDC_UART_INSTANCE USART1 //GDDC串口中断
+#define CONFIG_GDDC_UART                huart1 //GDDC串口
+#define CONFIG_GDDC_UART_INSTANCE       USART1 //GDDC串口中断
+#define CONFIG_GDDC_UART_TX_DMA_ENABLE  1 //P0: GDDC串口发送改用DMA, 消除逐字节阻塞
+#define CONFIG_GDDC_UART_TX_DMA_STREAM  DMA2_Stream7 //USART1 TX DMA
+#define CONFIG_GDDC_UART_TX_DMA_CHANNEL DMA_CHANNEL_4 //USART1 TX DMA通道
+#define CONFIG_GDDC_UART_TX_DMA_IRQN    DMA2_Stream7_IRQn //USART1 TX DMA中断
+#define CONFIG_GDDC_UART_TX_BUF_SIZE    768 //GDDC发送环形缓冲(字节)
 // ***************************************************************************
 //引脚功能定义
 #define GET_ESTOP_NC     HAL_GPIO_ReadPin(ESTOP_NC_GPIO_Port, ESTOP_NC_Pin)
