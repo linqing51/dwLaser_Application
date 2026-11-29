@@ -1045,6 +1045,11 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   uint32_t ulHmiTxDrop;
   uint32_t ulHmiTxErr;
 
+  // MCU 规格: 型号/封装/内核/主频/Flash/总SRAM(128K主SRAM+64K CCM)
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "MCU STM32F405RGT6 LQFP64 Cortex-M4F %luMHz FLASH=1024K SRAM=192K(128+64CCM)\r\n",
+                           (unsigned long)(SystemCoreClock / 1000000U));
+
   // 固件版本/CRC: APP 当前CRC与bootloader记录的EPROM CRC比较; BOOT为当前完整64KB CRC
   epromLock();
   epSt = epromReadDeviceId(epId);

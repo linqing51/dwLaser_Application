@@ -98,7 +98,7 @@ static const CLI_Command_Definition_t CLI_Definition_All[] = {
 
     {
         "system_info", // 命令名称
-        "\r\nsystem_info:\r\n Displays system information (version, uptime, CPU, EPROM, TIM, DAC, ADC, RTC, HMI)\r\n\r\n", // 帮助信息
+        "\r\nsystem_info:\r\n Displays system information (MCU, version, uptime, CPU, EPROM, TIM, DAC, ADC, RTC, HMI)\r\n\r\n", // 帮助信息
         prvSystemInfoCommand, // 命令处理函数
         0 // 无参数
     },

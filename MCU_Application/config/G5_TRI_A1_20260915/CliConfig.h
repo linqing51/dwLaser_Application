@@ -11,7 +11,8 @@
 #include <stdint.h>
 
 // FreeRTOS+CLI 命令输出共享缓冲长度(库内 cOutputBuffer 与命令处理长度参数使用)
-#define configCOMMAND_INT_MAX_OUTPUT_SIZE 1024
+// system_info 增加 MCU 规格后输出超过 1024B, 扩到 1280B 留出余量
+#define configCOMMAND_INT_MAX_OUTPUT_SIZE 1280
 
 // 启用 query-heap 命令(依赖 xPortGetFreeHeapSize/xPortGetMinimumEverFreeHeapSize)
 #define configINCLUDE_QUERY_HEAP_COMMAND 1
