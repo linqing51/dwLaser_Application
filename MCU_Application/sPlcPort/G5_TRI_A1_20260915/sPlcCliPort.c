@@ -1068,9 +1068,9 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   ucBootMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
 
   xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                           "FW APP ver=%s git=%s crc=%08lX store=%08lX match=%s\r\n",
+                           "FW APP ver=%s git=%s crc=%08lX store=%08lX match=%s rel=%d\r\n",
                            SW_VERSION, FW_VERSION_GIT, (unsigned long)ApplicationCrc,
-                           (unsigned long)ulAppStoredCrc, pcAppMatch);
+                           (unsigned long)ulAppStoredCrc, pcAppMatch, (int)FW_RELEASE_APP_EXACT);
   xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "FW BOOT ver=%c.%c git=%s crc=%08lX\r\n",
                            (int)ucBootMain, (int)ucBootMinor, pcBootGit,

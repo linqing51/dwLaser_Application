@@ -69,7 +69,7 @@
           <BeforeMake>
             <RunUserProg1>1</RunUserProg1>
             <RunUserProg2>0</RunUserProg2>
-            <UserProg1Name>python ..\..\..\MCU_Application\config\gen_version.py</UserProg1Name>
+            <UserProg1Name>python ..\..\..\MCU_Application\config\gen_version.py --target boot</UserProg1Name>
             <UserProg2Name />
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>
             <UserProg2Dos16Mode>0</UserProg2Dos16Mode>

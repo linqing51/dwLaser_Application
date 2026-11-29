@@ -8,8 +8,13 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#include "version_generated.h"//发布版本由 app/v* tag 派生, 构建前自动生成
 // ===========================================================================
-#define SW_VERSION "4.1a0b2"
+#if defined(FW_RELEASE_APP_VER)
+#define SW_VERSION FW_RELEASE_APP_VER
+#else
+#define SW_VERSION "dev"
+#endif
 // ===========================================================================
 extern const char BootLoadMainVer;
 extern const char BootLoadMinorVer;

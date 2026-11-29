@@ -172,7 +172,7 @@
 - 切换编译器：在活跃工程 `targetBoard_G5_TRI_A1_20260915.uvprojx` 中改 `<uAC6>`：`0` 用 AC5、`1` 用 AC6；命令行完整 Rebuild 用 `-r`（`-b` 可能只做增量）。
 - **AC6 迁移是独立专项，未完成前不阻断日常 AC5 开发**：当前 AC6 仍有未解决的历史阻断（具体阻断点在专项启动时核实，以构建日志为准）；任何 AI 不得在未获所有者明确授权时擅自启动 AC6 迁移、新增 port 或为 armclang 调整工程选项/第三方库。
 - 第三方库（STM32 HAL、FreeRTOS、FatFs、USB Host、mbedTLS 等）不要求零警告；自编代码对第三方库的调用方式在两个编译器下都可编译，是 `master` 主线双编译目标的一部分。
-- **软件版本号关联 Git（构建前自动生成，手工 SW_VERSION 暂时保留）**：Keil 工程在 BeforeMake 构建前钩子自动运行 `MCU_Application/config/gen_version.py`，依据 Git 信息生成 `MCU_Application/config/version_generated.h`（含 `FW_GIT_HASH`、`FW_GIT_BRANCH`、`FW_GIT_BUILD_NO`、`FW_GIT_DIRTY`、`FW_GIT_DESCRIBE`、`FW_VERSION_GIT`、`FW_BUILD_TIME`）；信息页 `GDDC_PAGE_INFORMATION` 软件版本行引用 `FW_VERSION_GIT` 显示，原 `__DATE__`/`__TIME__` 已替换。
+- **软件版本号关联 Git（构建前自动生成，发布版本由 tag 派生）**：Keil 工程在 BeforeMake 构建前钩子自动运行 `MCU_Application/config/gen_version.py`，依据 Git 信息生成 `MCU_Application/config/version_generated.h`（含 `FW_GIT_HASH`、`FW_GIT_BRANCH`、`FW_GIT_BUILD_NO`、`FW_GIT_DIRTY`、`FW_GIT_DESCRIBE`、`FW_VERSION_GIT`、`FW_BUILD_TIME`，以及 `FW_RELEASE_APP_VER/APP_TAG/APP_EXACT`、`FW_RELEASE_BOOT_MAJOR/MINOR/VER/TAG/BOOT_EXACT`）；信息页 `GDDC_PAGE_INFORMATION` 软件版本行引用 `FW_VERSION_GIT` 显示，原 `__DATE__`/`__TIME__` 已替换。APP 与 Bootloader 的发布版本、tag 格式、发布门禁详见第 19 章；手工 `SW_VERSION` 不再是发布版本源。
   - `version_generated.h` 已被 `.gitignore` 忽略，不入库、禁止手工编辑；脚本仅在内容变化时写回，避免无谓全量重编译；无 `.git`、Git 调用失败或浅克隆时一律兜底 `unknown` 且退出码为 0，不阻断构建，所有输出做 ASCII 清洗。
 - **microlib 精简工程的 printf 级别隔离（强制，容量规则）**：
   - 机制：在使用 microlib（`useUlib=1`）的容量敏感工程里，引用带 size 参数的裸 `snprintf`/`vsnprintf` 时，armlink 在 `--remove`（gc）**之前的符号解析阶段**就会把整套 microlib printf 引擎从精简整数版 `printf8.o` 绑定到含浮点支持的最高级 `printfa.o`，并连带 `dmul/ddiv/dadd` 等 double 运算库；即使该调用点随后被 gc，printf 级别也不会回退，导致 Flash 暴涨（实测单引擎差约 1KB）。注意裸 `sprintf` 在 microlib 中有 printf8 级别的 `__0sprintf$8` 精简实现，引用它不会拉高（bootloader 路径拼接用 sprintf 实测仍保持 printf8）；`vsprintf` 未在本工程实测，使用前须先以 map 验证。
@@ -256,3 +256,28 @@
 6. **主机端要求（强制）**：连接工具必须使用支持 VT100/ANSI 的终端（如 PuTTY、Tera Term、MobaXterm、minicom、picocom、VSCode 终端），按 115200 8N1 配置；不支持 ANSI 的工具（如 Arduino Serial Monitor）会显示裸序列，不在兼容范围。
 7. **移植恢复（强制）**：移植到其他 board 或 MCU 时，按第 17 章一并恢复 VT100 终端与彩色能力，重新对接串口输出 port 与配置，颜色语义保持一致；平台资源受限时可提供 DUMB 纯文本降级，但默认目标为 VT100 彩色，且降级不得删除 CLI 功能。
 8. **验证口径**：按第 12 章 AC5 完整 Rebuild 0 Error、自编代码零警告、出 hex；颜色、光标定位与实际显示属终端视觉行为，按第 0 章 0.4 由所有者在兼容终端上实测，AI 仅可称编译级验证。
+
+## 第 19 章 发布版本与 Git Tag（强制）
+
+1. **分离发布原则**：APP 与 Bootloader 独立发布，不再为新发布使用 `APP-..._BOOTLOADER-...` 联合 tag。
+   - APP 发布 tag：`app/v<APP_VERSION>`，如 `app/v4.1a0b2`；APP 版本字符串允许字母、数字、点、下划线、连字符。
+   - Bootloader 发布 tag：`boot/v<主>.<次>`，如 `boot/v2.4`；主、次各只允许一位数字。
+   - APP 与 Bootloader 同时发布时，在同一个提交上分别打两个 tag，并在发布记录中写明组合；禁止把 Bootloader 版本重新写进 APP tag。
+   - 历史 `APP-..._BOOTLOADER-...` 联合 tag 只作为历史坐标保留，不作为新发布模板。
+2. **唯一版本源**：
+   - `SW_VERSION` 必须引用 `FW_RELEASE_APP_VER`，不得在 `myConfig.h` 或其他源码中手工写发布版本号；未取得精确 `app/v*` tag 时该值为 `dev`。
+   - Bootloader 的 `BootLoadMainVer`/`BootLoadMinorVer` 必须引用生成的 `FW_RELEASE_BOOT_MAJOR`/`FW_RELEASE_BOOT_MINOR`，不得手工写字符。
+   - `FW_VERSION_GIT`（构建号-g短哈希[-dirty]）只表示构建身份，不能替代发布版本。
+3. **发布门禁（强制）**：
+   - 发布构建的 HEAD 必须存在且只存在一个目标 tag：APP 匹配 `app/v*`，Bootloader 匹配 `boot/v*`；工作区必须干净。
+   - 生成头必须满足 `FW_RELEASE_APP_EXACT=1` 或 `FW_RELEASE_BOOT_EXACT=1`，且 `FW_GIT_DIRTY=0`；版本必须与 tag 名一致。
+   - 发布构建必须通过 `python MCU_Application/config/gen_version.py --target app|boot --release` 或设置环境变量 `FW_RELEASE_BUILD=1` 后构建；缺少精确 tag 时脚本退出码为 2，构建不得继续产出发布包。
+   - 未打 tag、tag 不在 HEAD、工作区脏或存在多个匹配 tag 的构建只能标为 `dev`，不得作为正式固件发布、不得放入发布目录。
+4. **构建顺序（强制）**：先提交代码，再在发布提交上打 annotated tag，然后 clean Rebuild，最后烧录验证并归档 hex/map/构建日志。先构建后打 tag 的产物无效，必须重新构建。
+5. **Tag 不可变**：发布 tag 不得移动、删除、重打或强推；同一版本 tag 已存在时必须提升版本号，不得用同名 tag 覆盖。本地打 tag 后是否推送由仓库所有者决定，AI 不擅自推送。
+6. **Bootloader 版本容量**：固定地址 `BOOTLOAD_MAIN_ADDRESS`/`BOOTLOAD_MINOR_ADDRESS` 各只有 1 字节，只支持一位主/次版本；`2.10` 这类多位次版本号必须先改固定元数据布局，不能只改 tag。现场设备通常只升级 APP，APP 发布不得无故要求升级 Bootloader；如 APP 有最低 Bootloader 版本要求，应在发布记录中声明并在启动时校验实际读回版本。
+7. **构建钩子**：
+   - APP：`python ..\..\config\gen_version.py --target app`
+   - Bootloader：`python ..\..\..\MCU_Application\config\gen_version.py --target boot`
+   - `.uvprojx` 内仍只允许仓库相对路径；构建日志必须出现 `gen_version: target=... app_tag=... app_exact=... boot_tag=... boot_exact=...` 行，便于核对发布身份。
+8. **无 Git / 无 tag 兜底**：无 Git、浅克隆或无匹配 tag 时，日常开发构建仍可继续，APP 显示 `dev`、Bootloader 版本沿用最近 `boot/v*` 或默认 `2.4`；但发布门禁必须失败，不得把兜底值当作正式发布版本。

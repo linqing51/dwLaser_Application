@@ -79,8 +79,8 @@ uint32_t RamAddress = 0x00;
 static __IO uint32_t LastPGAddress = APPLICATION_FLASH_START_ADDRESS;
 uint8_t RAM_Buf[BUFFER_SIZE] = {0x00};//文件读写缓冲
 // ----------------------------------------------------------------------------
-const char BootLoadMainVer __attribute__((at(BOOTLOAD_MAIN_ADDRESS)))  = '2';
-const char BootLoadMinorVer __attribute__((at(BOOTLOAD_MINOR_ADDRESS))) = '4';
+const char BootLoadMainVer __attribute__((at(BOOTLOAD_MAIN_ADDRESS)))  = FW_RELEASE_BOOT_MAJOR;
+const char BootLoadMinorVer __attribute__((at(BOOTLOAD_MINOR_ADDRESS))) = FW_RELEASE_BOOT_MINOR;
 const char BootLoadGitVer[BOOTLOAD_GIT_VERSION_SIZE] __attribute__((at(BOOTLOAD_GIT_VERSION_ADDRESS))) = FW_VERSION_GIT;//Git版本: 构建号-g短哈希[-dirty]
 const char BoardVendor __attribute__((at(BOOTLOAD_BOARD_VENDOR)))       = 0x10;
 const char LaserVendor __attribute__((at(BOOTLOAD_LASER_VENDOR)))       = 0xA0;
