@@ -355,11 +355,11 @@ void updateDiagnosisCaliInfo(void){//更新功率校准动态信息
 
 }
 
-void updateDebugInfo(void){//更新Standby调试信息
+void updateDebugInfo(void){//更新调试栏信息(Standby/Ready/List共用同一调试串)
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
   memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-  sprintf(dispBuf, "LT:%05d,HT:%05d,MT:%05d,FPD:%05d,LPD:%05d,TEC:%05d,TR:%05d", \
-  NVRAM0[EM_LASER_A_DIODE_TEMP], NVRAM0[EM_HT0_TEMP], NVRAM0[EM_MCU_TEMP], NVRAM0[SPREG_ADC_54], NVRAM0[SPREG_ADC_55], NVRAM0[SPREG_DAC_8], NVRAM0[DM_TREATMENT_NUM]);
+  sprintf(dispBuf, "LT:%05d,HT:%05d,MT:%05d,FPD:%05d,LPD:%05d,TEC:%05d,TR:%05d,FAN0:%04d", \
+  NVRAM0[EM_LASER_A_DIODE_TEMP], NVRAM0[EM_HT0_TEMP], NVRAM0[EM_MCU_TEMP], NVRAM0[SPREG_ADC_54], NVRAM0[SPREG_ADC_55], NVRAM0[SPREG_DAC_8], NVRAM0[DM_TREATMENT_NUM], NVRAM0[EM_FAN0_GET_SPEED]);
   switch(NVRAM0[EM_DC_PAGE]){
     case GDDC_PAGE_STANDBY:{
       SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_DEBUG, (uint8_t*)dispBuf);
@@ -377,9 +377,9 @@ void updateDebugInfo(void){//更新Standby调试信息
     default:break;
   }
 #if defined(LYPE_MCU_1V0_20260106)
-  sprintf(dispBuf, "LT:%05d,WHT:%05d,WCT%05d,AT%05d,MT:%05d,FPD:%05d,LPD:%05d,PID:%05d", \
+  sprintf(dispBuf, "LT:%05d,WHT:%05d,WCT%05d,AT%05d,MT:%05d,FPD:%05d,LPD:%05d,PID:%05d,FAN0:%04d", \
   NVRAM0[EM_LASER_A_DIODE_TEMP], NVRAM0[EM_HWATER_TEMP], NVRAM0[EM_CWATER_TEMP], NVRAM0[EM_HDC1080_TEMP], NVRAM0[EM_MCU_TEMP], \
-  NVRAM0[EM_LASER_FPD], NVRAM0[EM_LASER_LPD], NVRAM0[EM_TPID0_OUT]);
+  NVRAM0[EM_LASER_FPD], NVRAM0[EM_LASER_LPD], NVRAM0[EM_TPID0_OUT], NVRAM0[EM_FAN0_GET_SPEED]);
   switch(NVRAM0[EM_DC_PAGE]){
     case GDDC_PAGE_STANDBY:{
       SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_DEBUG, (uint8_t*)dispBuf);
