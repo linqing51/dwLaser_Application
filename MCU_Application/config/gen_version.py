@@ -13,13 +13,16 @@ import subprocess
 import sys
 from datetime import datetime
 
-# 本机 git 安装位置不固化: 先查 PATH/环境变量, 再探测常见安装目录, 探测不到才走 unknown 兜底
+# 本机 git 安装位置不固化: 先查 PATH/环境变量, 再探测跨平台常见安装目录, 探测不到才走 unknown 兜底
 GIT_FALLBACK_GLOBS = [
     r"C:\Program Files\Git\cmd\git.exe",
     r"C:\Program Files (x86)\Git\cmd\git.exe",
     os.path.expanduser(r"~\AppData\Local\Programs\Git\cmd\git.exe"),
     "/usr/bin/git",
     "/usr/local/bin/git",
+    "/opt/homebrew/bin/git",
+    "/opt/local/bin/git",
+    "/snap/bin/git",
 ]
 
 

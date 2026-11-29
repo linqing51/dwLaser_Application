@@ -2,7 +2,7 @@
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
-> 最后更新：2026-11-28。
+> 最后更新：2026-11-29。
 
 ## 第 0 章 总则
 
@@ -74,6 +74,7 @@
 ## 第 4 章 源码编码
 - 自编源码（`.c`/`.h`，含中文注释与字符串）一律以 **UTF-8** 保存；严禁 GBK、ANSI、Latin-1。
 - BOM 约定：新建文件用 UTF-8 带 BOM；既有文件保持原 BOM 状态（带 BOM 保持带、无 BOM 保持无），不做批量转换；保存前后核对 BOM 不被编辑器改动。
+- 换行符约定：仓库由 `.gitattributes` 统一（全局 `* text=auto`，`.bat`/`.uvprojx`/`.uvoptx`/`.sct` 固定 `eol=crlf`），Windows 检出为 CRLF、Linux/macOS 检出为 LF（上述构建/工程文件在任何系统都保持 CRLF）；编辑器保存必须保持文件原有换行风格与 BOM 状态，不得因换系统或换编辑器产生整文件 diff。
 
 ## 第 5 章 代码风格（用于新增/实际修改部分）
 - 缩进统一用 2 个空格，**禁止用 Tab 代替空格缩进**：不同编译器、不同系统/编辑器对一个 Tab 折算几个空格并无统一约定（常见 2/4/8 不等），用 Tab 会使同一份代码在不同环境下缩进错位、对齐失效；一律用空格才能保证任何环境显示一致，也避免 Tab/空格混用。注释只用 `//`（不用 `/* */`）；函数与 `if/for/while/switch` 的左大括号同行（K&R）。
@@ -119,7 +120,7 @@
    - 仅允许操作第 13 章指定的唯一活跃 G5 工程，不得为修复停止维护工程而改动其工程/源文件；
    - 验证性、临时的工程选项改动（如编译器切换、`pArmCC` 复位）完成后必须恢复到仓库规定设置，不遗留无关 diff；不擅自调整优化等级、宏定义、链接脚本等改变产物基线的配置；
    - 下载/复位/在线调试须围绕当前任务目标，遵循第 0 章 0.4 证据口径，不得借调试之名写入或修改业务数据。
-3. **工具路径**：本机工具一律按第 16 章**实时探测**后以探测到的全路径调用（工具不在系统 PATH 时尤其如此）；探测不到即报告受阻，不得沿用其他机器上记下的旧路径，也不得把新探到的路径再固化回本文件。
+3. **工具路径与平台**：本机工具一律按第 16 章**实时探测**后以探测到的全路径调用（工具不在系统 PATH 时尤其如此）；探测不到即报告受阻，不得沿用其他机器上记下的旧路径，也不得把新探到的路径再固化回本文件。Keil 系工具为 Windows 原生，非 Windows 环境按第 16 章第 2 条记为受阻。
 
 ## 第 8 章 触摸屏/HMI 验证由所有者上板实测，AI 不做虚拟屏验证
 
@@ -130,6 +131,7 @@
 3. **证据口径（强制）**：
    - 结论统一按第 0 章 0.4 表述为“编译级/软件级验证，待上板确认”；
    - `.tft` 改动后须在 VisualTFT 重新编译才生效；AI 可执行编译，但不做模拟器交互验证；VisualTFT 可能自动写回 `.tft`，提交前须甄别并恢复无关改动。
+   - VisualTFT 为 Windows 原生工具：在非 Windows 环境按第 16 章第 2 条与第 0 章 0.4 记为“受阻”，不得用其他平台或虚拟屏结果冒充编译级证据。
 
 ## 第 9 章 未经所有者明确授权，禁止修改 VisualTFT 屏幕工程文件
 
@@ -177,9 +179,10 @@
   - 规则：64KB 分区等容量敏感的 microlib 工程（当前为 bootloader），禁止在实际编译的代码路径中直接引用裸 `snprintf`/`vsnprintf`；board 无关终端库需要格式化时用工程级宏（bootloader 为 `TERM_OMIT_LIBC_FORMAT`，仅在该工程 Define 中声明）隔离掉不使用的 `term_printf`，或改用手工整数转字符串（如 `term_u16_to_str`），把 printf 维持在 `printf8`。裸 `sprintf` 可保留，但不得用于需要浮点或宽度裁剪的场景。使用标准 ARM C 库（`useUlib=0`，当前为主应用）不受此限。
   - 验证口径：以干净 Rebuild 的 `.map` 中 microlib 成员为 `mc_w.l(printf8.o)` 为准；一旦出现 `mc_w.l(printfa.o)`、`_fp_digits` 或 double 库成员即判违规，须重新隔离后再构建，不得用增量报错字节估算净增量。
 
-## 第 13 章 唯一活跃工程（铁律）
-- 唯一允许修改与编译的工程：`MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（芯片 STM32F405，板型宏 `G5_TRI_A1_20260915`）；板级配置在 `MCU_Application/config/G5_TRI_A1_20260915`。
-- 其余 `targetBoard_*` 工程全部停止维护：不得改其源文件、工程文件、include 路径、宏定义，也不为“修复其编译错误”而改动。
+## 第 13 章 活跃工程（铁律）
+- 允许修改与编译的 app 工程：`MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（芯片 STM32F405，板型宏 `G5_TRI_A1_20260915`）；板级配置在 `MCU_Application/config/G5_TRI_A1_20260915`。
+- 配套活跃 bootloader 工程：`MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（同一芯片与板型宏），仅允许维护其**自编源码与构建链**（`.uvprojx` 钩子、`convert.bat`、`.sct`、板级/CLI 移植），不得改动其第三方库、分区与容量配置（microlib/printf 级别见第 12 章）。
+- 其余 `targetBoard_*` 工程（app 与 bootloader 均含）全部停止维护：不得改其源文件、工程文件、include 路径、宏定义，也不为“修复其编译错误”而改动。
 
 ## 第 14 章 EPROM / 病历数据铁律
 - 固件升级不保留任何 EPROM 病历数据：固件 CRC 变化（首次烧录/升级/CRC 失败恢复）时 `treatmentEpromClear()` 清空病历区块是**预期设计、不是缺陷**；不得新增旧格式到新格式的数据迁移。
@@ -194,22 +197,29 @@
 - 不纳入、不修改他人未提交的改动（如 `dcHmiRes.h`）；编译自动产物（`RTE_Components.h`、`.dbgconf` 等）提交前核对并恢复无关改动。
 - 分支冻结用 annotated tag 标记：`run_treatment` 已在其最终提交 `ec0f44b0` 上打带说明的 annotated tag `frozen/run_treatment` 并推送，标记该分支永久冻结；后续其他 tag/分支是否推送、何时推送由所有者决定，AI 不擅自推送。
 
-## 第 16 章 本机工具链：实时探测优先，禁止写死绝对路径
-- **探测优先（强制）**：Git、Keil UV4、AC5/AC6 编译器、`fromelf`、STM32CubeProgrammer、Python 等本机工具的安装位置随电脑变化，**每次开工先实时探测、探测到才使用**；任何 AI 不得把某台机器上实测到的绝对路径当作永久事实写进仓库文件、脚本、工程配置或本文档。
-- **构建链的机器独立性（强制）**：
-  - Keil 构建前钩子只允许写成“PATH 中的解释器 + 仓库相对路径”：活跃工程 `.uvprojx` 的 BeforeMake 为 `python ..\..\config\gen_version.py`（UV4 以 `.uvprojx` 所在目录为工作目录执行用户程序，故 `..\..\config\` 指向 `MCU_Application/config/`）；`.uvprojx`、`.sct`、`.bat` 内一律禁止出现盘符开头的绝对路径。
-  - `MCU_Application/config/gen_version.py` 自行探测 Git，顺序为环境变量 `FW_GIT_EXE` → PATH → 常见安装目录；探测不到时打印 `gen_version: WARN git not found ...` 并兜底 `unknown`，退出码仍为 0、不阻断构建（版本号变 `unknown` 即为探测失败的可见信号）。
-  - 主机侧脚本（`host_diag/*.py`）与各工程 `convert.bat` 按“环境变量 → 注册表/PATH → 常见安装目录”顺序探测外部工具（`STM32_Programmer_CLI`、`fromelf`），探测不到就显式报错退出，不得静默沿用失效路径。
-- **探测方法（PowerShell，会话级执行）**：
-  - `Get-Command git, python, py` —— 取 Git 与 Python 解释器；WindowsApps 下的 `python3.exe` 是商店占位程序，不可当作可用解释器。
-  - `reg query "HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK" /v Path` 与 `/v Version` —— 取 Keil 安装根（返回值形如 `<安装根>\ARM`）与 MDK 版本。
-  - AC5 编译器目录**不可假定为 `ARMCC`**：须在 Keil 安装根下探测（本机实测存在 `ARMCC_506\BIN`、`BIN`、`bin64` 等多份），再以 `<候选>\armcc.exe --vsn` 确认版本；受许可证管理的 `armcc.exe` 会报 `C9555E/Failed to check out a license`，不得据此判定 AC5 可用。
-  - `where.exe fromelf` 或在 Keil 安装根下探测 `fromelf.exe`。
-  - STM32CubeProgrammer：探测环境变量 `STM32_PROGRAMMER_CLI` → PATH → `C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\`；**未安装时 SWD 复位/烧录链路不可用**，须如实报告为受阻，不得声称已做硬件级验证。SWD 复位为 `-c port=SWD --rst`，烧录为 `-c port=SWD -d <hex> --hardRst`。
-- **命令行完整 Rebuild**：用探测到的 UV4 全路径执行 `UV4.exe -r <工程.uvprojx> -o <日志文件> -j0`；日志统一写入各工程的 `MDK-ARM/build_logs/`（已被 `.gitignore` 忽略，不纳入提交），不得散落在 `MDK-ARM` 根目录。
-- **钩子生效判据**：构建日志中必须出现 `gen_version:` 行。出现 `CreateProcess failed - 'python'` 或缺少该行，说明解释器探测失效，须先修复构建链再讨论编译结果；`version_generated.h` 不入库、禁止手工编辑（见第 12 章）。
-- **会话级结果不写回本文档**：当次实测到的绝对路径只写进构建日志与交付报告，本章只维护探测方法与判据；工具版本或目录结构发生**长期**变化时，更新探测规则本身，不更新具体路径。
-- 调试串口：ST-Link V3 虚拟 COM 端口（115200 8N1）；串口号按设备管理器实测或由脚本 `--port` 传入，不固化。主机侧诊断/捕获脚本统一放 `host_diag/`，其保留与删除按第 6 章第 6 条与第 15 章提交纪律甄别。
+## 第 16 章 工具链：跨机、跨系统实时探测，禁止写死绝对路径
+
+1. **探测优先（强制）**：Git、Python、Keil（UV4/AC5/AC6/`fromelf`）、STM32CubeProgrammer 等工具的安装位置随电脑与操作系统变化，**每次开工先实时探测、探测到才使用**；任何 AI 不得把某台机器、某个操作系统上实测到的绝对路径当作永久事实写进仓库文件、脚本、工程配置或本文档。
+2. **跨系统能力矩阵（强制口径）**：本仓库工具链并非全部跨平台，规则按“能力可用则执行、不可用则如实记受阻”处理，不得用另一平台的结果冒充本平台验证：
+   - 全平台可用：Git、Python 3.8+、串口（pyserial）、文本与规格类静态检查；
+   - Windows 原生：Keil UV4、AC5（armcc）、AC6（armclang）、VisualTFT；Linux/macOS 只能经 Wine 或虚拟机间接运行，**不作为验证证据来源**；
+   - 跨平台：STM32CubeProgrammer CLI（Windows/Linux/macOS 官方版），SWD 复位 `-c port=SWD --rst`、烧录 `-c port=SWD -d <hex> --hardRst` 参数在三平台一致；
+   - 本机缺少对应平台的工具时，该项工作记为“受阻”，按第 0 章 0.4 不得声称已完成该级验证（例如非 Windows 环境不得声称完成 AC5 Rebuild 或 VisualTFT 编译）。
+3. **仓库内文件一律相对路径（强制）**：
+   - 构建链只允许写成“PATH 中的解释器/工具名 + 仓库相对路径”；活跃 app 工程 `.uvprojx` 的 BeforeMake 为 `python ..\..\config\gen_version.py`（UV4 以 `.uvprojx` 所在目录为工作目录执行用户程序，故 `..\..\config\` 指向 `MCU_Application/config/`），AfterMake 为同一目录下的脚本相对路径 `cmd /c convert.bat`；钩子槽位必须与 `RunUserProg1/2` 一致（路径写在同一槽位、该槽位置 1，另一槽位置 0 且名称留空），禁止“名称写在未启用的槽位”造成钩子静默不执行；
+   - `.uvprojx`、`.uvoptx`、`.sct`、`.bat` 内一律禁止出现盘符路径或 POSIX 绝对路径；Python 脚本只允许在“跨平台常见安装目录兜底清单”里使用约定安装路径（Windows 默认安装目录、Linux/macOS 包管理器目录），且必须排在环境变量与 PATH 之后、不得作为首选，不得写入仓库以外的私有路径（如某人某机的自定义目录）；文档示例中不得出现本机实测路径。
+4. **分隔符与拼接**：Keil 工程文件（`.uvprojx`/`.sct`/`.bat`）用 Windows 反斜杠；Python 与脚本一律用 `os.path.join`/`pathlib` 拼接、靠 `shutil.which` 查命令，禁止手写 `\\` 或假定分隔符；文档中的仓库内路径统一用 `/`。
+5. **钩子解释器**：构建钩子只写 `python`（由 PATH 解析），不写解释器绝对路径。`python --version` 必须能打印真实版本号；Windows 下 `WindowsApps` 的 `python.exe`/`python3.exe` 是商店占位程序、不算可用解释器，可用 `py -0p` 定位真实解释器。日志判定见第 9 条。
+6. **探测方法（按平台选择，会话级执行，结果不写回本文档）**：
+   - **Windows（PowerShell 7 或 CMD）**：`Get-Command git, python, py`；`where.exe fromelf armcc armclang`；Keil 安装根取注册表 64 位视图 `HKLM\SOFTWARE\Keil\Products\MDK` 或 32 位视图 `HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK`（读本机实际存在的那个）的 `/v Path` 与 `/v Version`，Path 形如 `<安装根>\ARM`；也可读 `<安装根>\TOOLS.INI`。AC5 编译器目录**不可假定为固定名**（`ARMCC\bin`、`ARMCC\bin64`、`ARMCC_506\BIN`、`bin`、`bin64` 等各机不同），须在安装根下逐个探测候选，再以 `<候选>\armcc.exe --vsn` 确认。
+   - **Linux / macOS**：`command -v git python3 armcc armclang fromelf STM32_Programmer_CLI`；Keil 无原生版本，经 Wine 时安装根在 `~/.wine/drive_c/Keil_v5`（仅可作只读探测，不据此声称已构建）；STM32CubeProgrammer 优先读环境变量 `STM32_PROGRAMMER_CLI`，其次 PATH，再次平台常见目录（Linux `/opt/st/stm32cube/...`、`/usr/local/STMicroelectronics/...`；macOS `/Applications/STMicroelectronics/...`）。
+   - 判据统一：`armcc --vsn` 输出 `ARM Compiler 5.06 update 7 (build 960)` 才算可用；报 `C9555E/Failed to check out a license` 者不算可用，也不得据此判定本机没有 AC5。
+7. **主机侧脚本探测顺序（强制）**：`host_diag/*.py` 与各工程 `convert.bat` 统一按“环境变量 → PATH → 本平台常见安装目录”探测外部工具（`STM32_Programmer_CLI`、`fromelf`），探测不到显式报错退出，不得静默沿用失效路径；常见目录清单按平台分支（Windows 默认安装目录、Linux `/opt/st/stm32cube` 与 `/usr/local/STMicroelectronics`、macOS `/Applications/STMicroelectronics` 的 `.app` 内 bin），新增平台时补该分支、不改其他平台分支。`host_diag` 的串口一律由 `serial.tools.list_ports` 自动枚举并优先选 ST-Link VCP（`COMx` / `/dev/ttyACM*` / `/dev/cu.usbmodem*`），`--port` 显式指定时优先生效；复位类脚本把 CubeProgrammer 探测推迟到实际复位时才执行，使 `--no-reset` 在未装 CubeProgrammer 的主机上仍可运行。`gen_version.py` 探测 Git 同序（`FW_GIT_EXE` → PATH → 跨平台常见目录），探测不到时打印 `gen_version: WARN git not found ...` 并兜底 `unknown`，退出码仍为 0、不阻断构建（版本号变 `unknown` 即为探测失败的可见信号）。
+8. **串口跨系统命名**：ST-Link V3 虚拟串口在 Windows 为 `COMx`、Linux 为 `/dev/ttyACM*`（或 `/dev/ttyUSB*`）、macOS 为 `/dev/cu.usbmodem*`（或 `/dev/tty.usbmodem*`）；一律由脚本 `--port` 传入或按本系统实测，不固化端口号；Linux 下的串口权限按系统用户组处理，不用 root 跑业务脚本。
+9. **钩子生效判据**：活跃 app 工程构建日志中必须出现 `gen_version:` 行（bootloader 工程无此钩子，只判 AfterMake 裸镜像）。出现 `CreateProcess failed - 'python'` 或缺少该行，说明解释器探测失效，须先修构建链再讨论编译结果；`version_generated.h` 不入库、禁止手工编辑（见第 12 章）。
+10. **命令行完整 Rebuild**：用探测到的 UV4 全路径执行 `UV4.exe -r <工程.uvprojx> -o <日志文件> -j0`；日志统一写入各工程的 `MDK-ARM/build_logs/`（已被 `.gitignore` 忽略，不纳入提交），不得散落在 `MDK-ARM` 根目录。
+11. **会话级结果不写回本文档**：当次实测的绝对路径只写进构建日志与交付报告；工具版本、目录结构或操作系统适配发生**长期**变化时，更新本条的探测规则与能力矩阵，不写具体路径。
+12. **调试串口物理参数与脚本归属**：ST-Link V3 虚拟串口，115200 8N1；主机侧诊断/捕获脚本统一放 `host_diag/`，其保留与删除按第 6 章第 6 条与第 15 章提交纪律甄别。
 
 ## 第 17 章 FreeRTOS CLI 必开与移植恢复（强制）
 

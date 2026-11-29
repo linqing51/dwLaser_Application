@@ -17,11 +17,14 @@ import time
 
 import serial
 
-# STM32CubeProgrammer 路径实时探测: 环境变量 -> PATH -> 常见安装目录, 不写死本机绝对路径
+# STM32CubeProgrammer 路径实时探测: 环境变量 -> PATH -> 各平台常见安装目录, 不写死本机绝对路径
 PROGRAMMER_GLOBS = [
     r"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe",
     r"C:\Program Files (x86)\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe",
     os.path.expanduser(r"~\AppData\Local\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe"),
+    "/opt/st/stm32cube/STM32CubeProgrammer/bin/STM32_Programmer_CLI",
+    "/usr/local/STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin/STM32_Programmer_CLI",
+    "/Applications/STMicroelectronics/STM32Cube/STM32CubeProgrammer/STM32CubeProgrammer.app/Contents/MacOS/bin/STM32_Programmer_CLI",
 ]
 
 
@@ -36,10 +39,31 @@ def find_programmer():
         for hit in glob.glob(pattern):
             if os.path.isfile(hit):
                 return hit
-    raise SystemExit("STM32_Programmer_CLI.exe not found; set STM32_PROGRAMMER_CLI to its full path")
+    raise SystemExit("STM32_Programmer_CLI not found; set STM32_PROGRAMMER_CLI to its full path "
+                     "(Windows/Linux/macOS 官方版均可)")
 
 
-PROGRAMMER = find_programmer()
+def resolve_port(value):
+    # 串口不固化: 显式 --port 优先; 未指定时按本系统枚举, 优先 ST-Link VCP
+    if value:
+        return value
+    from serial.tools import list_ports
+    ports = list(list_ports.comports())
+    for port in ports:
+        text = "%s %s" % (port.description or "", port.hwid or "")
+        if "STLink" in text or "ST-Link" in text or "STMicro" in text:
+            return port.device
+    if ports:
+        return ports[0].device
+    if os.name == "nt":
+        hint = "COMx"
+    elif sys.platform.startswith("linux"):
+        hint = "/dev/ttyACM* or /dev/ttyUSB*"
+    else:
+        hint = "/dev/cu.usbmodem*"
+    raise SystemExit("no serial port found (expected %s); pass --port explicitly" % hint)
+
+
 DIAG_LINE = re.compile(r"^@DIAG\s+(\w+)=(.+?)\s*$")
 
 # 期望值(与固件结构/配置一致)，用于自动健康判定
@@ -54,7 +78,7 @@ EXPECTED = {
 
 
 def reset_mcu():
-    subprocess.run([PROGRAMMER, "-c", "port=SWD", "--rst"],
+    subprocess.run([find_programmer(), "-c", "port=SWD", "--rst"],
                    check=True, capture_output=True, timeout=60)
 
 
@@ -107,14 +131,16 @@ def judge(snap):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default="COM2")
+    ap.add_argument("--port", default=None,
+                    help="serial port (COMx / /dev/ttyACM* / /dev/cu.usbmodem*); default: auto-detect ST-Link VCP")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--duration", type=float, default=20.0)
     ap.add_argument("--no-reset", action="store_true")
     ap.add_argument("--json", default="")
     args = ap.parse_args()
 
-    snapshots = capture(args.port, args.baud, args.duration, not args.no_reset)
+    port = resolve_port(args.port)
+    snapshots = capture(port, args.baud, args.duration, not args.no_reset)
     if not snapshots:
         print("[host] FAIL: no @DIAG snapshot captured")
         sys.exit(2)

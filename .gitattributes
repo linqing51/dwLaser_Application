@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# 跨机换行约定：Windows 侧构建/工程文件任何系统检出一律 CRLF（Keil 与 cmd 按 CRLF 解析，避免整文件 diff）
+*.bat       text eol=crlf
+*.uvprojx   text eol=crlf
+*.uvoptx    text eol=crlf
+*.sct       text eol=crlf

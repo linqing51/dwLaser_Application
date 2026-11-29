@@ -1,13 +1,16 @@
 @echo off
-rem 由 fromelf 生成 app 裸镜像 ld_mcu.bin（供 bootloader 升级比对用）。
-rem fromelf 路径实时探测：注册表 Keil MDK 安装根 -> PATH -> 常见安装目录，不写死本机绝对路径。
+rem Build app raw image ld_mcu.bin from fromelf (used by bootloader upgrade compare).
+rem fromelf path is probed at run time: registry(64/32-bit view) Keil root -> recursive search under Keil ARM root -> PATH.
+rem No machine-specific absolute path is written here.
 setlocal
 set "FROMELF="
-for /f "tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK" /v Path 2^>nul ^| findstr /i "REG_SZ"') do set "KEIL_ARM=%%b"
-if defined KEIL_ARM if exist "%KEIL_ARM%\ARMCC\bin\fromelf.exe" set "FROMELF=%KEIL_ARM%\ARMCC\bin\fromelf.exe"
-if not defined FROMELF if exist "%KEIL_ARM%\ARMCC_506\BIN\fromelf.exe" set "FROMELF=%KEIL_ARM%\ARMCC_506\BIN\fromelf.exe"
+set "KEIL_ARM="
+for %%K in ("HKLM\SOFTWARE\Keil\Products\MDK" "HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK") do (
+  if not defined KEIL_ARM for /f "tokens=2,*" %%a in ('reg query %%K /v Path 2^>nul ^| findstr /i "REG_SZ"') do set "KEIL_ARM=%%b"
+)
+rem AC5 directory names differ per machine (ARMCC\bin, ARMCC\bin64, ARMCC_506\BIN, ...): search recursively
+if defined KEIL_ARM for /f "delims=" %%i in ('dir /b /s "%KEIL_ARM%\fromelf.exe" 2^>nul') do if not defined FROMELF set "FROMELF=%%i"
 for /f "delims=" %%i in ('where fromelf 2^>nul') do if not defined FROMELF set "FROMELF=%%i"
-if not defined FROMELF if exist "C:\Keil_v5\ARM\ARMCC_506\BIN\fromelf.exe" set "FROMELF=C:\Keil_v5\ARM\ARMCC_506\BIN\fromelf.exe"
 if not defined FROMELF (
   echo convert.bat: ERROR fromelf not found. Install MDK ARMCC or add fromelf to PATH.
   exit /b 1
