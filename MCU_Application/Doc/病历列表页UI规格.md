@@ -730,4 +730,4 @@
     - **原子导出**：写 `/treatment_v1.tmp`，关闭成功后将旧 `/treatment_v1.csv` 转为 `.bak`，临时文件改名为正式文件成功后再删备份；改名失败恢复旧文件；任何写入失败只删除临时文件，正式文件保持原样。下次导出挂载成功后，若正式文件缺失而 `.bak` 存在，先把 `.bak` 恢复为正式文件名，覆盖断电落在两次改名之间的窗口。
     - **业务互斥**：新增 `sPlcPort/sPlcUsbLock.c/h` 递归互斥量，导出整段持有，CLI 磁盘命令每次执行前非阻塞取锁；导出最多等 3 秒，冲突时按 `USB BACKUP FAILED` 提示，CLI 冲突时提示 `USB busy`。`dir`/`type` 流式命令跨多次回调保持锁，命令结束释放。
     - **bootloader 回归**：共享的 `sPlcEprom_SPI.c` 的 RTOS 锁改为按 `CONFIG_BOOTLOADER_BUILD` 条件编译（bootloader 工程新增该宏），无 RTOS 构建下锁为空实现，修复 bootloader 因缺 `FreeRTOS.h` 无法编译的回归。
-    - **验证口径**：仅完成编译级验证，热拔插、进度条显示、原子替换与并发互斥的实际手感待所有者上板确认；AC5 完整 Rebuild 结果以构建日志为准。
+    - **验证口径**：app 与 bootloader 均完成 AC5 完整 Rebuild；实机 COM2 已验证命令注册、`disk`、`dir`/`type` 流式锁释放、中文 `mkdir`/`cd`/`pwd`/`rmdir` 与中文 `type`。**U 盘热拔插（物理拔出、换盘、重新插入）尚未验证**；HMI 导出进度条、导出与 CLI 并发时序、断电原子性待所有者上板确认。
