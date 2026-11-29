@@ -17,6 +17,7 @@
 #include "sPlc.h"
 #include "dac.h"
 #include "tim.h"
+#include "tempCtrLoop.h"
 
 // 中断->任务字符队列与单字节接收缓冲(由 HAL 写入)
 static QueueHandle_t s_cliRxQueue = NULL;
@@ -27,6 +28,8 @@ static BaseType_t prvLedCtrlCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString);
 static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                    const char *pcCommandString);
+static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString);
 
 // 板级命令表(仅直接操作本板外设)
 static const CLI_Command_Definition_t s_cliCommands[] = {
@@ -41,6 +44,12 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "\r\ndac_set <channel> <value>:\r\n Writes a physical DAC channel (1/2/8), value 0-4095\r\n",
     prvDacSetCommand,
     2
+  },
+  {
+    "fan_info",
+    "\r\nfan_info:\r\n Shows FAN0 measured RPM, PWM duty and control mode\r\n",
+    prvFanInfoCommand,
+    0
   }
 };
 
@@ -191,5 +200,37 @@ static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
 
   sprintf(pcWriteBuffer, "DAC channel %d set to %d.\r\n", channel, value);
+  return pdFALSE;
+}
+
+// fan_info 命令实现: 读取 FAN0 实测转速与当前 PWM 占空比
+static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+#if CONFIG_FAN_CLOSED_LOOP
+  const char *modeText = "closed-loop";
+#else
+  const char *modeText = "open-loop";
+#endif
+
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+
+#if CONFIG_FAN_CLOSED_LOOP
+  sprintf(pcWriteBuffer,
+          "FAN0: rpm=%u duty=%d target_rpm=%u target_duty=%u valid=%u mode=%s\r\n",
+          (unsigned int)getFanRpm(FAN_CH0),
+          (int)getFanSpeed(FAN_CH0),
+          (unsigned int)AutoFan0.target_rpm,
+          (unsigned int)AutoFan0.target_speed,
+          (unsigned int)AutoFan0.feedback_valid,
+          modeText);
+#else
+  sprintf(pcWriteBuffer,
+          "FAN0: rpm=%u duty=%d pulses/rev=%u mode=%s\r\n",
+          (unsigned int)getFanRpm(FAN_CH0),
+          (int)getFanSpeed(FAN_CH0),
+          (unsigned int)CONFIG_FAN0_FG_PULSES_PER_REV,
+          modeText);
+#endif
   return pdFALSE;
 }

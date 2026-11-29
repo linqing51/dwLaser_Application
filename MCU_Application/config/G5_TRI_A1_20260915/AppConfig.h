@@ -286,7 +286,24 @@ extern "C" {
 //定义风扇转速
 #define CONFIG_FAN_MAX_DC 100
 #define CONFIG_FAN_MIN_DC 0
-// ****************************************************************************
+// ***************************************************************************
+//试验性功能: 风扇 FG 测速闭环(0=关闭, 保持原开环控制; 1=启用 PI 闭环)
+//启用前必须按实物风扇铭牌标定 CONFIG_FAN0_RPM_MIN/MAX 与每转脉冲数
+#define CONFIG_FAN_CLOSED_LOOP         1
+//风扇 FG 每转脉冲数(4线风扇常见 2, 以实物规格为准)
+#define CONFIG_FAN0_FG_PULSES_PER_REV  2
+//风扇可测转速范围(RPM), 用于把温度曲线占空比换算为目标转速
+//实测: 10% 占空比约 985 RPM, 100% 占空比约 4110 RPM
+#define CONFIG_FAN0_RPM_MIN            980
+#define CONFIG_FAN0_RPM_MAX            4110
+//闭环 PI 参数(单位: 占空比%/RPM 与 %/(RPM*采样))
+#define CONFIG_FAN0_PI_KP              0.02f
+#define CONFIG_FAN0_PI_KI              0.004f
+//闭环转速死区(RPM), 避免测速量化误差引起占空比抖动
+#define CONFIG_FAN0_RPM_DEADBAND       50
+//闭环时目标转速>0 且连续无 FG 脉冲超过该毫秒数, 判测速失效并回退开环
+#define CONFIG_FAN0_TACH_TIMEOUT_MS    5000
+// ***************************************************************************
 #ifdef __cplusplus
 }
 #endif

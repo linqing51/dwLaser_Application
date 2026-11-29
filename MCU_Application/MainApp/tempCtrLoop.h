@@ -48,6 +48,7 @@ extern PID_Controller_t TempPid_A,TempPid_B;//恒温控制器
 
 
 extern void tempControlInit(void);
+extern FanController AutoFan0;//FAN0 控制器(供测速/闭环诊断读取)
 // ***************************************************************************
 #ifdef __cplusplus
 }

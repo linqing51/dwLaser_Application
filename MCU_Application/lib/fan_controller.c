@@ -143,6 +143,36 @@ static void calculate_target_speed(FanController* fan){//内部函数：计算�
   }
 }
 
+// ***************************************************************************
+#if CONFIG_FAN_CLOSED_LOOP
+static float fan_clamp_float(float value, float min_value, float max_value){//浮点限幅
+  if(value < min_value){
+    return min_value;
+  }
+  if(value > max_value){
+    return max_value;
+  }
+  return value;
+}
+#endif
+
+static void fan_apply_step_limit(FanController* fan){//按最大步进把输出转速逼近目标转速
+  int16_t diff = fan->target_speed - fan->current_speed;
+  if(diff > 0){
+    fan->current_speed += (diff > fan->max_step) ? fan->max_step : diff;
+  }else if(diff < 0){
+    diff = -diff;
+    fan->current_speed -= (diff > fan->max_step) ? fan->max_step : diff;
+  }
+  // 限幅
+  if(fan->current_speed < fan->min_speed){
+    fan->current_speed = fan->min_speed;
+  }
+  if(fan->current_speed > fan->max_speed){
+    fan->current_speed = fan->max_speed;
+  }
+}
+
 void FanController_Init(FanController* fan, TempSpeedPoint* curve, uint16_t point_count, uint8_t max_step, float temp_filter, uint8_t min_spd, uint8_t max_spd){// 初始化控制器
   // 配置参数
   fan->speed_curve = curve;
@@ -156,6 +186,16 @@ void FanController_Init(FanController* fan, TempSpeedPoint* curve, uint16_t poin
   fan->filtered_temp = 0.0f;
   fan->target_speed = min_spd;
   fan->current_speed = min_spd;
+#if CONFIG_FAN_CLOSED_LOOP
+  fan->rpm_min = 0;
+  fan->rpm_max = 0;
+  fan->target_rpm = 0;
+  fan->actual_rpm = 0;
+  fan->pid_kp = 0.0f;
+  fan->pid_ki = 0.0f;
+  fan->pid_integral = 0.0f;
+  fan->feedback_valid = 0;
+#endif
 }
 
 void FanController_Run(FanController* fan){// 执行控制逻辑（核心循环）
@@ -163,22 +203,91 @@ void FanController_Run(FanController* fan){// 执行控制逻辑（核心循环�
   fan->filtered_temp = fan->filtered_temp * (1.0f - fan->temp_smooth_factor) + fan->current_temp * fan->temp_smooth_factor;// 温度滤波（一阶低通）
   // 2. 计算目标转速
   calculate_target_speed(fan);
-  // 3. 平滑调节转速
-  int16_t diff = fan->target_speed - fan->current_speed;
-  if(diff > 0){
-    fan->current_speed += (diff > fan->max_step) ? fan->max_step : diff;
-  }else if(diff < 0){
-    diff = -diff;
-    fan->current_speed -= (diff > fan->max_step) ? fan->max_step : diff;
-  }
-  // 4. 限幅并设置转速（通过硬件接口）
-  if(fan->current_speed < fan->min_speed){
-    fan->current_speed = fan->min_speed;
-  }
-  if(fan->current_speed > fan->max_speed){
-    fan->current_speed = fan->max_speed;
-  }
+  // 3. 平滑调节转速并限幅
+  fan_apply_step_limit(fan);
 }
+
+#if CONFIG_FAN_CLOSED_LOOP
+void FanController_ConfigFeedback(FanController* fan, uint16_t rpm_min, uint16_t rpm_max, float kp, float ki){// 配置转速闭环(试验性)
+  fan->rpm_min = rpm_min;
+  fan->rpm_max = (rpm_max > rpm_min) ? rpm_max : rpm_min;
+  fan->pid_kp = (kp > 0.0f) ? kp : 0.0f;
+  fan->pid_ki = (ki > 0.0f) ? ki : 0.0f;
+  fan->pid_integral = 0.0f;
+  fan->target_rpm = 0;
+  fan->actual_rpm = 0;
+  fan->feedback_valid = 0;
+}
+
+void FanController_RunFeedback(FanController* fan, uint16_t actualRpm, uint8_t tachValid){// 带转速反馈执行闭环(试验性)
+  // 1. 温度滤波与温度曲线目标占空比
+  fan->filtered_temp = fan->filtered_temp * (1.0f - fan->temp_smooth_factor) + fan->current_temp * fan->temp_smooth_factor;
+  calculate_target_speed(fan);
+  fan->actual_rpm = actualRpm;
+
+  // 2. 目标占空比按风扇可测转速范围映射为目标 RPM
+  //    转速下限对应曲线最小占空比, 上限对应最大占空比
+  if(fan->target_speed == 0){
+    fan->target_rpm = 0;
+  }
+  else if(fan->target_speed <= fan->min_speed){
+    fan->target_rpm = fan->rpm_min;
+  }
+  else if(fan->max_speed > fan->min_speed){
+    fan->target_rpm = (uint16_t)((uint32_t)fan->rpm_min +
+                                ((uint32_t)(fan->rpm_max - fan->rpm_min) *
+                                 (uint32_t)(fan->target_speed - fan->min_speed)) /
+                                (uint32_t)(fan->max_speed - fan->min_speed));
+  }
+  else{
+    fan->target_rpm = fan->rpm_max;
+  }
+
+  // 3. 测速失效或风扇应停转时回退开环, 保持原开环步进方案
+  if((tachValid == 0) || (fan->target_speed == 0)){
+    fan->feedback_valid = 0;
+    fan->pid_integral = 0.0f;
+    fan_apply_step_limit(fan);
+    return;
+  }
+
+  // 4. 目标为最大占空比时直接全速, 避免标定偏差限制最大散热能力
+  if(fan->target_speed >= fan->max_speed){
+    fan->feedback_valid = 1;
+    fan->pid_integral = 0.0f;
+    fan->current_speed = fan->max_speed;
+    return;
+  }
+
+  // 5. 以曲线占空比为前馈, PI 修正转速偏差
+  fan->feedback_valid = 1;
+  float error = (float)fan->target_rpm - (float)actualRpm;
+  if((error < (float)CONFIG_FAN0_RPM_DEADBAND) &&
+     (error > -(float)CONFIG_FAN0_RPM_DEADBAND)){
+    error = 0.0f;//测速量化误差不参与调节
+    fan->pid_integral = 0.0f;//回到曲线前馈, 避免死区内保留旧积分造成静差
+  }
+  float integral_next = fan->pid_integral + fan->pid_ki * error;
+  integral_next = fan_clamp_float(integral_next, -30.0f, 30.0f);
+
+  float output = (float)fan->target_speed + fan->pid_kp * error + integral_next;
+  if(output >= 100.0f){
+    output = 100.0f;
+    if(error > 0.0f){
+      integral_next = fan->pid_integral;// 正饱和且仍欠速, 停止积分累积
+    }
+  }
+  else if(output <= 0.0f){
+    output = 0.0f;
+    if(error < 0.0f){
+      integral_next = fan->pid_integral;// 负饱和且仍超速, 停止积分累积
+    }
+  }
+  fan->pid_integral = integral_next;
+  output = fan_clamp_float(output, (float)fan->min_speed, (float)fan->max_speed);
+  fan->current_speed = (uint8_t)(output + 0.5f);
+}
+#endif
 
 void FanController_UpdateCurve(FanController* fan, TempSpeedPoint* new_curve, uint16_t new_point_count){// 更新转速曲线
   if(new_curve != NULL && new_point_count >= 2){

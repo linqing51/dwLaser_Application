@@ -33,6 +33,17 @@ typedef struct{//风扇控制器结构体（封装状态、配置和硬件接口
   float filtered_temp;               // 滤波后温度
   uint8_t target_speed;              // 目标转速
   uint8_t current_speed;             // 当前输出转速
+#if CONFIG_FAN_CLOSED_LOOP
+  // 反馈闭环(试验性): 由 FanController_ConfigFeedback 初始化
+  uint16_t rpm_min;                  // 可测转速下限(RPM)
+  uint16_t rpm_max;                  // 可测转速上限(RPM)
+  uint16_t target_rpm;               // 当前目标转速(RPM)
+  uint16_t actual_rpm;               // 最近一次实测转速(RPM)
+  float pid_kp;                      // 比例系数(%/RPM)
+  float pid_ki;                      // 积分系数(%/(RPM*采样))
+  float pid_integral;                // 积分项(占空比%)
+  uint8_t feedback_valid;            // 1=闭环生效, 0=测速失效回退开环
+#endif
 }FanController;
 
 // *
@@ -81,6 +92,31 @@ void FanController_GetState(FanController* fan,
                            float* temp,
                            uint8_t* speed,
                            uint8_t* target);
+
+#if CONFIG_FAN_CLOSED_LOOP
+// *
+ // @brief 配置风扇转速闭环(试验性功能)
+ // @param fan：控制器实例
+ // @param rpm_min：可测转速下限(RPM)
+ // @param rpm_max：可测转速上限(RPM)
+ // @param kp：比例系数(%/RPM)
+ // @param ki：积分系数(%/(RPM*采样))
+ //
+void FanController_ConfigFeedback(FanController* fan,
+                                  uint16_t rpm_min,
+                                  uint16_t rpm_max,
+                                  float kp,
+                                  float ki);
+
+// *
+ // @brief 带转速反馈执行一次闭环控制(建议1秒调用一次)
+ // @param fan：控制器实例
+ // @param actualRpm：本次实测转速(RPM)
+ // @param tachValid：1=测速有效, 0=测速失效(回退开环)
+ // @note 目标转速由温度曲线占空比映射得到; 连续无脉冲超时后自动回退开环
+ //
+void FanController_RunFeedback(FanController* fan, uint16_t actualRpm, uint8_t tachValid);
+#endif
 
 
 extern TempSpeedPoint fan_curve_0[CONFIG_FAN_CURVE_POINTS];

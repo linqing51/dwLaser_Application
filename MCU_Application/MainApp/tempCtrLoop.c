@@ -24,8 +24,15 @@ NNPid_t NNPid_A;
 
 FanController AutoFan0, AutoFan1, AutoFan2, AutoFan3, AutoFan4, AutoFan5, AutoFan6, AutoFan7;// 创建风扇控制器实例
 int16_t LaserTecOutCounter0, LaserTecOut0;
+#if CONFIG_FAN_CLOSED_LOOP
+static uint32_t s_fanTachLastPulseTick = 0;//最近一次收到风扇 FG 脉冲的时刻
+#endif
 // ***************************************************************************
 void tempControlInit(void){
+  fanTachInit();
+#if CONFIG_FAN_CLOSED_LOOP
+  s_fanTachLastPulseTick = HAL_GetTick();
+#endif
 #if (CONFIG_USING_CLASSIC_PID == 1)
   //Kp: 0.21, Ki: 0.0046, Kd: 0.57
   PID_Init(&ClassicPid_A, 0.21f, 0.0046f, 0.57f, 250, 4095);
@@ -57,6 +64,11 @@ void tempControlInit(void){
   FanController_Init(&AutoFan6, fan_curve_6, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
   FanController_Init(&AutoFan7, fan_curve_7, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
 
+#if CONFIG_FAN_CLOSED_LOOP
+  //试验性闭环: 仅 FAN0 有 FG 测速, 其余通道保持开环
+  FanController_ConfigFeedback(&AutoFan0, CONFIG_FAN0_RPM_MIN, CONFIG_FAN0_RPM_MAX,
+                               CONFIG_FAN0_PI_KP, CONFIG_FAN0_PI_KI);
+#endif
 }
 
 void tempControlLoop(void){//温度风扇控制循环
@@ -78,7 +90,22 @@ void tempControlLoop(void){//温度风扇控制循环
       AutoFan6.current_temp = ((float32_t)NVRAM0[EM_HWATER_TEMP] / 10.0F);//关联温度->热水温度
       AutoFan7.current_temp = ((float32_t)NVRAM0[EM_HDC1080_TEMP] / 10.0F);//关联温度->板载传感器温度
 
+      fanTachSample();
+#if CONFIG_FAN_CLOSED_LOOP
+      uint16_t fanRpm0 = getFanRpm(FAN_CH0);
+      uint8_t fanTachValid = 1;
+      uint32_t nowTick = HAL_GetTick();
+      if(fanRpm0 > 0){
+        s_fanTachLastPulseTick = nowTick;
+      }
+      else if((AutoFan0.target_speed > AutoFan0.min_speed) &&
+              ((nowTick - s_fanTachLastPulseTick) > CONFIG_FAN0_TACH_TIMEOUT_MS)){
+        fanTachValid = 0;//长时间无 FG 脉冲, 回退开环
+      }
+      FanController_RunFeedback(&AutoFan0, fanRpm0, fanTachValid);// 更新风扇闭环控制
+#else
       FanController_Run(&AutoFan0);// 更新风扇控制
+#endif
       FanController_Run(&AutoFan1);// 更新风扇控制
       FanController_Run(&AutoFan2);// 更新风扇控制
       FanController_Run(&AutoFan3);// 更新风扇控制

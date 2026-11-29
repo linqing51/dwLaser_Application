@@ -302,6 +302,10 @@ extern void sPlcAdcInit(void);//ADC模块初始化
 extern void sPlcDacInit(void);//DAC初始化
 extern void sPlcOutputRefresh(void);//更新Y口输出
 extern void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed);//设置风扇转速
+extern int16_t getFanSpeed(FAN_CHANNLE_ENMU ch);//读取风扇当前输出占空比(0-100)
+extern void fanTachInit(void);//启动风扇 FG 转速脉冲捕获(试验性闭环用)
+extern void fanTachSample(void);//按时间窗口统计 FG 脉冲并更新转速
+extern uint16_t getFanRpm(FAN_CHANNLE_ENMU ch);//读取风扇实测转速(RPM)
 extern uint8_t hdc1080_init(void);//初始化HDC1080
 extern void hdc1080_read(int16_t *temp, int16_t *humi);//读取温湿度数据
 // ***************************************************************************
