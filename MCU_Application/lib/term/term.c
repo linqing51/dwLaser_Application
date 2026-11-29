@@ -33,7 +33,24 @@ void term_write(const char *buf, size_t len){
   term_port_write(buf, len);
 }
 
+// 异步输出换行钩子: 其它任务经 printf/fputc 直接打印日志时, 行尾会打断
+// 已显示的交互提示符; 控制台登记此钩子后可在日志换行后重画提示符与当前输入行
+static void (*s_asyncNewlineHook)(void) = NULL;
+
+void term_set_async_newline_hook(void (*hook)(void)){
+  s_asyncNewlineHook = hook;
+}
+
 void term_putc(char c){
+  if(c == '\n'){
+    // 裸 printf/putchar 只发 LF: VT100 语义下 LF 只下移不下移列, 文本会阶梯状错位;
+    // 这里统一补 CR, 保证裸日志在终端上整行左对齐(控制台自身的 \r\n 走 term_write 不受影响)
+    term_port_write("\r\n", 2);
+    if(s_asyncNewlineHook != NULL){
+      s_asyncNewlineHook();
+    }
+    return;
+  }
   term_port_write(&c, 1);
 }
 
@@ -118,6 +135,49 @@ void term_cursor_goto(uint16_t row, uint16_t col){
 #else
   (void)row;
   (void)col;
+#endif
+}
+
+void term_cursor_back(uint16_t n){
+  if(n == 0U){
+    return;
+  }
+#if TERM_VT100_ENABLE
+  char buf[16];
+  uint8_t idx = 0;
+
+  // 手工拼装 "\033[nD", 不引用裸 snprintf
+  buf[idx++] = '\033';
+  buf[idx++] = '[';
+  idx += term_u16_to_str(buf + idx, n);
+  buf[idx++] = 'D';
+  term_port_write(buf, idx);
+#else
+  char bs = '\b';
+
+  while(n > 0U){
+    term_port_write(&bs, 1);
+    n--;
+  }
+#endif
+}
+
+void term_cursor_fwd(uint16_t n){
+  if(n == 0U){
+    return;
+  }
+#if TERM_VT100_ENABLE
+  char buf[16];
+  uint8_t idx = 0;
+
+  // 手工拼装 "\033[nC"
+  buf[idx++] = '\033';
+  buf[idx++] = '[';
+  idx += term_u16_to_str(buf + idx, n);
+  buf[idx++] = 'C';
+  term_port_write(buf, idx);
+#else
+  (void)n; // DUMB 模式无绝对光标定位, 由调用方回显字符替代
 #endif
 }
 

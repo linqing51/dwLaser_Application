@@ -89,6 +89,11 @@ void term_clear_screen(void);
 void term_clear_line(void);
 // 光标定位(行列为 1-based)
 void term_cursor_goto(uint16_t row, uint16_t col);
+// 光标左移 / 右移 n 列(VT100 下发 CSI; DUMB 模式左移退化为退格, 右移无动作由调用方回显)
+void term_cursor_back(uint16_t n);
+void term_cursor_fwd(uint16_t n);
+// 异步输出换行钩子: 传 NULL 取消; 控制台用它在本任务之外的日志换行后重画提示符
+void term_set_async_newline_hook(void (*hook)(void));
 // 光标显示 / 隐藏
 void term_cursor_show(void);
 void term_cursor_hide(void);

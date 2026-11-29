@@ -1,7 +1,22 @@
-﻿// cli_console.c - FreeRTOS+CLI 控制台任务(board 无关)
-// 职责: 行编辑(上下方向键翻阅历史、Tab 补全命令名)、回显、调用
-// FreeRTOS_CLIProcessCommand 解释并输出
+﻿// ----------------------------------------------------------------------------
+// 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+// 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
+// 请以 UTF-8 编码保存, 并在文件头保留本注释。
+// ----------------------------------------------------------------------------
+// cli_console.c - FreeRTOS+CLI 控制台任务(board 无关)
+// 职责: 行编辑(增量回显、光标移动、bash 风格快捷键、上下方向键历史、Tab 补全)、
+//       调用 FreeRTOS_CLIProcessCommand 解释并输出
 // 字符来源经 cliPort 抽象接口(CliPortGetChar 阻塞), 输出经统一终端 term, 不直接操作硬件
+//
+// 行编辑约定(对齐 bash 手感):
+//   可打印字符   在光标处插入; 行尾直接回显, 行中只重画光标后尾部
+//   Backspace    删除光标前一个字符
+//   Delete       删除光标处字符(ESC[3~)
+//   左/右方向键  移动光标(ESC[D / ESC[C)
+//   Home / End   行首 / 行尾(ESC[H / ESC[F, ESC[1~ / ESC[4~)
+//   Ctrl-A / E   行首 / 行尾; Ctrl-U 删至行首; Ctrl-K 删至行尾
+//   Ctrl-W       删除光标前一个单词; Ctrl-L 清屏并重画; Ctrl-C 放弃当前行
+//   上/下方向键  翻阅命令历史
 #include "cli_console.h"
 #include "cliPort.h"
 #include "FreeRTOS.h"
@@ -33,7 +48,28 @@ static size_t s_historyCount = 0;        // 已保存条数, s_history[0] 为最
 static size_t s_browseIndex = 0;         // 浏览位置, 等于 s_historyCount 表示在编辑新行
 static char s_draft[CLI_INPUT_MAX_LEN];  // 翻阅历史期间暂存的未提交输入
 
-// 重画当前命令行: 回到行首、擦除到行尾、重打提示符与缓冲, 再用退格把光标退回原位
+// 当前编辑行状态(文件级静态, 供异步日志钩子重画提示符时读取)
+static char pcInputString[CLI_INPUT_MAX_LEN];
+static size_t uxInputStringLength = 0;
+static size_t uxCursorPos = 0;
+static uint8_t ucPromptShown = 0; // 提示符正在显示(空闲等待输入)时置 1
+
+static void prv_redrawLine(const char *line, size_t len, size_t cursor);
+
+// 异步日志(其它任务 printf)换行后调用: 直接在当前新行重画提示符、当前输入与光标位置
+// 对齐 bash 行为: 后台输出不会把用户正在输入的命令行冲掉
+// 注意: 钩子由 term_putc 在换行后触发, 此时光标已在新行行首, 不能再额外输出换行
+static void prv_asyncRepaint(void){
+#if TERM_VT100_ENABLE
+  if(ucPromptShown == 0U){
+    return;
+  }
+  prv_redrawLine(pcInputString, uxInputStringLength, uxCursorPos);
+#endif
+}
+
+// 全量重画: 回到行首、清到行尾、重打提示符与缓冲, 再用退格把光标退回原位
+// 用于历史翻阅、Tab 补全与 DUMB 模式降级; 普通编辑走增量重画, 不闪提示符
 static void prv_redrawLine(const char *line, size_t len, size_t cursor){
   static const char head[] = "\r" TERM_CLEAR_LINE_STR;
   char buf[sizeof(head) + sizeof(CLI_PROMPT) + (2 * CLI_INPUT_MAX_LEN)];
@@ -57,6 +93,20 @@ static void prv_redrawLine(const char *line, size_t len, size_t cursor){
     cursor++;
   }
   term_write(buf, n);
+}
+
+// 增量重画光标后的尾部: 输出 line[cursor..len), 清掉尾部残留, 再把光标退回原位
+// 只动光标右侧, 不重打提示符, 避免每敲一个字符整行闪烁
+static void prv_tailRedraw(const char *line, size_t len, size_t cursor){
+#if TERM_VT100_ENABLE
+  if(cursor < len){
+    term_write(line + cursor, len - cursor);
+  }
+  term_clear_line();
+  term_cursor_back((uint16_t)(len - cursor));
+#else
+  prv_redrawLine(line, len, cursor);
+#endif
 }
 
 // 命令名总数(内建 + 登记)
@@ -227,8 +277,168 @@ static void prv_recallHistory(uint8_t older, char *line, size_t *len, size_t *cu
   prv_redrawLine(line, *len, *cursor);
 }
 
-// 处理已收齐的 CSI 序列: A/B/C/D 为上下左右方向键, 其余序列(PageUp/Home 等)忽略
-static void prv_handleCsi(uint8_t final, char *line, size_t *len, size_t *cursor){
+// ---- bash 风格行编辑 -----------------------------------------------------
+
+// 行尾/行中插入同一字符: 行尾直接回显; 行中右移后只重画尾部
+static void prv_insertChar(char *line, size_t *len, size_t *cursor, char c){
+  if(*cursor == *len){
+    line[*len] = c;
+    (*len)++;
+    line[*len] = 0;
+    (*cursor)++;
+    term_putc(c);
+    return;
+  }
+  memmove(line + *cursor + 1U, line + *cursor, *len - *cursor);
+  line[*cursor] = c;
+  (*len)++;
+  line[*len] = 0;
+  (*cursor)++;
+  term_putc(c);
+  prv_tailRedraw(line, *len, *cursor);
+}
+
+// 删除光标前一个字符(Backspace)
+static void prv_backspace(char *line, size_t *len, size_t *cursor){
+  if(*cursor == 0U){
+    return;
+  }
+  memmove(line + *cursor - 1U, line + *cursor, *len - *cursor);
+  (*cursor)--;
+  (*len)--;
+  line[*len] = 0;
+  term_cursor_back(1U);
+  prv_tailRedraw(line, *len, *cursor);
+}
+
+// 删除光标处字符(Delete)
+static void prv_deleteAt(char *line, size_t *len, size_t *cursor){
+  if(*cursor >= *len){
+    return;
+  }
+  memmove(line + *cursor, line + *cursor + 1U, *len - *cursor - 1U);
+  (*len)--;
+  line[*len] = 0;
+  prv_tailRedraw(line, *len, *cursor);
+}
+
+// 光标前一个单词的起始下标(先跳过空格, 再跳过非空格)
+static size_t prv_wordStart(const char *line, size_t cursor){
+  size_t i = cursor;
+
+  while((i > 0U) && (line[i - 1U] == ' ')){
+    i--;
+  }
+  while((i > 0U) && (line[i - 1U] != ' ')){
+    i--;
+  }
+  return i;
+}
+
+// Ctrl-U: 删除光标前全部内容, 保留光标后的部分并前移
+static void prv_killStart(char *line, size_t *len, size_t *cursor){
+  size_t rest = *len - *cursor;
+
+  if(*cursor == 0U){
+    return;
+  }
+  memmove(line, line + *cursor, rest);
+  *len = rest;
+  line[*len] = 0;
+  term_cursor_back((uint16_t)(*cursor));
+  *cursor = 0U;
+  prv_tailRedraw(line, *len, *cursor);
+}
+
+// Ctrl-K: 删除光标到行尾
+static void prv_killEnd(char *line, size_t *len, size_t *cursor){
+  *len = *cursor;
+  line[*len] = 0;
+  term_clear_line();
+}
+
+// Ctrl-W: 删除光标前一个单词
+static void prv_killWord(char *line, size_t *len, size_t *cursor){
+  size_t start = prv_wordStart(line, *cursor);
+  size_t removed = *cursor - start;
+
+  if(removed == 0U){
+    return;
+  }
+  memmove(line + start, line + *cursor, *len - *cursor);
+  *len -= removed;
+  line[*len] = 0;
+  *cursor = start;
+  term_cursor_back((uint16_t)removed);
+  prv_tailRedraw(line, *len, *cursor);
+}
+
+// 光标左移一格
+static void prv_cursorLeft(size_t *cursor){
+  if(*cursor == 0U){
+    return;
+  }
+  (*cursor)--;
+  term_cursor_back(1U);
+}
+
+// 光标右移一格: VT100 下发 ESC[C; DUMB 模式回显该字符达到同样效果
+static void prv_cursorRight(const char *line, size_t len, size_t *cursor){
+  if(*cursor >= len){
+    return;
+  }
+#if TERM_VT100_ENABLE
+  term_cursor_fwd(1U);
+#else
+  term_putc(line[*cursor]);
+#endif
+  (*cursor)++;
+}
+
+// 光标移到行首
+static void prv_cursorHome(size_t *cursor){
+  if(*cursor == 0U){
+    return;
+  }
+  term_cursor_back((uint16_t)(*cursor));
+  *cursor = 0U;
+}
+
+// 光标移到行尾
+static void prv_cursorEnd(const char *line, size_t len, size_t *cursor){
+  if(*cursor >= len){
+    return;
+  }
+  term_write(line + *cursor, len - *cursor);
+  *cursor = len;
+}
+
+// 解析 CSI 参数中的十进制数字(忽略 ';' 及修饰键段), 无数字返回 -1
+static int prv_csiParam(const char *param){
+  int value = -1;
+
+  while(*param != 0){
+    if((*param >= '0') && (*param <= '9')){
+      if(value < 0){
+        value = 0;
+      }
+      if(value < 1000){
+        value = (value * 10) + (*param - '0');
+      }
+    }
+    else{
+      break; // ';' 之后是修饰键, 本控制台不区分 Ctrl/Alt 组合
+    }
+    param++;
+  }
+  return value;
+}
+
+// 处理已收齐的 CSI 序列: 方向键 / Home / End / Delete, 其余序列忽略
+static void prv_handleCsi(const char *param, uint8_t final, char *line,
+                          size_t *len, size_t *cursor){
+  int value;
+
   switch(final){
     case 'A':
       prv_recallHistory(1U, line, len, cursor);
@@ -237,15 +447,27 @@ static void prv_handleCsi(uint8_t final, char *line, size_t *len, size_t *cursor
       prv_recallHistory(0U, line, len, cursor);
       break;
     case 'C':
-      if(*cursor < *len){
-        term_putc(line[*cursor]); // 回显光标处已有字符, 等效光标右移一列
-        (*cursor)++;
-      }
+      prv_cursorRight(line, *len, cursor);
       break;
     case 'D':
-      if(*cursor > 0U){
-        (*cursor)--;
-        term_putc('\b');
+      prv_cursorLeft(cursor);
+      break;
+    case 'H':
+      prv_cursorHome(cursor);
+      break;
+    case 'F':
+      prv_cursorEnd(line, *len, cursor);
+      break;
+    case '~':
+      value = prv_csiParam(param);
+      if((value == 1) || (value == 7)){
+        prv_cursorHome(cursor);        // Home
+      }
+      else if((value == 4) || (value == 8)){
+        prv_cursorEnd(line, *len, cursor); // End
+      }
+      else if(value == 3){
+        prv_deleteAt(line, len, cursor);   // Delete
       }
       break;
     default:
@@ -265,11 +487,11 @@ void CliRegisterCommand(const CLI_Command_Definition_t *const pxCommandToRegiste
 
 void StartCliTask(void *argument){
   char cRxedChar;
-  char pcInputString[CLI_INPUT_MAX_LEN];
-  size_t uxInputStringLength = 0;
-  size_t uxCursorPos = 0;
   escState_t eEscState = ESC_STATE_NONE;
+  char csiParam[8];
+  size_t csiParamLen = 0;
   BaseType_t xMoreDataToFollow;
+  uint8_t ucLastOutputChar = '\n';
 
   (void)argument;
 
@@ -279,11 +501,18 @@ void StartCliTask(void *argument){
   // 初始化板级移植(队列、板级命令、中断接收, 见各板 sPlcCli.c)
   CliPortInit();
 
-  pcInputString[0] = 0;
+  // 异步日志换行后自动重画提示符(见 term_set_async_newline_hook)
+  term_set_async_newline_hook(prv_asyncRepaint);
 
-  term_printf(TERM_GREEN_STR "\r\nFreeRTOS+CLI console ready. Type 'help' for command list,"
-                " press Tab to complete, Up/Down to recall history.\r\n" TERM_RESET_STR);
+  pcInputString[0] = 0;
+  uxInputStringLength = 0;
+  uxCursorPos = 0;
+  s_browseIndex = s_historyCount;
+
+  term_printf(TERM_GREEN_STR "\r\nFreeRTOS+CLI console ready. 'help' lists commands,"
+                " Tab completes, Up/Down history, Ctrl-A/E/U/K/W/L/C line editing.\r\n" TERM_RESET_STR);
   term_printf(CLI_PROMPT);
+  ucPromptShown = 1U;
 
   for(;;){
     // 无字符时在 port 层阻塞, 任务挂起不占 CPU
@@ -292,75 +521,147 @@ void StartCliTask(void *argument){
     // 转义序列续字节: 整条消费, 不允许落入命令行
     if(eEscState != ESC_STATE_NONE){
       if(eEscState == ESC_STATE_ESC){
-        eEscState = ((cRxedChar == '[') || (cRxedChar == 'O')) ? ESC_STATE_CSI : ESC_STATE_NONE;
+        if((cRxedChar == '[') || (cRxedChar == 'O')){
+          eEscState = ESC_STATE_CSI;
+          csiParamLen = 0;
+          csiParam[0] = 0;
+        }
+        else{
+          eEscState = ESC_STATE_NONE;
+        }
       }
-      else if(((uint8_t)cRxedChar >= 0x40U) && ((uint8_t)cRxedChar <= 0x7EU)){
-        eEscState = ESC_STATE_NONE;
-        prv_handleCsi((uint8_t)cRxedChar, pcInputString, &uxInputStringLength, &uxCursorPos);
+      else{
+        uint8_t ucByte = (uint8_t)cRxedChar;
+
+        if((ucByte >= 0x40U) && (ucByte <= 0x7EU)){
+          eEscState = ESC_STATE_NONE;
+          prv_handleCsi(csiParam, ucByte, pcInputString, &uxInputStringLength, &uxCursorPos);
+        }
+        else if(((ucByte >= '0') && (ucByte <= '9')) || (ucByte == ';')){
+          if(csiParamLen < (sizeof(csiParam) - 1U)){
+            csiParam[csiParamLen++] = cRxedChar;
+            csiParam[csiParamLen] = 0;
+          }
+        }
+        // 其它中间字节(如 '?')忽略, 继续等终结字节
       }
       continue;
     }
 
     if((cRxedChar == '\r') || (cRxedChar == '\n')){
-      // 回车: 若有内容则入历史并执行命令行
+      // 回车: 先换行, 有内容则入历史并执行命令
+      ucLastOutputChar = '\n';
+      ucPromptShown = 0U;
+      term_printf("\r\n");
       if(uxInputStringLength > 0){
+        uint8_t ucFirstChunk = 1U;
+
         pcInputString[uxInputStringLength] = 0;
         prv_pushHistory(pcInputString, uxInputStringLength);
-        uxInputStringLength = 0;
-        uxCursorPos = 0;
-        term_printf("\r\n");
         do{
           // 解释命令, 输出写入 CLI 共享输出缓冲
+          const char *pcOut = FreeRTOS_CLIGetOutputBuffer();
+          size_t outLen;
+
           xMoreDataToFollow = FreeRTOS_CLIProcessCommand(
                                   pcInputString,
                                   FreeRTOS_CLIGetOutputBuffer(),
                                   configCOMMAND_INT_MAX_OUTPUT_SIZE);
-          term_write(FreeRTOS_CLIGetOutputBuffer(),
-                     strlen(FreeRTOS_CLIGetOutputBuffer()));
+          outLen = strlen(pcOut);
+          // 首段输出若以换行开头(命令自身习惯性前置空行), 且命令行已换行,
+          // 则跳过该换行, 避免回显与输出之间多出一个空行(bash 不产生空行)
+          if((ucFirstChunk != 0U) && (ucLastOutputChar == '\n')){
+            if((outLen >= 2U) && (pcOut[0] == '\r') && (pcOut[1] == '\n')){
+              pcOut += 2;
+              outLen -= 2U;
+            }
+            else if((outLen >= 1U) && (pcOut[0] == '\n')){
+              pcOut += 1;
+              outLen--;
+            }
+          }
+          ucFirstChunk = 0U;
+          if(outLen > 0U){
+            term_write(pcOut, outLen);
+            ucLastOutputChar = (uint8_t)pcOut[outLen - 1U];
+          }
         }while(xMoreDataToFollow != pdFALSE);
+        // 输出未以换行结束(如无输出命令)时补一个换行, 避免提示符粘在输出尾部
+        if(ucLastOutputChar != '\n'){
+          term_printf("\r\n");
+        }
       }
-      // 换行并重新显示彩色提示符, 历史浏览位置回到新行
+      // 复位输入缓冲与历史浏览位置, 重新显示彩色提示符
+      uxInputStringLength = 0;
+      uxCursorPos = 0;
       pcInputString[0] = 0;
       s_browseIndex = s_historyCount;
       s_draft[0] = 0;
-      term_printf("\r\n");
       term_printf(CLI_PROMPT);
+      ucPromptShown = 1U;
     }
     else if((cRxedChar == '\b') || (cRxedChar == 0x7F)){
-      // 退格/删除: 删除光标前一个字符并重画
-      if(uxCursorPos > 0U){
-        memmove(pcInputString + uxCursorPos - 1U, pcInputString + uxCursorPos,
-                uxInputStringLength - uxCursorPos);
-        uxCursorPos--;
-        uxInputStringLength--;
-        pcInputString[uxInputStringLength] = 0;
-        prv_redrawLine(pcInputString, uxInputStringLength, uxCursorPos);
-      }
+      prv_backspace(pcInputString, &uxInputStringLength, &uxCursorPos);
     }
     else if(cRxedChar == '\t'){
-      // Tab: 补全命令名
       prv_completeCommand(pcInputString, &uxInputStringLength, &uxCursorPos);
     }
     else if(cRxedChar == '\033'){
       // 方向键等转义序列起始, 后续字节由上方状态机消费
       eEscState = ESC_STATE_ESC;
+      csiParamLen = 0;
+      csiParam[0] = 0;
     }
-    else if(((uint8_t)cRxedChar >= 0x20U) && (uxInputStringLength < (CLI_INPUT_MAX_LEN - 1))){
-      // 可打印字符: 在光标处入行缓冲并回显(行尾直接回显, 行中插入整行重画)
-      if(uxCursorPos == uxInputStringLength){
-        pcInputString[uxInputStringLength++] = cRxedChar;
-        pcInputString[uxInputStringLength] = 0;
-        term_putc(cRxedChar);
-      }
-      else{
-        memmove(pcInputString + uxCursorPos + 1U, pcInputString + uxCursorPos,
-                uxInputStringLength - uxCursorPos);
-        pcInputString[uxCursorPos] = cRxedChar;
-        uxCursorPos++;
-        uxInputStringLength++;
-        pcInputString[uxInputStringLength] = 0;
-        prv_redrawLine(pcInputString, uxInputStringLength, uxCursorPos);
-      }
+    else if((uint8_t)cRxedChar == 0x03U){
+      // Ctrl-C: bash 习惯放弃当前行, 回到新提示符
+      ucPromptShown = 0U;
+      term_write("^C\r\n", 4);
+      uxInputStringLength = 0;
+      uxCursorPos = 0;
+      pcInputString[0] = 0;
+      s_browseIndex = s_historyCount;
+      s_draft[0] = 0;
+      term_printf(CLI_PROMPT);
+      ucPromptShown = 1U;
+    }
+    else if((uint8_t)cRxedChar == 0x01U){
+      prv_cursorHome(&uxCursorPos);         // Ctrl-A
+    }
+    else if((uint8_t)cRxedChar == 0x02U){
+      prv_cursorLeft(&uxCursorPos);         // Ctrl-B = 左移一格(与 Ctrl-F 成对)
+    }
+    else if((uint8_t)cRxedChar == 0x06U){
+      prv_cursorRight(pcInputString, uxInputStringLength, &uxCursorPos); // Ctrl-F
+    }
+    else if((uint8_t)cRxedChar == 0x10U){
+      prv_recallHistory(1U, pcInputString, &uxInputStringLength, &uxCursorPos); // Ctrl-P = 上一条
+    }
+    else if((uint8_t)cRxedChar == 0x0EU){
+      prv_recallHistory(0U, pcInputString, &uxInputStringLength, &uxCursorPos); // Ctrl-N = 下一条
+    }
+    else if((uint8_t)cRxedChar == 0x04U){
+      prv_deleteAt(pcInputString, &uxInputStringLength, &uxCursorPos);  // Ctrl-D 删除光标处字符
+    }
+    else if((uint8_t)cRxedChar == 0x05U){
+      prv_cursorEnd(pcInputString, uxInputStringLength, &uxCursorPos); // Ctrl-E
+    }
+    else if((uint8_t)cRxedChar == 0x15U){
+      prv_killStart(pcInputString, &uxInputStringLength, &uxCursorPos); // Ctrl-U
+    }
+    else if((uint8_t)cRxedChar == 0x0BU){
+      prv_killEnd(pcInputString, &uxInputStringLength, &uxCursorPos);   // Ctrl-K
+    }
+    else if((uint8_t)cRxedChar == 0x17U){
+      prv_killWord(pcInputString, &uxInputStringLength, &uxCursorPos);  // Ctrl-W
+    }
+    else if((uint8_t)cRxedChar == 0x0CU){
+      term_clear_screen();                  // Ctrl-L: 清屏并重画当前行
+      prv_redrawLine(pcInputString, uxInputStringLength, uxCursorPos);
+    }
+    else if(((uint8_t)cRxedChar >= 0x20U) && ((uint8_t)cRxedChar <= 0x7EU) &&
+            (uxInputStringLength < (CLI_INPUT_MAX_LEN - 1))){
+      // 可打印字符: 在光标处插入
+      prv_insertChar(pcInputString, &uxInputStringLength, &uxCursorPos, cRxedChar);
     }
   }
 }
