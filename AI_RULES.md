@@ -243,7 +243,7 @@
    - 彩色日志复用已集成的开源库 **EasyLogger（armink/EasyLogger，MIT）**，使能 `ELOG_COLOR_ENABLE`，按日志级别（assert/error/warn/info/debug/verbose）输出 ANSI 颜色；不改动其官方源码，配置走板级配置。
    - 新增一个**轻量 VT100/ANSI 终端抽象层**（薄封装 SGR 颜色、光标移动、清屏、定位等公共序列，无屏幕缓冲、无动态内存）作为统一终端接口；禁止引入 FabGL、SwiftTerm 等带显示/屏幕缓冲的重型终端库。
 4. **目录与改动边界**：
-   - 第三方库（EasyLogger、FreeRTOS_CLI）保持原样不改；
+   - 第三方库（EasyLogger、FreeRTOS_CLI）保持官方原样；
    - 终端抽象层的 board 无关部分放 `lib`（终端序列头），板级输出 port 放 `sPlcPort/<board>/`（当前 G5 为 USART3）；
    - 终端与颜色的全局配置集中在 `config/<board>/`（`CliConfig.h` 或专用终端配置头），经 `FreeRTOSConfig.h` USER CODE 区引入，不散落库文件。
 5. **统一输出通道**：printf（libdbg.c 的 fputc）、EasyLogger（elog_port_output）与 CLI 输出统一走调试串口 `CONFIG_DEBUG_UART`（当前 USART3）；多任务输出须串行化，避免字符交错；输出实现不得在中断中阻塞。
