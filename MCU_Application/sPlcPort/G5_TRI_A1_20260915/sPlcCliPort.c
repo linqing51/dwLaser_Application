@@ -1025,7 +1025,7 @@ static const char *prvSysInfoEpromIdText(epromIdStatus_t status){
   }
 }
 
-void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed){
+void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed, uint8_t ucPart){
   uint8_t epId[4] = {0};
   HAL_StatusTypeDef epSt;
   uint32_t pclk1, pclk2, hclk;
@@ -1045,76 +1045,80 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   uint32_t ulHmiTxDrop;
   uint32_t ulHmiTxErr;
 
-  // MCU 规格: 型号/封装/内核/主频/Flash/总SRAM(128K主SRAM+64K CCM)
-  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                           "MCU STM32F405RGT6 LQFP64 Cortex-M4F %luMHz FLASH=1024K SRAM=192K(128+64CCM)\r\n",
-                           (unsigned long)(SystemCoreClock / 1000000U));
-
-  // 固件版本/CRC: APP 当前CRC与bootloader记录的EPROM CRC比较; BOOT为当前完整64KB CRC
-  epromLock();
-  epSt = epromReadDeviceId(epId);
-  (void)epromReadDword(CONFIG_EPROM_MCU_FW_CRC, &ulAppStoredCrc);
-  (void)epromReadDword(CONFIG_EPROM_LCD_FW_CRC, &ulHmiCrc);
-  epromUnlock();
-
-  if((ulAppStoredCrc == 0U) || (ulAppStoredCrc == 0xFFFFFFFFUL)){
-    pcAppMatch = "NA";
-  }
-  else if(ulAppStoredCrc == ApplicationCrc){
-    pcAppMatch = "YES";
-  }
-  else{
-    pcAppMatch = "NO";
-  }
-
-  prvBootReadGitVersion(pcBootGit, sizeof(pcBootGit));
-  ulBootCrc = prvBootCurrentCrc();
-  ucBootMain = *((volatile uint8_t *)BOOTLOAD_MAIN_ADDRESS);
-  ucBootMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
-
-  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                           "FW APP ver=%s git=%s crc=%08lX store=%08lX match=%s rel=%d\r\n",
-                           SW_VERSION, FW_VERSION_GIT, (unsigned long)ApplicationCrc,
-                           (unsigned long)ulAppStoredCrc, pcAppMatch, (int)FW_RELEASE_APP_EXACT);
-  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                           "FW BOOT ver=%c.%c git=%s crc=%08lX\r\n",
-                           (int)ucBootMain, (int)ucBootMinor, pcBootGit,
-                           (unsigned long)ulBootCrc);
-
-  // EPROM: 容量/分区/ID/核对结果/四区CRC失败标志
-  crcFail = (uint8_t)((LD(SPCOIL_MR_CRC_FAIL) ? 1U : 0U) |
-                      (LD(SPCOIL_DM_CRC_FAIL) ? 2U : 0U) |
-                      (LD(SPCOIL_FD_CRC_FAIL) ? 4U : 0U) |
-                      (LD(SPCOIL_BK_CRC_FAIL) ? 8U : 0U));
-
-  if(epSt == HAL_OK){
+  if(ucPart == 0U){
+    // MCU 规格: 型号/封装/内核/主频/Flash/总SRAM(128K主SRAM+64K CCM)
     xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "EPROM ID=%02X%02X%02X%02X SZ=%luB APP=%lu CFG=%lu LOG=%lu IDSTAT=%s ",
-                             epId[0], epId[1], epId[2], epId[3],
-                             (unsigned long)CONFIG_EPROM_SIZE,
-                             (unsigned long)CONFIG_EPROM_TREATMENT_SIZE,
-                             (unsigned long)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1L),
-                             (unsigned long)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1L),
-                             prvSysInfoEpromIdText(epromGetIdStatus()));
-  }
-  else{
-    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "EPROM SZ=%luB APP=%lu CFG=%lu LOG=%lu IDSTAT=%s RD_ERR=%d ",
-                             (unsigned long)CONFIG_EPROM_SIZE,
-                             (unsigned long)CONFIG_EPROM_TREATMENT_SIZE,
-                             (unsigned long)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1L),
-                             (unsigned long)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1L),
-                             prvSysInfoEpromIdText(epromGetIdStatus()), (int)epSt);
-  }
+                             "MCU STM32F405RGT6 LQFP64 Cortex-M4F %luMHz FLASH=1024K SRAM=192K(128+64CCM)\r\n",
+                             (unsigned long)(SystemCoreClock / 1000000U));
 
-  if(crcFail == 0U){
-    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed, "CRC=OK\r\n");
-  }
-  else{
+    // 固件版本/CRC: APP 当前CRC与bootloader记录的EPROM CRC比较; BOOT为当前完整64KB CRC
+    epromLock();
+    epSt = epromReadDeviceId(epId);
+    (void)epromReadDword(CONFIG_EPROM_MCU_FW_CRC, &ulAppStoredCrc);
+    (void)epromReadDword(CONFIG_EPROM_LCD_FW_CRC, &ulHmiCrc);
+    epromUnlock();
+
+    if((ulAppStoredCrc == 0U) || (ulAppStoredCrc == 0xFFFFFFFFUL)){
+      pcAppMatch = "NA";
+    }
+    else if(ulAppStoredCrc == ApplicationCrc){
+      pcAppMatch = "YES";
+    }
+    else{
+      pcAppMatch = "NO";
+    }
+
+    prvBootReadGitVersion(pcBootGit, sizeof(pcBootGit));
+    ulBootCrc = prvBootCurrentCrc();
+    ucBootMain = *((volatile uint8_t *)BOOTLOAD_MAIN_ADDRESS);
+    ucBootMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
+
     xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "CRC=FAIL(MR=%d DM=%d FD=%d BK=%d)\r\n",
-                             (int)LD(SPCOIL_MR_CRC_FAIL), (int)LD(SPCOIL_DM_CRC_FAIL),
-                             (int)LD(SPCOIL_FD_CRC_FAIL), (int)LD(SPCOIL_BK_CRC_FAIL));
+                             "FW APP ver=%s git=%s crc=%08lX store=%08lX match=%s rel=%d\r\n",
+                             SW_VERSION, FW_VERSION_GIT, (unsigned long)ApplicationCrc,
+                             (unsigned long)ulAppStoredCrc, pcAppMatch, (int)FW_RELEASE_APP_EXACT);
+    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                             "FW BOOT ver=%c.%c git=%s crc=%08lX\r\n",
+                             (int)ucBootMain, (int)ucBootMinor, pcBootGit,
+                             (unsigned long)ulBootCrc);
+
+    // EPROM: 容量/分区/ID/核对结果/四区CRC失败标志
+    crcFail = (uint8_t)((LD(SPCOIL_MR_CRC_FAIL) ? 1U : 0U) |
+                        (LD(SPCOIL_DM_CRC_FAIL) ? 2U : 0U) |
+                        (LD(SPCOIL_FD_CRC_FAIL) ? 4U : 0U) |
+                        (LD(SPCOIL_BK_CRC_FAIL) ? 8U : 0U));
+
+    if(epSt == HAL_OK){
+      xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                               "EPROM ID=%02X%02X%02X%02X SZ=%luB APP=%lu CFG=%lu LOG=%lu IDSTAT=%s ",
+                               epId[0], epId[1], epId[2], epId[3],
+                               (unsigned long)CONFIG_EPROM_SIZE,
+                               (unsigned long)CONFIG_EPROM_TREATMENT_SIZE,
+                               (unsigned long)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1L),
+                               (unsigned long)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1L),
+                               prvSysInfoEpromIdText(epromGetIdStatus()));
+    }
+    else{
+      xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                               "EPROM SZ=%luB APP=%lu CFG=%lu LOG=%lu IDSTAT=%s RD_ERR=%d ",
+                               (unsigned long)CONFIG_EPROM_SIZE,
+                               (unsigned long)CONFIG_EPROM_TREATMENT_SIZE,
+                               (unsigned long)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1L),
+                               (unsigned long)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1L),
+                               prvSysInfoEpromIdText(epromGetIdStatus()), (int)epSt);
+    }
+
+    if(crcFail == 0U){
+      xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed, "CRC=OK\r\n");
+    }
+    else{
+      xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                               "CRC=FAIL(MR=%d DM=%d FD=%d BK=%d)\r\n",
+                               (int)LD(SPCOIL_MR_CRC_FAIL), (int)LD(SPCOIL_DM_CRC_FAIL),
+                               (int)LD(SPCOIL_FD_CRC_FAIL), (int)LD(SPCOIL_BK_CRC_FAIL));
+    }
+
+    return;
   }
 
   // TIM: 只列本板实际初始化/运行的定时器, 含 PSC/ARR/CNT/换算频率

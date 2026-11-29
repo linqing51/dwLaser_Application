@@ -485,8 +485,8 @@ static UBaseType_t uxParameterNumber = 0;
 
 
 static BaseType_t prvSystemInfoCommand( char * pcWriteBuffer, size_t xWriteBufferLen, const char * pcCommandString ) {
-    // 板级扩展: 由 sPlcCliPort.c 追加 EPROM/TIM/DAC/ADC/RTC/HMI 等硬件信息
-    extern void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed);
+    // 板级扩展: 由 sPlcCliPort.c 分段追加 EPROM/TIM/DAC/ADC/RTC/HMI 等硬件信息
+    extern void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed, uint8_t ucPart);
     // SystemCoreClock 由 HAL_RCC_ClockConfig() 按实际 PLL/分频结果更新, 不写死频点
     extern uint32_t SystemCoreClock;
     const char * const pcSystemInfo = "FreeRTOS Version: V202212.00\r\n"
@@ -495,13 +495,26 @@ static BaseType_t prvSystemInfoCommand( char * pcWriteBuffer, size_t xWriteBuffe
     uint32_t ulUptimeSeconds = (uint32_t)(xTaskGetTickCount() / configTICK_RATE_HZ);
     uint32_t ulCpuMhz = SystemCoreClock / 1000000UL;
     size_t xUsed;
+    static uint8_t ucSystemInfoPart = 0U;
 
-    // 输出系统信息
-    snprintf(pcWriteBuffer, xWriteBufferLen, pcSystemInfo, (unsigned long)ulUptimeSeconds, (unsigned long)ulCpuMhz);
-    xUsed = strlen(pcWriteBuffer);
-    CliSystemInfoExtra(pcWriteBuffer, xWriteBufferLen, xUsed);
+    // 第0段: 通用信息 + MCU/FW/EPROM; 第1段: TIM/DAC/ADC/RTC/HMI
+    if(ucSystemInfoPart == 0U){
+      snprintf(pcWriteBuffer, xWriteBufferLen, pcSystemInfo, (unsigned long)ulUptimeSeconds, (unsigned long)ulCpuMhz);
+      xUsed = strlen(pcWriteBuffer);
+    }
+    else{
+      pcWriteBuffer[0] = '\0';
+      xUsed = 0U;
+    }
 
-    return pdFALSE;
+    CliSystemInfoExtra(pcWriteBuffer, xWriteBufferLen, xUsed, ucSystemInfoPart);
+
+    ucSystemInfoPart++;
+    if(ucSystemInfoPart >= 2U){
+      ucSystemInfoPart = 0U;
+      return pdFALSE;
+    }
+    return pdTRUE;
 }
 
 
