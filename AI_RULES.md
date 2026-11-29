@@ -225,7 +225,7 @@
 
 1. **功能定位**：FreeRTOS+CLI 命令行控制台是本工程**必须启用、不得关闭或裁剪**的基础功能，用于调试、状态查询与维护操作；任何工程、任何板型都必须保留可工作的 CLI 控制台。
 2. **目录与改动边界**：
-   - 官方源文件 `lib/cli/FreeRTOS_CLI.c`、`lib/cli/FreeRTOS_CLI.h` 保持官方原样，**禁止改动**；board 无关的控制台与通用命令在 `lib/cli`（`cli_console.c`、`cmd_fun.c`、`cliPort.h`）。
+   - 官方源文件 `lib/cli/FreeRTOS_CLI.c`、`lib/cli/FreeRTOS_CLI.h` 保持官方版本原样（**允许随官方版本升级**，升级时须核对为上游原版、不得掺入自研改动），**禁止在官方文件内加入自研 API / 结构**；board 无关的控制台与通用命令在 `lib/cli`（`cli_console.c`、`cmd_fun.c`、`cliPort.h`）。
    - 板级移植（调试串口中断接收、字符队列、板级命令、运行时间统计时钟）放在对应板的 `sPlcPort/<board>/`（当前 G5 为 `sPlcPort/G5_TRI_A1_20260915/sPlcCli.c`）。
    - CLI 全局配置集中在 `config/<board>/CliConfig.h`（当前为 `config/G5_TRI_A1_20260915/CliConfig.h`），经 `FreeRTOSConfig.h` 的 USER CODE 区 `#include` 引入，不得散落在库文件或 `FreeRTOSConfig.h` 内直接定义。
 3. **移植恢复（强制）**：移植到其他 board 或 MCU（含新建板级工程、更换芯片/串口/定时器）时，必须恢复**完整且可工作**的 CLI 功能，不得因换平台而丢弃或仅留空壳：

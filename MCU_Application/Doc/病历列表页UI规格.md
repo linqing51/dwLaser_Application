@@ -719,5 +719,5 @@
 71. **2026-11-29（源码审计落地：第 5 章 #define 全量对齐 + 第 14 章 RTC 口径确认，第 17 章查明 CLI 官方源未改动）**：按现行规格对 app 与 bootloader 全部 102 个自编源码做审计后，所有者拍板三项处置：
     - **第 5 章全量对齐**：按“连续 `#define` 块内数值起始列对齐到块内最长宏名 + 1 空格、数值与 `//` 注释间留一个空格”机械整改 31 个文件、2036 行；整改后 `git diff --ignore-all-space` 为空（源码侧只剩空白差异），证明**纯空白改动、零逻辑变化**，控件数字 ID 与对外函数签名未动；函数式宏（`#define NAME(` 形式）的宏名-括号邻接关系逐文件比对无变化。
     - **第 14 章 RTC 口径**：明确为“退出 READY 回待机那一刻”，不是停光瞬时；本节第 1 条补充该消歧说明，固件实现（`listTreatmentPendingCapture()` 退出 ready 盖章）无需改动。
-    - **第 17 章查明澄清**：`lib/cli/FreeRTOS_CLI.c/h` 与 FreeRTOS 官方 `FreeRTOS-Plus-CLI`（V202212.00，main 分支）源码**除空白排版外逐字一致**（规范化比对长度均 10777/4596 字符、结果 True）；`FreeRTOS_CLIRegisterCommandStatic` 是官方 `configSUPPORT_STATIC_ALLOCATION` 分支自带 API，非自研扩展，故**不存在需移出的扩展**，文件保持官方原样即可。
+    - **第 17 章查明澄清**：`lib/cli/FreeRTOS_CLI.c/h` 与 FreeRTOS 官方 `FreeRTOS-Plus-CLI`（V202212.00，main 分支）源码**除空白排版外逐字一致**（规范化比对长度均 10777/4596 字符、结果 True）；`FreeRTOS_CLIRegisterCommandStatic` 是官方 `configSUPPORT_STATIC_ALLOCATION` 分支自带 API，非自研扩展，故**不存在需移出的扩展**，文件保持官方原样即可；所有者随后明确授权把第 17 章第 2 条条文改为“官方源保持官方版本原样（允许随官方版本升级），禁止在官方文件内加入自研 API / 结构”，`AI_RULES.md` 已按此更新。
     - **回归证据**：app 与 bootloader 各做一次 AC5 完整 Rebuild，均 0 Error，Program Size 与基线一致；日志见两工程 `MDK-ARM/build_logs/`。
