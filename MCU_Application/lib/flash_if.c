@@ -151,7 +151,8 @@ uint32_t FLASH_If_Read(uint32_t Address) {
 }
 
 uint32_t FLASH_If_WriteApplication(uint32_t Address, uint32_t Data) {
-  if (Address <= (FLASH_If_GetFlashEndAddr() - 4)) {
+  // 4字节写入允许起始地址到 end-3, 否则区域最后一个字(如bootloader版本/厂商尾字)永远写不进去
+  if (Address <= (FLASH_If_GetFlashEndAddr() - 3)) {
     FLASH_If_Prepare();
     if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, Address, Data) != HAL_OK)
       return (1);
@@ -163,7 +164,7 @@ uint32_t FLASH_If_WriteApplication(uint32_t Address, uint32_t Data) {
 }
 
 uint32_t FLASH_If_Write(uint32_t Address, uint32_t Data) {
-  if (Address <= (FLASH_If_GetFlashEndAddr() - 4)) {
+  if (Address <= (FLASH_If_GetFlashEndAddr() - 3)) {
     FLASH_If_Prepare();
     if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, Address, Data) != HAL_OK)
       return (1);
@@ -175,7 +176,7 @@ uint32_t FLASH_If_Write(uint32_t Address, uint32_t Data) {
 }
 
 uint32_t FLASH_lf_WriteBootload(uint32_t Address, uint32_t Data) {
-  if (Address <= (BOOTLOADER_FLASH_END_ADDRESS - 4)) {
+  if (Address <= (BOOTLOADER_FLASH_END_ADDRESS - 3)) {
     FLASH_If_Prepare();
     if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, Address, Data) != HAL_OK)
       return (1);

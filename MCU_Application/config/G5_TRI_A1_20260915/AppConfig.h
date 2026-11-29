@@ -73,6 +73,7 @@ extern "C" {
 #define CONFIG_JUMP_DELAY      5000 //检测U盘时间
 #define FATFS_ROOT             "0:"
 #define BOOTLOAD_FILENAME      "/bootload.bin" //引导固件
+#define CONFIG_BOOTLOAD_BACKUP_FILENAME "/bootload.bak" //Bootload更新前备份当前引导固件
 #define LOG_FIRMWARE_FILENAME  "/log.txt" //操作记录文件
 #define CFG_FIRMWARE_FILENAME  "/las.cfg" //操作配置文件
 #define LMCU_FIRMWARE_FILENAME "/ld_mcu.bin" //更新MCU固件地址

@@ -127,7 +127,7 @@ void resetInit(void){//复位后初始化
 
 uint32_t getOriginBootloadCrc(void){//计算MCU Bootload CRC32
   // 纯软件CRC: FLASH是存储器映射的, 直接整段一次算完(不再逐字节软件累加, 也不再依赖CRC外设)
-  return crc32SwBlock((const void*)BOOTLOADER_FLASH_START_ADDRESS, (uint32_t)(BOOTLOADER_FLASH_END_ADDRESS - BOOTLOADER_FLASH_START_ADDRESS));
+  return crc32SwBlock((const void*)BOOTLOADER_FLASH_START_ADDRESS, (uint32_t)BOOTLOADER_FLASH_SIZE);//覆盖完整64KB, 含版本/厂商尾字节
 }
 
 uint32_t getOriginAppCrc(void){//计算MCU APP CRC32

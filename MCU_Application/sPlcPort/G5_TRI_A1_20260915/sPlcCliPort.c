@@ -9,6 +9,7 @@
 #include "cliPort.h"
 #include "cli_console.h"
 #include "sPlcCli.h"
+#include "sPlcDiskPort.h"
 #include "sPlcUsbLock.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -30,6 +31,9 @@ static uint8_t s_cliUartRxDat;
 // MCU 复位延时定时器: 先让CLI把确认信息发完, 再复位
 static TimerHandle_t s_resetMcuTimer = NULL;
 
+// Bootloader 升级块缓冲(定义于 dcHmiApp.c, 位于 CCM 头部), 复用 HMI 升级的同一块内存
+extern uint8_t CcmRamBuf[BOOTLOAD_BUF_SIZE];
+
 // 板级硬件命令前向声明
 static BaseType_t prvLedCtrlCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString);
@@ -41,6 +45,8 @@ static BaseType_t prvResetMcuCommand(char *pcWriteBuffer, size_t xWriteBufferLen
                                      const char *pcCommandString);
 static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString);
+static BaseType_t prvBootUpdateCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                       const char *pcCommandString);
 static void prvResetMcuTimerCallback(TimerHandle_t xTimer);
 
 // 板级命令表(仅直接操作本板外设)
@@ -74,6 +80,15 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "\r\nreset_hmi:\r\n Sends the GDDC HMI reboot command\r\n",
     prvResetHmiCommand,
     0
+  },
+  {
+    "boot_update",
+    "\r\nboot_update <status|backup|update|restore> [CONFIRM]:\r\n"
+    " Bootloader maintenance on U disk. File /bootload.bin must be exactly 64KB;\r\n"
+    " update/restore need CONFIRM. Current bootloader is backed up to /bootload.bak\r\n"
+    " and restored automatically if programming fails. No automatic reboot.\r\n",
+    prvBootUpdateCommand,
+    -1
   }
 };
 
@@ -298,6 +313,570 @@ static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   resetGddcHmi();
   snprintf(pcWriteBuffer, xWriteBufferLen,
            "HMI reboot command sent (EE 07 35 5A 53 A5).\r\n");
+  return pdFALSE;
+}
+
+// ============================================================================
+// boot_update: Bootloader 维护
+// 安全策略: 只接受 U 盘根目录固定文件 /bootload.bin(64KB 完整镜像), 先校验
+// 向量表/板卡与激光器识别码/整片 CRC, 再把当前 bootloader 备份到 /bootload.bak,
+// 备份校验通过后才擦写; 擦写失败自动用备份回滚, 失败不自动复位。
+// 单区 64KB bootloader 无法抵御擦写过程中断电, 断电极端情况需 SWD/BOOT0 恢复。
+// ============================================================================
+#define BOOT_UPDATE_USAGE \
+  "boot_update usage:\r\n" \
+  " boot_update status            Show current/backup bootloader CRC\r\n" \
+  " boot_update backup            Back up current bootloader to /bootload.bak\r\n" \
+  " boot_update update CONFIRM    Program /bootload.bin (64KB, verified)\r\n" \
+  " boot_update restore CONFIRM   Restore /bootload.bak\r\n"
+
+static size_t prvBootOut(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed,
+                         const char *pcFormat, ...){
+  va_list xArgs;
+  int iRet;
+
+  if(xUsed >= xWriteBufferLen){
+    return xUsed;
+  }
+  va_start(xArgs, pcFormat);
+  iRet = vsnprintf(pcWriteBuffer + xUsed, xWriteBufferLen - xUsed, pcFormat, xArgs);
+  va_end(xArgs);
+  if(iRet < 0){
+    return xUsed;
+  }
+  if((size_t)iRet >= (xWriteBufferLen - xUsed)){
+    return xWriteBufferLen - 1U;
+  }
+  return xUsed + (size_t)iRet;
+}
+
+static void prvBootSetError(char *pcError, size_t xErrorLen, const char *pcFormat, ...){
+  va_list xArgs;
+
+  if((pcError == NULL) || (xErrorLen == 0U)){
+    return;
+  }
+  va_start(xArgs, pcFormat);
+  (void)vsnprintf(pcError, xErrorLen, pcFormat, xArgs);
+  va_end(xArgs);
+}
+
+static uint8_t prvBootVersionChar(uint8_t ucChar){
+  return ((ucChar >= (uint8_t)'0' && ucChar <= (uint8_t)'9') ||
+          (ucChar >= (uint8_t)'A' && ucChar <= (uint8_t)'Z')) ? 1U : 0U;
+}
+
+static uint8_t prvBootParamEq(const char *pcParam, BaseType_t xLen, const char *pcText){
+  size_t xTextLen = strlen(pcText);
+
+  if((pcParam == NULL) || (xLen < 0)){
+    return 0U;
+  }
+  if((size_t)xLen != xTextLen){
+    return 0U;
+  }
+  return (strncmp(pcParam, pcText, xTextLen) == 0) ? 1U : 0U;
+}
+
+static uint32_t prvBootCurrentCrc(void){
+  return crc32SwBlock((const void *)BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_SIZE);
+}
+
+// 读取并校验一个 64KB bootloader 镜像。
+// compareVendor=1 时要求镜像尾部的板卡/激光器识别码与当前 bootloader 一致;
+// 恢复备份时 compareVendor=0, 因为当前 bootloader 可能已被部分擦除。
+static uint8_t prvBootValidateImage(const char *pcPath, uint8_t ucCompareVendor,
+                                    uint32_t *pulCrc, uint8_t *pucVerMain,
+                                    uint8_t *pucVerMinor, char *pcError,
+                                    size_t xErrorLen){
+  FIL xFile;
+  FRESULT xResult;
+  UINT xRead;
+  uint32_t ulOffset = 0U;
+  uint32_t ulChunk;
+  uint32_t ulFileSize;
+  uint32_t ulCrc = CRC32_SW_INIT;
+  uint32_t ulStack;
+  uint32_t ulReset;
+  uint8_t ucLaserVendor;
+  uint8_t ucBoardVendor;
+  uint8_t ucVerMain;
+  uint8_t ucVerMinor;
+
+  xResult = f_open(&xFile, (const TCHAR *)pcPath, FA_OPEN_EXISTING | FA_READ);
+  if(xResult != FR_OK){
+    prvBootSetError(pcError, xErrorLen, "open failed (%d)", (int)xResult);
+    return 0U;
+  }
+  ulFileSize = (uint32_t)f_size(&xFile);
+  if(ulFileSize != BOOTLOADER_FLASH_SIZE){
+    prvBootSetError(pcError, xErrorLen, "size %lu, need %lu",
+                    (unsigned long)ulFileSize, (unsigned long)BOOTLOADER_FLASH_SIZE);
+    (void)f_close(&xFile);
+    return 0U;
+  }
+
+  while(ulOffset < ulFileSize){
+    ulChunk = ulFileSize - ulOffset;
+    if(ulChunk > (uint32_t)BOOTLOAD_BUF_SIZE){
+      ulChunk = (uint32_t)BOOTLOAD_BUF_SIZE;
+    }
+    xResult = f_read(&xFile, CcmRamBuf, (UINT)ulChunk, &xRead);
+    if((xResult != FR_OK) || (xRead != (UINT)ulChunk)){
+      prvBootSetError(pcError, xErrorLen, "read failed at %lu (%d)",
+                      (unsigned long)ulOffset, (int)xResult);
+      (void)f_close(&xFile);
+      return 0U;
+    }
+
+    if(ulOffset == 0U){
+      ulStack = *((uint32_t *)CcmRamBuf);
+      ulReset = *((uint32_t *)(CcmRamBuf + 4U));
+      if((((ulStack >= 0x20000000U) && (ulStack <= 0x20020000U)) ||
+          ((ulStack >= 0x10000000U) && (ulStack <= 0x10010000U))) &&
+         ((ulStack & 7U) == 0U)){
+        /* stack pointer in SRAM/CCM and 8-byte aligned */
+      }
+      else{
+        prvBootSetError(pcError, xErrorLen, "bad stack 0x%08lX", (unsigned long)ulStack);
+        (void)f_close(&xFile);
+        return 0U;
+      }
+      if(((ulReset & 1U) == 0U) ||
+         (ulReset < BOOTLOADER_FLASH_START_ADDRESS) ||
+         (ulReset >= (BOOTLOADER_FLASH_START_ADDRESS + BOOTLOADER_FLASH_SIZE))){
+        prvBootSetError(pcError, xErrorLen, "bad reset 0x%08lX", (unsigned long)ulReset);
+        (void)f_close(&xFile);
+        return 0U;
+      }
+    }
+
+    if((ulOffset + ulChunk) == ulFileSize){
+      ucLaserVendor = CcmRamBuf[ulChunk - 4U];
+      ucBoardVendor = CcmRamBuf[ulChunk - 3U];
+      ucVerMain = CcmRamBuf[ulChunk - 2U];
+      ucVerMinor = CcmRamBuf[ulChunk - 1U];
+      if(ucCompareVendor != 0U){
+        if((ucLaserVendor != *((volatile uint8_t *)BOOTLOAD_LASER_VENDOR)) ||
+           (ucBoardVendor != *((volatile uint8_t *)BOOTLOAD_BOARD_VENDOR))){
+          prvBootSetError(pcError, xErrorLen, "vendor mismatch %02X/%02X",
+                          (unsigned int)ucLaserVendor, (unsigned int)ucBoardVendor);
+          (void)f_close(&xFile);
+          return 0U;
+        }
+      }
+      if((prvBootVersionChar(ucVerMain) == 0U) ||
+         (prvBootVersionChar(ucVerMinor) == 0U)){
+        prvBootSetError(pcError, xErrorLen, "bad version %02X/%02X",
+                        (unsigned int)ucVerMain, (unsigned int)ucVerMinor);
+        (void)f_close(&xFile);
+        return 0U;
+      }
+      if(pucVerMain != NULL){
+        *pucVerMain = ucVerMain;
+      }
+      if(pucVerMinor != NULL){
+        *pucVerMinor = ucVerMinor;
+      }
+    }
+
+    ulCrc = crc32SwUpdate(ulCrc, CcmRamBuf, ulChunk);
+    ulOffset += ulChunk;
+  }
+
+  if(pulCrc != NULL){
+    *pulCrc = ulCrc;
+  }
+  (void)f_close(&xFile);
+  return 1U;
+}
+
+// 把当前 bootloader 备份到 U 盘, 并回读校验; 备份失败绝不进入擦写流程。
+static uint8_t prvBootBackupCurrent(uint32_t ulExpectedCrc, char *pcError,
+                                    size_t xErrorLen){
+  FIL xFile;
+  FRESULT xResult;
+  UINT xWritten;
+  uint32_t ulOffset = 0U;
+  uint32_t ulChunk;
+  uint32_t ulCrc;
+
+  xResult = f_open(&xFile, (const TCHAR *)CONFIG_BOOTLOAD_BACKUP_FILENAME,
+                   FA_CREATE_ALWAYS | FA_WRITE);
+  if(xResult != FR_OK){
+    prvBootSetError(pcError, xErrorLen, "backup open failed (%d)", (int)xResult);
+    return 0U;
+  }
+  while(ulOffset < BOOTLOADER_FLASH_SIZE){
+    ulChunk = BOOTLOADER_FLASH_SIZE - ulOffset;
+    if(ulChunk > (uint32_t)BOOTLOAD_BUF_SIZE){
+      ulChunk = (uint32_t)BOOTLOAD_BUF_SIZE;
+    }
+    memcpy(CcmRamBuf, (const void *)(BOOTLOADER_FLASH_START_ADDRESS + ulOffset),
+           (size_t)ulChunk);
+    xResult = f_write(&xFile, CcmRamBuf, (UINT)ulChunk, &xWritten);
+    if((xResult != FR_OK) || (xWritten != (UINT)ulChunk)){
+      prvBootSetError(pcError, xErrorLen, "backup write failed (%d)", (int)xResult);
+      (void)f_close(&xFile);
+      (void)f_unlink((const TCHAR *)CONFIG_BOOTLOAD_BACKUP_FILENAME);
+      return 0U;
+    }
+    ulOffset += ulChunk;
+  }
+  xResult = f_sync(&xFile);
+  if(xResult != FR_OK){
+    prvBootSetError(pcError, xErrorLen, "backup sync failed (%d)", (int)xResult);
+    (void)f_close(&xFile);
+    (void)f_unlink((const TCHAR *)CONFIG_BOOTLOAD_BACKUP_FILENAME);
+    return 0U;
+  }
+  xResult = f_close(&xFile);
+  if(xResult != FR_OK){
+    prvBootSetError(pcError, xErrorLen, "backup close failed (%d)", (int)xResult);
+    (void)f_unlink((const TCHAR *)CONFIG_BOOTLOAD_BACKUP_FILENAME);
+    return 0U;
+  }
+
+  if(prvBootValidateImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, 0U, &ulCrc, NULL, NULL,
+                          pcError, xErrorLen) == 0U){
+    (void)f_unlink((const TCHAR *)CONFIG_BOOTLOAD_BACKUP_FILENAME);
+    return 0U;
+  }
+  if(ulCrc != ulExpectedCrc){
+    prvBootSetError(pcError, xErrorLen, "backup crc %08lX != %08lX",
+                    (unsigned long)ulCrc, (unsigned long)ulExpectedCrc);
+    (void)f_unlink((const TCHAR *)CONFIG_BOOTLOAD_BACKUP_FILENAME);
+    return 0U;
+  }
+  return 1U;
+}
+
+// 擦除并写入一个已校验的 64KB bootloader 镜像, 写完后按整片 CRC 复核。
+// flashTouched 用于告诉调用者是否已经动过 bootloader 区, 失败时需要回滚。
+static uint8_t prvBootProgramImage(const char *pcPath, uint32_t ulExpectedCrc,
+                                   uint8_t *pucFlashTouched, char *pcError,
+                                   size_t xErrorLen){
+  FIL xFile;
+  FRESULT xResult;
+  UINT xRead;
+  uint32_t ulOffset = 0U;
+  uint32_t ulChunk;
+  uint32_t ulCrc = CRC32_SW_INIT;
+  uint32_t ulIndex;
+  uint32_t ulWord;
+  uint32_t ulRemain;
+  uint32_t ulPrimask;
+  uint8_t ucOk = 1U;
+  uint8_t ucEraseOk;
+
+  *pucFlashTouched = 0U;
+  xResult = f_open(&xFile, (const TCHAR *)pcPath, FA_OPEN_EXISTING | FA_READ);
+  if(xResult != FR_OK){
+    prvBootSetError(pcError, xErrorLen, "open failed (%d)", (int)xResult);
+    return 0U;
+  }
+  if((uint32_t)f_size(&xFile) != BOOTLOADER_FLASH_SIZE){
+    prvBootSetError(pcError, xErrorLen, "image size changed");
+    (void)f_close(&xFile);
+    return 0U;
+  }
+
+  HAL_FLASH_Unlock();
+  __HAL_FLASH_CLEAR_FLAG(FLASH_IF_ALL_CLEAR_FLAGS);
+  *pucFlashTouched = 1U;
+
+  // 擦除期间保持 SysTick 运行, 只挂起任务; FLASH_If_Prepare 的 HAL_GetTick 超时仍有效
+  (void)vTaskSuspendAll();
+  ucEraseOk = (FLASH_If_EraseBootload() == 0U) ? 1U : 0U;
+  if(ucEraseOk != 0U){
+    ucEraseOk = (checkBlank(BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_SIZE) != 0U) ? 1U : 0U;
+  }
+  (void)xTaskResumeAll();
+  if(ucEraseOk == 0U){
+    HAL_FLASH_Lock();
+    (void)f_close(&xFile);
+    prvBootSetError(pcError, xErrorLen, "erase/blank check failed");
+    return 0U;
+  }
+
+  while(ulOffset < BOOTLOADER_FLASH_SIZE){
+    ulChunk = BOOTLOADER_FLASH_SIZE - ulOffset;
+    if(ulChunk > (uint32_t)BOOTLOAD_BUF_SIZE){
+      ulChunk = (uint32_t)BOOTLOAD_BUF_SIZE;
+    }
+    xResult = f_read(&xFile, CcmRamBuf, (UINT)ulChunk, &xRead);
+    if((xResult != FR_OK) || (xRead != (UINT)ulChunk)){
+      prvBootSetError(pcError, xErrorLen, "read failed at %lu (%d)",
+                      (unsigned long)ulOffset, (int)xResult);
+      ucOk = 0U;
+      break;
+    }
+
+    // 编程窗口内关中断和 SysTick, 避免中断从正在擦写的 Flash 取指
+    ulPrimask = __get_PRIMASK();
+    (void)vTaskSuspendAll();
+    __disable_irq();
+    SysTick->CTRL = 0U;
+    for(ulIndex = 0U; ulIndex < (uint32_t)xRead; ulIndex += 4U){
+      ulWord = 0xFFFFFFFFU;
+      ulRemain = (uint32_t)xRead - ulIndex;
+      if(ulRemain > 4U){
+        ulRemain = 4U;
+      }
+      memcpy(&ulWord, CcmRamBuf + ulIndex, (size_t)ulRemain);
+      if(FLASH_lf_WriteBootload(BOOTLOADER_FLASH_START_ADDRESS + ulOffset + ulIndex,
+                                ulWord) != 0U){
+        ucOk = 0U;
+        prvBootSetError(pcError, xErrorLen, "write failed at %lu",
+                        (unsigned long)(ulOffset + ulIndex));
+        break;
+      }
+    }
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk |
+                    SysTick_CTRL_ENABLE_Msk;
+    __set_PRIMASK(ulPrimask);
+    (void)xTaskResumeAll();
+    if(ucOk == 0U){
+      break;
+    }
+
+    ulCrc = crc32SwUpdate(ulCrc, CcmRamBuf, ulChunk);
+    ulOffset += ulChunk;
+    if((ulOffset % (BOOTLOAD_BUF_SIZE * 2U)) == 0U){
+      printf("boot_update: write %lu%%\r\n",
+             (unsigned long)((ulOffset * 100U) / BOOTLOADER_FLASH_SIZE));
+    }
+  }
+
+  (void)f_close(&xFile);
+  HAL_FLASH_Lock();
+  if(ucOk == 0U){
+    return 0U;
+  }
+
+  // 以 Flash 实际内容复核, 而不是相信写入过程
+  if(prvBootCurrentCrc() != ulExpectedCrc){
+    prvBootSetError(pcError, xErrorLen, "verify crc failed (got %08lX want %08lX)",
+                    (unsigned long)prvBootCurrentCrc(), (unsigned long)ulExpectedCrc);
+    return 0U;
+  }
+  if(ulCrc != ulExpectedCrc){
+    prvBootSetError(pcError, xErrorLen, "stream crc mismatch");
+    return 0U;
+  }
+  return 1U;
+}
+
+static void prvBootShowStatus(char *pcWriteBuffer, size_t xWriteBufferLen){
+  size_t xUsed = 0U;
+  uint32_t ulCrc;
+  uint32_t ulBackupCrc;
+  uint8_t ucVerMain;
+  uint8_t ucVerMinor;
+  char pcError[80];
+
+  ulCrc = prvBootCurrentCrc();
+  ucVerMain = *((volatile uint8_t *)BOOTLOAD_MAIN_ADDRESS);
+  ucVerMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
+  xUsed = prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                     "Bootloader: crc=%08lX ver=%c.%c size=%luB\r\n",
+                     (unsigned long)ulCrc, (int)ucVerMain, (int)ucVerMinor,
+                     (unsigned long)BOOTLOADER_FLASH_SIZE);
+
+  if(sPlcDiskPortPresent() == 0U){
+    (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed, "Backup: no USB disk\r\n");
+    return;
+  }
+  if(sPlcUsbLockTake(0U) == 0U){
+    (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                     "Backup: USB busy, retry later\r\n");
+    return;
+  }
+  if(sPlcDiskPortMount() != FR_OK){
+    sPlcUsbLockGive();
+    (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                     "Backup: mount failed\r\n");
+    return;
+  }
+  if(prvBootValidateImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, 0U, &ulBackupCrc, NULL,
+                          NULL, pcError, sizeof(pcError)) != 0U){
+    xUsed = prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                       "Backup /bootload.bak: crc=%08lX\r\n",
+                       (unsigned long)ulBackupCrc);
+    if(ulBackupCrc != ulCrc){
+      (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                       "Backup differs from current bootloader\r\n");
+    }
+  }
+  else{
+    xUsed = prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                       "Backup /bootload.bak: unavailable (%s)\r\n", pcError);
+  }
+  sPlcUsbLockGive();
+}
+
+// boot_update 命令实现
+static BaseType_t prvBootUpdateCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                       const char *pcCommandString){
+  const char *pcParam1;
+  const char *pcParam2;
+  BaseType_t xParam1Len = 0;
+  BaseType_t xParam2Len = 0;
+  uint8_t ucMode = 0U; // 1=status 2=backup 3=update 4=restore
+  uint32_t ulCurrentCrc;
+  uint32_t ulImageCrc;
+  uint8_t ucFlashTouched = 0U;
+  char pcError[96];
+  FRESULT xMount;
+
+  pcParam1 = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xParam1Len);
+  pcParam2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xParam2Len);
+  if(pcParam1 == NULL){
+    snprintf(pcWriteBuffer, xWriteBufferLen, "%s", BOOT_UPDATE_USAGE);
+    return pdFALSE;
+  }
+
+  if(prvBootParamEq(pcParam1, xParam1Len, "status") != 0U){
+    ucMode = 1U;
+  }
+  else if(prvBootParamEq(pcParam1, xParam1Len, "backup") != 0U){
+    ucMode = 2U;
+  }
+  else if((prvBootParamEq(pcParam1, xParam1Len, "CONFIRM") != 0U) &&
+          (pcParam2 == NULL)){
+    ucMode = 3U;
+  }
+  else if((prvBootParamEq(pcParam1, xParam1Len, "update") != 0U) &&
+          (prvBootParamEq(pcParam2, xParam2Len, "CONFIRM") != 0U)){
+    ucMode = 3U;
+  }
+  else if((prvBootParamEq(pcParam1, xParam1Len, "restore") != 0U) &&
+          (prvBootParamEq(pcParam2, xParam2Len, "CONFIRM") != 0U)){
+    ucMode = 4U;
+  }
+  else{
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: CONFIRM required for update/restore.\r\n%s",
+             BOOT_UPDATE_USAGE);
+    return pdFALSE;
+  }
+
+  if(ucMode == 1U){
+    prvBootShowStatus(pcWriteBuffer, xWriteBufferLen);
+    return pdFALSE;
+  }
+
+  if(sPlcDiskPortPresent() == 0U){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: no USB disk, nothing changed.\r\n");
+    return pdFALSE;
+  }
+  if(sPlcUsbLockTake(0U) == 0U){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: USB busy (export/disk command), nothing changed.\r\n");
+    return pdFALSE;
+  }
+  xMount = sPlcDiskPortMount();
+  if(xMount != FR_OK){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: mount failed (%d), nothing changed.\r\n", (int)xMount);
+    return pdFALSE;
+  }
+
+  ulCurrentCrc = prvBootCurrentCrc();
+
+  if(ucMode == 2U){
+    if(prvBootBackupCurrent(ulCurrentCrc, pcError, sizeof(pcError)) == 0U){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: backup FAILED (%s), nothing changed.\r\n", pcError);
+      return pdFALSE;
+    }
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: backup saved to /bootload.bak, crc=%08lX.\r\n",
+             (unsigned long)ulCurrentCrc);
+    return pdFALSE;
+  }
+
+  if(ucMode == 3U){
+    if(prvBootValidateImage(BOOTLOAD_FILENAME, 1U, &ulImageCrc, NULL, NULL,
+                            pcError, sizeof(pcError)) == 0U){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: /bootload.bin rejected (%s), nothing changed.\r\n",
+               pcError);
+      return pdFALSE;
+    }
+    if(ulImageCrc == ulCurrentCrc){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: image equals current (crc=%08lX), skipped.\r\n",
+               (unsigned long)ulCurrentCrc);
+      return pdFALSE;
+    }
+    if(prvBootBackupCurrent(ulCurrentCrc, pcError, sizeof(pcError)) == 0U){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: backup FAILED (%s), nothing changed.\r\n", pcError);
+      return pdFALSE;
+    }
+    if(prvBootProgramImage(BOOTLOAD_FILENAME, ulImageCrc, &ucFlashTouched,
+                           pcError, sizeof(pcError)) == 0U){
+      if(ucFlashTouched != 0U){
+        printf("boot_update: update failed (%s), restoring /bootload.bak...\r\n",
+               pcError);
+        if(prvBootProgramImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, ulCurrentCrc,
+                               &ucFlashTouched, pcError, sizeof(pcError)) != 0U){
+          sPlcUsbLockGive();
+          snprintf(pcWriteBuffer, xWriteBufferLen,
+                   "boot_update: update FAILED, old bootloader restored. "
+                   "Do not reset; check /bootload.bin and retry.\r\n");
+          return pdFALSE;
+        }
+      }
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: CRITICAL update failed (%s) and rollback failed. "
+               "Do not power off; use SWD to restore.\r\n", pcError);
+      return pdFALSE;
+    }
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: update verified, crc=%08lX. Run reset_mcu to activate.\r\n",
+             (unsigned long)ulImageCrc);
+    return pdFALSE;
+  }
+
+  // restore: 从 /bootload.bak 恢复
+  if(prvBootValidateImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, 0U, &ulImageCrc, NULL,
+                          NULL, pcError, sizeof(pcError)) == 0U){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: /bootload.bak rejected (%s), nothing changed.\r\n",
+             pcError);
+    return pdFALSE;
+  }
+  if(ulImageCrc == ulCurrentCrc){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: backup equals current (crc=%08lX), skipped.\r\n",
+             (unsigned long)ulCurrentCrc);
+    return pdFALSE;
+  }
+  if(prvBootProgramImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, ulImageCrc, &ucFlashTouched,
+                         pcError, sizeof(pcError)) == 0U){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: CRITICAL restore failed (%s). Do not power off; "
+             "use SWD to restore.\r\n", pcError);
+    return pdFALSE;
+  }
+  sPlcUsbLockGive();
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "boot_update: restore verified, crc=%08lX. Run reset_mcu to activate.\r\n",
+           (unsigned long)ulImageCrc);
   return pdFALSE;
 }
 
