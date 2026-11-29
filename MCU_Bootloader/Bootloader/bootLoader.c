@@ -17,60 +17,60 @@ extern ApplicationTypeDef Appli_state;//USB应用状态(定义于usb_host.c)
 // ----------------------------------------------------------------------------
 #pragma import(__use_no_semihosting_swi)
 // ----------------------------------------------------------------------------
-#define BT_STATE_IDLE                      0//空闲
-#define BT_STATE_LOAD_FWINFO               1//EPROM载入固件信息
-#define BT_STATE_USBHOST_INIT              2//FATFS 初始化
-#define BT_STATE_WAIT_UDISK                3//等待USB DISK就绪
-#define BT_STATE_READ_CFG                  4//读取配置文件
-#define BT_STATE_UPDATE_MCU_BOT            5//更新BOOTLOAD
-#define BT_STATE_UPDATE_MCU_APP            6//更新单片机应用固件
-#define BT_STATE_UPDATE_LCD_APP            7//更新屏幕应用固件
-#define BT_STATE_UPDATE_BOTH_APP           8//更新单片机和屏固件
-#define BT_STATE_UPDATE_EPROM              9//更新UDISK->EPROM
-#define BT_STATE_UPDATE_FORCE_BOTH_APP     10//强制更新
-#define BT_STATE_DUMP_EPROM                11//储存全部EPROM到UDISK
-#define BT_STATE_CLEAT_ALL                 12//清除FLASH和EPROM全部
-#define BT_STATE_WAIT_FOOT                 13//等待脚踏踩下(3秒窗口)
-#define BT_STATE_RESET                     90//重启
-#define BT_STATE_RUN_APP                   99//跳转到APP应用程序
+#define BT_STATE_IDLE                   0//空闲
+#define BT_STATE_LOAD_FWINFO            1//EPROM载入固件信息
+#define BT_STATE_USBHOST_INIT           2//FATFS 初始化
+#define BT_STATE_WAIT_UDISK             3//等待USB DISK就绪
+#define BT_STATE_READ_CFG               4//读取配置文件
+#define BT_STATE_UPDATE_MCU_BOT         5//更新BOOTLOAD
+#define BT_STATE_UPDATE_MCU_APP         6//更新单片机应用固件
+#define BT_STATE_UPDATE_LCD_APP         7//更新屏幕应用固件
+#define BT_STATE_UPDATE_BOTH_APP        8//更新单片机和屏固件
+#define BT_STATE_UPDATE_EPROM           9//更新UDISK->EPROM
+#define BT_STATE_UPDATE_FORCE_BOTH_APP  10//强制更新
+#define BT_STATE_DUMP_EPROM             11//储存全部EPROM到UDISK
+#define BT_STATE_CLEAT_ALL              12//清除FLASH和EPROM全部
+#define BT_STATE_WAIT_FOOT              13//等待脚踏踩下(3秒窗口)
+#define BT_STATE_RESET                  90//重启
+#define BT_STATE_RUN_APP                99//跳转到APP应用程序
 
-#define BT_FAIL_READ_CFG                   '0'//从U盘读取CFG失败
-#define BT_FAIL_READ_LMCU_APP              '1'//从U盘读取MCU APP失败
-#define BT_FAIL_READ_LCD_APP               '2'//从U盘读取LCD APP失败
-#define BT_FAIL_READ_EPROM_BIN             '3'//读取EPROM BIN失败
-#define BT_FAIL_WRITE_EPROM_BIN            '4'//向U盘写入EPROM BIN失败
-#define BT_FAIL_ERASE_MCU_APP              '5'//擦除FLASH失败
-#define BT_FAIL_READ_EPROM                 '6'//读取EPROM失败
-#define BT_FAIL_WRITE_EPROM                '7'//写入EPROM失败
-#define BT_FAIL_LMCU_APP_CHECK             '8'//ld_mcu.bin CRC检查错误
-#define BT_FAIL_LMCU_BOT_CHECK             '9'//ld_bot.bin CRC检查错误
-#define BT_FAIL_LCD_APP_CHECK              'A'//ld_lcd.bin CRC检查错误
-#define BT_FAIL_CHECKSUM_MCU_APP_FLASH     'B'//校验 mcu app 错误
-#define BT_FAIL_WRITE_MCU_APP_FLASH        'C'//写mcu app flash错误
-#define BT_FAIL_LCD_NOT_RESPOND            'D'//LCD串口通信超时或错误
-#define BT_FAIL_LCD_DOWNLOAD               'E'//LCD下载失败
-#define BT_FAIL_VECTOR_TABLE_INVALID       'F'//APP 向量表错误
-#define BT_FAIL_CHECK_BLANK                'G'//FLASH查空错误
-#define BT_FAIL_CLEAR_TREATMENT            'M'//清除病历/治疗记录区失败
-#define BT_DONE_CLEAR_ALL                  'H'//FLASH和EPROM清除完成
-#define BT_DONE_UPDATE_EPROM               'I'//更新EPROM完成
-#define BT_DONE_DUMP_EPROM                 'J'//下载EPROM完成
-#define BT_FAIL_LCD_RESPOND_ERROR          'K'//LCD 响应错误
-#define BT_DONE_FIRMWARE_UPDATE            'L'//
+#define BT_FAIL_READ_CFG                '0'//从U盘读取CFG失败
+#define BT_FAIL_READ_LMCU_APP           '1'//从U盘读取MCU APP失败
+#define BT_FAIL_READ_LCD_APP            '2'//从U盘读取LCD APP失败
+#define BT_FAIL_READ_EPROM_BIN          '3'//读取EPROM BIN失败
+#define BT_FAIL_WRITE_EPROM_BIN         '4'//向U盘写入EPROM BIN失败
+#define BT_FAIL_ERASE_MCU_APP           '5'//擦除FLASH失败
+#define BT_FAIL_READ_EPROM              '6'//读取EPROM失败
+#define BT_FAIL_WRITE_EPROM             '7'//写入EPROM失败
+#define BT_FAIL_LMCU_APP_CHECK          '8'//ld_mcu.bin CRC检查错误
+#define BT_FAIL_LMCU_BOT_CHECK          '9'//ld_bot.bin CRC检查错误
+#define BT_FAIL_LCD_APP_CHECK           'A'//ld_lcd.bin CRC检查错误
+#define BT_FAIL_CHECKSUM_MCU_APP_FLASH  'B'//校验 mcu app 错误
+#define BT_FAIL_WRITE_MCU_APP_FLASH     'C'//写mcu app flash错误
+#define BT_FAIL_LCD_NOT_RESPOND         'D'//LCD串口通信超时或错误
+#define BT_FAIL_LCD_DOWNLOAD            'E'//LCD下载失败
+#define BT_FAIL_VECTOR_TABLE_INVALID    'F'//APP 向量表错误
+#define BT_FAIL_CHECK_BLANK             'G'//FLASH查空错误
+#define BT_FAIL_CLEAR_TREATMENT         'M'//清除病历/治疗记录区失败
+#define BT_DONE_CLEAR_ALL               'H'//FLASH和EPROM清除完成
+#define BT_DONE_UPDATE_EPROM            'I'//更新EPROM完成
+#define BT_DONE_DUMP_EPROM              'J'//下载EPROM完成
+#define BT_FAIL_LCD_RESPOND_ERROR       'K'//LCD 响应错误
+#define BT_DONE_FIRMWARE_UPDATE         'L'//
 // ----------------------------------------------------------------------------
-#define CONFIG_USB_ENUM_TIMEOUT            10000//等待USB设备枚举完成超时(ms)
-#define CONFIG_USB_MOUNT_RETRY             3//USB枚举/挂载失败断电重启重试次数
-#define CONFIG_FOOT_SWITCH_WINDOW          3000//启动后等待脚踏踩下的时间窗口(ms)
-#define CONFIG_USB_FIRST_MOUNT_DELAY       3000//VBUS上电到首次f_mount的最短延时(ms), 保证U盘内部控制器自检完成
+#define CONFIG_USB_ENUM_TIMEOUT       10000//等待USB设备枚举完成超时(ms)
+#define CONFIG_USB_MOUNT_RETRY        3//USB枚举/挂载失败断电重启重试次数
+#define CONFIG_FOOT_SWITCH_WINDOW     3000//启动后等待脚踏踩下的时间窗口(ms)
+#define CONFIG_USB_FIRST_MOUNT_DELAY  3000//VBUS上电到首次f_mount的最短延时(ms), 保证U盘内部控制器自检完成
 // ----------------------------------------------------------------------------
-#define GDDC_RX_BUF_SIZE                   128
-#define GDDC_TX_BUF_SIZE                   (2048 + 4)
-#define GDDC_HEX                           0
-#define GDDC_DEC                           1
-#define GDDC_CHR                           2
-#define GDDC_RX_TIMEOUT                    0xFFFF
-#define GDDC_TX_TIMEOUT                    0xFFFF
-#define GDDC_RETRY_TIMES                   10//发送重试次数
+#define GDDC_RX_BUF_SIZE  128
+#define GDDC_TX_BUF_SIZE  (2048 + 4)
+#define GDDC_HEX          0
+#define GDDC_DEC          1
+#define GDDC_CHR          2
+#define GDDC_RX_TIMEOUT   0xFFFF
+#define GDDC_TX_TIMEOUT   0xFFFF
+#define GDDC_RETRY_TIMES  10//发送重试次数
 // ----------------------------------------------------------------------------
 uint32_t crcEpromMcu, crcEpromLcd;//EPROM中储存的CRC记录值
 uint32_t TmpReadSize = 0x00;

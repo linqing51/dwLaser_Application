@@ -25,13 +25,13 @@ extern "C" {
 //   4) 模型未就绪（辨识拍数不足或增益无效）时以默认比例增量过渡，
 //      就绪后每拍按最新模型滚动计算（在线自校正）。
 // 输入温度单位：℃；输出：制冷比例 0.0 ~ 1.0（单冷 TEC，模型符号由辨识自动确定）。
-#define MPC_HORIZON      3    // 预测步数 N
-#define MPC_IDENT_MIN    60   // 最小辨识拍数（500ms×60=30s）
-#define MPC_DEADBAND     0.05f// 辨识更新死区（℃）
-#define MPC_B_MIN        1e-3f// 模型增益有效下限
-#define MPC_A1_MAX       1.98f// a1 限幅
-#define MPC_A2_MAX       0.99f// a2 限幅
-#define MPC_B_MAX        0.5f // b0/b1 限幅（℃/控制比例）
+#define MPC_HORIZON    3    // 预测步数 N
+#define MPC_IDENT_MIN  60   // 最小辨识拍数（500ms×60=30s）
+#define MPC_DEADBAND   0.05f// 辨识更新死区（℃）
+#define MPC_B_MIN      1e-3f// 模型增益有效下限
+#define MPC_A1_MAX     1.98f// a1 限幅
+#define MPC_A2_MAX     0.99f// a2 限幅
+#define MPC_B_MAX      0.5f // b0/b1 限幅（℃/控制比例）
 typedef struct {
   // --- 目标 ---
   float target;           // 目标温度 (℃)

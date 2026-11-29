@@ -6,9 +6,9 @@
 #include "mpc_pid.h"
 #include <string.h>
 // ***************************************************************************
-#define MPC_EPS 1e-6f
-#define MPC_P_INIT 100.0f
-#define MPC_P_MAX 1000.0f
+#define MPC_EPS     1e-6f
+#define MPC_P_INIT  100.0f
+#define MPC_P_MAX   1000.0f
 // ***************************************************************************
 static float mpcClampf(float v, float lo, float hi){
   if(v < lo){

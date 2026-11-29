@@ -553,8 +553,6 @@ void listTreatmentMoveDown(void){
   }
 }
 
-//列表页翻页键: 瞬变按钮按下即翻页, 松开由屏幕自动弹起; 按边界更新两键使能(首页禁用PAGE_UP/末页禁用PAGE_DOWN)
-
 //按当前(已钳制)topIndex/最大整页边界设置两键使能: 首页禁用PAGE_UP, 末页禁用PAGE_DOWN; 0条/不足1页时两键均禁用
 static void listTreatmentUpdatePageKeys(void){
   uint16_t maxTop = listTreatmentGetMaxTop();
@@ -1973,8 +1971,8 @@ static void listTreatmentDoEditPatient(void){
   else{
     SetTextValue(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER, (uint8_t*)"");
   }
-  //释放源按钮 GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT 的互锁: 源按钮随旧整页消失, 新页面不得继承该锁
-  treatmentBtnLockRelease(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT);
+  //源按钮 GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT 的互锁已由 NotifyButton 在切页前无条件释放
+  //(规格13.4.5/16.2.4), 新页面不再继承该锁; 此处不得再放守卫之后, 否则患者查找失败时无法解锁
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_EDIT_PATIENT;
   SetScreen(GDDC_PAGE_EDIT_PATIENT);
 }
@@ -2004,8 +2002,7 @@ void listTreatmentEditPatientConfirm(void){
   NVRAM0[EM_DC_PAGE] = listTreatmentCtx.editReturnPage;
   //冻结画面: 切页过程不可见, 解冻后一次性重绘记录页(防闪烁, 与按钮自锁无关)
   SetScreenUpdateEnable(0U);
-  //释放GDDC_PAGE_EDIT_PATIENT_KEY_OK互锁: 瞬变按钮无需清零, 记录页各键默认弹起
-  treatmentBtnLockRelease(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_OK);
+  //KEY_OK互锁已由 NotifyButton 无条件释放(规格16.2.4), 故非编辑模式/姓名为空提前 return 也不会遗留锁
   SetScreen(listTreatmentCtx.editReturnPage);
   SetScreenUpdateEnable(1U);
 }
@@ -2016,8 +2013,7 @@ void listTreatmentEditPatientCancel(void){
   NVRAM0[EM_DC_PAGE] = listTreatmentCtx.editReturnPage;
   //冻结画面: 切页过程不可见, 解冻后一次性重绘记录页(防闪烁)
   SetScreenUpdateEnable(0U);
-  //释放GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL互锁: 瞬变按钮无需清零
-  treatmentBtnLockRelease(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL);
+  //KEY_CANCEL互锁已由 NotifyButton 无条件释放(规格16.2.4), 此处不再重复
   SetScreen(listTreatmentCtx.editReturnPage);
   SetScreenUpdateEnable(1U);
 }

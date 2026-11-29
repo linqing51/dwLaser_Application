@@ -101,6 +101,12 @@
    - 为定位某个具体问题，AI 临时加入的串口打印（`printf`/`LOG_PRINT`/`term_printf` 等）、探针变量、临时诊断行、临时宏开关，以及被注释保留的临时代码，统称**临时调试代码**；它与第 3 条规定的长期正式诊断（`@DIAG` 结构化行、CLI 命令、正式 EasyLogger 日志）相区别，后者属正式能力、不在移除范围。
    - 问题一旦解决（或本次调试任务结束），AI 必须**主动、完整移除**全部临时调试代码，恢复相关文件到无临时调试残留的状态，不遗留仅用于排查的打印、变量、宏或注释，并按第 12 章重新编译验证，确保不产生无关 diff。
    - 每次软件审计/规则核对必须把“**AI 临时调试代码是否移除干净**”列为必检项，逐文件检查临时打印、探针变量、临时宏与注释残留；发现残留即记为审计问题，移除并复检通过后方可闭环。
+6. **AI 编写的诊断程序用完即删（强制）**：
+   - **范围**：AI 为定位某个具体问题而编写的**整份诊断程序**——主机侧采集/解析/判定脚本（如 `host_diag/` 下的串口监听器、`@DIAG` 解析器、SWD 取证包装脚本、临时对比与统计脚本）、一次性验证小程序、以及为其服务的临时目录与缓存，统称“诊断程序”。它与第 3 条的长期正式诊断能力（`@DIAG` 结构化快照、第 17 章 CLI 命令基线、正式 EasyLogger 日志）相区别，后者属正式能力、不在删除范围。
+   - **用完即删**：问题一旦闭环（或本次调试任务结束），AI 必须**主动删除**本次新建的全部诊断程序及其运行产物（`*.txt`、`*.json`、`__pycache__` 等临时输出），不得“先留着以后可能用”，不得把它们留在工作区或带进提交；删除后按第 5 章质量门核对 `git status`，确认工作区不含本次诊断遗留物。
+   - **转正须授权**：诊断程序确需长期保留为正式能力，必须由仓库所有者**明确授权**后方可入库，并在提交信息中写明用途与复用场景；未经授权一律不新增到仓库。
+   - **不追溯**：本条自 2026-11-28 起生效，不追溯删除生效前已入库且被规格变更日志引用的脚本；对这些既有脚本的删除或改动仍按第 15 章提交纪律逐项确认。
+   - **与第 5 条分工**：第 5 条管“改在既有文件里的临时调试代码”，处置方式是**还原**；本条管“AI 新写的整份诊断程序”，处置方式是**删除**。每次软件审计/规则核对必须把“固件临时调试代码是否移除干净”与“AI 诊断程序是否删除干净”两项同时列为必检项。
 
 ## 第 7 章 授权 AI 操作 Keil 进行编译调试
 
@@ -113,7 +119,7 @@
    - 仅允许操作第 13 章指定的唯一活跃 G5 工程，不得为修复停止维护工程而改动其工程/源文件；
    - 验证性、临时的工程选项改动（如编译器切换、`pArmCC` 复位）完成后必须恢复到仓库规定设置，不遗留无关 diff；不擅自调整优化等级、宏定义、链接脚本等改变产物基线的配置；
    - 下载/复位/在线调试须围绕当前任务目标，遵循第 0 章 0.4 证据口径，不得借调试之名写入或修改业务数据。
-3. **工具路径**：Keil 与工具链均不在系统 PATH，须按第 16 章全路径调用；路径或版本变化时重新实测并更新第 16 章。
+3. **工具路径**：本机工具一律按第 16 章**实时探测**后以探测到的全路径调用（工具不在系统 PATH 时尤其如此）；探测不到即报告受阻，不得沿用其他机器上记下的旧路径，也不得把新探到的路径再固化回本文件。
 
 ## 第 8 章 触摸屏/HMI 验证由所有者上板实测，AI 不做虚拟屏验证
 
@@ -188,16 +194,22 @@
 - 不纳入、不修改他人未提交的改动（如 `dcHmiRes.h`）；编译自动产物（`RTE_Components.h`、`.dbgconf` 等）提交前核对并恢复无关改动。
 - 分支冻结用 annotated tag 标记：`run_treatment` 已在其最终提交 `ec0f44b0` 上打带说明的 annotated tag `frozen/run_treatment` 并推送，标记该分支永久冻结；后续其他 tag/分支是否推送、何时推送由所有者决定，AI 不擅自推送。
 
-## 第 16 章 本机工具链（不在 PATH，须全路径调用）
-- Git：`C:\Program Files\Git\cmd\git.exe`
-- Keil UV4：`C:\Keil_v5\UV4\UV4.exe`
-- AC5（armcc）：`C:\Keil_v5\ARM\ARMCC\Bin\armcc.exe`
-- AC6（armclang）：`C:\Keil_v5\ARM\ARMCLANG\Bin\armclang.exe`
-- 命令行完整 Rebuild：`UV4.exe -r <工程.uvprojx> -o <日志文件> -j0`
-- 编译日志统一写入各工程的 `MDK-ARM/build_logs/` 目录（如 `...\G5_TRI_A1_20260915\MDK-ARM\build_logs\ac5_xxx_log.txt`），不要散落在 `MDK-ARM` 根目录；该目录已被 `.gitignore` 忽略，不纳入提交。
-- STM32CubeProgrammer（SWD 连接/复位/烧录）：`C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe`；SWD 复位为 `... -c port=SWD --rst`，烧录为 `... -c port=SWD -d <hex> --hardRst`。
-- 调试串口：ST-Link V3 虚拟 COM 端口（115200 8N1）；主机侧诊断/捕获脚本统一放 `host_diag/`，是否纳入提交按第 15 章提交纪律甄别。
-- 若工具路径/版本发生变化，重新实测并更新本文件。
+## 第 16 章 本机工具链：实时探测优先，禁止写死绝对路径
+- **探测优先（强制）**：Git、Keil UV4、AC5/AC6 编译器、`fromelf`、STM32CubeProgrammer、Python 等本机工具的安装位置随电脑变化，**每次开工先实时探测、探测到才使用**；任何 AI 不得把某台机器上实测到的绝对路径当作永久事实写进仓库文件、脚本、工程配置或本文档。
+- **构建链的机器独立性（强制）**：
+  - Keil 构建前钩子只允许写成“PATH 中的解释器 + 仓库相对路径”：活跃工程 `.uvprojx` 的 BeforeMake 为 `python ..\..\config\gen_version.py`（UV4 以 `.uvprojx` 所在目录为工作目录执行用户程序，故 `..\..\config\` 指向 `MCU_Application/config/`）；`.uvprojx`、`.sct`、`.bat` 内一律禁止出现盘符开头的绝对路径。
+  - `MCU_Application/config/gen_version.py` 自行探测 Git，顺序为环境变量 `FW_GIT_EXE` → PATH → 常见安装目录；探测不到时打印 `gen_version: WARN git not found ...` 并兜底 `unknown`，退出码仍为 0、不阻断构建（版本号变 `unknown` 即为探测失败的可见信号）。
+  - 主机侧脚本（`host_diag/*.py`）与各工程 `convert.bat` 按“环境变量 → 注册表/PATH → 常见安装目录”顺序探测外部工具（`STM32_Programmer_CLI`、`fromelf`），探测不到就显式报错退出，不得静默沿用失效路径。
+- **探测方法（PowerShell，会话级执行）**：
+  - `Get-Command git, python, py` —— 取 Git 与 Python 解释器；WindowsApps 下的 `python3.exe` 是商店占位程序，不可当作可用解释器。
+  - `reg query "HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK" /v Path` 与 `/v Version` —— 取 Keil 安装根（返回值形如 `<安装根>\ARM`）与 MDK 版本。
+  - AC5 编译器目录**不可假定为 `ARMCC`**：须在 Keil 安装根下探测（本机实测存在 `ARMCC_506\BIN`、`BIN`、`bin64` 等多份），再以 `<候选>\armcc.exe --vsn` 确认版本；受许可证管理的 `armcc.exe` 会报 `C9555E/Failed to check out a license`，不得据此判定 AC5 可用。
+  - `where.exe fromelf` 或在 Keil 安装根下探测 `fromelf.exe`。
+  - STM32CubeProgrammer：探测环境变量 `STM32_PROGRAMMER_CLI` → PATH → `C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\`；**未安装时 SWD 复位/烧录链路不可用**，须如实报告为受阻，不得声称已做硬件级验证。SWD 复位为 `-c port=SWD --rst`，烧录为 `-c port=SWD -d <hex> --hardRst`。
+- **命令行完整 Rebuild**：用探测到的 UV4 全路径执行 `UV4.exe -r <工程.uvprojx> -o <日志文件> -j0`；日志统一写入各工程的 `MDK-ARM/build_logs/`（已被 `.gitignore` 忽略，不纳入提交），不得散落在 `MDK-ARM` 根目录。
+- **钩子生效判据**：构建日志中必须出现 `gen_version:` 行。出现 `CreateProcess failed - 'python'` 或缺少该行，说明解释器探测失效，须先修复构建链再讨论编译结果；`version_generated.h` 不入库、禁止手工编辑（见第 12 章）。
+- **会话级结果不写回本文档**：当次实测到的绝对路径只写进构建日志与交付报告，本章只维护探测方法与判据；工具版本或目录结构发生**长期**变化时，更新探测规则本身，不更新具体路径。
+- 调试串口：ST-Link V3 虚拟 COM 端口（115200 8N1）；串口号按设备管理器实测或由脚本 `--port` 传入，不固化。主机侧诊断/捕获脚本统一放 `host_diag/`，其保留与删除按第 6 章第 6 条与第 15 章提交纪律甄别。
 
 ## 第 17 章 FreeRTOS CLI 必开与移植恢复（强制）
 

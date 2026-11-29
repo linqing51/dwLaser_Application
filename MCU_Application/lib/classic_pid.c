@@ -12,9 +12,9 @@
 #define GET_TICK() HAL_GetTick()  // STM32 HAL库默认毫秒级TICK
 
 // 自整定核心参数（可根据系统调整）
-#define TUNE_TIMEOUT_MS    300000  // 整定超时时间(30秒)
-#define TUNE_OSC_MIN_COUNT 3      // 最小振荡次数
-#define TUNE_PEAK_DELTA    6      // 温度峰值判定阈值(10倍实际温度，如5=0.5℃)
+#define TUNE_TIMEOUT_MS     300000  // 整定超时时间(30秒)
+#define TUNE_OSC_MIN_COUNT  3      // 最小振荡次数
+#define TUNE_PEAK_DELTA     6      // 温度峰值判定阈值(10倍实际温度，如5=0.5℃)
 
 // 初始化PID控制器
 void PID_Init(PID_Controller_t *pid, float kp, float ki, float kd, int16_t setpoint, int32_t integral_limit){

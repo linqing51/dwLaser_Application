@@ -3,13 +3,38 @@
 # 主机侧诊断工具：打开 ST-Link VCP，复位目标 MCU，捕获开机串口日志。
 # 用法: python capture_boot.py [--port COM2] [--duration 8] [--raw out.txt]
 import argparse
+import glob
+import os
+import shutil
 import subprocess
 import sys
 import time
 
 import serial
 
-PROGRAMMER = r"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe"
+# STM32CubeProgrammer 路径实时探测: 环境变量 -> PATH -> 常见安装目录, 不写死本机绝对路径
+PROGRAMMER_GLOBS = [
+    r"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe",
+    r"C:\Program Files (x86)\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe",
+    os.path.expanduser(r"~\AppData\Local\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe"),
+]
+
+
+def find_programmer():
+    configured = os.environ.get("STM32_PROGRAMMER_CLI")
+    if configured and os.path.exists(configured):
+        return configured
+    found = shutil.which("STM32_Programmer_CLI")
+    if found:
+        return found
+    for pattern in PROGRAMMER_GLOBS:
+        for hit in glob.glob(pattern):
+            if os.path.isfile(hit):
+                return hit
+    raise SystemExit("STM32_Programmer_CLI.exe not found; set STM32_PROGRAMMER_CLI to its full path")
+
+
+PROGRAMMER = find_programmer()
 
 
 def reset_mcu():

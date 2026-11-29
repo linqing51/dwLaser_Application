@@ -969,13 +969,13 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
 
     case GDDC_PAGE_LIST_TREATMENT:{//显示病历列表
       switch(control_id){
-        case GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP:{//向前翻一整页: 动作期禁用+去抖, 清零/使能/解锁由延迟释放轮询在手指抬起后处理
+        case GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP:{//向前翻一整页: 瞬变按钮按下即翻页, 无去抖无延迟(规格16.8.2); 两键使能按边界重算, 互锁由state=0经treatmentButtonLockAllowed解除, 故本分支不做释放
           if(state){
             listTreatmentPageKey(0U);
           }
           break;
         }
-        case GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN:{//向后翻一整页: 动作期禁用+去抖, 清零/使能/解锁由延迟释放轮询在手指抬起后处理
+        case GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN:{//向后翻一整页: 瞬变按钮按下即翻页, 无去抖无延迟(规格16.8.2); 两键使能按边界重算, 互锁由state=0经treatmentButtonLockAllowed解除, 故本分支不做释放
           if(state){
             listTreatmentPageKey(1U);
           }
@@ -1056,7 +1056,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT:{//进入患者信息编辑页(17)
           if(state){
-            //源按钮释放已纳入RecordEditPatient的画面冻结事务, 避免在当前页可见弹起过程
+            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT);//规格13.4.5: 先在 notify 层无条件释放本键, 再切页(瞬变键仅解除互锁, 无清零帧)
             listTreatmentRecordEditPatient();
           }
           break;
@@ -1189,26 +1189,24 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         case GDDC_PAGE_EDIT_PATIENT_KEY_OK:{//保存: 记录页进入=更新患者信息; 正常流程=校验后追加到EPROM
           if(state){
             if(listTreatmentIsEditPatientMode()){
-              //edit模式: Confirm内部画面冻结事务已释放源按钮, 此处不再重复
               listTreatmentEditPatientConfirm();
             }
             else{
               listTreatmentCreateConfirm();
-              treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_OK);//create模式: 复位自锁按钮并解除互锁
             }
+            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_OK);//规格16.2.4: 两种模式统一在 notify 层无条件释放, 不得留在功能函数守卫之后
           }
           break;
         }
         case GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL:{//取消: 记录页进入=回记录页; 正常流程=返回病历列表页, EPROM不变
           if(state){
             if(listTreatmentIsEditPatientMode()){
-              //edit模式: Cancel内部画面冻结事务已释放源按钮, 此处不再重复
               listTreatmentEditPatientCancel();
             }
             else{
               listTreatmentCreateCancel();
-              treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL);//create模式: 复位自锁按钮并解除互锁
             }
+            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL);//规格16.2.4: 两种模式统一在 notify 层无条件释放, 不得留在功能函数守卫之后
           }
           break;
         }
@@ -1241,6 +1239,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         default:break;
       }
+      break;
     }
     case GDDC_PAGE_DISCARD_TREATMENT:{//放弃本次记录页
       switch(control_id){
@@ -1260,6 +1259,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         default:break;
       }
+      break;
     }
     case GDDC_PAGE_REGISTER_PATIENT:{//新患者注册页
       switch(control_id){
@@ -1279,6 +1279,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         default:break;
       }
+      break;
     }
     case GDDC_PAGE_READY:{
       switch(control_id){
@@ -1424,6 +1425,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         default:break;
       }
+      break;
     }
     case GDDC_PAGE_INFORMATION:{
       switch(control_id){
@@ -1995,6 +1997,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         default:break;
       }
+      break;
     }
     case GDDC_PAGE_DIAGNOSIS_RAW:{
       switch(control_id){
@@ -2002,6 +2005,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           if(state){//退回上级菜单
             SSET(R_DIAGNOSIS_RAW_RETURN_DOWN);
           }
+          break;
         }
         default:break;
       }

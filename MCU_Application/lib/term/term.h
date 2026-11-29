@@ -58,10 +58,10 @@ typedef enum {
   #define TERM_RED_STR                 ""
   #define TERM_GREEN_STR               ""
   #define TERM_YELLOW_STR              ""
-  #define TERM_BLUE_STR               ""
+  #define TERM_BLUE_STR                  ""
   #define TERM_MAGENTA_STR             ""
-  #define TERM_CYAN_STR               ""
-  #define TERM_WHITE_STR               ""
+  #define TERM_CYAN_STR                  ""
+  #define TERM_WHITE_STR                 ""
   #define TERM_DEFAULT_STR             ""
 #endif
 

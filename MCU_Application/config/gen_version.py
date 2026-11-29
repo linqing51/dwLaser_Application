@@ -6,10 +6,36 @@
 #  2) 无 .git / git 命令失败 / 浅克隆等场景一律兜底为 unknown, 退出码始终为 0, 不阻断构建;
 #  3) 所有输出字符串做 ASCII 清洗, 满足 HMI 显示文本 7 位 ASCII 铁律。
 
+import glob
 import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime
+
+# 本机 git 安装位置不固化: 先查 PATH/环境变量, 再探测常见安装目录, 探测不到才走 unknown 兜底
+GIT_FALLBACK_GLOBS = [
+    r"C:\Program Files\Git\cmd\git.exe",
+    r"C:\Program Files (x86)\Git\cmd\git.exe",
+    os.path.expanduser(r"~\AppData\Local\Programs\Git\cmd\git.exe"),
+    "/usr/bin/git",
+    "/usr/local/bin/git",
+]
+
+
+def find_git():
+    # 依次探测: 环境变量 FW_GIT_EXE / PATH / 常见安装目录; 返回可执行文件路径或 None
+    configured = os.environ.get("FW_GIT_EXE")
+    if configured and os.path.exists(configured):
+        return configured
+    found = shutil.which("git")
+    if found:
+        return found
+    for candidate in GIT_FALLBACK_GLOBS:
+        for hit in glob.glob(candidate):
+            if os.path.isfile(hit):
+                return hit
+    return None
 
 
 def find_repo_root(start):
@@ -24,10 +50,12 @@ def find_repo_root(start):
         cur = parent
 
 
-def run_git(root, args):
+def run_git(git_exe, root, args):
+    if not git_exe:
+        return None
     try:
         result = subprocess.run(
-            ["git"] + args,
+            [git_exe] + args,
             cwd=root,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -47,7 +75,7 @@ def ascii_clean(value, fallback="unknown"):
     return value.encode("ascii", errors="replace").decode("ascii").replace("?", "_")
 
 
-def collect(root):
+def collect(git_exe, root):
     info = {
         "hash": "00000000",
         "branch": "unknown",
@@ -56,26 +84,26 @@ def collect(root):
         "describe": "unknown",
         "build_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
-    if not root:
+    if not root or not git_exe:
         return info
 
-    commit = run_git(root, ["rev-parse", "--short=8", "HEAD"])
+    commit = run_git(git_exe, root, ["rev-parse", "--short=8", "HEAD"])
     if commit:
         info["hash"] = ascii_clean(commit)
 
-    branch = run_git(root, ["rev-parse", "--abbrev-ref", "HEAD"])
+    branch = run_git(git_exe, root, ["rev-parse", "--abbrev-ref", "HEAD"])
     if branch:
         info["branch"] = "detached" if branch == "HEAD" else ascii_clean(branch)
 
-    count = run_git(root, ["rev-list", "--count", "HEAD"])
+    count = run_git(git_exe, root, ["rev-list", "--count", "HEAD"])
     if count and count.isdigit():
         info["build_no"] = int(count)
 
-    porcelain = run_git(root, ["status", "--porcelain"])
+    porcelain = run_git(git_exe, root, ["status", "--porcelain"])
     # 干净工作区输出空串; 命令失败返回 None 时保守判为 dirty
     info["dirty"] = 0 if porcelain == "" else 1
 
-    describe = run_git(root, ["describe", "--tags", "--always", "--dirty", "--abbrev=8"])
+    describe = run_git(git_exe, root, ["describe", "--tags", "--always", "--dirty", "--abbrev=8"])
     if describe:
         info["describe"] = ascii_clean(describe)
     else:
@@ -111,7 +139,11 @@ def render(info):
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     root = find_repo_root(script_dir)
-    info = collect(root)
+    git_exe = find_git()
+    if not git_exe:
+        # 探测不到 git 不阻断构建, 但必须在日志里显式告警, 便于区分"版本号为 unknown"的原因
+        print("gen_version: WARN git not found (set FW_GIT_EXE or add git to PATH), fallback unknown")
+    info = collect(git_exe, root)
     content = render(info)
     out_path = os.path.join(script_dir, "version_generated.h")
 

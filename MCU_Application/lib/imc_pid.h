@@ -23,11 +23,11 @@ extern "C" {
 //   4) 模型精确时闭环传递函数 = F（内模控制的鲁棒性来源：滤波器 α 直接整定鲁棒性）；
 //      单冷 TEC 的负增益符号由 RLS 辨识自动确定，控制器符号自动正确。
 // 输入温度单位：℃；输出：制冷比例 0.0 ~ 1.0（单冷 TEC）。
-#define IMC_IDENT_MIN    60   // 最小辨识拍数
-#define IMC_DEADBAND     0.05f// 辨识更新死区（℃）
-#define IMC_B_MIN        1e-3f// 模型增益有效下限
-#define IMC_A1_MAX       1.98f// a1 限幅
-#define IMC_B_MAX        0.5f // b0 限幅（℃/控制比例）
+#define IMC_IDENT_MIN  60   // 最小辨识拍数
+#define IMC_DEADBAND   0.05f// 辨识更新死区（℃）
+#define IMC_B_MIN      1e-3f// 模型增益有效下限
+#define IMC_A1_MAX     1.98f// a1 限幅
+#define IMC_B_MAX      0.5f // b0 限幅（℃/控制比例）
 typedef struct {
   // --- 目标 ---
   float target;           // 目标温度 (℃)

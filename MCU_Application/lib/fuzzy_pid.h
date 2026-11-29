@@ -106,13 +106,13 @@ void FuzzyPID_Init(FuzzyPID_HandleTypeDef *handle, float kp, float ki, float kd,
 void FuzzyPID_SetSetpoint(FuzzyPID_HandleTypeDef *handle, int16_t setpoint_x10);
 int16_t FuzzyPID_Compute(FuzzyPID_HandleTypeDef *handle, int16_t real_x10);
 
-#define NB -3
-#define NM -2
-#define NS -1
-#define ZO 0
-#define PS 1
-#define PM 2
-#define PB 3
+#define NB  -3
+#define NM  -2
+#define NS  -1
+#define ZO  0
+#define PS  1
+#define PM  2
+#define PB  3
 
 //#define pid_debug_print
 //#define pid_dead_zone
@@ -125,21 +125,21 @@ int16_t FuzzyPID_Compute(FuzzyPID_HandleTypeDef *handle, int16_t real_x10);
 
 #define pid_params_count 7
 
-#define torque_mode 1
-#define position_mode 2
-#define control_mode position_mode
+#define torque_mode    1
+#define position_mode  2
+#define control_mode   position_mode
 
 #if control_mode == position_mode
-#define max_error 100.0f
-#define max_delta_error 100.0f
+#define max_error        100.0f
+#define max_delta_error  100.0f
 #else
-#define max_error 12.0f
-#define max_delta_error 12.0f
+#define max_error        12.0f
+#define max_delta_error  12.0f
 #endif
 
-#define min_pwm_output 0
-#define middle_pwm_output 500
-#define max_pwm_output 1000
+#define min_pwm_output     0
+#define middle_pwm_output  500
+#define max_pwm_output     1000
 
 struct fuzzy *fuzzy_init(unsigned int input_num, unsigned int output_num);
 

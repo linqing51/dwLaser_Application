@@ -71,15 +71,15 @@
 extern "C" {
 #endif
 // ***************************************************************************
-#define BEEM_MODE_0              0x10//连续模式
-#define BEEM_MODE_1              0x11//声光同步
-#define BEEM_MODE_2              0x12//激光发射固定间隔
-#define BEEM_MODE_3              0x13//异常报警
-#define BEEM_MODE_4              0x14//激光发射固定间隔+提示音
-#define BEEM_MODE_5              0x15
+#define BEEM_MODE_0  0x10//连续模式
+#define BEEM_MODE_1  0x11//声光同步
+#define BEEM_MODE_2  0x12//激光发射固定间隔
+#define BEEM_MODE_3  0x13//异常报警
+#define BEEM_MODE_4  0x14//激光发射固定间隔+提示音
+#define BEEM_MODE_5  0x15
 // ***************************************************************************
-#define LASER_MODE_CW             0x01//连续模式
-#define LASER_MODE_MP             0x02//多脉冲模式
+#define LASER_MODE_CW  0x01//连续模式
+#define LASER_MODE_MP  0x02//多脉冲模式
 // ***************************************************************************
 
 

@@ -21,12 +21,12 @@
 
 // Private typedef -----------------------------------------------------------
 // Private define ------------------------------------------------------------
-#define FLASH_BASE_ADDR       0x08000000U
-#define FLASH_BANK2_OFFSET    0x00100000U // 2MB devices (F439/469/479): bank2 starts at 0x08100000
-#define FLASH_BANK2_OFFSET_1MB 0x00080000U // 1MB dual-bank (F413/F423): bank2 starts at 0x08080000
-#define SECTOR_16KB           0x4000U
-#define SECTOR_64KB           0x10000U
-#define SECTOR_128KB          0x20000U
+#define FLASH_BASE_ADDR         0x08000000U
+#define FLASH_BANK2_OFFSET      0x00100000U // 2MB devices (F439/469/479): bank2 starts at 0x08100000
+#define FLASH_BANK2_OFFSET_1MB  0x00080000U // 1MB dual-bank (F413/F423): bank2 starts at 0x08080000
+#define SECTOR_16KB             0x4000U
+#define SECTOR_64KB             0x10000U
+#define SECTOR_128KB            0x20000U
 
 #define FLASH_TIMEOUT_MS       5000U
 
