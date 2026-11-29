@@ -13,6 +13,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
+#include "timers.h"
 #include "FreeRTOS_CLI.h"
 #include "sPlc.h"
 #include "dac.h"
@@ -20,11 +21,14 @@
 #include "rtc.h"
 #include "tim.h"
 #include "tempCtrLoop.h"
+#include "hmiDriver.h"
 #include <stdarg.h>
 
 // 中断->任务字符队列与单字节接收缓冲(由 HAL 写入)
 static QueueHandle_t s_cliRxQueue = NULL;
 static uint8_t s_cliUartRxDat;
+// MCU 复位延时定时器: 先让CLI把确认信息发完, 再复位
+static TimerHandle_t s_resetMcuTimer = NULL;
 
 // 板级硬件命令前向声明
 static BaseType_t prvLedCtrlCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -33,6 +37,11 @@ static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                    const char *pcCommandString);
 static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString);
+static BaseType_t prvResetMcuCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString);
+static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString);
+static void prvResetMcuTimerCallback(TimerHandle_t xTimer);
 
 // 板级命令表(仅直接操作本板外设)
 static const CLI_Command_Definition_t s_cliCommands[] = {
@@ -52,6 +61,18 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "fan_info",
     "\r\nfan_info:\r\n Shows FAN0 measured RPM, PWM duty and control mode\r\n",
     prvFanInfoCommand,
+    0
+  },
+  {
+    "reset_mcu",
+    "\r\nreset_mcu:\r\n Resets the MCU after a 100 ms delay\r\n",
+    prvResetMcuCommand,
+    0
+  },
+  {
+    "reset_hmi",
+    "\r\nreset_hmi:\r\n Sends the GDDC HMI reboot command\r\n",
+    prvResetHmiCommand,
     0
   }
 };
@@ -106,6 +127,10 @@ void CliPortInit(void){
   // 创建中断->任务字符队列(必须在启动中断接收前完成)
   s_cliRxQueue = xQueueCreate(CONFIG_CLI_RX_QUEUE_LEN, sizeof(char));
   configASSERT(s_cliRxQueue);
+
+  // MCU 复位延时定时器: 100ms 单次, 先让CLI回应发完
+  s_resetMcuTimer = xTimerCreate("mcuRst", pdMS_TO_TICKS(100), pdFALSE, NULL,
+                                 prvResetMcuTimerCallback);
 
   // U 盘业务互斥锁供病历导出与磁盘命令共用
   sPlcUsbLockInit();
@@ -237,6 +262,42 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
           (unsigned int)CONFIG_FAN0_FG_PULSES_PER_REV,
           modeText);
 #endif
+  return pdFALSE;
+}
+
+// 复位定时器回调: 输出已经发完后执行整片 MCU 复位
+static void prvResetMcuTimerCallback(TimerHandle_t xTimer){
+  (void)xTimer;
+  NVIC_SystemReset();
+}
+
+// reset_mcu: 延时100ms复位, 避免确认信息还没从调试串口发完就掉电重启
+static BaseType_t prvResetMcuCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString){
+  (void)pcCommandString;
+
+  if(s_resetMcuTimer == NULL){
+    snprintf(pcWriteBuffer, xWriteBufferLen, "reset_mcu: timer unavailable\r\n");
+    return pdFALSE;
+  }
+  if(xTimerStart(s_resetMcuTimer, 0) != pdPASS){
+    snprintf(pcWriteBuffer, xWriteBufferLen, "reset_mcu: failed to schedule reset\r\n");
+    return pdFALSE;
+  }
+
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "MCU reset scheduled in 100 ms...\r\n");
+  return pdFALSE;
+}
+
+// reset_hmi: 发送大彩屏重启命令(EE 07 35 5A 53 A5), 屏会自行重启
+static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString){
+  (void)pcCommandString;
+
+  resetGddcHmi();
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "HMI reboot command sent (EE 07 35 5A 53 A5).\r\n");
   return pdFALSE;
 }
 
