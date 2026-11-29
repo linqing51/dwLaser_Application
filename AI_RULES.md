@@ -225,15 +225,21 @@
 
 1. **功能定位**：FreeRTOS+CLI 命令行控制台是本工程**必须启用、不得关闭或裁剪**的基础功能，用于调试、状态查询与维护操作；任何工程、任何板型都必须保留可工作的 CLI 控制台。
 2. **目录与改动边界**：
-   - 官方源文件 `lib/cli/FreeRTOS_CLI.c`、`lib/cli/FreeRTOS_CLI.h` 保持官方版本原样（**允许随官方版本升级**，升级时须核对为上游原版、不得掺入自研改动），**禁止在官方文件内加入自研 API / 结构**；board 无关的控制台与通用命令在 `lib/cli`（`cli_console.c`、`cmd_fun.c`、`cliPort.h`）。
-   - 板级移植（调试串口中断接收、字符队列、板级命令、运行时间统计时钟）放在对应板的 `sPlcPort/<board>/`（当前 G5 为 `sPlcPort/G5_TRI_A1_20260915/sPlcCli.c`）。
+   - 官方源文件 `lib/cli/FreeRTOS_CLI.c`、`lib/cli/FreeRTOS_CLI.h` 保持官方版本原样（**允许随官方版本升级**，升级时须核对为上游原版、不得掺入自研改动），**禁止在官方文件内加入自研 API / 结构**；board 无关的控制台引擎、通用命令与端口接口在 `lib/cli`（`cli_console.c`、`cmd_fun.c`、`cliPort.h`）。
+   - 产品级公共命令在 `sPlcPort` 根：`sPlcCli.c`（EPROM/RTC/BKRAM 等产品能力命令与注册入口）、`sPlcDisk.c`（全部磁盘命令语义）、`sPlcUsbLock.c`（导出与磁盘命令业务互斥）；这些文件不得直接依赖具体板级 HAL 或全局外设对象。
+   - 板级只保留端口适配：`sPlcPort/<board>/sPlcCliPort.c`（调试串口中断接收、字符队列、本板硬件命令、运行时间统计时钟）、`sPlcPort/<board>/sPlcDiskPort.c`（U 盘在位、共享卷挂载、卷根路径）。当前 G5 为 `sPlcPort/G5_TRI_A1_20260915/`。
    - CLI 全局配置集中在 `config/<board>/CliConfig.h`（当前为 `config/G5_TRI_A1_20260915/CliConfig.h`），经 `FreeRTOSConfig.h` 的 USER CODE 区 `#include` 引入，不得散落在库文件或 `FreeRTOSConfig.h` 内直接定义。
 3. **移植恢复（强制）**：移植到其他 board 或 MCU（含新建板级工程、更换芯片/串口/定时器）时，必须恢复**完整且可工作**的 CLI 功能，不得因换平台而丢弃或仅留空壳：
    - 重新实现板级串口接收（中断 + 字符队列）、控制台任务与命令注册，保证 cliTask 能被调度（任务须有 FreeRTOS 阻塞点，避免高优先级任务饥饿）；
    - 恢复运行时间统计时钟与 trace 等条件命令所需的 port 接入；平台不具备 Percepio 时按现状明确提示，不得假装录制；
-   - 板级命令（EPROM 清空、DAC、RTC、BKRAM、LED 等）须按新平台的底层接口重新对接，语义保持一致。
-4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及板级 `led_ctrl`、`eprom_clear`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset`；新增命令不得减少既有命令。
-5. **验证口径**：按第 12 章完成 AC5 完整 Rebuild（0 Error、自编代码零警告、出 hex）；实际收发与命令副作用按第 0 章 0.4 由所有者上板实测，AI 仅可称编译级验证。
+   - 产品级命令（EPROM 清空、RTC、BKRAM 等）沿用 `sPlcPort/sPlcCli.c`，只按新平台底层接口恢复其调用的产品 API；板级硬件命令（DAC、LED 等）在 `sPlcCliPort.c` 重新对接，语义保持一致。
+4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及 `led_ctrl`、`eprom_clear`、`eprom_test`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset` 和磁盘 `dir`、`cd`、`pwd`、`type`、`copy`、`del`、`ren`、`mkdir`、`rmdir`、`disk`；新增命令不得减少既有命令。
+5. **U 盘并发与介质口径（强制）**：
+   - 病历导出整段持有 `sPlcUsbLock`，CLI 磁盘命令每次执行前取同一把锁；流式 `dir`/`type` 跨多次回调保持锁、命令结束释放。禁止导出与磁盘命令同时改写同一卷。
+   - 导出前必须校验介质：MSC 单元在位、共享卷挂载成功、剩余空间可容纳全部病历；校验过程按 `病历列表页UI规格.md` 4.5 纳入导出进度条。
+   - 导出采用“临时文件写完后改名”的原子提交，失败只清理临时文件，不得把半成品留在正式文件名上；导出不得清空机内病历。下次导出挂载成功后必须先恢复上次断电遗留的 `.bak`（正式文件缺失时），不得让旧数据因断电改名窗口丢失。
+   - U 盘拔插/换盘时由 `fatfs.c` 失效挂载缓存，下一次挂载强制重新枚举；任何命令不得因缓存命中而继续使用已拔出的卷。
+6. **验证口径**：按第 12 章完成 AC5 完整 Rebuild（0 Error、自编代码零警告、出 hex）；实际收发、热拔插、进度显示与命令副作用按第 0 章 0.4 由所有者上板实测，AI 仅可称编译级验证。
 
 ## 第 18 章 串口调试终端升级为 VT100/ANSI 兼容（强制）
 

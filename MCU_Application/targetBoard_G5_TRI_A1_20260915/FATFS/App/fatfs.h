@@ -41,6 +41,7 @@ void MX_FATFS_Init(void);
 /* USER CODE BEGIN Prototypes */
 FRESULT USBH_FatFsMount(void);   /* 确保全局 U 盘卷已挂载(共享 USBHFatFS, 不自动卸载) */
 FRESULT USBH_FatFsRemount(void); /* 独占流程强制重挂载(固件升级切换USB供电后刷新) */
+void USBH_FatFsInvalidate(void); /* 拔插失效: 丢弃挂载缓存, 下次挂载强制重新枚举 */
 /* USER CODE END Prototypes */
 #ifdef __cplusplus
 }

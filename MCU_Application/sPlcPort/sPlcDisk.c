@@ -3,26 +3,19 @@
 // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
 // 请以 UTF-8 编码保存, 并在文件头保留本注释。
 // ----------------------------------------------------------------------------
-// sPlcDisk.c - G5_TRI_A1_20260915 板级 U 盘(USBH MSC + FatFs) CLI 命令
-// 提供 DOS 风格目录/文件操作: dir cd pwd type copy del ren mkdir rmdir disk
-// 约束: 只操作 USBFS 口 U 盘(FATFS_ROOT 映射), 与病历导出共用 fatfs.c 的全局
-//       USBHFatFS: 首次命令挂载, 之后一直保持挂载, 不再每条命令卸载
+// sPlcDisk.c - 与板级无关的 U 盘 DOS 风格 CLI 命令
+// 提供目录/文件操作: dir cd pwd type copy del ren mkdir rmdir disk
+// 介质在位/共享卷挂载由 sPlcDiskPort.c 提供; 病历导出与 CLI 命令经 sPlcUsbLock 互斥
+#include "sPlcDisk.h"
+#include "sPlcDiskPort.h"
+#include "sPlcUsbLock.h"
 #include "cli_console.h"
 #include "cli_utf8.h"
 #include "FreeRTOS_CLI.h"
 #include "FreeRTOS.h"
-#include "task.h"
-#include "ff.h"
-#include "fatfs.h"
-#include "treatmentCsv.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
-
-// U 盘卷路径(与病历导出共用 FATFS_ROOT="0:")
-#ifndef FATFS_ROOT
-#define FATFS_ROOT "0:"
-#endif
 
 #define DISK_PATH_MAX      160U   // 解析后绝对路径最大长度
 #define DISK_CWD_MAX       128U   // 当前目录字符串最大长度
@@ -32,7 +25,8 @@
 #define DISK_DISP_MAX      (DISK_PATH_MAX * 3U) // GBK 路径转 UTF-8 后的显示缓冲
 
 // 当前目录(CLI 自己的 cwd, FatFs 未开相对路径 _FS_RPATH=0)
-static char s_diskCwd[DISK_CWD_MAX] = FATFS_ROOT "/";
+static char s_diskCwd[DISK_CWD_MAX] = "";
+static uint8_t s_diskCwdReady = 0U;
 
 // dir 流式列目录状态(CLI 输出缓冲仅 1024 字节, 条目多时分多次返回)
 static struct {
@@ -182,35 +176,50 @@ static uint8_t prvGetParam(const char *pcCommandString, unsigned index, char *ou
   return 1U;
 }
 
-// 路径归一化: 支持绝对路径(0:/ 或 / 开头)、相对路径、. 与 ..
-// 输出统一为 "0:/A/B" 形式(根为 "0:/")
+// 首次命令时按板级卷根初始化 cwd(根路径由端口提供, 如 "0:")
+static void prvDiskEnsureCwd(void){
+  if(s_diskCwdReady == 0U){
+    snprintf(s_diskCwd, sizeof(s_diskCwd), "%s/", sPlcDiskPortRoot());
+    s_diskCwdReady = 1U;
+  }
+}
+
+// 路径归一化: 支持绝对路径(卷根或 / 开头)、相对路径、. 与 ..
+// 输出统一为 "<卷根>/A/B" 形式(根为 "<卷根>/")
 static void prvResolvePath(const char *arg, char *out, size_t outLen){
   char raw[DISK_PATH_MAX];
+  const char *root = sPlcDiskPortRoot();
   const char *p;
+  size_t rootLen = strlen(root);
   size_t n;
 
+  prvDiskEnsureCwd();
   if((arg == NULL) || (arg[0] == 0)){
     snprintf(raw, sizeof(raw), "%s", s_diskCwd);
   }
   else if((arg[0] == '/') || (arg[0] == '\\')){
-    snprintf(raw, sizeof(raw), FATFS_ROOT "%s", arg);
+    snprintf(raw, sizeof(raw), "%s%s", root, arg);
   }
-  else if((arg[0] == '0') && (arg[1] == ':')){
+  else if(strncmp(arg, root, rootLen) == 0){
     snprintf(raw, sizeof(raw), "%s", arg);
   }
   else{
     snprintf(raw, sizeof(raw), "%s/%s", s_diskCwd, arg);
   }
 
-  // 从 "0:" 之后开始逐段归一化
+  // 卷根之后开始逐段归一化
   n = 0;
-  out[n++] = '0';
-  out[n++] = ':';
+  if((rootLen + 1U) >= outLen){
+    out[0] = 0;
+    return;
+  }
+  memcpy(out, root, rootLen);
+  n = rootLen;
   out[n++] = '/';
   out[n] = 0;
   p = raw;
-  if((p[0] == '0') && (p[1] == ':')){
-    p += 2;
+  if(strncmp(p, root, rootLen) == 0){
+    p += rootLen;
   }
   while((*p == '/') || (*p == '\\')){
     p++;
@@ -234,9 +243,9 @@ static void prvResolvePath(const char *arg, char *out, size_t outLen){
     }
     if((segLen == 2U) && (seg[0] == '.') && (seg[1] == '.')){
       // 回退一级: 去掉最后一段(根目录不再回退)
-      if(n > 3U){
+      if(n > (rootLen + 1U)){
         n -= 2U; // 去掉末尾 '/' 与空位
-        while((n > 2U) && (out[n - 1U] != '/')){
+        while((n > rootLen) && (out[n - 1U] != '/')){
           n--;
         }
         out[n] = 0;
@@ -249,36 +258,28 @@ static void prvResolvePath(const char *arg, char *out, size_t outLen){
     out[n] = 0;
   }
   // 去掉根以外的末尾 '/'
-  if((n > 3U) && (out[n - 1U] == '/')){
+  if((n > (rootLen + 1U)) && (out[n - 1U] == '/')){
     n--;
     out[n] = 0;
   }
 }
 
-// 挂载 U 盘(枚举偶发慢, 重试 3 次); 与病历导出共用 fatfs.c 的全局卷, 只挂载一次
+// 挂载 U 盘(重试策略由板级端口实现); 与病历导出共用同一共享卷
 static FRESULT prvDiskMount(void){
-  FRESULT fr = FR_INT_ERR;
-  uint8_t retry;
-
-  for(retry = 0U; retry < 3U; retry++){
-    fr = USBH_FatFsMount();
-    if(fr == FR_OK){
-      break;
-    }
-    vTaskDelay(pdMS_TO_TICKS(500));
-  }
-  return fr;
+  return sPlcDiskPortMount();
 }
 
-// 命令结束不卸载卷: 共享挂载状态由 fatfs.c 统一管理, 避免卸载掉其他任务正在使用的卷
+// 命令结束不卸载共享卷: 挂载状态由 fatfs.c 统一管理, 避免卸载掉其他任务正在使用的卷
 static void prvDiskUnmount(void){
+  sPlcDiskPortUnmount();
 }
 
 // 命令前置检查: U 盘在位并挂载成功; 失败时把原因写进输出缓冲
 static uint8_t prvDiskReady(char *pcWriteBuffer, size_t limit){
   FRESULT fr;
 
-  if(treatmentUsbDiskPresent() == 0U){
+  prvDiskEnsureCwd();
+  if(sPlcDiskPortPresent() == 0U){
     (void)prvOut(pcWriteBuffer, 0U, limit,
                  "No USB disk detected (insert a FAT-formatted U disk in USBFS port).\r\n");
     return 0U;
@@ -406,6 +407,7 @@ static BaseType_t prvCdCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   DIR dir;
   FRESULT fr;
 
+  prvDiskEnsureCwd();
   if(prvGetParam(pcCommandString, 1U, arg, sizeof(arg)) == 0U){
     snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n",
              prvDispPath(s_diskCwd, disp, sizeof(disp)));
@@ -437,6 +439,7 @@ static BaseType_t prvPwdCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   char disp[DISK_DISP_MAX];
 
   (void)pcCommandString;
+  prvDiskEnsureCwd();
   snprintf(pcWriteBuffer, xWriteBufferLen, "%s\r\n",
            prvDispPath(s_diskCwd, disp, sizeof(disp)));
   return pdFALSE;
@@ -727,7 +730,7 @@ static BaseType_t prvDiskCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   if(prvDiskReady(pcWriteBuffer, xWriteBufferLen) == 0U){
     return pdFALSE;
   }
-  fr = f_getfree((const TCHAR *)FATFS_ROOT, &nclst, &pfs);
+  fr = f_getfree((const TCHAR *)sPlcDiskPortRoot(), &nclst, &pfs);
   if((fr != FR_OK) || (pfs == NULL)){
     prvDiskUnmount();
     snprintf(pcWriteBuffer, xWriteBufferLen,
@@ -752,21 +755,98 @@ static BaseType_t prvDiskCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 
+// 命令业务锁: 导出整段持有同一把锁; 流式命令(dir/type)跨多次回调保持锁
+typedef BaseType_t (*DiskCommandFn)(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString);
+
+static uint8_t s_diskLockHeld = 0U;
+
+static BaseType_t prvDiskRunLocked(DiskCommandFn fn, char *pcWriteBuffer,
+                                   size_t xWriteBufferLen, const char *pcCommandString,
+                                   uint8_t streaming){
+  BaseType_t ret;
+
+  if(s_diskLockHeld == 0U){
+    if(sPlcUsbLockTake(0U) == 0U){
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "USB busy: patient export in progress, retry later.\r\n");
+      return pdFALSE;
+    }
+    s_diskLockHeld = 1U;
+  }
+  ret = fn(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+  if((ret == pdFALSE) || (streaming == 0U)){
+    sPlcUsbLockGive();
+    s_diskLockHeld = 0U;
+  }
+  return ret;
+}
+
+static BaseType_t prvDirLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                               const char *pcCommandString){
+  return prvDiskRunLocked(prvDirCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 1U);
+}
+
+static BaseType_t prvCdLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                              const char *pcCommandString){
+  return prvDiskRunLocked(prvCdCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
+static BaseType_t prvPwdLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                               const char *pcCommandString){
+  return prvDiskRunLocked(prvPwdCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
+static BaseType_t prvTypeLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  return prvDiskRunLocked(prvTypeCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 1U);
+}
+
+static BaseType_t prvCopyLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  return prvDiskRunLocked(prvCopyCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
+static BaseType_t prvDelLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                               const char *pcCommandString){
+  return prvDiskRunLocked(prvDelCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
+static BaseType_t prvRenLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                               const char *pcCommandString){
+  return prvDiskRunLocked(prvRenCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
+static BaseType_t prvMkdirLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                 const char *pcCommandString){
+  return prvDiskRunLocked(prvMkdirCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
+static BaseType_t prvRmdirLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                 const char *pcCommandString){
+  return prvDiskRunLocked(prvRmdirCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
+static BaseType_t prvDiskLocked(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  return prvDiskRunLocked(prvDiskCommand, pcWriteBuffer, xWriteBufferLen, pcCommandString, 0U);
+}
+
 // 命令表
 static const CLI_Command_Definition_t s_diskCommands[] = {
-  { "dir",   "\r\ndir [path]:\r\n Lists U disk directory entries\r\n", prvDirCommand, -1 },
-  { "cd",    "\r\ncd <path>:\r\n Changes current U disk directory (cd .. = parent)\r\n", prvCdCommand, -1 },
-  { "pwd",   "\r\npwd:\r\n Shows current U disk directory\r\n", prvPwdCommand, 0 },
-  { "type",  "\r\ntype <file>:\r\n Prints a text file from the U disk (max 32 KB)\r\n", prvTypeCommand, 1 },
-  { "copy",  "\r\ncopy <source> <target>:\r\n Copies a file on the U disk\r\n", prvCopyCommand, 2 },
-  { "del",   "\r\ndel <file>:\r\n Deletes a file on the U disk\r\n", prvDelCommand, 1 },
-  { "ren",   "\r\nren <oldname> <newname>:\r\n Renames a file or directory\r\n", prvRenCommand, 2 },
-  { "mkdir", "\r\nmkdir <directory>:\r\n Creates a directory on the U disk\r\n", prvMkdirCommand, 1 },
-  { "rmdir", "\r\nrmdir <directory>:\r\n Removes an empty directory\r\n", prvRmdirCommand, 1 },
-  { "disk",  "\r\ndisk:\r\n Shows U disk capacity and free space\r\n", prvDiskCommand, 0 }
+  { "dir",   "\r\ndir [path]:\r\n Lists U disk directory entries\r\n", prvDirLocked, -1 },
+  { "cd",    "\r\ncd <path>:\r\n Changes current U disk directory (cd .. = parent)\r\n", prvCdLocked, -1 },
+  { "pwd",   "\r\npwd:\r\n Shows current U disk directory\r\n", prvPwdLocked, 0 },
+  { "type",  "\r\ntype <file>:\r\n Prints a text file from the U disk (max 32 KB)\r\n", prvTypeLocked, 1 },
+  { "copy",  "\r\ncopy <source> <target>:\r\n Copies a file on the U disk\r\n", prvCopyLocked, 2 },
+  { "del",   "\r\ndel <file>:\r\n Deletes a file on the U disk\r\n", prvDelLocked, 1 },
+  { "ren",   "\r\nren <oldname> <newname>:\r\n Renames a file or directory\r\n", prvRenLocked, 2 },
+  { "mkdir", "\r\nmkdir <directory>:\r\n Creates a directory on the U disk\r\n", prvMkdirLocked, 1 },
+  { "rmdir", "\r\nrmdir <directory>:\r\n Removes an empty directory\r\n", prvRmdirLocked, 1 },
+  { "disk",  "\r\ndisk:\r\n Shows U disk capacity and free space\r\n", prvDiskLocked, 0 }
 };
 
-// 注册全部 U 盘命令(在板级 CliPortInit 中调用, 命令名参与 Tab 补全)
+// 注册全部 U 盘命令(由产品级 CliProductInit 调用, 命令名参与 Tab 补全)
 void CliDiskInit(void){
   size_t cnt = sizeof(s_diskCommands) / sizeof(CLI_Command_Definition_t);
   size_t i;

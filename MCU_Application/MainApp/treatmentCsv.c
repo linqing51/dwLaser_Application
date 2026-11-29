@@ -4,7 +4,9 @@
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
 #include "treatmentCsv.h"
+#include "AppConfig.h"//FATFS_ROOT 与其他板级配置
 #include "fatfs.h"//全局 USBHFatFS 与统一挂载入口
+#include "sPlcUsbLock.h"//导出与 CLI 磁盘命令业务互斥
 #include <stdlib.h>//strtol
 #include "FreeRTOS.h"//vTaskDelay
 #include "task.h"//pdMS_TO_TICKS
@@ -28,6 +30,9 @@
 #define TREATMENT_USB_PROGRESS_PRECHECK_END 30U //预检阶段上界(读+解析, 按文件读取位置)
 #define TREATMENT_USB_PROGRESS_WRITE_END    70U //写入阶段上界(清空+写EPROM, 按已写入记录)
 #define TREATMENT_USB_PROGRESS_VERIFY_END   100U //核对阶段上界(回读+逐字段比较, 按已核对记录)
+#define TREATMENT_USB_EXPORT_PRECHECK_END   20U //导出介质校验上界(在位/挂载/空间检查)
+#define TREATMENTLOG_TEMP_FILENAME "/treatment_v1.tmp"//原子导出临时文件
+#define TREATMENTLOG_BACKUP_FILENAME "/treatment_v1.bak"//旧正式文件的原子替换备份
 static char treatmentCsvLineBuf[512];//单行序列化缓冲
 static char treatmentCsvReadBuf[256];//f_gets行缓冲
 static char treatmentCsvWorkBuf[512];//解析工作缓冲
@@ -245,14 +250,16 @@ static uint8_t treatmentCsvParseRecord(const char *line, treatmentLog_t *rec){
   return 1U;
 }
 
-//挂载U盘(偶发枚举慢, 最多重试3次); 共用 fatfs.c 的全局 USBHFatFS, 不卸载
+//挂载U盘(偶发枚举慢, 最多重试3次); 先确认介质在位, 共用 fatfs.c 的全局 USBHFatFS, 不卸载
 static uint8_t treatmentUsbMount(void){
   FRESULT fr = FR_INT_ERR;
   uint8_t retry;
   for(retry = 0U; retry < 3U; retry++){
-    fr = USBH_FatFsMount();
-    if(fr == FR_OK){
-      return 1U;
+    if(treatmentUsbDiskPresent() != 0U){
+      fr = USBH_FatFsMount();
+      if(fr == FR_OK){
+        return 1U;
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(500));
   }
@@ -260,12 +267,89 @@ static uint8_t treatmentUsbMount(void){
   return 0U;
 }
 
-//把机内全部病历写入U盘CSV(同一文件名先删后建, 覆盖旧文件)
+//导出前恢复上次断电中断的原子替换: 正式文件缺失而备份存在时, 把备份改回正式名
+static void treatmentUsbRecoverExportFiles(void){
+  static FILINFO info;
+
+  if(f_stat(TREATMENTLOG_FILENAME, &info) != FR_OK){
+    if(f_stat(TREATMENTLOG_BACKUP_FILENAME, &info) == FR_OK){
+      (void)f_rename((const TCHAR *)TREATMENTLOG_BACKUP_FILENAME, (const TCHAR *)TREATMENTLOG_FILENAME);
+    }
+  }
+}
+
+//导出前介质校验: 在位、挂载、剩余空间; 校验过程映射到进度条 0-20%
+static treatmentUsbErr_t treatmentUsbCheckExportMedia(uint16_t count){
+  DWORD nclst = 0U;
+  FATFS *pfs = NULL;
+  FRESULT fr;
+  uint64_t needBytes;
+  uint64_t freeBytes;
+
+  treatmentReportProgress(0);
+  if(treatmentUsbDiskPresent() == 0U){
+    return TREATMENT_USB_ERR_MOUNT;//介质不在位
+  }
+  treatmentReportProgress(5);
+  if(treatmentUsbMount() == 0U){
+    return TREATMENT_USB_ERR_MOUNT;//挂载失败
+  }
+  treatmentUsbRecoverExportFiles();
+  treatmentReportProgress(10);
+  fr = f_getfree((const TCHAR *)FATFS_ROOT, &nclst, &pfs);
+  if((fr != FR_OK) || (pfs == NULL)){
+    printf("%s,%d,%s:get free space fail,code=%d\n", __FILE__, __LINE__, __func__, (int)fr);
+    return TREATMENT_USB_ERR_IO;
+  }
+  //按单行缓冲最坏尺寸估算: 表头 + 每患者一条最大512字节
+  needBytes = (uint64_t)strlen(treatmentCsvHeader) + 2U + ((uint64_t)count * sizeof(treatmentCsvLineBuf));
+  freeBytes = (uint64_t)nclst * (uint64_t)pfs->csize * (uint64_t)_MAX_SS;
+  if(freeBytes < needBytes){
+    printf("%s,%d,%s:no space, need=%luKB free=%luKB\n", __FILE__, __LINE__, __func__,
+           (unsigned long)(needBytes / 1024U), (unsigned long)(freeBytes / 1024U));
+    return TREATMENT_USB_ERR_IO;
+  }
+  treatmentReportProgress(TREATMENT_USB_EXPORT_PRECHECK_END);
+  return TREATMENT_USB_OK;
+}
+
+//原子替换: 临时文件写完并关闭后, 旧正式文件先转备份, 新文件改名成功再删备份;
+//任一步失败恢复旧文件, 不把半成品留在正式文件名上
+static FRESULT treatmentUsbReplaceExport(void){
+  FRESULT fr;
+  uint8_t backup = 0U;
+
+  fr = f_unlink((const TCHAR *)TREATMENTLOG_BACKUP_FILENAME);
+  if((fr != FR_OK) && (fr != FR_NO_FILE)){
+    return fr;
+  }
+  fr = f_rename((const TCHAR *)TREATMENTLOG_FILENAME, (const TCHAR *)TREATMENTLOG_BACKUP_FILENAME);
+  if(fr == FR_OK){
+    backup = 1U;
+  }
+  else if(fr != FR_NO_FILE){
+    return fr;//旧文件存在但无法转备份: 保持原状
+  }
+  fr = f_rename((const TCHAR *)TREATMENTLOG_TEMP_FILENAME, (const TCHAR *)TREATMENTLOG_FILENAME);
+  if(fr != FR_OK){
+    if(backup != 0U){
+      (void)f_rename((const TCHAR *)TREATMENTLOG_BACKUP_FILENAME, (const TCHAR *)TREATMENTLOG_FILENAME);
+    }
+    return fr;
+  }
+  (void)f_unlink((const TCHAR *)TREATMENTLOG_BACKUP_FILENAME);
+  return FR_OK;
+}
+
+//把机内全部病历写入U盘CSV(临时文件+改名原子提交, 覆盖旧文件)
 treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   FIL file;
   FRESULT fr;
   UINT bw = 0U;
   uint16_t count, outLen, i, written = 0U;
+  uint8_t locked = 0U;
+  uint8_t fileOpened = 0U;
+  treatmentUsbErr_t err = TREATMENT_USB_OK;
 
   if(saved != NULL){
     *saved = 0U;
@@ -274,14 +358,25 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   if(count == 0U){
     return TREATMENT_USB_ERR_EMPTY;//没有病历, 不生成空文件
   }
-  if(treatmentUsbMount() == 0U){
-    return TREATMENT_USB_ERR_MOUNT;
+  //整段导出与 CLI 磁盘命令互斥; 最多等 3 秒, 避免 HMI 长时间停在等待态
+  if(sPlcUsbLockTake(3000U) == 0U){
+    return TREATMENT_USB_ERR_IO;
   }
-  fr = f_open(&file, TREATMENTLOG_FILENAME, FA_CREATE_ALWAYS | FA_WRITE);
+  locked = 1U;
+
+  err = treatmentUsbCheckExportMedia(count);
+  if(err != TREATMENT_USB_OK){
+    goto cleanup;
+  }
+  (void)f_unlink((const TCHAR *)TREATMENTLOG_TEMP_FILENAME);//清理上次中断遗留临时文件
+  fr = f_open(&file, TREATMENTLOG_TEMP_FILENAME, FA_CREATE_ALWAYS | FA_WRITE);
   if(fr != FR_OK){
-    printf("%s,%d,%s:open %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_FILENAME, (int)fr);
-    return TREATMENT_USB_ERR_OPEN;
+    printf("%s,%d,%s:open %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_TEMP_FILENAME, (int)fr);
+    err = TREATMENT_USB_ERR_OPEN;
+    goto cleanup;
   }
+  fileOpened = 1U;
+
   outLen = (uint16_t)strlen(treatmentCsvHeader);
   outLen = (uint16_t)(outLen + 2U);
   //表头: 末尾补CRLF
@@ -289,35 +384,65 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   treatmentCsvLineBuf[strlen(treatmentCsvHeader)] = '\r';
   treatmentCsvLineBuf[strlen(treatmentCsvHeader) + 1U] = '\n';
   if((f_write(&file, treatmentCsvLineBuf, outLen, &bw) != FR_OK) || (bw != outLen)){
-    f_close(&file);
-    return TREATMENT_USB_ERR_IO;
+    err = TREATMENT_USB_ERR_IO;
+    goto cleanup;
   }
-  //开始逐条写入前确保进度为0%(进入确认页时已清零, 这里再确保一次), 经回调上报不直接调HMI
-  treatmentReportProgress(0);
+  //写入表头完成, 校验段到写入段交界
+  treatmentReportProgress(TREATMENT_USB_EXPORT_PRECHECK_END);
   for(i = 0U; i < count; i++){
     treatmentLog_t rec;
+    uint8_t percent;
     if(treatmentEpromGet(i, &rec) != TREATMENT_EPROM_OK){
-      break;//读失败: 已写入的部分保留, 返回错误
+      err = TREATMENT_USB_ERR_IO;//读失败: 临时文件丢弃, 旧正式文件保持
+      goto cleanup;
     }
     outLen = treatmentCsvBuildRow(&rec);
     if(outLen == 0U){
-      f_close(&file);
-      return TREATMENT_USB_ERR_FORMAT;
+      err = TREATMENT_USB_ERR_FORMAT;
+      goto cleanup;
     }
     if((f_write(&file, treatmentCsvLineBuf, outLen, &bw) != FR_OK) || (bw != outLen)){
-      f_close(&file);
-      return TREATMENT_USB_ERR_IO;
+      err = TREATMENT_USB_ERR_IO;
+      goto cleanup;
     }
     written++;
-    //按已写入记录数上报进度: written/count 映射0-100, 写完最后一条到100%
-    treatmentReportProgress((uint8_t)((uint32_t)written * 100U / count));
+    //按已写入记录数上报: 20 + written*80/count, 上限99; 原子改名完成后再到100%
+    percent = (uint8_t)(TREATMENT_USB_EXPORT_PRECHECK_END
+      + ((uint32_t)written * (100U - TREATMENT_USB_EXPORT_PRECHECK_END) / count));
+    if(percent > 99U){
+      percent = 99U;
+    }
+    treatmentReportProgress(percent);
   }
-  f_close(&file);
+
+  if(f_close(&file) != FR_OK){
+    err = TREATMENT_USB_ERR_IO;//关闭失败: 由 cleanup 再尝试关闭后删除临时文件
+    goto cleanup;
+  }
+  fileOpened = 0U;
+  fr = treatmentUsbReplaceExport();
+  if(fr != FR_OK){
+    printf("%s,%d,%s:rename %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_TEMP_FILENAME, (int)fr);
+    err = TREATMENT_USB_ERR_IO;
+    goto cleanup;
+  }
+  treatmentReportProgress(100);
   if(saved != NULL){
     *saved = written;
   }
   printf("%s,%d,%s:save %u/%u records to %s\n", __FILE__, __LINE__, __func__, written, count, TREATMENTLOG_FILENAME);
-  return (written == count) ? TREATMENT_USB_OK : TREATMENT_USB_ERR_IO;
+
+cleanup:
+  if(fileOpened != 0U){
+    (void)f_close(&file);
+  }
+  if(err != TREATMENT_USB_OK){
+    (void)f_unlink((const TCHAR *)TREATMENTLOG_TEMP_FILENAME);//失败清理临时文件
+  }
+  if(locked != 0U){
+    sPlcUsbLockGive();
+  }
+  return err;
 }
 
 //读取U盘CSV覆盖机内病历: 先整份预检, 通过后才清空并写入(避免坏文件把机内数据抹掉)

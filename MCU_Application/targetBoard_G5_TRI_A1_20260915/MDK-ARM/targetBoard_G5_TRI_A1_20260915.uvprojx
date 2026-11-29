@@ -2860,12 +2860,27 @@
             <File>
               <FileName>sPlcCli.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcCli.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcCli.c</FilePath>
             </File>
             <File>
               <FileName>sPlcDisk.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcDisk.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcDisk.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcUsbLock.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcUsbLock.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcCliPort.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcCliPort.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcDiskPort.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcDiskPort.c</FilePath>
             </File>
             <File>
               <FileName>sPlcTerm.c</FileName>

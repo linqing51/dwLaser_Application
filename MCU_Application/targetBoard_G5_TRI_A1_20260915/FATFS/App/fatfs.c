@@ -29,6 +29,7 @@ FIL USBHFile;       /* File object for USBH */
 // U盘卷全局唯一挂载状态: CLI/病历导出/固件升级共用 USBHFatFS, 只挂载一次, 不再各自卸载。
 static volatile uint8_t s_usbhMounted = 0U;
 static volatile uint8_t s_usbhMountBusy = 0U;
+static volatile uint32_t s_usbhGeneration = 0U;
 /* USER CODE END Variables */
 
 void MX_FATFS_Init(void)
@@ -58,6 +59,7 @@ DWORD get_fattime(void)
 // 挂载标记用临界区保护, 避免 CLI 与病历导出同时首次挂载同一卷。
 FRESULT USBH_FatFsMount(void){
   FRESULT fr;
+  uint32_t gen;
 
   for(;;){
     taskENTER_CRITICAL();
@@ -67,6 +69,7 @@ FRESULT USBH_FatFsMount(void){
     }
     if(s_usbhMountBusy == 0U){
       s_usbhMountBusy = 1U;
+      gen = s_usbhGeneration;
       taskEXIT_CRITICAL();
       break;
     }
@@ -77,11 +80,24 @@ FRESULT USBH_FatFsMount(void){
   fr = f_mount(&USBHFatFS, (const TCHAR*)USBHPath, 1);
   taskENTER_CRITICAL();
   s_usbhMountBusy = 0U;
-  if(fr == FR_OK){
-    s_usbhMounted = 1U;
+  if(gen != s_usbhGeneration){
+    // 挂载期间发生拔插: 本次结果作废, 由调用方重新检测介质并重试
+    s_usbhMounted = 0U;
+    fr = FR_NOT_READY;
+  }
+  else{
+    s_usbhMounted = (fr == FR_OK) ? 1U : 0U;
   }
   taskEXIT_CRITICAL();
   return fr;
+}
+
+// 拔插失效: USB 断开/重新接入时丢弃挂载缓存, 下次挂载强制重新枚举
+void USBH_FatFsInvalidate(void){
+  taskENTER_CRITICAL();
+  s_usbhGeneration++;
+  s_usbhMounted = 0U;
+  taskEXIT_CRITICAL();
 }
 
 // 强制重挂载同一卷: 仅用于固件升级等独占流程(切换USB供电后FATFS缓存需刷新)

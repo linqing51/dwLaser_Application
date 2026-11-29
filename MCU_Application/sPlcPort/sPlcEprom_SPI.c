@@ -5,13 +5,17 @@
  // ----------------------------------------------------------------------------
 #include "sPlc.h"
 #include "sPlcEprom.h"
+#if !defined(CONFIG_BOOTLOADER_BUILD)
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "task.h"
+#endif
 // ***************************************************************************
 #if defined(CONFIG_EPROM_SPI)
 // EPROM 独占访问锁: 所有数据读写入口都取同一把递归互斥量。
 // 自检程序整段持锁, sPLC/病历/其他任务在自检与清空完成前全部阻塞, 不会穿插读写。
+// Bootloader 无 RTOS, 该构建下锁为空实现。
+#if !defined(CONFIG_BOOTLOADER_BUILD)
 static SemaphoreHandle_t s_epromMutex = NULL;
 
 void epromLock(void){
@@ -25,6 +29,13 @@ void epromUnlock(void){
     (void)xSemaphoreGiveRecursive(s_epromMutex);
   }
 }
+#else
+void epromLock(void){
+}
+
+void epromUnlock(void){
+}
+#endif
 
 typedef enum {
   WREN    = 0x06,   // 写使能
@@ -92,9 +103,11 @@ epromIdStatus_t epromVerifyDeviceId(void){
 
 void epromInit(void){
   uint8_t wtmp, rtmp;
+#if !defined(CONFIG_BOOTLOADER_BUILD)
   if(s_epromMutex == NULL){
     s_epromMutex = xSemaphoreCreateRecursiveMutex();//调度器已启动, 所有任务共用同一把EPROM锁
   }
+#endif
   EPROM_SPI_NSS_DESEL;
   epromVerifyDeviceId();//读取并核对设备ID(同时打印), 结果经epromGetIdStatus可查
   // 关闭硬件块保护: 病历记录从区块高端向下增长, 历史遗留 BP1=1 会保护高1/2阵列(0x8000-0xFFFF),

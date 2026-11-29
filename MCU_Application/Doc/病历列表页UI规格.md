@@ -145,9 +145,10 @@
 
 两个确认页各有一个进度条控件，屏幕工程中类型为 `progress`，起始值 `min_value = 0`、终止值 `max_value = 100`、初始值 `value = 0`，禁止滑动（`enable_sliding = 0`，只读显示、不接受触摸拖动）；固件经 `SetProgressValue` 下发 0–100 的整数百分比，控件按起始/终止值自行换算填充长度，固件不做浮点运算。
 
-1. `GDDC_PAGE_OPERATOR_USB_SAVE_PROGRESS_SDISK`（控件 20，导出确认页 `GDDC_PAGE_OPERATOR_USB_SAVE`）：关联机内病历写入 U 盘 CSV 的进度，单段映射、全程不回退：
-   - 进入确认页（`enterOperatorUsbConfirmPage`）与 `treatmentLogSaveToUdisk` 开始写入前各下发一次 0，等待确认期间显示 0%；
-   - 写入表头后，每成功 `f_write` 一条病历记录，按 `written / count` 下发百分比（`written * 100 / count`），写完最后一条到 100%；`count` 为机内病历总数（已保证非 0）。导出不做回读核对，故无独立核对段。
+1. `GDDC_PAGE_OPERATOR_USB_SAVE_PROGRESS_SDISK`（控件 20，导出确认页 `GDDC_PAGE_OPERATOR_USB_SAVE`）：关联介质校验与机内病历写入 U 盘 CSV 的进度，分两段映射、全程不回退，边界由 `TREATMENT_USB_EXPORT_PRECHECK_END = 20` 固化：
+   - 进入确认页（`enterOperatorUsbConfirmPage`）与 `treatmentLogSaveToUdisk` 开始前各下发一次 0，等待确认期间显示 0%；
+   - 介质校验段（0–20%）：确认 U 盘在位（MSC 单元就绪）→ 挂载共享卷 → 读取剩余空间并核对可容纳“表头 + 全部病历单行最坏 512 字节”的容量；过程中依次下发 0、5、10、20%，校验失败停在当前值并进入错误提示；
+   - 写入段（20–100%）：打开临时文件、写入表头后从 20% 起，每成功 `f_write` 一条病历记录按 `20 + written * 80 / count` 下发（上限 99%）；全部记录关闭并完成原子改名（临时文件→正式文件）后才到 100%。`count` 为机内病历总数（已保证非 0）。导出不做回读核对，故无独立核对段；写入失败只清理临时文件，旧正式文件保持原样。
 2. `GDDC_PAGE_OPERATOR_USB_LOAD_PROGRESS_LDISK`（控件 20，导入确认页 `GDDC_PAGE_OPERATOR_USB_LOAD`）：同时关联 U 盘读取与软件处理（含回读核对），分三段映射、全程不回退，进度边界由 `TREATMENT_USB_PROGRESS_PRECHECK_END = 30`、`TREATMENT_USB_PROGRESS_WRITE_END = 70`、`TREATMENT_USB_PROGRESS_VERIFY_END = 100` 固化：
    - 进入确认页与 `treatmentLogLoadFromUdisk` 开始读取前各下发一次 0；
    - 预检段（0–30%，第一遍只读校验、统计 `validCount`）：每读一行按文件读取位置 `f_tell / f_size` 映射（`f_tell * 30 / fileSize`），读到文件末尾到 30%；
@@ -721,3 +722,12 @@
     - **第 14 章 RTC 口径**：明确为“退出 READY 回待机那一刻”，不是停光瞬时；本节第 1 条补充该消歧说明，固件实现（`listTreatmentPendingCapture()` 退出 ready 盖章）无需改动。
     - **第 17 章查明澄清**：`lib/cli/FreeRTOS_CLI.c/h` 与 FreeRTOS 官方 `FreeRTOS-Plus-CLI`（V202212.00，main 分支）源码**除空白排版外逐字一致**（规范化比对长度均 10777/4596 字符、结果 True）；`FreeRTOS_CLIRegisterCommandStatic` 是官方 `configSUPPORT_STATIC_ALLOCATION` 分支自带 API，非自研扩展，故**不存在需移出的扩展**，文件保持官方原样即可；所有者随后明确授权把第 17 章第 2 条条文改为“官方源保持官方版本原样（允许随官方版本升级），禁止在官方文件内加入自研 API / 结构”，`AI_RULES.md` 已按此更新。
     - **回归证据**：app 与 bootloader 各做一次 AC5 完整 Rebuild，均 0 Error，Program Size 与基线一致；日志见两工程 `MDK-ARM/build_logs/`。
+
+72. **2026-11-29（U 盘公共能力上移、热拔插、导出介质校验并入进度条、原子导出与业务互斥）**：所有者要求把 `sPlcCli.c`/`sPlcDisk.c` 的公共部分上移、板级只留端口适配，并补齐换盘/重新插入、导出前介质校验、原子导出和导出与 CLI 磁盘命令的互斥。
+    - **公共能力上移**：新增产品级 `sPlcPort/sPlcCli.c`（EPROM/RTC/BKRAM 命令与产品命令注册 `CliProductInit`）与 `sPlcPort/sPlcDisk.c`（dir/cd/pwd/type/copy/del/ren/mkdir/rmdir/disk 全部语义）；板级仅保留 `sPlcCliPort.c`（调试串口中断/字符队列 + `led_ctrl`/`dac_set`）与 `sPlcDiskPort.c`（MSC 在位、共享卷挂载重试、卷根）。`sPlcDiskPort.h` 固化四个端口函数；工程文件同步替换路径并加入新文件。
+    - **热拔插**：`fatfs.c` 新增挂载代次计数与 `USBH_FatFsInvalidate()`，`USB_HOST/App/usb_host.c` 在 FS 口 `HOST_USER_DISCONNECTION` 与 `HOST_USER_CONNECTION` 调用失效；挂载期间发生拔插时本次挂载结果作废并返回 `FR_NOT_READY`，换盘/重新插入后下一次挂载强制重新枚举，不再复用旧卷缓存。
+    - **导出介质校验并入进度条**：`treatmentLogSaveToUdisk` 先确认 U 盘在位、挂载、剩余空间可容纳“表头 + 全部病历单行最坏 512 字节”，校验过程占 0–20%（0/5/10/20%）；写入段改为 `20 + written * 80 / count`（上限 99%），原子改名完成后到 100%。4.5 正文同步为两段映射，`TREATMENT_USB_EXPORT_PRECHECK_END = 20`。
+    - **原子导出**：写 `/treatment_v1.tmp`，关闭成功后将旧 `/treatment_v1.csv` 转为 `.bak`，临时文件改名为正式文件成功后再删备份；改名失败恢复旧文件；任何写入失败只删除临时文件，正式文件保持原样。下次导出挂载成功后，若正式文件缺失而 `.bak` 存在，先把 `.bak` 恢复为正式文件名，覆盖断电落在两次改名之间的窗口。
+    - **业务互斥**：新增 `sPlcPort/sPlcUsbLock.c/h` 递归互斥量，导出整段持有，CLI 磁盘命令每次执行前非阻塞取锁；导出最多等 3 秒，冲突时按 `USB BACKUP FAILED` 提示，CLI 冲突时提示 `USB busy`。`dir`/`type` 流式命令跨多次回调保持锁，命令结束释放。
+    - **bootloader 回归**：共享的 `sPlcEprom_SPI.c` 的 RTOS 锁改为按 `CONFIG_BOOTLOADER_BUILD` 条件编译（bootloader 工程新增该宏），无 RTOS 构建下锁为空实现，修复 bootloader 因缺 `FreeRTOS.h` 无法编译的回归。
+    - **验证口径**：仅完成编译级验证，热拔插、进度条显示、原子替换与并发互斥的实际手感待所有者上板确认；AC5 完整 Rebuild 结果以构建日志为准。

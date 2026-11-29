@@ -29,7 +29,7 @@
 #include "usbh_mtp.h"
 
 /* USER CODE BEGIN Includes */
-
+#include "fatfs.h"
 /* USER CODE END Includes */
 
 /* USER CODE BEGIN PV */
@@ -182,6 +182,7 @@ static void USBH_UserProcess2  (USBH_HandleTypeDef *phost, uint8_t id)
   break;
 
   case HOST_USER_DISCONNECTION:
+  USBH_FatFsInvalidate();//拔盘: 丢弃共享卷挂载缓存
   Appli_state = APPLICATION_DISCONNECT;
   break;
 
@@ -190,6 +191,7 @@ static void USBH_UserProcess2  (USBH_HandleTypeDef *phost, uint8_t id)
   break;
 
   case HOST_USER_CONNECTION:
+  USBH_FatFsInvalidate();//换盘/重新插入: 下一次挂载强制重新枚举
   Appli_state = APPLICATION_START;
   break;
 
