@@ -34,8 +34,8 @@
 #define MINICSV_QUOTE '"'
 // ***************************************************************************
 // 配置项 - 可根据MCU资源修改，全部宏定义，无全局堆
-#define MINICSV_MAX_COLUMNS                     64U // 单一行最大字段数
-#define MINICSV_FIELD_BUF_SIZE                  256U // 单个字段最大字节
+#define MINICSV_MAX_COLUMNS    64U // 单一行最大字段数
+#define MINICSV_FIELD_BUF_SIZE 256U // 单个字段最大字节
 // ***************************************************************************
 // 解析状态返回码
 typedef enum{

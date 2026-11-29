@@ -11,7 +11,7 @@
 #include <string.h>
 
 // 控制台彩色提示符(相邻字符串拼接, DUMB 模式下颜色宏自动为空)
-#define CLI_PROMPT                     TERM_CYAN_STR "dwLaser:> " TERM_RESET_STR
+#define CLI_PROMPT TERM_CYAN_STR "dwLaser:> " TERM_RESET_STR
 
 // ESC 转义序列解析状态(方向键以 ESC 引导, 必须整条消费, 否则残留字节会混入命令行)
 typedef enum {

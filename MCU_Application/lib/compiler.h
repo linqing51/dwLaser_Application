@@ -42,7 +42,7 @@ extern "C" {
  // 其他翻译单元跨文件调用(外部链接); 跨文件调用在两个编译器下都不会真正
  // 内联, 故 armclang 下退化为普通外部函数, 链接性质与运行语义保持一致。
 #if defined(SPLC_COMPILER_ARMCC)
-  #define SPLC_FORCE_INLINE    __forceinline
+  #define SPLC_FORCE_INLINE __forceinline
 #else
   #define SPLC_FORCE_INLINE
 #endif
@@ -79,9 +79,9 @@ extern "C" {
 // import, 改用声明全局符号的内联汇编。Cortex-M 上原 __use_no_semihosting_swi
 // 与 __use_no_semihosting 效果相同, 统一为后者。
 #if defined(SPLC_COMPILER_ARMCC)
-  #define SPLC_NO_SEMIHOSTING  _Pragma("import(__use_no_semihosting)")
+  #define SPLC_NO_SEMIHOSTING _Pragma("import(__use_no_semihosting)")
 #else
-  #define SPLC_NO_SEMIHOSTING  __asm(".global __use_no_semihosting");
+  #define SPLC_NO_SEMIHOSTING __asm(".global __use_no_semihosting");
 #endif
 
 // ---- NOP 指令 ------------------------------------------------------------

@@ -26,46 +26,46 @@ extern "C" {
 #endif
 
 // ***************************************************************************
-#define LANGUAGE_CODE_EN  01
-#define LANGUAGE_CODE_GB  02
+#define LANGUAGE_CODE_EN 01
+#define LANGUAGE_CODE_GB 02
 // ***************************************************************************
-#define FSMSTEP_HIBERNATE  0//休眠->软关机
-#define FSMSTEP_IDLE       1//待机
-#define FSMSTEP_POWERUP    10//上电
+#define FSMSTEP_HIBERNATE 0 //休眠->软关机
+#define FSMSTEP_IDLE      1 //待机
+#define FSMSTEP_POWERUP   10 //上电
 //HMI初始操作
-#define FSMSTEP_RESTORE_HMI         100//HMI 恢复储存数据
-#define FSMSTEP_CHECK_FAIL_DISPLAY  200//失败自检
+#define FSMSTEP_RESTORE_HMI        100 //HMI 恢复储存数据
+#define FSMSTEP_CHECK_FAIL_DISPLAY 200 //失败自检
 //密码输入状态
-#define FSMSTEP_WAIT_ENTER_PASSCODE  300
-#define FSMSTEP_PASSCODE_INPUT       301//密码输入状态
-#define FSMSTEP_PASSCODE_NEW0        302//密码更改状态第一次输入
-#define FSMSTEP_PASSCODE_NEW1        303//密码更改状态第二次输入
+#define FSMSTEP_WAIT_ENTER_PASSCODE 300
+#define FSMSTEP_PASSCODE_INPUT      301 //密码输入状态
+#define FSMSTEP_PASSCODE_NEW0       302 //密码更改状态第一次输入
+#define FSMSTEP_PASSCODE_NEW1       303 //密码更改状态第二次输入
 //STNADBY状态
-#define FSMSTEP_STANDBY             400//等待状态
-#define FSMSTEP_READY_LOAD_PARA     401//载入参数
-#define FSMSTEP_READY_LOAD_DONE     402//载入参数完毕
-#define FSMSTEP_LASER_WAIT_TRIGGER  403//激光触发
-#define FSMSTEP_LASER_EMITING       404//激光发射中
-#define FSMSTEP_READY_ERROR         405//脚踏踩下错误
+#define FSMSTEP_STANDBY            400 //等待状态
+#define FSMSTEP_READY_LOAD_PARA    401 //载入参数
+#define FSMSTEP_READY_LOAD_DONE    402 //载入参数完毕
+#define FSMSTEP_LASER_WAIT_TRIGGER 403 //激光触发
+#define FSMSTEP_LASER_EMITING      404 //激光发射中
+#define FSMSTEP_READY_ERROR        405 //脚踏踩下错误
 
 //储存病例
-#define FSMSTEP_LIST_TREATMENT  450//显示编辑导入导出EPROM储存的病历
-#define FSMSTEP_EDIT_TREATMENT  460//编辑选择的病历
+#define FSMSTEP_LIST_TREATMENT 450 //显示编辑导入导出EPROM储存的病历
+#define FSMSTEP_EDIT_TREATMENT 460 //编辑选择的病历
 //选项状态
-#define FSMSTEP_OPTION       500//选项菜单
-#define FSMSTEP_INFORMATION  600
-#define FSMSTEP_SCHEME       700//方案菜单第页
+#define FSMSTEP_OPTION      500 //选项菜单
+#define FSMSTEP_INFORMATION 600
+#define FSMSTEP_SCHEME      700 //方案菜单第页
 
-#define FSMSTEP_DIAGNOSIS      800//诊断菜单
-#define FSMSTEP_DIAGNOSIS_RAW  801//诊断菜单-RAW数据
-#define FSMSTEP_RENAME         900
+#define FSMSTEP_DIAGNOSIS     800 //诊断菜单
+#define FSMSTEP_DIAGNOSIS_RAW 801 //诊断菜单-RAW数据
+#define FSMSTEP_RENAME        900
 //关机状态
-#define FSMSTEP_POWEROFF_CONFIRM          1000
+#define FSMSTEP_POWEROFF_CONFIRM 1000
 //功率校准状态
-#define FSMSTEP_CORRECTION             1100//功率校正
+#define FSMSTEP_CORRECTION 1100 //功率校正
 // ***************************************************************************
-#define HMI_FLASH_DATA_VERSION  0XAABB0000
-#define HMI_FLASH_DATA_ADDR     0X00000000
+#define HMI_FLASH_DATA_VERSION 0XAABB0000
+#define HMI_FLASH_DATA_ADDR    0X00000000
 // ***************************************************************************
 void dcHmiLoop(void);//HMI轮训程序
 void dcHmiLoopInit(void);

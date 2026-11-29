@@ -20,13 +20,13 @@
 //旧版9列(无rtc及脉冲列)/10列(仅rtc)备份仍可载入: 缺省rtc按未记录时间, 缺省脉冲列按CW处理
 //文件由同一固件生成, 读出时按字符串反查波长/方案枚举, 不做多语言兼容
 //***************************************************************************
-#define TREATMENT_CSV_COLUMNS_MIN  9U  //旧格式最小列数(无rtc及脉冲列)
-#define TREATMENT_CSV_COLUMNS_RTC  10U //含rtc的中间格式列数(脉冲列之前)
-#define TREATMENT_CSV_COLUMNS      13U //当前格式列数(含rtc+脉冲模式+正负脉宽)
+#define TREATMENT_CSV_COLUMNS_MIN 9U //旧格式最小列数(无rtc及脉冲列)
+#define TREATMENT_CSV_COLUMNS_RTC 10U //含rtc的中间格式列数(脉冲列之前)
+#define TREATMENT_CSV_COLUMNS     13U //当前格式列数(含rtc+脉冲模式+正负脉宽)
 //导入进度三阶段边界(0-100): 预检0-30, 写入30-70, 核对70-100; 同时覆盖U盘读取与软件处理进度
-#define TREATMENT_USB_PROGRESS_PRECHECK_END  30U  //预检阶段上界(读+解析, 按文件读取位置)
-#define TREATMENT_USB_PROGRESS_WRITE_END     70U  //写入阶段上界(清空+写EPROM, 按已写入记录)
-#define TREATMENT_USB_PROGRESS_VERIFY_END    100U  //核对阶段上界(回读+逐字段比较, 按已核对记录)
+#define TREATMENT_USB_PROGRESS_PRECHECK_END 30U //预检阶段上界(读+解析, 按文件读取位置)
+#define TREATMENT_USB_PROGRESS_WRITE_END    70U //写入阶段上界(清空+写EPROM, 按已写入记录)
+#define TREATMENT_USB_PROGRESS_VERIFY_END   100U //核对阶段上界(回读+逐字段比较, 按已核对记录)
 static char treatmentCsvLineBuf[512];//单行序列化缓冲
 static char treatmentCsvReadBuf[256];//f_gets行缓冲
 static char treatmentCsvWorkBuf[512];//解析工作缓冲

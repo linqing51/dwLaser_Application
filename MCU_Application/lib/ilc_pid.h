@@ -25,7 +25,7 @@ extern "C" {
 //      逐步逼近理想控制轨迹，稳态误差随轮次递减。
 //   4) 误差方向：e = y - target（温度高于目标为正 → 增加制冷）。
 // 输入温度单位：℃；输出：制冷比例 0.0 ~ 1.0（单冷 TEC）。
-#define ILC_TRAJ_LEN 128      // 轨迹长度（拍）：500ms×128 = 64s
+#define ILC_TRAJ_LEN 128 // 轨迹长度（拍）：500ms×128 = 64s
 typedef struct {
   // --- 目标与增益 ---
   float target;           // 目标温度 (℃)

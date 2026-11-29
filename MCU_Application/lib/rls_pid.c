@@ -6,18 +6,18 @@
 #include "rls_pid.h"
 #include <string.h>
 // ***************************************************************************
-#define RLS_EPS           1e-6f
-#define RLS_P_INIT        100.0f     // 协方差初值（无先验，给大初值加速收敛）
-#define RLS_P_MAX         1000.0f    // 协方差对角上限（防吹涨）
-#define RLS_MIN_IDENT     60         // 最小辨识拍数（500ms×60=30s）后允许切极点配置
-#define RLS_DEADBAND      0.05f      // 辨识更新死区（℃），预测误差小于此值不更新
-#define RLS_B_MIN         1e-3f      // 模型增益有效下限
-#define RLS_A1_MAX        1.98f      // a1 稳定域近似限幅
-#define RLS_A2_MAX        0.99f      // a2 稳定域近似限幅
-#define RLS_B_MAX         0.5f       // b0/b1 物理量级限幅（℃/控制比例）
-#define RLS_P_TARGET_MIN  0.5f       // 目标主导极点下限（不过度激进）
-#define RLS_P_TARGET_MAX  0.99f      // 目标主导极点上限（保证闭环稳定裕度）
-#define RLS_K_DEFAULT     0.05f      // 模型未就绪期间默认比例增量增益
+#define RLS_EPS          1e-6f
+#define RLS_P_INIT       100.0f // 协方差初值（无先验，给大初值加速收敛）
+#define RLS_P_MAX        1000.0f // 协方差对角上限（防吹涨）
+#define RLS_MIN_IDENT    60 // 最小辨识拍数（500ms×60=30s）后允许切极点配置
+#define RLS_DEADBAND     0.05f // 辨识更新死区（℃），预测误差小于此值不更新
+#define RLS_B_MIN        1e-3f // 模型增益有效下限
+#define RLS_A1_MAX       1.98f // a1 稳定域近似限幅
+#define RLS_A2_MAX       0.99f // a2 稳定域近似限幅
+#define RLS_B_MAX        0.5f // b0/b1 物理量级限幅（℃/控制比例）
+#define RLS_P_TARGET_MIN 0.5f // 目标主导极点下限（不过度激进）
+#define RLS_P_TARGET_MAX 0.99f // 目标主导极点上限（保证闭环稳定裕度）
+#define RLS_K_DEFAULT    0.05f // 模型未就绪期间默认比例增量增益
 // ***************************************************************************
 static float rlsClampf(float v, float lo, float hi){
   if(v < lo){

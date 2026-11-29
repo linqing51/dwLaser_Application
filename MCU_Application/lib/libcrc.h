@@ -39,7 +39,7 @@ extern "C" {
 // 清除 EPROM, 不依赖存量校验值, 因此不涉及迁移)。
 // 用法: CRC 中间值由调用者自己持有(初值 CRC32_SW_INIT), 通过返回值传递;
 // 不同线程各自持有一份, 并发调用互不影响(本库无任何全局可变状态)。
-#define CRC32_SW_INIT       0xFFFFFFFFu
+#define CRC32_SW_INIT 0xFFFFFFFFu
 
 uint32_t crc32SwUpdate(uint32_t crc, const void *buf, uint32_t len);//字节流分块累加(可跨调用/跨任务)
 uint32_t crc32SwBlock(const void *buf, uint32_t len);//字节流一次算完
