@@ -16,8 +16,11 @@
 #include "FreeRTOS_CLI.h"
 #include "sPlc.h"
 #include "dac.h"
+#include "adc.h"
+#include "rtc.h"
 #include "tim.h"
 #include "tempCtrLoop.h"
+#include <stdarg.h>
 
 // 中断->任务字符队列与单字节接收缓冲(由 HAL 写入)
 static QueueHandle_t s_cliRxQueue = NULL;
@@ -58,6 +61,8 @@ void vCliPortInitRunTimeStatsTimer(void){
   __HAL_RCC_TIM2_CLK_ENABLE();
   TIM2->PSC = 4199;                 // 84MHz / 4200 = 20kHz
   TIM2->ARR = 0xFFFFFFFFUL;
+  TIM2->EGR = TIM_EGR_UG;           // 立即装载PSC/ARR, 避免首个更新周期前按84MHz计数
+  TIM2->SR = 0;
   TIM2->CNT = 0;
   TIM2->CR1 |= TIM_CR1_CEN;         // 启动自由计数
 }
@@ -233,4 +238,203 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
           modeText);
 #endif
   return pdFALSE;
+}
+
+// system_info 板级扩展: 在通用系统信息后追加本板 EPROM/TIM/DAC/ADC/RTC/HMI
+// 输出受 FreeRTOS CLI 1024B 缓冲限制, 以下各段均采用紧凑单行格式
+static size_t prvSysInfoAppend(char *pcWriteBuffer, size_t xWriteBufferLen,
+                               size_t xUsed, const char *pcFormat, ...){
+  va_list xArgs;
+  int iRet;
+
+  if(xUsed >= xWriteBufferLen){
+    return xUsed;
+  }
+
+  va_start(xArgs, pcFormat);
+  iRet = vsnprintf(pcWriteBuffer + xUsed, xWriteBufferLen - xUsed, pcFormat, xArgs);
+  va_end(xArgs);
+
+  if(iRet < 0){
+    return xUsed;
+  }
+  if((size_t)iRet >= (xWriteBufferLen - xUsed)){
+    return xWriteBufferLen - 1U;
+  }
+  return xUsed + (size_t)iRet;
+}
+
+// 单个定时器信息: name 运行状态 用途 时钟 PSC ARR CNT 计数频率
+static size_t prvSysInfoAppendTim(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                  size_t xUsed, const char *pcName, const char *pcRole,
+                                  TIM_TypeDef *pTim, uint32_t psc, uint32_t arr,
+                                  uint32_t timClkHz){
+  uint32_t freq;
+  const char *pcOn = ((pTim->CR1 & TIM_CR1_CEN) != 0U) ? "ON" : "OFF";
+
+  if(arr == 0U){
+    freq = timClkHz / (psc + 1U);
+  }
+  else{
+    freq = timClkHz / ((psc + 1U) * (arr + 1U));
+  }
+
+  if(arr == 0U){
+    if(freq >= 1000U){
+      return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                              "%s %s %s %luM P%lu A- C%lu %luk\r\n",
+                              pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                              (unsigned long)psc, (unsigned long)pTim->CNT,
+                              (unsigned long)(freq / 1000U));
+    }
+    return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                            "%s %s %s %luM P%lu A- C%lu %luHz\r\n",
+                            pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                            (unsigned long)psc, (unsigned long)pTim->CNT,
+                            (unsigned long)freq);
+  }
+
+  if(freq >= 1000U){
+    return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                            "%s %s %s %luM P%lu A%lu C%lu %luk\r\n",
+                            pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                            (unsigned long)psc, (unsigned long)arr,
+                            (unsigned long)pTim->CNT, (unsigned long)(freq / 1000U));
+  }
+  return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "%s %s %s %luM P%lu A%lu C%lu %luHz\r\n",
+                          pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                          (unsigned long)psc, (unsigned long)arr,
+                          (unsigned long)pTim->CNT, (unsigned long)freq);
+}
+
+// EPROM 设备 ID 核对结果转文本
+static const char *prvSysInfoEpromIdText(epromIdStatus_t status){
+  switch(status){
+    case EPROM_ID_OK:          return "OK";
+    case EPROM_ID_ERR_READ:    return "READ_ERR";
+    case EPROM_ID_ERR_UNKNOWN: return "UNKNOWN";
+    case EPROM_ID_ERR_MISMATCH:return "SIZE_MISMATCH";
+    default:                   return "?";
+  }
+}
+
+void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed){
+  uint8_t epId[4] = {0};
+  HAL_StatusTypeDef epSt;
+  uint32_t pclk1, pclk2, hclk;
+  uint32_t timClk1, timClk2;
+  uint16_t year;
+  uint8_t mon, day, hour, min, sec;
+  uint8_t crcFail;
+  uint32_t dac1, dac2;
+  const char *adcStateText;
+
+  // EPROM: 容量/分区/ID/核对结果/四区CRC失败标志
+  epromLock();
+  epSt = epromReadDeviceId(epId);
+  epromUnlock();
+
+  crcFail = (uint8_t)((LD(SPCOIL_MR_CRC_FAIL) ? 1U : 0U) |
+                      (LD(SPCOIL_DM_CRC_FAIL) ? 2U : 0U) |
+                      (LD(SPCOIL_FD_CRC_FAIL) ? 4U : 0U) |
+                      (LD(SPCOIL_BK_CRC_FAIL) ? 8U : 0U));
+
+  if(epSt == HAL_OK){
+    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                             "EPROM ID=%02X%02X%02X%02X SZ=%luB APP=%lu CFG=%lu LOG=%lu IDSTAT=%s ",
+                             epId[0], epId[1], epId[2], epId[3],
+                             (unsigned long)CONFIG_EPROM_SIZE,
+                             (unsigned long)CONFIG_EPROM_TREATMENT_SIZE,
+                             (unsigned long)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1L),
+                             (unsigned long)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1L),
+                             prvSysInfoEpromIdText(epromGetIdStatus()));
+  }
+  else{
+    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                             "EPROM SZ=%luB APP=%lu CFG=%lu LOG=%lu IDSTAT=%s RD_ERR=%d ",
+                             (unsigned long)CONFIG_EPROM_SIZE,
+                             (unsigned long)CONFIG_EPROM_TREATMENT_SIZE,
+                             (unsigned long)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1L),
+                             (unsigned long)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1L),
+                             prvSysInfoEpromIdText(epromGetIdStatus()), (int)epSt);
+  }
+
+  if(crcFail == 0U){
+    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed, "CRC=OK\r\n");
+  }
+  else{
+    xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                             "CRC=FAIL(MR=%d DM=%d FD=%d BK=%d)\r\n",
+                             (int)LD(SPCOIL_MR_CRC_FAIL), (int)LD(SPCOIL_DM_CRC_FAIL),
+                             (int)LD(SPCOIL_FD_CRC_FAIL), (int)LD(SPCOIL_BK_CRC_FAIL));
+  }
+
+  // TIM: 只列本板实际初始化/运行的定时器, 含 PSC/ARR/CNT/换算频率
+  pclk1 = HAL_RCC_GetPCLK1Freq();
+  pclk2 = HAL_RCC_GetPCLK2Freq();
+  hclk = HAL_RCC_GetHCLKFreq();
+  timClk1 = (pclk1 == hclk) ? pclk1 : (pclk1 * 2U);
+  timClk2 = (pclk2 == hclk) ? pclk2 : (pclk2 * 2U);
+
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "TIM name st role clk PSC ARR CNT freq\r\n");
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T3", "FAN/FG", TIM3,
+                              htim3.Init.Prescaler, htim3.Init.Period, timClk1);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T4", "RGB", TIM4,
+                              htim4.Init.Prescaler, htim4.Init.Period, timClk1);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T5", "AIM", TIM5,
+                              htim5.Init.Prescaler, htim5.Init.Period, timClk1);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T7", "LASER", TIM7,
+                              htim7.Init.Prescaler, htim7.Init.Period, timClk1);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T8", "SPK", TIM8,
+                              htim8.Init.Prescaler, htim8.Init.Period, timClk2);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T9", "DAC8/TEC", TIM9,
+                              htim9.Init.Prescaler, htim9.Init.Period, timClk2);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T14", "SPLC", TIM14,
+                              htim14.Init.Prescaler, htim14.Init.Period, timClk1);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T2", "CLI-STAT", TIM2,
+                              TIM2->PSC, 0U, timClk1);
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T13", "HAL-1MS", TIM13,
+                              TIM13->PSC, TIM13->ARR, timClk1);
+
+  // DAC: 两个真实 DAC 通道 + 逻辑 DAC8(TIM9_CH2) + 输出缓冲状态
+  dac1 = HAL_DAC_GetValue(&hdac, DAC_CHANNEL_1);
+  dac2 = HAL_DAC_GetValue(&hdac, DAC_CHANNEL_2);
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "DAC CH1=%lu CH2=%lu DAC8=%lu(TIM9) BUF=%s TRIG=NONE\r\n",
+                           (unsigned long)dac1, (unsigned long)dac2,
+                           (unsigned long)TIM9->CCR2,
+                           ((DAC->CR & DAC_CR_BOFF1) == 0U) ? "ON" : "OFF");
+
+  // ADC: ADC1 扫描 10 通道 + DMA, 后一行给关键滤波后原始值
+  adcStateText = ((hadc1.State & HAL_ADC_STATE_REG_BUSY) != 0U) ? "RUN" : "IDLE";
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "ADC1 12B %luCH DMA=%s STATE=%s\r\n",
+                           (unsigned long)hadc1.Init.NbrOfConversion,
+                           (hadc1.DMA_Handle != NULL) ? "ON" : "OFF", adcStateText);
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "ADC RAW LD0=%d TEC=%d NTC=%d HT0=%d LD1=%d LPD=%d FPD=%d VBAT=%d\r\n",
+                           (int)NVRAM0[SPREG_ADC_0], (int)NVRAM0[SPREG_ADC_16],
+                           (int)NVRAM0[SPREG_ADC_40], (int)NVRAM0[SPREG_ADC_32],
+                           (int)NVRAM0[SPREG_ADC_1], (int)NVRAM0[SPREG_ADC_55],
+                           (int)NVRAM0[SPREG_ADC_54], (int)NVRAM0[SPREG_ADC_60]);
+
+  // RTC: LSI 时钟源, 当前日期时间与预分频
+  RtcGetDateTime(&year, &mon, &day, &hour, &min, &sec);
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "RTC LSI %04u-%02u-%02u %02u:%02u:%02u P=%lu/%lu STATE=%s\r\n",
+                           (unsigned int)year, (unsigned int)mon, (unsigned int)day,
+                           (unsigned int)hour, (unsigned int)min, (unsigned int)sec,
+                           (unsigned long)hrtc.Init.AsynchPrediv,
+                           (unsigned long)hrtc.Init.SynchPrediv,
+                           (hrtc.State == HAL_RTC_STATE_READY) ? "READY" : "BUSY");
+
+  // HMI: 串口/波特率/当前页面/操作步骤/复位与恢复状态
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d\r\n",
+                           (unsigned long)huart1.Init.BaudRate,
+                           (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
+                           (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
+                           (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN));
 }
