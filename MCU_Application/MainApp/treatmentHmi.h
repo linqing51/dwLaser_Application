@@ -36,6 +36,7 @@ void listTreatmentCreateCancel(void);
 void listTreatmentRegisterNewPatient(void);
 void listTreatmentRegisterConfirm(void);
 void listTreatmentRegisterCancel(void);
+void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender);
 
 // ***************************************************************************
 // 发射后核对/丢弃(GDDC_PAGE_VERIFY_TREATMENT / GDDC_PAGE_DISCARD_TREATMENT)

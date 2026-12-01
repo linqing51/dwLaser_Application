@@ -7,6 +7,27 @@
 #include "treatmentCsv.h"//U盘CSV导入导出/U盘在位检测/进度回调
 
 // ***************************************************************************
+// 性别两键互斥刷新: 选中性别对应键置按下(1)、另一键置弹起(0), 未选择(0)时两键均弹起
+// 页面与两键控件ID由调用方给出(注册/编辑页为22/23, 核对页为33/34), 口径见规格17.4
+static void dcHmiGenderKeysShow(uint16_t screenId, uint16_t keyMale, uint16_t keyFemale,
+                                GENDER_ENUM gender){
+  SetButtonValue(screenId, keyMale, (uint8_t)((gender == MALE) ? 1U : 0U));
+  SetButtonValue(screenId, keyFemale, (uint8_t)((gender == FEMALE) ? 1U : 0U));
+}
+
+// 注册页/编辑页(两页控件编号完全一致)按当前性别刷新两键
+static void dcHmiPatientPageGenderShow(uint16_t screenId, GENDER_ENUM gender){
+  if(screenId == GDDC_PAGE_EDIT_PATIENT){
+    dcHmiGenderKeysShow(screenId, GDDC_PAGE_EDIT_PATIENT_KEY_MALE,
+                        GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE, gender);
+  }
+  else{
+    dcHmiGenderKeysShow(screenId, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE,
+                        GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE, gender);
+  }
+}
+
+// ***************************************************************************
 //病历储存页面:显示病历信息(idText: ID显示文本; log: 病历数据指针, NULL显示为空)
 //注册页与编辑页控件编号完全一致, 仅页面ID不同, 由screenId指定目标页面
 static void dcHmiShowTreatmentCommon(uint16_t screenId, const char *idText, const treatmentLog_t *log){
@@ -15,7 +36,7 @@ static void dcHmiShowTreatmentCommon(uint16_t screenId, const char *idText, cons
     SetTextValue(screenId, GDDC_PAGE_EDIT_PATIENT_TEXT_ID, (uint8_t*)"--");
     SetTextValue(screenId, GDDC_PAGE_EDIT_PATIENT_TEXT_NAME, (uint8_t*)"--");
     SetTextValue(screenId, GDDC_PAGE_EDIT_PATIENT_TEXT_AGE, (uint8_t*)"--");
-    SetSelectorValue(screenId, GDDC_PAGE_EDIT_PATIENT_MENU_GENDER, 0);//性别下拉默认第0项
+    dcHmiPatientPageGenderShow(screenId, (GENDER_ENUM)0);//无数据: 两键均弹起(未选择)
     return;
   }
   memset(dispBuf, 0x0, sizeof(dispBuf));
@@ -29,9 +50,8 @@ static void dcHmiShowTreatmentCommon(uint16_t screenId, const char *idText, cons
     sprintf(dispBuf, "%d", log->age);
   }
   SetTextValue(screenId, GDDC_PAGE_EDIT_PATIENT_TEXT_AGE, (uint8_t*)dispBuf);
-  //性别下拉菜单: 屏幕工程选项顺序"Male;Female"(索引0=男MALE, 1=女FEMALE)
-  SetSelectorValue(screenId, GDDC_PAGE_EDIT_PATIENT_MENU_GENDER,
-                   (uint8_t)((log->gender == MALE) ? 0 : 1));
+  //性别两键互斥: 选中键按下(1)、另一键弹起(0), 未选择两键均弹起(规格17.4)
+  dcHmiPatientPageGenderShow(screenId, log->gender);
 }
 
 void dcHmiShowTreatmentRecord(uint16_t index, const treatmentLog_t *log){//显示EPROM历史病历
@@ -879,20 +899,8 @@ void listTreatmentRenderRegisterDisplay(void){
   }
   // 先无条件清空姓名/年龄/性别/提示, 再按当前treatmentLog渲染(先清后绘, 杜绝上一次残留)
   listTreatmentClearRegisterFields();
+  //姓名/年龄/性别两键由公共渲染统一按当前treatmentLog下发(性别两键互斥, 见规格17.4)
   dcHmiShowTreatmentCommon(GDDC_PAGE_REGISTER_PATIENT, idBuf, &treatmentLog);
-  //性别文本控件: dcHmiShowTreatmentCommon只更新性别菜单, 文本需单独下发, 否则切页后TEXT_GENDER残留旧值
-  if(treatmentLog.gender == MALE){
-    SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER,
-                 (uint8_t*)"Male");
-  }
-  else if(treatmentLog.gender == FEMALE){
-    SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER,
-                 (uint8_t*)"Female");
-  }
-  else{
-    SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER,
-                 (uint8_t*)"");
-  }
 }
 
 // 进入注册页: 建立按键未按下基线, 预刷新后台页面后切页;
@@ -977,21 +985,52 @@ void listTreatmentRegisterCancel(void){
   }
 }
 
-// 进入核对页前清空本页可残留的显示控件(姓名/年龄/性别/提示), 防止上一次数据残留;
+// 性别两键唯一入口(NotifyButton的state=1分支调用): 回写treatmentLog.gender并刷新该页两键互斥按下态;
+// 核对页已有患者路径为只读显示, 按下不生效(改患者资料必须走GDDC_PAGE_EDIT_PATIENT), 见规格17.4
+void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender){
+  if((gender != (uint8_t)MALE) && (gender != (uint8_t)FEMALE)){
+    return;
+  }
+  if((screenId == GDDC_PAGE_VERIFY_TREATMENT) && (treatmentLog.id != 0U)){
+    return;
+  }
+  treatmentLog.gender = (GENDER_ENUM)gender;
+  if(screenId == GDDC_PAGE_EDIT_PATIENT){
+    dcHmiGenderKeysShow(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_MALE,
+                        GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE, treatmentLog.gender);
+  }
+  else if(screenId == GDDC_PAGE_REGISTER_PATIENT){
+    dcHmiGenderKeysShow(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE,
+                        GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE, treatmentLog.gender);
+  }
+  else if(screenId == GDDC_PAGE_VERIFY_TREATMENT){
+    dcHmiGenderKeysShow(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE,
+                        GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE, treatmentLog.gender);
+  }
+  else{
+    //其他页面不涉及性别两键: 只回写数据, 不下发控件(当前无此路径)
+  }
+}
+
+// 进入核对页前清空本页可残留的显示控件(姓名/年龄/性别两键/提示), 防止上一次数据残留;
 // 清空后再由listTreatmentRefreshVerifyDisplay按当前treatmentLog渲染, 已选患者仍会正常回填
 static void listTreatmentClearVerifyFields(void){
   SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME, (uint8_t*)"");
   SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE, (uint8_t*)"");
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER, (uint8_t*)"");
   SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_MSG, (uint8_t*)"");
+  //性别两键先复位为弹起(未选择), 随后由渲染按treatmentLog置位
+  dcHmiGenderKeysShow(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE,
+                      GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE, (GENDER_ENUM)0);
 }
 
-// 进入注册页前清空本页可残留的显示控件(姓名/年龄/性别/提示), 防止上一次数据残留
+// 进入注册页前清空本页可残留的显示控件(姓名/年龄/性别两键/提示), 防止上一次数据残留
 static void listTreatmentClearRegisterFields(void){
   SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME, (uint8_t*)"");
   SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE, (uint8_t*)"");
-  SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER, (uint8_t*)"");
   SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0, (uint8_t*)"");
+  //性别两键先复位为弹起(未选择), 随后由dcHmiShowTreatmentCommon按treatmentLog置位
+  dcHmiGenderKeysShow(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE,
+                      GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE, (GENDER_ENUM)0);
 }
 
 // 核对页渲染: 把待存治疗(已在treatmentLog)写入核对页各控件
@@ -1022,19 +1061,13 @@ void listTreatmentRefreshVerifyDisplay(void){
     sprintf(dispBuf, "");
   }
   SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE, (uint8_t*)dispBuf);
-  //性别菜单(0=Male,1=Female)与性别文本
-  if(treatmentLog.gender == MALE){
-    SetSelectorValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER, 0);
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER, (uint8_t*)"Male");
-  }
-  else if(treatmentLog.gender == FEMALE){
-    SetSelectorValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER, 1);
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER, (uint8_t*)"Female");
-  }
-  else{
-    SetSelectorValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER, 0);
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER, (uint8_t*)"");
-  }
+  //性别两键互斥显示(规格17.4): 已选患者只读显示、改资料须走GDDC_PAGE_EDIT_PATIENT; 新患者可操作
+  dcHmiGenderKeysShow(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE,
+                      GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE, treatmentLog.gender);
+  SetControlEnable(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE,
+                   (uint8_t)((treatmentLog.id == 0U) ? 1U : 0U));
+  SetControlEnable(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE,
+                   (uint8_t)((treatmentLog.id == 0U) ? 1U : 0U));
   //治疗时刻
   if(treatmentLog.rtcYear >= 2000U){
     sprintf(dispBuf, "%04u-%02u-%02u %02u:%02u",
@@ -1960,17 +1993,7 @@ static void listTreatmentDoEditPatient(void){
   listTreatmentCtx.editPatientMode = 1U;
   listTreatmentCtx.editReturnPage = GDDC_PAGE_LIST_RECORD;
   dcHmiShowTreatmentCommon(GDDC_PAGE_EDIT_PATIENT, idBuf, &treatmentLog);
-  //性别文本控件: 进入编辑页即按患者性别刷新(男Male/女Female), 与注册页同口径;
-  //dcHmiShowTreatmentCommon只更新菜单, 文本需单独下发避免残留
-  if(treatmentLog.gender == MALE){
-    SetTextValue(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER, (uint8_t*)"Male");
-  }
-  else if(treatmentLog.gender == FEMALE){
-    SetTextValue(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER, (uint8_t*)"Female");
-  }
-  else{
-    SetTextValue(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER, (uint8_t*)"");
-  }
+  //性别两键已由公共渲染按患者性别置位(男键按下/女键按下/未选择均弹起), 无需单独下发文本
   //源按钮 GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT 的互锁已由 NotifyButton 在切页前无条件释放
   //(规格13.4.5/16.2.4), 新页面不再继承该锁; 此处不得再放守卫之后, 否则患者查找失败时无法解锁
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_EDIT_PATIENT;

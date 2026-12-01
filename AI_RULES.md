@@ -51,7 +51,7 @@
 2. **统一命名形式**：`GDDC_PAGE_<页面名>_<控件类型>_<控件具体名称>`。其中“控件类型”为全大写英文单词，是该控件类型的**唯一权威标识**，必须与屏幕工程中控件的真实类型一一对应：
    - `KEY`：**按钮**控件，如 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD`；
    - `TEXT`：**文本输入与显示**控件，如 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_ENERGY`；
-   - `MENU`：**菜单（下拉）**控件，如 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`；
+   - `MENU`：**菜单（下拉）**控件，如 `GDDC_PAGE_<页面名>_MENU_<控件名>`（2026-12-01 起本工程三页性别菜单已删除、当前无在用菜单控件，将来新增菜单控件仍按此类型词命名）；
    - `ICON`：**图标**控件，如 `GDDC_PAGE_STANDBY_ICON_MPKEY`；
    - `PROGRESS`：**拖动条（滑块）**控件，如 `GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_SEL`。
 3. **使用规则**：

@@ -4817,18 +4817,12 @@ static void NotifyMeter(uint16_t screen_id, uint16_t control_id, uint32_t value)
 // \param state 按钮状态：0松开，1按下
 //
 static void NotifyMenu(uint16_t screen_id, uint16_t control_id, uint8_t item, uint8_t state){
-  if(state == 0U){
-    return;
-  }
-  //三页性别菜单选项顺序均为"Male;Female": 索引0=男(MALE), 1=女(FEMALE)
-  if(((screen_id == GDDC_PAGE_EDIT_PATIENT) || (screen_id == GDDC_PAGE_REGISTER_PATIENT))
-     && (control_id == GDDC_PAGE_EDIT_PATIENT_MENU_GENDER)){
-    treatmentLog.gender = (item == 0U) ? MALE : FEMALE;
-  }
-  else if((screen_id == GDDC_PAGE_VERIFY_TREATMENT)
-          && (control_id == GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER)){
-    treatmentLog.gender = (item == 0U) ? MALE : FEMALE;
-  }
+  //性别选择已改为男/女两键互斥(规格17.4), 三页性别菜单已删除, 本回调不再承担任何性别回写;
+  //保留空实现以维持驱动回调签名, 新增菜单控件时在此按页面/控件分派
+  (void)screen_id;
+  (void)control_id;
+  (void)item;
+  (void)state;
 }
 
 // !

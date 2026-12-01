@@ -1184,7 +1184,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_EDIT_PATIENT:{//老患者编辑页(性别为下拉菜单, 经NotifyMenu处理)
+    case GDDC_PAGE_EDIT_PATIENT:{//老患者编辑页(性别为男/女两键互斥, 见规格17.4)
       switch(control_id){
         case GDDC_PAGE_EDIT_PATIENT_KEY_OK:{//保存: 记录页进入=更新患者信息; 正常流程=校验后追加到EPROM
           if(state){
@@ -1207,6 +1207,20 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
               listTreatmentCreateCancel();
             }
             treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL);//规格16.2.4: 两种模式统一在 notify 层无条件释放, 不得留在功能函数守卫之后
+          }
+          break;
+        }
+        case GDDC_PAGE_EDIT_PATIENT_KEY_MALE:{//性别男: 瞬变按钮, 按下回写MALE并置两键互斥
+          if(state){
+            listTreatmentGenderSelect(GDDC_PAGE_EDIT_PATIENT, (uint8_t)MALE);
+            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_MALE);
+          }
+          break;
+        }
+        case GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE:{//性别女: 瞬变按钮, 按下回写FEMALE并置两键互斥
+          if(state){
+            listTreatmentGenderSelect(GDDC_PAGE_EDIT_PATIENT, (uint8_t)FEMALE);
+            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE);
           }
           break;
         }
@@ -1234,6 +1248,20 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           if(state){
             treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT);
             listTreatmentVerifySelect();
+          }
+          break;
+        }
+        case GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE:{//性别男: 瞬变按钮, 新患者路径回写MALE并置两键互斥; 已选患者路径函数内直接忽略
+          if(state){
+            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT, (uint8_t)MALE);
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE);
+          }
+          break;
+        }
+        case GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE:{//性别女: 瞬变按钮, 新患者路径回写FEMALE并置两键互斥; 已选患者路径函数内直接忽略
+          if(state){
+            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT, (uint8_t)FEMALE);
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE);
           }
           break;
         }
@@ -1274,6 +1302,20 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           if(state){
             treatmentReleaseButton(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL);//复位自锁按钮并解除互锁
             listTreatmentRegisterCancel();
+          }
+          break;
+        }
+        case GDDC_PAGE_REGISTER_PATIENT_KEY_MALE:{//性别男: 瞬变按钮, 按下回写MALE并置两键互斥
+          if(state){
+            listTreatmentGenderSelect(GDDC_PAGE_REGISTER_PATIENT, (uint8_t)MALE);
+            treatmentReleaseButton(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE);
+          }
+          break;
+        }
+        case GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE:{//性别女: 瞬变按钮, 按下回写FEMALE并置两键互斥
+          if(state){
+            listTreatmentGenderSelect(GDDC_PAGE_REGISTER_PATIENT, (uint8_t)FEMALE);
+            treatmentReleaseButton(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE);
           }
           break;
         }

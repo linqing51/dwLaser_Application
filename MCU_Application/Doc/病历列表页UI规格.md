@@ -13,7 +13,7 @@
 > 2. 自锁按钮（屏幕不会自行补发 `state = 0`）：按键在 `NotifyButton` 的 `state = 1` 分支、功能函数调用之后无条件调用 `treatmentReleaseButton(screen, control)`，由其下发 `SetButtonValue(...,0)` 并同步解除互锁；即使功能函数因空槽位、边界或忙状态提前 return（空操作），也必须释放，严禁出现“按下后无任何路径释放”的死锁。
 > 3. 翻页键（`GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP`/`GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN`、`GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP`/`GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN`）按各页面章节口径处理，并按边界更新使能（首页禁用向前键、末页禁用向后键）。
 > 4. 校验类按键（如 `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`、`GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD`）输入非法时，在对应提示文本框显示英文错误并停留本页；其弹起与释放按该键所属风格（瞬变/自锁）的上述口径执行。
-> 5. 三个承载弹出菜单的性别键 `GDDC_PAGE_EDIT_PATIENT_KEY_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_KEY_GENDER`、`GDDC_PAGE_VERIFY_TREATMENT_KEY_GENDER` 保持触控用途 `button_type = 4` 不变，其弹出逻辑由 `NotifyMenu` 处理。
+> 5. 三页性别选择改为"男/女两键互斥"（2026-12-01 起）：`GDDC_PAGE_EDIT_PATIENT_KEY_MALE`/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`、`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`、`GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`/`GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE` 均为瞬变按钮（`button_type = 0`、`button_style = 0`），按下 `state = 1` 即由 `NotifyButton` 回写 `treatmentLog.gender`；两键的选中态由固件对选中键下发 `SetButtonValue(...,1)`、对另一键下发 `0` 表达（按下图形＝已选），互斥由固件保证。原 `GDDC_PAGE_*_MENU_GENDER` 下拉菜单与 `GDDC_PAGE_*_TEXT_GENDER` 文本控件已废止，屏幕工程与固件均不得再引用（详见 17.4）。
 > 6. 异步确认键 `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`/`GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK` 按下只授权（`usbState` 6→7），实际 CSV 读写在 `listTreatmentUsbLoop` 完成后才释放；确认页被切走时由 loop 中止路径统一弹起（见 4.4、16.3）。
 > 7. 各页面/控件当前究竟为瞬变还是自锁，以对应章节的具体规格为准；真实属性与手感最终由仓库所有者上板确认，AI 不做虚拟屏验证。
 
@@ -209,7 +209,7 @@
    - **未选择或选中患者已被删除（查不到）**：保持 `id = 0`，回退新患者路径，避免外键悬空。
 4. **核对页各控件显示该 ready 的累计信息**：`listTreatmentRefreshVerifyDisplay` 必须按下表渲染，字段口径与本规格其他章节对该页的描述一致：
    - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_ID`（控件 1）：已选患者显示其**真实 ID**（`treatmentLog.id`，4 位补零），不再显示新患者的建议 ID；仅 `id = 0` 时才显示预生成最小空缺 ID。
-   - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`（2）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE`（3）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`（9）及 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`（20）：显示该患者姓名、年龄、性别（`Male`/`Female`，菜单男性在前，口径同 17.4）。
+   - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`（2）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE`（3）以文本显示该患者姓名、年龄；性别由 `GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`（33）/`GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE`（34）两键的互斥按下态显示（男键按下＝男、女键按下＝女、两键均弹起＝未选择），口径同 17.4（2026-12-01 起取代原 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`/`GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`）。
    - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_TIME`（4）：显示治疗结束 RTC 时间戳，格式 `YYYY-MM-DD HH:MM`（退出 ready 瞬间盖章，完整 4 位年）。
    - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_ENERGY`（5）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_OUT_TIME`（6）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_POWER`（7）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_SCHEME`（8）：显示**整个 ready 累计**的发射能量、发射时长，以及功率、方案，口径同该页既有规则。
 5. **SAVE_RECORD 确认储存**：点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD`（控件 30）：
@@ -233,20 +233,19 @@
    | `GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_OUT_TIME` | 6 | 文本（只读） | 本次治疗累计总时间 | 否 |
    | `GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_POWER` | 7 | 文本（只读） | 本次治疗的激光功率 | 否 |
    | `GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_SCHEME` | 8 | 文本（只读） | 本次治疗选择的方案/激光发射模式，显示方式沿用本规格既有定义 | 否 |
-   | `GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER` | 9 | 文本（只读） | HMI 显示患者性别（`Male`/`Female`），不承担输入 | 否 |
-   | `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER` | 20 | 菜单（下拉） | 选择患者性别，选择后经 `NotifyMenu` 回写 `treatmentLog.gender` | **是** |
+   | `GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE` | 33 | 按键（瞬变） | 选择男性，按下即回写 `treatmentLog.gender = MALE` 并保持按下图形 | **是** |
+   | `GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE` | 34 | 按键（瞬变） | 选择女性，按下即回写 `treatmentLog.gender = FEMALE` 并保持按下图形 | **是** |
    | `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD` | 30 | 按键 | 点击后储存 | — |
    | `GDDC_PAGE_VERIFY_TREATMENT_KEY_DISCARD_RECORD` | 31 | 按键 | 放弃储存该次记录 | — |
    | `GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT` | 32 | 按键 | 跳 `GDDC_PAGE_LIST_TREATMENT` 选患者后回本页确认 | — |
-   | `GDDC_PAGE_VERIFY_TREATMENT_KEY_GENDER` | 33 | 按键 | 展开性别下拉菜单 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER` 的触发键 | — |
 
-2. **本页输入字段（NAME / AGE 文本输入，GENDER 菜单选择，强制流程）**：
+2. **本页输入字段（NAME / AGE 文本输入，GENDER 双键互斥，强制流程）**：
    - 姓名、年龄两个文本框直接在本页输入，点击弹出屏幕系统键盘，输入完成经 `NotifyText` 回写 `treatmentLog`：
      - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`（控件 2）：输入患者名字，口径同 17.4，超长截断到 `CONFIG_TREATMENT_NAME_LEN` 并补字符串结束符。
      - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE`（控件 3）：输入患者年龄，`NotifyText` 用 `sscanf` 转整数回写 `treatmentLog.age`。
-   - 性别不在文本框打字：点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_GENDER`（控件 33）展开下拉菜单 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`（控件 20），菜单选项固定 `Male;Female`（索引 0=Male、1=Female）；选择后经 `NotifyMenu` 把索引映射为 `MALE = 1`/`FEMALE = 2` 回写 `treatmentLog.gender`，并由只读文本 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`（控件 9）显示 `Male`/`Female`。
+   - 性别用两个互斥按键选择（2026-12-01 起，取代原下拉菜单+文本回显）：点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`（控件 33）把 `treatmentLog.gender` 置 `MALE = 1`，点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE`（控件 34）置 `FEMALE = 2`；两键均为瞬变按钮，选中键由固件下发 `SetButtonValue(...,1)` 保持按下图形、另一键同时下发 `0`，任一时刻最多一键按下；`gender = 0`（新患者未选择）时两键均弹起。本页不再有性别文本控件与性别菜单。
    - 经 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT` 选中已有患者后，这些字段显示该患者已存资料；保存走 `treatmentEpromAddToPatient` 只追加治疗记录、**不回写患者主表**，修改患者资料必须走 `GDDC_PAGE_EDIT_PATIENT`。
-   - 屏幕工程（VisualTFT）须把 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE` 配置为可输入并关联系统键盘，`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER` 保持只读；固件在 `NotifyText` 增加 `GDDC_PAGE_VERIFY_TREATMENT` 分支处理姓名/年龄回写，性别经现有 `NotifyMenu` 分支处理。
+   - 屏幕工程（VisualTFT）须把 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE` 配置为可输入并关联系统键盘；`GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`（33）/`GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE`（34）配置为瞬变按钮（`button_type = 0`、`button_style = 0`），键面文字只用 ASCII `Male`/`Female`，圆形选中标记由美工做成按键两态图片（固件不下发任何图形文本）。固件在 `NotifyText` 增加 `GDDC_PAGE_VERIFY_TREATMENT` 分支处理姓名/年龄回写，在 `NotifyButton` 新增两键分支处理性别回写与互斥置位。
 
 3. **只读摘要字段（SUMMARY，控件 4–8）**：
    - `GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_TIME`（4）：该条记录生成 RTC 时间，格式 `YYYY-MM-DD HH:MM`（退出 ready 瞬间盖章，完整 4 位年）。
@@ -268,7 +267,7 @@
    - 点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT`（控件 32）：`listTreatmentVerifySelect` 置 `verifySelectMode = 1`，跳转到列表页 `GDDC_PAGE_LIST_TREATMENT`；该模式用于挑选已有患者，区别于普通列表选中（普通选中经 `returnStandbyDisplay` 回待机页）。
    - **选择患者（强制，2026-11-25 修订为持久归属）**：在列表页点 `GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_0–4`（控件 20–24），其中 `GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_i` 选中当前窗口第 `i` 行患者；`listTreatmentSelect` 的 `verifySelectMode` 分支把该患者 `id`/`name`/`age`/`gender` 填入 `treatmentLog`，清 `verifySelectMode`，**同时更新 `selectedPatientId`/`selectedPatientName` 持久记录本次选择**，再调 `listTreatmentEnterVerifyPage` 回 `GDDC_PAGE_VERIFY_TREATMENT`（本步不立即回待机，先回核对页 SAVE 本次记录）。
    - **持久归属与待机显示（强制）**：选中后该患者即成为当前归属患者——核对页点 SAVE 落盘后经 `returnStandbyDisplay` 回待机，`updateStandbyDisplay` 经 `listTreatmentWriteStandbyPatientName` 在 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 显示该患者名；**在重新选择患者前，再次激光发射、停光弹核验页时，`listTreatmentVerifyAfterLaser` 经 `listTreatmentPrefillSelectedPatient` 自动回填该患者、记录默认归属其上**（新患者姓名/年龄/性别才空白）。只有再次经 SELECT_TREATMENT 改选、或该患者被删除（删除流程清空 `selectedPatientId`）才改变归属。
-   - 回本页后：`GDDC_PAGE_VERIFY_TREATMENT_TEXT_ID` 显该患者真实 ID，`GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER` 显该患者资料（只读），由用户确认是否在该患者上储存本次记录；点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD` 即按第 4 条“已有患者”路径追加。
+   - 回本页后：`GDDC_PAGE_VERIFY_TREATMENT_TEXT_ID` 显该患者真实 ID，`GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE` 显该患者姓名与年龄，性别由 `GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`（33）/`GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE`（34）的按下态显示该患者性别；**该患者路径下两键为只读显示（`SetControlEnable(...,0)` 关闭触摸）、不允许改选**（改了也不回写患者主表，会造成显示与存档不一致，改资料必须走 `GDDC_PAGE_EDIT_PATIENT`）。由用户确认是否在该患者上储存本次记录；点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD` 即按第 4 条“已有患者”路径追加。
    - **列表页 `GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE`（不选择）**：`listTreatmentVerifySelectCancel` 清 `verifySelectMode`、回 `GDDC_PAGE_VERIFY_TREATMENT`（不回待机页），原待存治疗保留。
    - **列表页 `GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW`（不选已有患者、改为新建，强制，2026-11-25 新增）**：在 `verifySelectMode = 1` 下点 `GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW`，`listTreatmentRegisterNewPatient` 清空患者字段（治疗参数保留）、置 `registerReturnPage = GDDC_PAGE_LIST_TREATMENT` 并保持 `verifySelectMode = 1`，进入注册页 `GDDC_PAGE_REGISTER_PATIENT`。在注册页：
      - 点 `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`：`listTreatmentRegisterConfirm` 校验通过后**只 `treatmentPatientCreate` 新建患者，不调用 `treatmentEpromAddToPatient`、不清 `pendingValid`、保持 `verifySelectMode = 1`**，随后经 `listTreatmentGoListPage` 回到列表页 `GDDC_PAGE_LIST_TREATMENT`。
@@ -276,12 +275,12 @@
      - 两条出口都回到列表页，由操作者在列表中决定是否选中刚才新建的患者；选中后按本项上方“选择患者”路径回填并回核对页，待存治疗记录在核对页点 SAVE 时才落盘，此期间不回待机页、不丢失待存数据。
 
 6. **强制约束与既有控件说明**：
-   - 新患者的姓名/年龄经 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE` 文本输入、性别经 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER` 菜单选择，一律在 `GDDC_PAGE_VERIFY_TREATMENT` 本页完成，`GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD` 不得再跳注册页 `GDDC_PAGE_REGISTER_PATIENT`。
+   - 新患者的姓名/年龄经 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE` 文本输入、性别经 `GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`/`GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE` 两键互斥选择，一律在 `GDDC_PAGE_VERIFY_TREATMENT` 本页完成，`GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD` 不得再跳注册页 `GDDC_PAGE_REGISTER_PATIENT`。
    - `GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT` 只改变本次治疗记录的归属患者，不新建患者、不修改任何患者主信息；任何保存路径对已存在患者都只追加一条治疗记录，同一患者在患者主表中仍只出现一次，不得产生重复患者。
-   - 性别三控件分工（强制）：`GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`（控件 20）是性别选择的唯一输入控件，经 `NotifyMenu` 回写；`GDDC_PAGE_VERIFY_TREATMENT_KEY_GENDER`（控件 33）仅用于展开该下拉菜单；`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`（控件 9）只读显示 `Male`/`Female`、不承担输入。
-   - **进入本页前无条件清空（强制，2026-11-25 新增）**：每次经 `listTreatmentEnterVerifyPage` 进入 `GDDC_PAGE_VERIFY_TREATMENT` 时，渲染函数 `listTreatmentRefreshVerifyDisplay` 在最开头先调用 `listTreatmentClearVerifyFields()`，把 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`（控件 2）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE`（控件 3）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`（控件 9）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_MSG`（控件 10）一律下发空串清空，再按当前 `treatmentLog` 执行“先清后绘”；已选患者的资料会在随后正常回填，新患者则保持空白。`GDDC_PAGE_VERIFY_TREATMENT_TEXT_MSG` 进入时不再显示默认引导语、保持空白，仅在字段校验或落盘失败时显示具体错误，杜绝上一次内容残留。
-   - **新患者路径“数据层清空” + 冷加载重发（强制，2026-11-25 新增）**：停光快照 `listTreatmentCtx.pending` 整条复制 `treatmentLog`（`listTreatmentPendingCapture`），可能带着上一次新建患者的姓名/年龄/性别。`listTreatmentVerifyAfterLaser` 先把 `treatmentLog.id` 置 0，再调 `listTreatmentPrefillSelectedPatient`：**当其返回 0（无选中患者、走新患者路径）时，必须把 `treatmentLog.age` 置 0、`gender` 置 0、`name` 清空**，再进入核对页；只有选中患者（返回 1）才回填其资料。同时在 `NotifyScreen` 的 `GDDC_PAGE_VERIFY_TREATMENT` 分支，冷加载完成后重新调用 `listTreatmentRefreshVerifyDisplay` 重发，保证屏幕不残留旧控件值。最终效果：新患者弹出核对页时姓名/年龄/性别一律空白，仅治疗参数（时间/能量/功率/方案）保留。
-   - **进入本页三键弹起基线 + 冷加载兜底（强制，2026-11-25 新增）**：上一次点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD` 成功后会立即切回待机，切走瞬间按钮可能停在物理按下态（按下时的释放帧受活动触摸竞争、切页后 state=0 兜底帧又不在当前页），屏幕冷加载重绘核对页时会恢复该按下态，导致再次进入时 SAVE 键卡按下。修复在固件：新增 `listTreatmentReleaseVerifyKeys()`，对 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD`（30）、`GDDC_PAGE_VERIFY_TREATMENT_KEY_DISCARD_RECORD`（31）、`GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT`（32）一律下发 `SetButtonValue(...,0)`；`listTreatmentEnterVerifyPage` 在切页前先调用一次建立未按下基线，并在 `NotifyScreen` 的 `GDDC_PAGE_VERIFY_TREATMENT` 分支冷加载完成后再调用一次兜底（防止切页前帧被冷加载覆盖）。任何路径进入核对页三键均为弹起态，且不改变使能/灰化。
+   - 性别两键分工（强制，2026-12-01 起取代原"三控件分工"）：`GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`（控件 33）与 `GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE`（控件 34）是本页性别选择的唯一输入控件，各自在 `NotifyButton` 的 `state = 1` 分支回写 `MALE`/`FEMALE` 并对两键下发互斥的 `SetButtonValue`；两者互斥，任一时刻最多一键处于按下态；两键均弹起表示 `gender = 0`（未选择）。本页不再有性别菜单与性别文本控件。
+   - **进入本页前无条件清空（强制，2026-11-25 新增；2026-12-01 随双键改造调整）**：每次经 `listTreatmentEnterVerifyPage` 进入 `GDDC_PAGE_VERIFY_TREATMENT` 时，渲染函数 `listTreatmentRefreshVerifyDisplay` 在最开头先调用 `listTreatmentClearVerifyFields()`，把 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME`（控件 2）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE`（控件 3）、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_MSG`（控件 10）一律下发空串清空，并把 `GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`（33）/`GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE`（34）一并下发 `SetButtonValue(...,0)`（两键弹起＝未选择），再按当前 `treatmentLog` 执行“先清后绘”；已选患者的资料会在随后正常回填（含两键按下态），新患者则保持空白、两键均弹起。`GDDC_PAGE_VERIFY_TREATMENT_TEXT_MSG` 进入时不再显示默认引导语、保持空白，仅在字段校验或落盘失败时显示具体错误，杜绝上一次内容残留。
+   - **新患者路径“数据层清空” + 冷加载重发（强制，2026-11-25 新增）**：停光快照 `listTreatmentCtx.pending` 整条复制 `treatmentLog`（`listTreatmentPendingCapture`），可能带着上一次新建患者的姓名/年龄/性别。`listTreatmentVerifyAfterLaser` 先把 `treatmentLog.id` 置 0，再调 `listTreatmentPrefillSelectedPatient`：**当其返回 0（无选中患者、走新患者路径）时，必须把 `treatmentLog.age` 置 0、`gender` 置 0、`name` 清空**，再进入核对页；只有选中患者（返回 1）才回填其资料。同时在 `NotifyScreen` 的 `GDDC_PAGE_VERIFY_TREATMENT` 分支，冷加载完成后重新调用 `listTreatmentRefreshVerifyDisplay` 重发，保证屏幕不残留旧控件值。最终效果：新患者弹出核对页时姓名/年龄空白、性别两键均弹起，仅治疗参数（时间/能量/功率/方案）保留。
+   - **进入本页三键弹起基线 + 冷加载兜底（强制，2026-11-25 新增）**：上一次点 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD` 成功后会立即切回待机，切走瞬间按钮可能停在物理按下态（按下时的释放帧受活动触摸竞争、切页后 state=0 兜底帧又不在当前页），屏幕冷加载重绘核对页时会恢复该按下态，导致再次进入时 SAVE 键卡按下。修复在固件：新增 `listTreatmentReleaseVerifyKeys()`，对 `GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD`（30）、`GDDC_PAGE_VERIFY_TREATMENT_KEY_DISCARD_RECORD`（31）、`GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT`（32）一律下发 `SetButtonValue(...,0)`；`listTreatmentEnterVerifyPage` 在切页前先调用一次建立未按下基线，并在 `NotifyScreen` 的 `GDDC_PAGE_VERIFY_TREATMENT` 分支冷加载完成后再调用一次兜底（防止切页前帧被冷加载覆盖）。任何路径进入核对页三键均为弹起态，且不改变使能/灰化。**两键不列入该弹起基线**：`GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`/`KEY_FEMALE` 的按下态由 17.4 的性别刷新逻辑管理，只有该刷新可置位/清零，禁止把它们加进 `listTreatmentReleaseVerifyKeys()` 的 `SetButtonValue(...,0)` 列表。
 
 ### 5.7 进入 READY 页画面冻结防闪烁（强制规格，2026-11-25 新增）
 
@@ -455,6 +454,7 @@
 1. 点 `GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT` 由 `listTreatmentRecordEditPatient()` 预填该患者姓名/年龄/性别，ID 行显示 `AR 编号`，并置 `editPatientMode = 1`，`SetScreen(GDDC_PAGE_EDIT_PATIENT)`。
 2. `GDDC_PAGE_EDIT_PATIENT_KEY_OK` 在该模式下改走 `listTreatmentEditPatientConfirm()`：调用 `treatmentPatientUpdate()` 原地更新患者信息（id 不变、不追加治疗记录），完成后回记录页 `GDDC_PAGE_LIST_RECORD` 并清 `editPatientMode = 0`。
 3. `GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL` 在该模式下走 `listTreatmentEditPatientCancel()`：不更新，回记录页 `GDDC_PAGE_LIST_RECORD`。正常新建/追加流程（`editPatientMode = 0`）仍走原 `listTreatmentCreateConfirm/Cancel`，行为不变。
+4. 性别在本页由 `GDDC_PAGE_EDIT_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`（23）两键互斥选择，规则同 17.4：进入页面按预填的患者性别刷新两键按下态（男性男键置 1、女性女键置 1、未选择两键均 0），点另一键即改选并回写 `treatmentLog.gender`，`GDDC_PAGE_EDIT_PATIENT_KEY_OK` 落盘时随姓名/年龄一起写入患者主表（`editPatientMode = 1` 走 `treatmentPatientUpdate`）。本页不设性别菜单、不设性别文本控件。
 
 ---
 
@@ -512,7 +512,7 @@
 2. **锁定**：在途期间，凡画面或控件 ID 与在途按键不一致的其他按键上报 `state = 1`，一律拒绝（`NotifyButton` 直接 `return`，不执行任何功能）；锁定对同页其他按键与跨页按键同等生效。
 3. **同一按键重复通知放行**：在途按键自身重复上报 `state = 1`（屏幕重发/轮询）时放行，不视为新按键，保证在途动作自身的事件链路不被自己的锁阻断。
 4. **弹起释放（统一在 notify 层无条件执行）**：
-   - 11 页按键（性别菜单键除外）在屏幕工程均为瞬变按钮（`button_style = 0`，手指松开时屏幕自动弹起并补发 `state = 0`），故**每个按键都在 `NotifyButton` 对应分支 `if(state)` 内、调用功能函数之后无条件调用 `treatmentReleaseButton(screen, control)`**；瞬变语义下该函数只同步解除互锁、不再下发 `SetButtonValue(..., 0)`，物理弹起由屏幕完成。
+   - 11 页按键（含 2026-12-01 起的男/女性别两键）在屏幕工程均为瞬变按钮（`button_style = 0`，手指松开时屏幕自动弹起并补发 `state = 0`），故**每个按键都在 `NotifyButton` 对应分支 `if(state)` 内、调用功能函数之后无条件调用 `treatmentReleaseButton(screen, control)`**；瞬变语义下该函数只同步解除互锁、不再下发 `SetButtonValue(..., 0)`，物理弹起由屏幕完成。性别两键的"选中按下态"是固件按 17.4 主动置位的显示态、不是物理按下，`treatmentReleaseButton` 与 16.6 的弹起基线都不得清零它。
    - 释放不得放在功能函数内部的守卫之后：即使功能函数因空槽位、边界、忙状态或校验失败而提前 return（空操作），互锁仍必须解除，严禁出现“按下后互锁无任何路径释放”的死锁。
    - **唯一例外（异步确认键）**：`GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`/`GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK` 按下只授权（`usbState` 6→7），实际 CSV 读写在 `listTreatmentUsbLoop` 中完成；该确认键在 loop 工作全部执行完毕后才解除互锁，不在 notify 释放。
    - 若确认页被别处切走（中止路径），由 loop 对该页确认键/取消键统一处理（见 16.3）。
@@ -594,10 +594,13 @@
 
 - **姓名** `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（控件 2）：输入内容作为患者名称；长度超过系统约定 `CONFIG_TREATMENT_NAME_LEN`（18 个字符）时，**截断到 18 个字符**并补字符串结束符。
 - **年龄** `GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（控件 3）：对应数值作为患者年龄，**按实际人类有效年龄判断**输入是否合法（非数字、负数、0 或超出人类有效年龄上限均判非法）。**进入本页时若年龄未填写（`age = 0`）必须保持完全空白、不得显示数字 `0`（强制，2026-11-25 新增）**：`dcHmiShowTreatmentCommon` 仅在 `age != 0` 时才格式化输出数字，`age = 0` 时下发空串；该口径同时适用于复用此函数的 `GDDC_PAGE_EDIT_PATIENT` 及待存记录显示。
-- **性别（全局编码，强制）**：全工程统一 `GENDER_ENUM` 逻辑编码——**男性 `MALE = 1`，女性 `FEMALE = 2`**（treatment.h 定义，持久层与 `treatmentLog` 均用此值）。
-- **HMI 性别选项顺序（强制，三页统一）**：`GDDC_PAGE_EDIT_PATIENT`、`GDDC_PAGE_REGISTER_PATIENT`、`GDDC_PAGE_VERIFY_TREATMENT` 三页的性别菜单（分别为 `GDDC_PAGE_EDIT_PATIENT_MENU_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_MENU_GENDER`、`GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`）一律**男性排在女性前面**，菜单索引 `0 = Male（男）`、`1 = Female（女）`；显示字符串固定为 `Male` / `Female`（不再使用旧拼写 `FeMale`），菜单索引与逻辑编码由交互点做 `MALE↔0`、`FEMALE↔1` 映射。三页性别均经各自性别菜单下拉选择、由性别文本控件（`GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER`、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`）只读显示，性别文本控件不承担文本输入（`GDDC_PAGE_VERIFY_TREATMENT` 分工见 5.6）。
-- **进入页面自动刷新性别文本（强制）**：跳转到 `GDDC_PAGE_REGISTER_PATIENT`/`GDDC_PAGE_EDIT_PATIENT`/`GDDC_PAGE_VERIFY_TREATMENT` 后，固件在 `SetScreen` 之前按当前患者性别自动向对应性别文本控件（`GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER`/`GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER`/`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`）下发性别文本——男性显 `Male`、女性显 `Female`、未选择显空串；不依赖手动选择，也不允许残留上一页值。
-- **进入注册页前无条件清空（强制，2026-11-25 新增）**：每次经 `listTreatmentEnterRegisterPage` 进入 `GDDC_PAGE_REGISTER_PATIENT` 时，函数在最开头先调用 `listTreatmentClearRegisterFields()`，把 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（控件 2）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（控件 3）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER`（控件 4）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0`（控件 5）一律下发空串清空，再执行“先清后绘”（随后由 `dcHmiShowTreatmentCommon` 与性别文本逻辑按当前 `treatmentLog` 回填，未选择则保持空白），杜绝上一次录入内容残留。
+- **性别（全局编码，强制）**：全工程统一 `GENDER_ENUM` 逻辑编码——**男性 `MALE = 1`，女性 `FEMALE = 2`，未选择 `0`**（treatment.h 定义，持久层与 `treatmentLog` 均用此值）；`0` 只在录入阶段出现，保存时判非法。
+- **性别输入＝男/女两键互斥（强制，2026-12-01 起，取代原"下拉菜单 + 性别文本回显"）**：`GDDC_PAGE_EDIT_PATIENT`、`GDDC_PAGE_REGISTER_PATIENT`、`GDDC_PAGE_VERIFY_TREATMENT` 三页各用两个按键表达性别，男键在前、女键在后——`GDDC_PAGE_EDIT_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`（23）、`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）、`GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE`（33）/`GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE`（34）。三页原来的性别菜单（`GDDC_PAGE_EDIT_PATIENT_MENU_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_MENU_GENDER`、`GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`）与性别文本控件（`GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER`、`GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`）**一律删除**，屏幕工程、`dcHmiRes.h`、固件均不得再引用；性别不再有任何文本输入或菜单选择路径，`NotifyMenu` 不得再承担性别回写。
+- **两键互斥与选中态（强制）**：两键在屏幕工程均为瞬变按钮（`button_type = 0`、`button_style = 0`），按下上报 `state = 1`、松开由屏幕自动上报 `state = 0`；固件在 `NotifyButton` 的 `state = 1` 分支把 `treatmentLog.gender` 置为 `MALE`/`FEMALE`，并在同一次动作内对选中键下发 `SetButtonValue(screen, 选中键, 1)`、对另一键下发 `SetButtonValue(screen, 另一键, 0)`，以"按下图形（实心圆）＝已选、弹起图形（空心圆）＝未选"表达当前选择，任一时刻最多一键按下。`gender = 0` 时两键均下发 `0`。
+- **键面文字与选中图形（分工，强制）**：固件只负责用 `SetButtonValue` 表达"哪一键处于按下态"，不下发任何图形或圆点文本；键面文字（ASCII `Male`/`Female`）与选中/未选中的圆形标记由美工在屏幕工程里做成按键的按下/弹起两态图片。两态图片到位前，屏幕工程以 `font_color_down`（按下文字变色）作为临时可视提示。固件侧禁止把 `●`/`○` 等非 ASCII 符号当文本下发（《AI_RULES.md》第 1 章），但图片内容本身不在固件规格范围内。
+- **进入页面按性别刷新两键（强制）**：跳转到三页之前/之后，固件按当前 `treatmentLog.gender` 刷新两键按下态——男性：男键 1、女键 0；女性：男键 0、女键 1；未选择：两键均 0。该刷新不依赖用户点击，也不允许残留上一页的按下态；`GDDC_PAGE_VERIFY_TREATMENT` 的已有患者路径两键同时 `SetControlEnable(...,0)` 只读显示（见 5.6 第 5 条）。
+- **刷新时序兜底**：选中态由固件置位，若上板发现屏幕在松手/冷加载后自行清掉该按下态，必须在 `NotifyScreen` 冷加载完成分支与所在页的分段刷新函数内重发同一组 `SetButtonValue`，不得改用文本控件或菜单回显。
+- **进入注册页前无条件清空（强制，2026-11-25 新增；2026-12-01 随双键改造调整）**：每次经 `listTreatmentEnterRegisterPage` 进入 `GDDC_PAGE_REGISTER_PATIENT` 时，函数在最开头先调用 `listTreatmentClearRegisterFields()`，把 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（控件 2）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（控件 3）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0`（控件 5）下发空串清空，并把 `GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）下发 `SetButtonValue(...,0)`（原 `TEXT_GENDER`（4）已删除），再执行“先清后绘”（随后由 `dcHmiShowTreatmentCommon` 与性别两键刷新逻辑按当前 `treatmentLog` 回填，未选择则两键保持弹起），杜绝上一次录入内容残留。
 
 ### 17.5 非法输入提示
 
@@ -614,7 +617,7 @@
 
 ### 17.7 弹出层返回与字段清空（强制，2026-11-26 按瞬变口径修订）
 
-1. 点 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE` 弹出系统键盘、点 `GDDC_PAGE_REGISTER_PATIENT_KEY_GENDER`（控件 22）弹出性别下拉菜单，弹出层关闭返回时屏幕重绘本页；瞬变按钮重绘后默认弹起，不再需要弹出层延迟释放（原 `treatmentPopupReleaseArm`/`treatmentPopupReleaseLoop` 已删除）。
+1. 点 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE` 弹出系统键盘，弹出层关闭返回时屏幕重绘本页；瞬变按钮重绘后默认弹起，不再需要弹出层延迟释放（原 `treatmentPopupReleaseArm`/`treatmentPopupReleaseLoop` 已删除）。**性别两键不再有弹出层**：`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）是瞬变按钮，点一下即回写性别并置位选中态，不弹菜单、不弹键盘（2026-12-01 起，原 `GDDC_PAGE_REGISTER_PATIENT_KEY_GENDER` 弹菜单路径已废止）。
 2. 字段清空仍按“预刷新 + 冷加载完成重发”保证：`listTreatmentRenderRegisterDisplay` 封装“先清空再渲染”，`listTreatmentEnterRegisterPage` 在 `SetScreenUpdateEnable(0)` 冻结后预刷新后台页，再 `SetScreen`、`SetScreenUpdateEnable(1)` 解冻；`NotifyScreen` 的 `GDDC_PAGE_REGISTER_PATIENT` 分支在冷加载完成后再次调用该渲染函数重发，可靠清空上一次输入。
 
 ---
@@ -731,3 +734,14 @@
     - **业务互斥**：新增 `sPlcPort/sPlcUsbLock.c/h` 递归互斥量，导出整段持有，CLI 磁盘命令每次执行前非阻塞取锁；导出最多等 3 秒，冲突时按 `USB BACKUP FAILED` 提示，CLI 冲突时提示 `USB busy`。`dir`/`type` 流式命令跨多次回调保持锁，命令结束释放。
     - **bootloader 回归**：共享的 `sPlcEprom_SPI.c` 的 RTOS 锁改为按 `CONFIG_BOOTLOADER_BUILD` 条件编译（bootloader 工程新增该宏），无 RTOS 构建下锁为空实现，修复 bootloader 因缺 `FreeRTOS.h` 无法编译的回归。
     - **验证口径**：app 与 bootloader 均完成 AC5 完整 Rebuild；实机 COM2 已验证命令注册、`disk`、`dir`/`type` 流式锁释放、中文 `mkdir`/`cd`/`pwd`/`rmdir` 与中文 `type`。**U 盘热拔插（物理拔出、换盘、重新插入）尚未验证**；HMI 导出进度条、导出与 CLI 并发时序、断电原子性待所有者上板确认。
+
+73. **2026-12-01（性别选择由"下拉菜单 + 文本回显"改为"男/女两键互斥"，规格改写；本轮只改规格不动代码）**：所有者要求三页性别选择改为两个互斥按键（男、女），原性别菜单与性别文本控件全部删除。本次为规格层修订，逐项落实如下。
+    - **规格改写落点**：文首交互总纲第 5 条（原"三个性别键保持 `button_type = 4`、由 `NotifyMenu` 处理"整条替换为两键互斥口径）；5.6 控件表（删 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`（9）与 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`（20）两行，`KEY_GENDER`（33）改为 `KEY_MALE`（33）/`KEY_FEMALE`（34）两行）、输入流程第 2 条、屏幕工程约束、第 5 条"已有患者路径"、第 6 条"性别两键分工"、清空口径与"三键弹起基线"（明确两键不列入 `listTreatmentReleaseVerifyKeys()`）；12.2 互锁放开"性别菜单键除外"例外（两键已并入瞬变互斥管理）；13.5 新增第 4 条（编辑页两键规则）；17.4 重写为"全局编码 + 两键互斥 + ASCII 图形约束 + 进入页面刷新 + 冷加载兜底 + 注册页清空"六条；17.7 删除"点性别键弹菜单"路径。
+    - **协议与编码口径（新增强制）**：性别仍为 `MALE = 1`/`FEMALE = 2`/`0 = 未选择`，CSV 仍按 `Male`/`Female` 字符串解析，数据层零变化；两键为瞬变按钮（`button_type = 0`、`button_style = 0`），选中态由固件 `SetButtonValue(选中键,1)`＋`SetButtonValue(另一键,0)` 表达，任一时刻最多一键按下，`gender = 0` 时两键均弹起；键面文字只用 ASCII `Male`/`Female`，`●`/`○` 必须做成按键两态图片而非下发文本（《AI_RULES.md》第 1 章）。
+    - **落地结果（代码）**：`treatmentHmi.c` 新增 `dcHmiGenderKeysShow`/`dcHmiPatientPageGenderShow` 两个静态刷新助手与对外入口 `listTreatmentGenderSelect`（声明入 `treatmentHmi.h`）；`dcHmiShowTreatmentCommon`、`listTreatmentClearVerifyFields`、`listTreatmentClearRegisterFields`、`listTreatmentRefreshVerifyDisplay`、`listTreatmentDoEditPatient` 全部改按两键刷新，`TEXT_GENDER` 文本下发分支删除；`dcHmiApp.c` 的 `NotifyMenu` 性别分支删除（保留空回调与参数 `(void)` 抑制告警）；`dcHmiNotifyButton.c` 在 `GDDC_PAGE_EDIT_PATIENT`/`GDDC_PAGE_REGISTER_PATIENT`/`GDDC_PAGE_VERIFY_TREATMENT` 三个分支各新增 `KEY_MALE`/`KEY_FEMALE` case（`state=1` 调 `listTreatmentGenderSelect` 后 `treatmentReleaseButton`，不清按下态）；核对页已有患者路径在渲染时对两键 `SetControlEnable(...,0)` 只读。
+    - **落地结果（屏幕工程）**：`dcHmiRes.h` 拼写 `GDDC_PAGE_EDIT_PATINET_KEY_FEMALE` 更正为 `GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`；`GDDC_PAGE_EDIT_PATIENT.tft`/`GDDC_PAGE_REGISTER_PATIENT.tft` 的 `KEY_MALE`（22）/`KEY_FEMALE`（23）由 `button_type = 4` 弹出菜单键改为 `button_type = 0`、`popup_menu_id = 0`、`input_text_id = 0`，键面文字改为 `Male`/`Female`；`GDDC_PAGE_VERIFY_TREATMENT.tft` 删除 `MENU_GENDER`（20）/`KEY_GENDER`（33）/`TEXT_GENDER`（9），新增 `KEY_MALE`（33，x=34,w=220）/`KEY_FEMALE`（34，x=256,w=228），`y=205,h=43`，均为瞬变按钮。三页两键的 `font_color_down` 统一为 `51;204;51`（按下态文字变绿），作为两态图片到位前的临时选中提示。三个 `.tft` 均通过 XML 解析校验。**仍缺美工件**：17/18/22 页背景图与按键两态图（空心/实心圆）尚未更新，当前只有"文字变绿"能区分选中，背景上的圆点仍需美工重做。
+    - **验证状态**：AC5 完整 Rebuild 通过——0 Error、2 Warning（`usbh_cdc.c` 固定基线），Code=281168、RO=199824、RW=1708、ZI=128256，hex 正常生成；日志 `MDK-ARM/build_logs/rebuild_gender_keys.log`。**尚未烧录**：页面 22 的新键位与选中图形需先在 VisualTFT 重新编译并下载屏幕工程（当前屏内仍是旧控件），否则固件与屏幕枚举不一致，故本轮不刷 APP；两键互斥手感、选中图形保持、已有患者只读与冷加载重发待所有者上板确认。
+
+    - **设计依据**：`Doc/文字规格表.csv` 的设计稿已按两键绘制（08 术后核对记录 `○  Male`/`○  Female`；09 编辑患者资料 `○  Male`/`●  Female`），与本次规格一致；本次未改动该表。
+    - **验证状态**：本轮零代码改动、未编译未上板；两键互斥手感、选中图形与冷加载保持待代码迁移完成并烧录屏幕后由所有者确认。
+

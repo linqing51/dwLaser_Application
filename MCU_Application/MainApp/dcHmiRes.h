@@ -228,7 +228,7 @@ extern "C" {
 #define GDDC_PAGE_EDIT_PATIENT_KEY_OK      20 //保存修改
 #define GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL  21 //取消
 #define GDDC_PAGE_EDIT_PATIENT_KEY_MALE  22 //性别按键-男
-#define GDDC_PAGE_EDIT_PATINET_KEY_FEMALE  23 //性别按键-女
+#define GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE  23 //性别按键-女
 //***************************************************************************
 #define GDDC_PAGE_REGISTER_PATIENT_TEXT_ID        1 //患者ID
 #define GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME      2 //患者姓名
@@ -269,13 +269,12 @@ extern "C" {
 #define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_OUT_TIME 6 //治疗摘要-输出时长
 #define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_POWER    7 //治疗摘要-功率
 #define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_SCHEME   8 //治疗摘要-方案
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER           9 //性别显示
 #define GDDC_PAGE_VERIFY_TREATMENT_TEXT_MSG              10 //本页英文引导/错误提示(默认引导语, 校验或落盘失败时显示错误)
-#define GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER           20 //性别下来菜单
 #define GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD       30 //保存记录
 #define GDDC_PAGE_VERIFY_TREATMENT_KEY_DISCARD_RECORD    31 //放弃本次记录
 #define GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT  32 //选择患者
-#define GDDC_PAGE_VERIFY_TREATMENT_KEY_GENDER            33 //性别选择菜单按键
+#define GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE              33 //性别按键-男
+#define GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE            34 //性别按键-女
 //***************************************************************************
 #define GDDC_PAGE_DISCARD_TREATMENT_TEXT_NAME   1 //名字与ID
 #define GDDC_PAGE_DISCARD_TREATMENT_TEXT_ENERGY 2 //能量时间功率
