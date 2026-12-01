@@ -1,0 +1,289 @@
+﻿界面,状态,文字,X,Y,字体,字号px,字间距,颜色
+06 治疗记录列表,01-Page-1,TREATMENT RECORDS · 10 / 10,32,28,Myriad Pro Regular,14,0,#BDB5FF
+06 治疗记录列表,01-Page-1,Ankita · AR 0002,32,54,Myriad Pro Regular,26,0,#F4F4F5
+06 治疗记录列表,01-Page-1,"10 Nov 2026, 18:00 · 262.7 J · 00:19 · 30 W · 1470 nm",48,118,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,144,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Delete Treatment Record,774.5,129,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,01-Page-1,"09 Nov 2026, 18:00 · 248.9 J · 00:18 · 30 W · 1470 nm",48,188,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,214,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Delete Treatment Record,774.5,199,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,01-Page-1,"08 Nov 2026, 18:00 · 235.1 J · 00:17 · 30 W · 1470 nm",48,258,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,284,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Delete Treatment Record,774.5,269,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,01-Page-1,"07 Nov 2026, 18:00 · 221.3 J · 00:16 · 30 W · 1470 nm",48,328,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,354,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Delete Treatment Record,774.5,339,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,01-Page-1,"06 Nov 2026, 18:00 · 207.5 J · 00:15 · 30 W · 1470 nm",48,398,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,424,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Delete Treatment Record,774.5,409,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,01-Page-1,Newest first · 5 records per page,32,486,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,01-Page-1,Close,51.5,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,01-Page-1,Edit Patient,148.5,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,01-Page-1,Previous,678,548,Myriad Pro Regular,18,0,#77777F
+06 治疗记录列表,01-Page-1,Page 1/2,796,549,Myriad Pro Regular,16,0,#F4F4F5
+06 治疗记录列表,01-Page-1,Next,923,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,02-Page-2,TREATMENT RECORDS · 10 / 10,32,28,Myriad Pro Regular,14,0,#BDB5FF
+06 治疗记录列表,02-Page-2,Ankita · AR 0002,32,54,Myriad Pro Regular,26,0,#F4F4F5
+06 治疗记录列表,02-Page-2,"05 Nov 2026, 18:00 · 193.7 J · 00:14 · 30 W · 1470 nm",48,118,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,144,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Delete Treatment Record,774.5,129,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,02-Page-2,"04 Nov 2026, 18:00 · 179.9 J · 00:13 · 30 W · 1470 nm",48,188,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,214,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Delete Treatment Record,774.5,199,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,02-Page-2,"03 Nov 2026, 18:00 · 166.1 J · 00:12 · 30 W · 1470 nm",48,258,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,284,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Delete Treatment Record,774.5,269,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,02-Page-2,"02 Nov 2026, 18:00 · 152.3 J · 00:11 · 30 W · 1470 nm",48,328,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,354,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Delete Treatment Record,774.5,339,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,02-Page-2,"01 Nov 2026, 18:00 · 138.5 J · 00:10 · 30 W · 1470 nm",48,398,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,424,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Delete Treatment Record,774.5,409,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,02-Page-2,Newest first · 5 records per page,32,486,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,02-Page-2,Close,51.5,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,02-Page-2,Edit Patient,148.5,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,02-Page-2,Previous,678,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,02-Page-2,Page 2/2,796,549,Myriad Pro Regular,16,0,#F4F4F5
+06 治疗记录列表,02-Page-2,Next,923,548,Myriad Pro Regular,18,0,#77777F
+06 治疗记录列表,03-Back-to-Review,TREATMENT RECORDS · 10 / 10,32,28,Myriad Pro Regular,14,0,#BDB5FF
+06 治疗记录列表,03-Back-to-Review,Ankita · AR 0002,32,54,Myriad Pro Regular,26,0,#F4F4F5
+06 治疗记录列表,03-Back-to-Review,"10 Nov 2026, 18:00 · 262.7 J · 00:19 · 30 W · 1470 nm",48,118,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,144,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Delete Treatment Record,774.5,129,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,03-Back-to-Review,"09 Nov 2026, 18:00 · 248.9 J · 00:18 · 30 W · 1470 nm",48,188,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,214,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Delete Treatment Record,774.5,199,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,03-Back-to-Review,"08 Nov 2026, 18:00 · 235.1 J · 00:17 · 30 W · 1470 nm",48,258,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,284,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Delete Treatment Record,774.5,269,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,03-Back-to-Review,"07 Nov 2026, 18:00 · 221.3 J · 00:16 · 30 W · 1470 nm",48,328,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,354,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Delete Treatment Record,774.5,339,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,03-Back-to-Review,"06 Nov 2026, 18:00 · 207.5 J · 00:15 · 30 W · 1470 nm",48,398,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,424,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Delete Treatment Record,774.5,409,Myriad Pro Regular,18,0,#F0B4A9
+06 治疗记录列表,03-Back-to-Review,Newest first · 5 records per page,32,486,Myriad Pro Regular,16,0,#C4C5CD
+06 治疗记录列表,03-Back-to-Review,Back to Review,52.5,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,03-Back-to-Review,Previous,678,548,Myriad Pro Regular,18,0,#77777F
+06 治疗记录列表,03-Back-to-Review,Page 1/2,796,549,Myriad Pro Regular,16,0,#F4F4F5
+06 治疗记录列表,03-Back-to-Review,Next,923,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,04-No-Records,TREATMENT RECORDS · 0 / 10,32,28,Myriad Pro Regular,14,0,#BDB5FF
+06 治疗记录列表,04-No-Records,Ankita · AR 0002,32,54,Myriad Pro Regular,26,0,#F4F4F5
+06 治疗记录列表,04-No-Records,No treatment records saved.,48,130,Myriad Pro Regular,18,0,#C4C5CD
+06 治疗记录列表,04-No-Records,Close,51.5,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,04-No-Records,Edit Patient,148.5,548,Myriad Pro Regular,18,0,#F4F4F5
+06 治疗记录列表,04-No-Records,Previous,678,548,Myriad Pro Regular,18,0,#77777F
+06 治疗记录列表,04-No-Records,Page 1/1,796,549,Myriad Pro Regular,16,0,#F4F4F5
+06 治疗记录列表,04-No-Records,Next,923,548,Myriad Pro Regular,18,0,#77777F
+07 删除治疗记录确认,01-Delete-Treatment-Record,TREATMENT RECORDS · 10 / 10,32,28,Myriad Pro Regular,14,0,#BDB5FF
+07 删除治疗记录确认,01-Delete-Treatment-Record,Ankita · AR 0002,32,54,Myriad Pro Regular,26,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,"10 Nov 2026, 18:00 · 262.7 J · 00:19 · 30 W · 1470 nm",48,118,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,144,Myriad Pro Regular,16,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete Treatment Record,774.5,129,Myriad Pro Regular,18,0,#F0B4A9
+07 删除治疗记录确认,01-Delete-Treatment-Record,"09 Nov 2026, 18:00 · 248.9 J · 00:18 · 30 W · 1470 nm",48,188,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,214,Myriad Pro Regular,16,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete Treatment Record,774.5,199,Myriad Pro Regular,18,0,#F0B4A9
+07 删除治疗记录确认,01-Delete-Treatment-Record,"08 Nov 2026, 18:00 · 235.1 J · 00:17 · 30 W · 1470 nm",48,258,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,284,Myriad Pro Regular,16,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete Treatment Record,774.5,269,Myriad Pro Regular,18,0,#F0B4A9
+07 删除治疗记录确认,01-Delete-Treatment-Record,"07 Nov 2026, 18:00 · 221.3 J · 00:16 · 30 W · 1470 nm",48,328,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,354,Myriad Pro Regular,16,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete Treatment Record,774.5,339,Myriad Pro Regular,18,0,#F0B4A9
+07 删除治疗记录确认,01-Delete-Treatment-Record,"06 Nov 2026, 18:00 · 207.5 J · 00:15 · 30 W · 1470 nm",48,398,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Phlebology 1 · Pulsed · On 600 / Off 700 ms,48,424,Myriad Pro Regular,16,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete Treatment Record,774.5,409,Myriad Pro Regular,18,0,#F0B4A9
+07 删除治疗记录确认,01-Delete-Treatment-Record,Newest first · 5 records per page,32,486,Myriad Pro Regular,16,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Close,51.5,548,Myriad Pro Regular,18,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,Edit Patient,148.5,548,Myriad Pro Regular,18,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,Previous,678,548,Myriad Pro Regular,18,0,#77777F
+07 删除治疗记录确认,01-Delete-Treatment-Record,Page 1/2,796,549,Myriad Pro Regular,16,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,Next,923,548,Myriad Pro Regular,18,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete Treatment Record?,210,168,Myriad Pro Regular,26,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete this treatment record from the device?,210,223,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Other records and patient details will be retained.,210,249,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Ankita · AR 0002,210,285,Myriad Pro Regular,18,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,"10 Nov 2026, 18:00 · 262.7 J · 00:19 · 30 W",210,313,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,This action cannot be undone.,210,347,Myriad Pro Regular,18,0,#C4C5CD
+07 删除治疗记录确认,01-Delete-Treatment-Record,Cancel,512.5,409,Myriad Pro Regular,18,0,#F4F4F5
+07 删除治疗记录确认,01-Delete-Treatment-Record,Delete Treatment Record,618.5,409,Myriad Pro Regular,18,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+08 术后核对记录,01-Patient-Selected,Review Treatment Record,32,52,Myriad Pro Regular,26,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,Ankita,48,124,Myriad Pro Regular,26,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,AR 0002 · 45 years · Female,48,166,Myriad Pro Regular,18,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,Verify the patient name and ID before saving.,48,204,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,Patient for this treatment record,32,260,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,Change Patient,857,261,Myriad Pro Regular,18,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,Treatment Summary,48,323,Myriad Pro Regular,20,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,"19 Nov 2026, 15:32",250,326,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,Energy,48,359,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,167.9 J,48,384,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,Output time,365,359,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,00:10,365,384,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,Power,682,359,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,34 W,682,384,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,01-Patient-Selected,Phlebology 1 · 1470 nm · Pulsed,48,433,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,01-Patient-Selected,Discard Record,51.5,548,Myriad Pro Regular,18,0,#F0B4A9
+08 术后核对记录,01-Patient-Selected,Save Record,860.5,548,Myriad Pro Regular,18,0,#F4F4F5
+08 术后核对记录,02-No-Patient-Selected,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+08 术后核对记录,02-No-Patient-Selected,Review Treatment Record,32,52,Myriad Pro Regular,26,0,#F4F4F5
+08 术后核对记录,02-No-Patient-Selected,Patient ID,32,104,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Patient name *,524,104,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,"Max. 18 characters, including spaces",722,104,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,AR 0011,48,143,Myriad Pro Regular,18,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Enter patient name,540,143,Myriad Pro Regular,18,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Gender   Optional,32,188,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Age   Optional,524,188,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,○  Male,48,225,Myriad Pro Regular,18,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,○  Female,288,225,Myriad Pro Regular,18,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Not specified,540,225,Myriad Pro Regular,18,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,"Enter patient details, or select an existing patient.",32,280,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Select Patient,863.5,281,Myriad Pro Regular,18,0,#F4F4F5
+08 术后核对记录,02-No-Patient-Selected,Treatment Summary,48,339,Myriad Pro Regular,20,0,#F4F4F5
+08 术后核对记录,02-No-Patient-Selected,"19 Nov 2026, 15:32",250,342,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Energy,48,375,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,167.9 J,48,400,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,02-No-Patient-Selected,Output time,365,375,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,00:10,365,400,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,02-No-Patient-Selected,Power,682,375,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,34 W,682,400,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,02-No-Patient-Selected,Phlebology 1 · 1470 nm · Pulsed,48,449,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Discard Record,51.5,548,Myriad Pro Regular,18,0,#F0B4A9
+08 术后核对记录,02-No-Patient-Selected,Save Record,860.5,548,Myriad Pro Regular,18,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+08 术后核对记录,03-Record-Limit,Review Treatment Record,32,52,Myriad Pro Regular,26,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,Ankita,48,124,Myriad Pro Regular,26,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,AR 0002 · 45 years · Female,48,166,Myriad Pro Regular,18,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,Verify the patient name and ID before saving.,48,204,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,Patient for this treatment record,32,260,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,Change Patient,857,261,Myriad Pro Regular,18,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,Treatment Summary,48,323,Myriad Pro Regular,20,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,"19 Nov 2026, 15:32",250,326,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,Energy,48,359,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,167.9 J,48,384,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,Output time,365,359,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,00:10,365,384,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,Power,682,359,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,34 W,682,384,Myriad Pro Regular,28,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,Phlebology 1 · 1470 nm · Pulsed,48,433,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,03-Record-Limit,10 records saved. Delete an old record in Manage Records before saving.,32,484,Myriad Pro Regular,16,0,#FFC078
+08 术后核对记录,03-Record-Limit,Discard Record,51.5,548,Myriad Pro Regular,18,0,#F0B4A9
+08 术后核对记录,03-Record-Limit,Manage Records,219.5,548,Myriad Pro Regular,18,0,#F4F4F5
+08 术后核对记录,03-Record-Limit,Save Record,860.5,548,Myriad Pro Regular,18,0,#77777F
+09 编辑患者资料,01-Edit-Patient,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+09 编辑患者资料,01-Edit-Patient,Edit Patient,32,52,Myriad Pro Regular,26,0,#F4F4F5
+09 编辑患者资料,01-Edit-Patient,Patient ID,32,103,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Patient name *,524,103,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,"Max. 18 characters, including spaces",722,103,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Gender   Optional,32,203,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Age   Optional,524,203,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,AR 0002,48,147,Myriad Pro Regular,18,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Ankita,540,147,Myriad Pro Regular,18,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,○  Male,48,247,Myriad Pro Regular,18,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,●  Female,288,247,Myriad Pro Regular,18,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,45,540,247,Myriad Pro Regular,18,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Patient Details,48,316,Myriad Pro Regular,18,0,#F4F4F5
+09 编辑患者资料,01-Edit-Patient,Update patient details on this device. Patient ID and treatment history will remain unchanged.,48,351,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Cancel,51.5,548,Myriad Pro Regular,18,0,#F4F4F5
+09 编辑患者资料,01-Edit-Patient,Save Changes,854.5,548,Myriad Pro Regular,18,0,#F4F4F5
+10 同名患者核对,01-Matching-Names,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+10 同名患者核对,01-Matching-Names,Patients with Matching Names,32,52,Myriad Pro Regular,26,0,#F4F4F5
+10 同名患者核对,01-Matching-Names,Verify the patient ID and details. A matching name does not confirm identity.,32,102,Myriad Pro Regular,18,0,#C4C5CD
+10 同名患者核对,01-Matching-Names,Ankita,48,164,Myriad Pro Regular,22,0,#F4F4F5
+10 同名患者核对,01-Matching-Names,AR 0002 · 45 years · Female,48,199,Myriad Pro Regular,16,0,#C4C5CD
+10 同名患者核对,01-Matching-Names,Use This Patient,831,183,Myriad Pro Regular,18,0,#F4F4F5
+10 同名患者核对,01-Matching-Names,Ankita,48,264,Myriad Pro Regular,22,0,#F4F4F5
+10 同名患者核对,01-Matching-Names,AR 0010 · 32 years · Female,48,299,Myriad Pro Regular,16,0,#C4C5CD
+10 同名患者核对,01-Matching-Names,Use This Patient,831,283,Myriad Pro Regular,18,0,#F4F4F5
+10 同名患者核对,01-Matching-Names,Back,54,548,Myriad Pro Regular,18,0,#F4F4F5
+10 同名患者核对,01-Matching-Names,Use as New Patient,818,548,Myriad Pro Regular,18,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+11 放弃本次记录确认,01-Discard-Record,Review Treatment Record,32,52,Myriad Pro Regular,26,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Ankita,48,124,Myriad Pro Regular,26,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,AR 0002 · 45 years · Female,48,166,Myriad Pro Regular,18,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,Verify the patient name and ID before saving.,48,204,Myriad Pro Regular,16,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,Patient for this treatment record,32,260,Myriad Pro Regular,16,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,Change Patient,857,261,Myriad Pro Regular,18,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Treatment Summary,48,323,Myriad Pro Regular,20,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,"19 Nov 2026, 15:32",250,326,Myriad Pro Regular,16,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,Energy,48,359,Myriad Pro Regular,16,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,167.9 J,48,384,Myriad Pro Regular,28,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Output time,365,359,Myriad Pro Regular,16,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,00:10,365,384,Myriad Pro Regular,28,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Power,682,359,Myriad Pro Regular,16,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,34 W,682,384,Myriad Pro Regular,28,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Phlebology 1 · 1470 nm · Pulsed,48,433,Myriad Pro Regular,16,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,Discard Record,51.5,548,Myriad Pro Regular,18,0,#F0B4A9
+11 放弃本次记录确认,01-Discard-Record,Save Record,860.5,548,Myriad Pro Regular,18,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Discard Treatment Record?,210,168,Myriad Pro Regular,26,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Ankita · AR 0002,210,222,Myriad Pro Regular,18,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,167.9 J · 00:10 · 34 W,210,250,Myriad Pro Regular,18,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,This unsaved treatment record will be discarded.,210,286,Myriad Pro Regular,18,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,Existing patient details and saved records will be retained.,210,312,Myriad Pro Regular,18,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,This action cannot be undone.,210,347,Myriad Pro Regular,18,0,#C4C5CD
+11 放弃本次记录确认,01-Discard-Record,Back to Review,508.5,409,Myriad Pro Regular,18,0,#F4F4F5
+11 放弃本次记录确认,01-Discard-Record,Discard Record,690.5,409,Myriad Pro Regular,18,0,#F4F4F5
+12 保存成功提示,01-Saved-Successfully,Saved Successfully,404,274,Myriad Pro Regular,26,0,#F4F4F5
+12 保存成功提示,01-Saved-Successfully,Treatment record saved on this device.,375,319,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+13 USB导出确认,01-Export-and-Clear,USB Transfer,32,52,Myriad Pro Regular,26,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,USB A connected,874,43,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Device Storage,48,112,Myriad Pro Regular,20,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,10 / 380 patients · 10 treatment records,48,142,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Export to USB,32,206,Myriad Pro Regular,20,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,"Export all saved patients and treatment records, then clear device storage.",32,236,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Export to USB,855,221,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,Import from USB,32,292,Myriad Pro Regular,20,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,Replace all device records with a USB backup.,32,322,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Import from USB,844,307,Myriad Pro Regular,18,0,#77777F
+13 USB导出确认,01-Export-and-Clear,No patient backup on this USB drive.,32,374,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Back,51,548,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,USB backups do not update automatically.,676,549,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Export Patient Backup?,210,168,Myriad Pro Regular,26,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,Export 10 patients and 10 saved treatment records to USB A?,210,223,Myriad Pro Regular,18,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,A patient backup will be created on this USB drive.,210,269,Myriad Pro Regular,18,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Device records will be cleared after a successful export.,210,305,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,"If export fails, device records will be retained.",210,339,Myriad Pro Regular,18,0,#C4C5CD
+13 USB导出确认,01-Export-and-Clear,Cancel,499.5,409,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,01-Export-and-Clear,Export and Clear Device,617,409,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+13 USB导出确认,02-Replace-USB-Backup,USB Transfer,32,52,Myriad Pro Regular,26,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,USB A connected,874,43,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Device Storage,48,112,Myriad Pro Regular,20,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,10 / 380 patients · 10 treatment records,48,142,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Export to USB,32,206,Myriad Pro Regular,20,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,"Export all saved patients and treatment records, then clear device storage.",32,236,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Export to USB,855,221,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,Import from USB,32,292,Myriad Pro Regular,20,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,Replace all device records with a USB backup.,32,322,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Import from USB,844,307,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,USB backup: 10 patients · 10 treatment records,32,374,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Back,51,548,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,USB backups do not update automatically.,676,549,Myriad Pro Regular,16,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Export Patient Backup?,210,168,Myriad Pro Regular,26,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,Export 10 patients and 10 saved treatment records to USB A?,210,223,Myriad Pro Regular,18,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,The existing backup on this USB drive will be replaced.,210,269,Myriad Pro Regular,18,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Device records will be cleared after a successful export.,210,305,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,"If export fails, device records will be retained.",210,339,Myriad Pro Regular,18,0,#C4C5CD
+13 USB导出确认,02-Replace-USB-Backup,Cancel,499.5,409,Myriad Pro Regular,18,0,#F4F4F5
+13 USB导出确认,02-Replace-USB-Backup,Export and Clear Device,617,409,Myriad Pro Regular,18,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,PATIENT INFO,32,25,Myriad Pro Regular,14,0,#BDB5FF
+14 USB导入确认,01-Replace-and-Import,USB Transfer,32,52,Myriad Pro Regular,26,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,USB B connected,874,43,Myriad Pro Regular,16,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,Device Storage,48,112,Myriad Pro Regular,20,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,10 / 380 patients · 10 treatment records,48,142,Myriad Pro Regular,16,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,Export to USB,32,206,Myriad Pro Regular,20,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,"Export all saved patients and treatment records, then clear device storage.",32,236,Myriad Pro Regular,16,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,Export to USB,855,221,Myriad Pro Regular,18,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,Import from USB,32,292,Myriad Pro Regular,20,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,Replace all device records with a USB backup.,32,322,Myriad Pro Regular,16,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,Import from USB,844,307,Myriad Pro Regular,18,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,USB backup: 2 patients · 2 treatment records,32,374,Myriad Pro Regular,16,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,Back,51,548,Myriad Pro Regular,18,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,USB backups do not update automatically.,676,549,Myriad Pro Regular,16,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,Replace Device Records?,210,168,Myriad Pro Regular,26,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,Replace all 10 patients and 10 treatment records on this device?,210,223,Myriad Pro Regular,18,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,USB B backup: 2 patients · 2 treatment records.,210,264,Myriad Pro Regular,18,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,Existing device records will be removed. Export them first if needed.,210,305,Myriad Pro Regular,18,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,This action cannot be undone.,210,339,Myriad Pro Regular,18,0,#C4C5CD
+14 USB导入确认,01-Replace-and-Import,Cancel,547.5,409,Myriad Pro Regular,18,0,#F4F4F5
+14 USB导入确认,01-Replace-and-Import,Replace and Import,657,409,Myriad Pro Regular,18,0,#F4F4F5

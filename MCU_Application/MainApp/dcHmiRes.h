@@ -224,21 +224,20 @@ extern "C" {
 #define GDDC_PAGE_EDIT_PATIENT_TEXT_ID     1 //患者ID
 #define GDDC_PAGE_EDIT_PATIENT_TEXT_NAME   2 //患者姓名
 #define GDDC_PAGE_EDIT_PATIENT_TEXT_AGE    3 //患者年龄
-#define GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER 4 //性别显示
-#define GDDC_PAGE_EDIT_PATIENT_MENU_GENDER 10 //性别下来菜单
+#define GDDC_PAGE_EDIT_PATIENT_TEXT_SUMMARY_0 4 //提示信息
 #define GDDC_PAGE_EDIT_PATIENT_KEY_OK      20 //保存修改
 #define GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL  21 //取消
-#define GDDC_PAGE_EDIT_PATIENT_KEY_GENDER  22 //性别选择菜单按键
+#define GDDC_PAGE_EDIT_PATIENT_KEY_MALE  22 //性别按键-男
+#define GDDC_PAGE_EDIT_PATINET_KEY_FEMALE  23 //性别按键-女
 //***************************************************************************
 #define GDDC_PAGE_REGISTER_PATIENT_TEXT_ID        1 //患者ID
 #define GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME      2 //患者姓名
 #define GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE       3 //患者年龄
-#define GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER    4 //性别显示
-#define GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0 5 //提示信息
-#define GDDC_PAGE_REGISTER_PATIENT_MENU_GENDER    10 //性别下来菜单
+#define GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0 4 //提示信息
 #define GDDC_PAGE_REGISTER_PATIENT_KEY_OK         20 //保存修改
 #define GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL     21 //取消
-#define GDDC_PAGE_REGISTER_PATIENT_KEY_GENDER     22 //性别选择菜单按键
+#define GDDC_PAGE_REGISTER_PATIENT_KEY_MALE           22 //性别按键-男
+#define GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE         23 //性别按键-女
 //***************************************************************************
 #define GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY     1 //患者数-治疗记录数
 #define GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB 2 //UDISK 信息
