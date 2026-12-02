@@ -18,7 +18,9 @@ extern "C" {
 #define CONFIG_MAX_SCHEME_NAME_SIZE 40 //方案名称长度
 #define CONFIG_FIXSTRING_BUF_SIZE   64 //固定长度字符穿
 // ***************************************************************************
-#define CONFIG_GDDC_UART_BAUDRATE 115200 //LCD通信波特率
+#define CONFIG_GDDC_UART_BAUDRATE 115200 //LCD通信波特率(仅作上电默认/兜底, 运行值存DM_HMI_BAUD_100)
+#define CONFIG_GDDC_UART_BAUDRATE_MIN 9600UL    //允许设置的最小波特率
+#define CONFIG_GDDC_UART_BAUDRATE_MAX 3000000UL //允许设置的最大波特率(USART1 APB2 84MHz 16倍过采样上限5.25M)
 // ***************************************************************************
 //定义逻辑激光通道使能编码
 #define LASER_CHANNEL_CH0 (1 << 0) //1470/1940/450

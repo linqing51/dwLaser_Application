@@ -107,6 +107,7 @@ extern USBH_HandleTypeDef hUsbHostFS;
 
 #define CONFIG_GDDC_UART                huart1 //GDDC串口
 #define CONFIG_GDDC_UART_INSTANCE       USART1 //GDDC串口中断
+#define CONFIG_GDDC_UART_IRQn           USART1_IRQn //GDDC串口NVIC中断号(运行期改波特率时用于屏蔽/恢复中断)
 #define CONFIG_GDDC_UART_TX_DMA_ENABLE  1 //P0: GDDC串口发送改用DMA, 消除逐字节阻塞
 #define CONFIG_GDDC_UART_TX_DMA_STREAM  DMA2_Stream7 //USART1 TX DMA
 #define CONFIG_GDDC_UART_TX_DMA_CHANNEL DMA_CHANNEL_4 //USART1 TX DMA通道

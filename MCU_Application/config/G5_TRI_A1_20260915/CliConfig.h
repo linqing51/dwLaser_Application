@@ -27,7 +27,8 @@
 #define CONFIG_CLI_HISTORY_DEPTH 8
 
 // Tab 命令补全表容量(通用命令 + 板级命令总数上限, 超出的命令不参与补全)
-#define CONFIG_CLI_CMD_TABLE_SIZE 32
+// 2026-12-02: 病历区(rec_*)与 sPLC 寄存器(reg_*)调试命令入库后总量超过 32, 提升到 64
+#define CONFIG_CLI_CMD_TABLE_SIZE 64
 
 // run-time-stats 统计时钟 port 函数(在 sPlcCli.c 实现)
 void vCliPortInitRunTimeStatsTimer(void);

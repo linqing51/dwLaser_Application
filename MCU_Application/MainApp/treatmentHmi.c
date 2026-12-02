@@ -1440,6 +1440,29 @@ uint8_t listTreatmentUsbBusy(void){//提示页/确认页显示中
   return (listTreatmentCtx.usbState != 0U) ? 1U : 0U;
 }
 
+//CLI 破坏性写命令的固件门控(不只是文档约束):
+// 0=允许; 1=治疗/记录核对流程进行中(READY 出光页、核对页、放弃页、删除确认页); 2=USB导入导出流程中
+// 仅在待机与管理类页面、且没有在途的核对/导出事务时才允许改病历区或寄存器
+uint8_t treatmentHmiDebugWriteBlock(void){
+  uint16_t page = NVRAM0[EM_DC_PAGE];
+
+  if((listTreatmentCtx.usbState != 0U) || (page == GDDC_PAGE_OPERATOR_USB)
+     || (page == GDDC_PAGE_OPERATOR_USB_SAVE) || (page == GDDC_PAGE_OPERATOR_USB_LOAD)){
+    return 2U;
+  }
+  switch(page){
+    case GDDC_PAGE_READY://准备页即处于可出光状态, 一律禁止写
+    case GDDC_PAGE_VERIFY_TREATMENT_NEW://核对页有未落盘的治疗记录
+    case GDDC_PAGE_VERIFY_TREATMENT_USER:
+    case GDDC_PAGE_DISCARD_TREATMENT:
+    case GDDC_PAGE_DELETE_TREATMENT://删除确认页有 pending 患者, 写会打乱其后确认动作
+    case GDDC_PAGE_DELETE_RECORD:
+      return 1U;
+    default:
+      return 0U;
+  }
+}
+
 static uint16_t listTreatmentUsbPageOf(uint16_t state){//确认页状态(6/7/8)对应页面ID, 用于判断页面是否被别处切走
   (void)state;
   //按操作类型返回拆分后的确认页: 导入LOAD, 导出SAVE

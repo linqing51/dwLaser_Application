@@ -1,0 +1,164 @@
+# CLI 调试命令：病历区、sPLC 寄存器与 HMI 串口（G5_TRI_A1_20260915）
+
+> 适用范围：唯一活跃工程 `MCU_Application/targetBoard_G5_TRI_A1_20260915`。
+> 实现位置：`MCU_Application/sPlcPort/sPlcCli.c`（产品级命令，经 `CliProductInit` 注册）。
+> 调试串口：USART3，固定 115200 8N1，VT100 终端；命令名支持 Tab 补全（`CliConfig.h` 补全表已由 32 提升到 64）。
+> 与 HMI 串口（USART1）相互独立：因此即使把 HMI 波特率设错、屏幕链路失联，仍可从调试串口用 `hmi_baud default confirm` 改回。
+
+## 1. 命令总览
+
+| 命令 | 参数 | 性质 | 用途 |
+| --- | --- | --- | --- |
+| `rec_stat` | 无 | 只读 | 患者数/记录数、区块范围与字节、空闲与已用百分比、DM 计数、行尺寸 |
+| `rec_list` | `[start] [count]` | 只读 | 按表内索引列患者（默认 0 10，单次 count ≤ 32） |
+| `rec_pat` | `<id>` | 只读 | 单个患者资料 + 其全部治疗记录（最多显示 20 条） |
+| `rec_show` | `<index>` | 只读 | 单条治疗记录全字段解码 |
+| `rec_check` | 无 | 只读 | 一致性扫描：行数 vs DM 计数、行有效性（PASS/FAIL） |
+| `rec_del_pat` | `<id> confirm` | **破坏性写** | 删除患者并级联删除其全部记录 |
+| `rec_del_rec` | `<index> confirm` | **破坏性写** | 按索引删除单条记录（墓碑 + 安全压缩） |
+| `rec_demo` | `<recMin> <recMax> confirm` | **破坏性写** | 追加虚拟病历直到写满，用于容量/压力验证 |
+| `reg_map` | 无 | 只读 | sPLC 字寄存器分区表（起止字地址与字数） |
+| `reg_get` | `<word_addr>` | 只读 | 读 1 个字寄存器（十进制 + 十六进制 + 分区名） |
+| `reg_dump` | `<start> [count]` | 只读 | 连续字寄存器十六进制转储（默认 16 字，单次 ≤ 64 字，每行 8 字） |
+| `reg_set` | `<word_addr> <value> confirm` | **写** | 写 1 个字寄存器（value 支持 `0x` 前缀） |
+| `reg_bit` | `<bit_addr>` | 只读 | 读 1 个线圈位 |
+| `reg_bit_set` | `<bit_addr> <0\|1\|t> confirm` | **写** | 线圈位复位 / 置位 / 翻转 |
+| `hmi_baud` | `[<rate>\|default] confirm` | 只读 / **写** | 查看或运行期修改 HMI 串口（USART1）波特率并落盘 NVRAM |
+
+所有写类命令都要求末位参数严格等于 `confirm`（不接受前缀缩写），缺少该令牌时只提示用法、不执行任何写入。
+
+## 2. sPLC 寄存器模型
+
+- `NVRAM0[]` 为 16 位字阵列，`CONFIG_NVRAM_SIZE` 为总字数；字地址按 `MR → DM → R → EM → T → T_ENA → TD → X → Y → SPREG → SPCOIL → TMP` 连续排布，分区边界由 `config/G5_TRI_A1_20260915/sPlcConfig.h` 的 `*_START/*_END` 定义。
+- 保持语义：`MR`（保持线圈）、`DM`（保持数据寄存器）随掉电保存；`R/EM/T/TD/X/Y/SPREG/SPCOIL/TMP` 为运行区。
+- 位地址 = 字地址 × 16 + 位号，读写走 `LD / SSET / RRES / FLIP`，与梯形图指令语义一致。
+- 病历计数镜像在 DM：`DM_TREATMENT_NUM`（记录数）、`DM_TREATMENT_PATIENT_NUM`（患者数）、`DM_TREATMENT_NEXT_ID`（编号高水位），`rec_stat` / `rec_check` 会与实时表计数对照。
+
+常用地址（G5 板，字地址）：
+
+| 符号 | 地址 | 说明 |
+| --- | --- | --- |
+| `DM_START` | 32 | DM 起始 |
+| `DM_TREATMENT_NUM` | 43 | EPROM 已存治疗记录总数 |
+| `DM_TREATMENT_PATIENT_NUM` | 46 | EPROM 已存患者数 |
+| `DM_TREATMENT_NEXT_ID` | 47 | 患者编号高水位 |
+| `DM_HMI_BAUD_100` | 48 | HMI 串口波特率 / 100（1152 = 115200，0 = 用板级默认） |
+| `R_START` | 96 | 非保持线圈起始（位地址 1536 起） |
+
+## 3. 病历区命令用法
+
+### 3.1 概览
+
+```
+rec_stat
+```
+
+输出字段含义：
+
+- `block`：病历区块在 EPROM 的起止地址与总字节 `CONFIG_EPROM_TREATMENT_SIZE`；
+- `tables`：`treatmentGetPatientCount()` / `treatmentGetRecordCount()` 实时值；
+- `DM`：开机扫描重建后落在 DM 的计数镜像，用于发现“表已变、DM 未同步”；
+- `space`：`treatmentGetFreeBytes()`（两表之间空隙）与已用百分比，与列表页容量进度条同一口径；
+- `limits`：全记录时的条数上限、患者物理槽上限、PVD 写入门控状态；
+- `rows`：患者行 24B、记录行 28B。
+
+### 3.2 浏览
+
+```
+rec_list            // 前 10 位患者
+rec_list 20 30      // 从索引 20 起列 30 位
+rec_pat 2           // AR 0002 资料 + 全部记录
+rec_show 5          // 索引 5 的记录全字段
+```
+
+`rec_pat` 输出示例：
+
+```
+PATIENT idx=0 AR 0002 F age=45 name=Ankita records=3
+  #   0 rtc=2026-12-02 21:03:11 power=34W E=167.9J T=10s pulse=MP
+```
+
+`rec_show` 额外解码 `wave`（波长）、`protocol`（协议）、`pulse`（CW/MP）、`schemeIndex`、`posWidth/negWidth`、`magic`（COMMIT/PENDING/TOMB/BLANK）与 `recSeq`。
+
+### 3.3 一致性检查
+
+```
+rec_check
+```
+
+逐行扫描患者表与记录表，检查：
+
+- 扫描行数是否等于 API 计数、是否等于 DM 镜像；
+- 患者行：id 非 0 且 ≤ 32767、性别为 1/2、年龄 ≤ 150、姓名含结束符；
+- 记录行：状态机为 `COMMIT`、外键非 0/0xFFFF、波长 1..9、协议 0..9。
+
+任一项不满足输出 `RESULT : FAIL`，并在前两行给出 `bad=` 计数。该命令纯只读，可用于产线抽检与故障取证。
+
+### 3.4 写操作
+
+```
+rec_del_pat 12 confirm     // 删除 AR 0012 及其全部记录
+rec_del_rec 3 confirm      // 删除索引 3 的记录
+rec_demo 5 20 confirm      // 每位患者 5..20 条，追加直到写满
+```
+
+- `rec_demo` 等价于诊断页“虚拟病历填充”，但由 CLI 触发、不清空既有数据；写满后返回新增患者数、记录数与该时刻空闲字节。
+- 删除立即落盘（墓碑 + 压缩），不可撤销；删除患者会级联删除记录。
+- **固件门控（不只靠本约束）**：所有写类命令执行前统一调用 `treatmentHmiDebugWriteBlock()`，由固件判定当前是否允许写：
+
+| 当前状态 | 结果 |
+| --- | --- |
+| 待机页、病历列表/记录/编辑页、方案/选项/信息/诊断页等 | 放行 |
+| READY（可出光）、核对页 `VERIFY_TREATMENT_NEW/USER`、放弃页、删除确认页 | 拒绝，提示 `treatment/verify flow in progress` |
+| USB 操作页或导入导出流程在途 | 拒绝，提示 `USB import/export in progress` |
+
+- 被拒绝时会打印 `page=<当前页ID>`，改回待机页即可重试；`eprom_clear`、`eprom_test`、`bkram_clear`、`reg_set`、`reg_bit_set`、`hmi_baud` 同样受此门控。
+
+## 4. 寄存器命令用法
+
+```
+reg_map                 // 分区表
+reg_get 43              // 读 DM_TREATMENT_NUM
+reg_dump 32 16          // 从 DM_START 起看 16 个字
+reg_set 43 0 confirm    // 写 DM_TREATMENT_NUM(仅调试, 不同步表结构)
+reg_bit 1536            // 读 R_START 第 0 位
+reg_bit_set 1536 1 confirm
+```
+
+注意事项：
+
+- `reg_set` 只改 RAM 中的 `NVRAM0`，保持区（MR/DM）由 sPLC 既有保存机制在后续周期写回 EPROM；不要用它修改与表结构强相关的计数（`DM_TREATMENT_*`），否则会与真实表计数不一致（`rec_check` 会报 FAIL）。
+- `reg_bit_set` 可直接改变输出/使能类线圈，属高风险操作，务必确认位地址含义后再执行。
+- 位地址越界、字地址越界都会被拒绝并提示合法范围。
+
+## 5. HMI 串口波特率命令
+
+```
+hmi_baud                        // 查看 current / stored / default 与允许范围
+hmi_baud 921600 confirm         // 改到 921600(立即重配 USART1 并写 NVRAM)
+hmi_baud default confirm        // 回到板级默认 CONFIG_GDDC_UART_BAUDRATE(115200)
+```
+
+规则：
+
+- 允许范围 `CONFIG_GDDC_UART_BAUDRATE_MIN`(9600) ~ `CONFIG_GDDC_UART_BAUDRATE_MAX`(3000000)，且必须是 100 的整数倍（存储单位 100baud，保证落盘回读完全一致）。
+- 运行值存 DM 区 `DM_HMI_BAUD_100`（`DM_START + 16`，即字地址 48，单位 100baud，1152 = 115200）；写命令成功后立即整片落盘并更新 CRC，下次上电即按新值初始化，无需改 `usart.c` 或重新编译。
+- 值为 0、越界或 EPROM CRC 校验失败时，上电回落板级默认值，不会出现"设错后再也起不来"的状态。
+- **触摸屏侧串口参数必须同步改成同一波特率**，否则 HMI 链路中断；屏幕侧改完再执行本命令，或先执行本命令再改屏幕，二者之间会短暂失联。
+- 重配失败（`HAL_UART_Init` 返回错误）会自动回滚到改前值并返回失败提示，不会把链路留在无效状态。
+- 重配会先排空发送缓冲再切换（最多等 `CONFIG_GDDC_UART_TX_WAIT_MS`），超时未发完的残留数据被丢弃，屏幕侧可能收到一帧不完整命令，属正常代价；不要在治疗过程中改。
+- 调试串口是独立 USART3，不受影响，可随时用 `hmi_baud default confirm` 救回。
+
+## 6. 编译与验证
+
+- AC5 完整 Rebuild：0 Error、2 Warning（`usbh_cdc.c` #225-D 固定基线，自编代码零警告）。
+- 本次新增后尺寸：Code=290564、RO=202496、RW=1712、ZI=128384（含 `cmdNames` 补全表 32→64 的 ZI 增量、波特率运行期重配代码与写命令门控）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/cli_writegate2_*.log`。
+- 编译级验证完成；命令实际收发、输出可读性、写操作副作用须由所有者在实机 CLI 上确认。
+
+## 7. 变更记录
+
+| 日期 | 内容 |
+| --- | --- |
+| 2026-12-02 | 新增 `rec_*` 8 条病历区调试命令、`reg_*` 6 条 sPLC 寄存器调试命令；CLI Tab 补全表容量 32→64 |
+| 2026-12-02 | 新增 `hmi_baud`：HMI 串口（USART1）波特率运行期可配并落盘 `DM_HMI_BAUD_100`，不再由 CubeMX 生成的 `usart.c` 固定值锁死 |
+| 2026-12-02 | 全部写类命令加固件门控 `treatmentHmiDebugWriteBlock()`：治疗/核对/删除确认流程与 USB 导入导出期间拒绝执行，仅待机与管理页放行 |

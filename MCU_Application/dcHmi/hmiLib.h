@@ -23,6 +23,9 @@ extern void hmiProcessResetRequest(void);//主循环消费复位请求
 extern uint32_t hmiUartGetTxDropCount(void);//发送环形缓冲满丢弃计数
 extern uint32_t hmiUartGetTxErrorCount(void);//GDDC发送DMA错误计数
 extern void hmiUartClearTxStats(void);//清零上述发送统计
+extern uint32_t hmiUartGetBaud(void);//当前生效的HMI串口波特率
+extern uint32_t hmiUartStoredBaud(void);//上电将采用的波特率(DM存值优先, 非法回落板级默认)
+extern uint8_t hmiUartSetBaud(uint32_t baud);//运行期设置并落盘: 0成功 1参数非法 2重配失败已回滚
 // ***************************************************************************
 #ifdef __cplusplus
 }
