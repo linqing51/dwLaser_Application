@@ -1,0 +1,110 @@
+﻿# ----------------------------------------------------------------------------
+# build.ps1 - 活跃工程构建入口（增量/全量），自动规避 C3904U 伪失败
+# 用法:
+#   tools\build.ps1              # 增量构建(只编改动文件, 秒级), 日常迭代用
+#   tools\build.ps1 -Mode Full   # 全量 Rebuild + 出 hex, 交付前用
+#   tools\build.ps1 -Mode Full -Retry 3
+# 说明:
+#   - UV4 路径按 环境变量 KEIL_UV4 -> PATH -> 注册表 -> 常见安装目录 探测, 不写死机器路径;
+#   - 必须用 -WorkingDirectory 指向 MDK-ARM, 否则 AC5 会报 C3904U(找不到 .i 临时文件);
+#   - 偶发 C3904U 自动重试(默认 2 次), 重试仍失败才算失败;
+#   - 退出码: 0=0 Error, 1=有 Error 或构建失败。
+# ----------------------------------------------------------------------------
+param(
+  [ValidateSet('Inc', 'Full')][string]$Mode = 'Inc',
+  [string]$Project,
+  [int]$Retry = 2,
+  [string]$Uv4
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$boardDir = Join-Path $repoRoot 'MCU_Application\targetBoard_G5_TRI_A1_20260915'
+$mdkDir = Join-Path $boardDir 'MDK-ARM'
+
+if (-not $Project) {
+  $Project = Join-Path $mdkDir 'targetBoard_G5_TRI_A1_20260915.uvprojx'
+}
+if (-not (Test-Path -LiteralPath $Project)) {
+  Write-Error "build: project not found -> $Project"
+  exit 1
+}
+
+function Find-Uv4 {
+  param([string]$Hint)
+  if ($Hint) {
+    if (Test-Path -LiteralPath $Hint) { return $Hint }
+    Write-Error "build: -Uv4 not found -> $Hint"
+    exit 1
+  }
+  if ($env:KEIL_UV4 -and (Test-Path -LiteralPath $env:KEIL_UV4)) { return $env:KEIL_UV4 }
+  $cmd = Get-Command UV4.exe -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  foreach ($base in @('HKLM:\SOFTWARE\Keil\Products\MDK', 'HKLM:\SOFTWARE\WOW6432Node\Keil\Products\MDK')) {
+    try {
+      $p = (Get-ItemProperty -LiteralPath $base -ErrorAction Stop).Path
+      if ($p) {
+        $cand = Join-Path $p 'UV4\UV4.exe'
+        if (Test-Path -LiteralPath $cand) { return $cand }
+      }
+    } catch { }
+  }
+  foreach ($cand in @('C:\Keil_v5\UV4\UV4.exe', 'C:\Keil\UV4\UV4.exe', 'D:\Keil_v5\UV4\UV4.exe')) {
+    if (Test-Path -LiteralPath $cand) { return $cand }
+  }
+  Write-Error 'build: UV4.exe not found. Set $env:KEIL_UV4 or pass -Uv4 <path>.'
+  exit 1
+}
+
+$uv4Exe = Find-Uv4 -Hint $Uv4
+$logDir = Join-Path $mdkDir 'build_logs'
+if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
+
+# -r=全量 Rebuild, -b=增量 Build
+$argBuild = if ($Mode -eq 'Full') { '-r' } else { '-b' }
+$attempt = 0
+$log = $null
+$ok = $false
+
+while ($attempt -le $Retry) {
+  $attempt++
+  $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+  $log = Join-Path $logDir ('build_{0}_{1}.log' -f $Mode.ToLower(), $stamp)
+  $proc = Start-Process -FilePath $uv4Exe -WorkingDirectory $mdkDir `
+    -ArgumentList @($argBuild, $Project, '-j0', '-o', $log) -Wait -PassThru
+  $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { '' }
+
+  if ($text -match 'C3904U') {
+    Write-Host ("build: transient C3904U on attempt {0}, retrying..." -f $attempt) -ForegroundColor Yellow
+    Start-Sleep -Milliseconds 800
+    continue
+  }
+  $ok = $true
+  break
+}
+
+$text = if ($log -and (Test-Path -LiteralPath $log)) { Get-Content -LiteralPath $log -Raw } else { '' }
+if (-not $ok) {
+  Write-Host ("build: FAILED after {0} attempts (C3904U not cleared). log={1}" -f $attempt, $log) -ForegroundColor Red
+  exit 1
+}
+
+$summary = ($text -split "`r?`n" | Where-Object { $_ -match 'Error\(s\),' } | Select-Object -Last 1)
+$sizeLine = ($text -split "`r?`n" | Where-Object { $_ -match 'Program Size:' } | Select-Object -Last 1)
+$errors = @($text -split "`r?`n" | Where-Object { $_ -match ':\s*error:\s*#' })
+
+Write-Host ("build: mode={0} uv4={1}" -f $Mode, $uv4Exe)
+if ($sizeLine) { Write-Host ("build: {0}" -f $sizeLine.Trim()) }
+if ($summary) { Write-Host ("build: {0}" -f $summary.Trim()) } else { Write-Host 'build: no summary line found' -ForegroundColor Yellow }
+if ($errors.Count -gt 0) {
+  Write-Host 'build: errors:' -ForegroundColor Red
+  $errors | Select-Object -First 20 | ForEach-Object { Write-Host ("  {0}" -f $_.Trim()) -ForegroundColor Red }
+}
+Write-Host ("build: log={0}" -f $log)
+
+if ($errors.Count -gt 0 -or $text -match '\b1 Error|Error\(s\)') {
+  if ($text -match '(\d+) Error\(s\)') {
+    if ([int]$Matches[1] -gt 0) { exit 1 }
+  } elseif ($errors.Count -gt 0) { exit 1 }
+}
+exit 0

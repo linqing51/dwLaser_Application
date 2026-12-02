@@ -1,0 +1,100 @@
+# AI 速查卡（事实索引，不是规则）
+
+> 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
+> 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
+> 维护：本文件每条事实都必须在改动后同步回写，并更新“核对日期”。发现过期立即修正，不要让这里变成第二个过期规格。
+> 核对日期：2026-12-02（对应提交 `ec8a545f`）
+
+## 1. 仓库与构建
+
+| 项 | 值 |
+| --- | --- |
+| 主线 | `master`（`run_treatment` 已冻结，tag `frozen/run_treatment`） |
+| 唯一活跃工程 | `MCU_Application/targetBoard_G5_TRI_A1_20260915` |
+| 工程文件 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/targetBoard_G5_TRI_A1_20260915.uvprojx` |
+| Keil | `C:\Keil_v5\UV4\UV4.exe`（AC5） |
+| 构建日志 | 同目录 `build_logs/`，每次构建一个新文件 |
+| 版本头 | `MCU_Application/config/version_generated.h`（git-ignored，Before Build 由 `config/gen_version.py` 生成） |
+| 基线 | 0 Error / 2 Warning（`usbh_cdc.c` #225-D 固定基线），`Code=290636 / RO=202496 / RW=1712 / ZI=128384` |
+| 端口 | 调试 USART3 115200 8N1；HMI USART1，波特率运行期可配 |
+
+构建命令（必须带 `-WorkingDirectory`，否则报 C3904U）：
+
+```powershell
+# 迭代：只编改动文件（秒级）
+tools\build.ps1 -Mode Inc
+# 交付：全量 Rebuild + 出 hex + 尺寸
+tools\build.ps1 -Mode Full
+```
+
+## 2. HMI 页面 ID（`MainApp/dcHmiRes.h`）
+
+`0` START｜`6` PASSCODE｜`8`~`12` STANDBY（按激光配置，TRI_1470_980_635 = `11`）｜`13` LIST_TREATMENT｜`14` DELETE_TREATMENT｜`15` LIST_RECORD｜`16` DELETE_RECORD｜`17` EDIT_PATIENT｜`18` REGISTER_PATIENT｜`19` OPERATOR_USB｜`20` USB_SAVE｜`21` USB_LOAD｜`22` VERIFY_TREATMENT_NEW｜`23` VERIFY_TREATMENT_USER｜`24` DISCARD_TREATMENT｜`25` READY｜`26` OPTION｜`27`~`29` SCHEME_*｜`30` INFORMATION｜`31`~`33` DIAGNOSIS_*｜`34` RENAME｜`35` RESTORE｜`36` WEAR_SAFETY｜`37` POWEROFF_CONFIRM
+
+- 当前页存在 `NVRAM0[EM_DC_PAGE]`；判断“现在在哪一页”读它，别自己维护状态变量。
+- 核对页双页模型：`22` 未选患者（本页建患者并存记录）、`23` 已选患者（只读展示，记录归其名下）。
+
+## 3. 关键控件 ID
+
+- 列表页 `13`：`1`~`5` 姓名｜`6`~`10` 编号｜`11`~`15` 记录数｜`17` 搜索｜`18` 页号｜`20`~`24` 选择患者｜`25`~`29` 删除｜`31`~`35` 编辑记录｜`36` 上页｜`37` 下页｜`38` 关闭｜`39` 新建｜`40` USB｜`50` 容量进度条（0–100）｜`99` 调试
+- 核对页 `22`：`1` 编号｜`2` 姓名｜`3` 年龄｜`4` 日期｜`5` 能量｜`6` 输出时长｜`7` 功率｜`8` 方案｜`10` MSG｜`20` 保存｜`21` 放弃｜`22` 选择治疗｜`23` 男｜`24` 女
+- 核对页 `23`：`1` 姓名｜`2` 编号-年龄-性别｜`3` 日期｜`4` 能量｜`5` 输出时长｜`6` 功率｜`7` 方案｜`8` MSG｜`20` 保存｜`21` 放弃｜`22` 选择治疗｜`23` 管理病历
+
+## 4. 病历数据模型
+
+- 单一区块 `CONFIG_EPROM_TREATMENT_SIZE`（G5 浮动占满 EPROM 剩余空间）：患者表自低端向上、记录表自高端向下，`treatmentGetFreeBytes()` 返回两者之间的空隙。
+- 行状态机 `magic`：`0xFF` BLANK｜`0x33` PENDING｜`0x5A` COMMIT｜`0xA5` TOMB；断电由 magic 判定半行，保证原子提交。
+- 限制：编号 `1..32767`（`PATIENT_ID_LIMIT`）｜年龄 `1..150`（`PATIENT_AGE_LIMIT`）｜姓名 ≤18 字符（`CONFIG_TREATMENT_NAME_LEN 18` / `TREATMENT_NAME_SIZE 19`）。
+- 编号策略：最小空缺优先复用，无空缺才取最大 +1；`DM_TREATMENT_NEXT_ID` 只是高水位，补空缺不拉低。
+- 无实际激光输出不建记录；姓名/年龄/性别在 NEW 页三项必填，性别仅男/女两键互斥；**每患者记录数上限已取消**。
+- 升级即清空：固件 CRC 变化（首烧/升级/CRC 失败恢复）清空病历是预期设计，不做旧数据迁移。
+- 记录时间戳 = 退出 READY 回待机那一刻的 RTC（不是停光瞬时）。
+
+错误码（`treatmentEpromErr_t`）：`OK`｜`PARAM`｜`FULL`｜`EMPTY`｜`IO`｜`PATIENT_NOT_FOUND`｜`PATIENT_FULL`｜`POWER_LOW`（PVD 欠压拒绝开启写事务）。
+
+## 5. DM 保持区（`config/G5_TRI_A1_20260915/sPlcConfig.h`，`DM_START = 32`）
+
+| 字地址 | 宏 | 含义 |
+| --- | --- | --- |
+| 43 | `DM_TREATMENT_NUM` | EPROM 已存记录数 |
+| 44/45 | `DM_TREATMENT_FW_CRC_L/H` | 上次运行固件 CRC（变化即清病历） |
+| 46 | `DM_TREATMENT_PATIENT_NUM` | 患者数 |
+| 47 | `DM_TREATMENT_NEXT_ID` | 患者编号高水位 |
+| 48 | `DM_HMI_BAUD_100` | HMI 波特率/100，0 = 用板级默认 |
+
+## 6. CLI（`sPlcPort/sPlcCli.c` 等）
+
+- 分域：`sPlcCli.c` 产品命令（21 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 板级硬件命令｜`cmd_fun.c` 通用。
+- 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
+- 调试命令文档：`MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md`。
+- Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
+
+## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）
+
+- 源码 UTF-8 **带 BOM**、禁 Tab、注释只用 `//`；文档 UTF-8 **无 BOM** + CRLF。
+- HMI 上屏文字一律 ASCII 英文；非 ASCII 符号先转换。
+- 不改大彩屏幕工程里的按键 `button_type`；`button_style` 按规格（=0）。
+- 不用虚拟桌面跑大彩虚拟屏（除专用 MCP/Skill）；HMI 行为由所有者上板验证。
+- 导出病历到 U 盘后**不清空**机内病历。
+- 分支名含 `450` 的系列停止维护，不自动处理。
+
+## 8. AI 工作方式（效率约定，质量优先）
+
+1. 定位先 `Grep -n` + `head_limit`，命中后只读 40 行窗口；不整文件读大文件（`dcHmiApp.c` 250 KB、`sPlcCli.c` 1100+ 行）。
+2. 互不依赖的查询合并到一轮并行发出；不要一次一个来回。
+3. 开工前一次性列出待定口径（可选项），不要做到结尾才逐条问。
+4. 迭代用 `build.ps1 -Mode Inc`，交付前一次 `-Mode Full`；编译是唯一可信的自检，不靠肉眼回读自己刚写的文件。
+5. 不复述方案再动手：改 → 编译 → 给数字与证据。
+6. 结束给“改了什么 / 数字 / 待你上板确认什么”，三句话内说清。
+
+## 9. 相关真源（按需读，别全读）
+
+| 文件 | 管什么 |
+| --- | --- |
+| `AI_RULES.md` | 全部硬性规则（唯一权威） |
+| `MCU_Application/Doc/病历列表页UI规格.md` | 病历 HMI 交互单一事实源（全硬件板通用） |
+| `MCU_Application/Doc/工程质量门检查清单.md` | 构建/内存/FRAM/HMI/证据/提交各质量门 |
+| `MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md` | CLI 调试命令用法与地址模型 |
+| `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
+
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U）。
