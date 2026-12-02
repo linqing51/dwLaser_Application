@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>dwLaser HMI 安卓化移植可行性评估报告</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 18mm 16mm; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: "Microsoft YaHei", "微软雅黑", sans-serif;
+    font-size: 10.2pt; line-height: 1.72; color: #1f2937; margin: 0;
+  }
+  h1 { font-size: 21pt; color: #0f3d63; margin: 0 0 6px 0; letter-spacing: .5px; }
+  h2 {
+    font-size: 14.5pt; color: #0f4c81; margin: 26px 0 10px 0; padding: 6px 0 6px 12px;
+    border-left: 6px solid #0f4c81; background: #f2f7fc; page-break-after: avoid;
+  }
+  h3 { font-size: 11.6pt; color: #14532d; margin: 16px 0 6px 0; page-break-after: avoid; }
+  h4 { font-size: 10.6pt; color: #334155; margin: 12px 0 4px 0; page-break-after: avoid; }
+  p { margin: 6px 0; text-align: justify; }
+  ul, ol { margin: 6px 0 6px 2px; padding-left: 20px; }
+  li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 10px 0; font-size: 9.1pt; page-break-inside: avoid; }
+  th { background: #0f4c81; color: #fff; font-weight: 600; padding: 5px 6px; text-align: left; border: 1px solid #0f4c81; }
+  td { padding: 4px 6px; border: 1px solid #c8d6e5; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7fafd; }
+  figure { margin: 12px 0 14px 0; page-break-inside: avoid; text-align: center; }
+  figcaption { font-size: 9pt; color: #475569; margin-top: 5px; }
+  .cover { page-break-after: always; padding-top: 55mm; }
+  .cover .sub { font-size: 12pt; color: #475569; margin-top: 10px; }
+  .cover .rule { height: 4px; background: linear-gradient(90deg,#0f4c81,#22a06b); margin: 18px 0 26px 0; width: 300px; }
+  .cover .meta { font-size: 9.6pt; color: #334155; line-height: 2; margin-top: 40px; }
+  .tag { display: inline-block; background: #e8f1fa; color: #0f4c81; border: 1px solid #b9d3ea; border-radius: 3px; padding: 1px 6px; font-size: 8.6pt; margin-right: 4px; }
+  .keybox { background: #f0f9f4; border: 1px solid #b7e4c7; border-left: 5px solid #22a06b; padding: 10px 14px; margin: 12px 0; }
+  .warnbox { background: #fff7ed; border: 1px solid #fed7aa; border-left: 5px solid #ea580c; padding: 10px 14px; margin: 12px 0; }
+  .dangerbox { background: #fef2f2; border: 1px solid #fecaca; border-left: 5px solid #dc2626; padding: 10px 14px; margin: 12px 0; }
+  .note { font-size: 9pt; color: #64748b; }
+  .pagebreak { page-break-before: always; }
+  .toc li { margin: 4px 0; }
+  .small { font-size: 9.2pt; }
+  b.hl { color: #b91c1c; }
+  code { font-family: Consolas, monospace; font-size: 8.9pt; background: #f1f5f9; padding: 0 3px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="tag">技术可行性评估</div><div class="tag">III 类医用激光设备</div><div class="tag">内部评审稿</div>
+  <h1>dwLaser 人机界面安卓化移植<br>可行性与实施方案评估报告</h1>
+  <div class="rule"></div>
+  <div class="sub">Android 作为系统主机运行原生 App · STM32 作为 USB 外设承担测量与控制<br>底层实时控制与硬件安全链不变，并评估多智能体（Multi-Agent）协同研发模式</div>
+  <div class="meta">
+    适用产品：dwLaser 系列医用激光治疗设备（G5_TRI 平台）<br>
+    评估对象：现役 STM32F405 + 大彩串口屏（1024×600）架构<br>
+    报告版本：V2.0　｜　日期：2026-12-01<br>
+    结论倾向：<b>有条件可行 —— 建议采用“安卓主机 + STM32 外设”双域架构，否决“单板安卓一体机”方案</b>
+  </div>
+</div>
+
+<h2>目录</h2>
+<ol class="toc">
+  <li>一页纸结论</li>
+  <li>现状基线：这套系统现在到底是怎么跑的</li>
+  <li>合规框架：安卓一旦进产品，法规上意味着什么</li>
+  <li>架构方案：三种路线与推荐解</li>
+  <li>实时性与可靠性量化</li>
+  <li>安卓的十二个陷阱与规避设计</li>
+  <li>多智能体协同研发：角色、质量门与边界</li>
+  <li>风险分析（ISO 14971 口径）</li>
+  <li>实施路线图、工作量与成本</li>
+  <li>决策建议与 Go / No-Go 判据</li>
+  <li>附录：接口协议草案、标准清单、术语</li>
+</ol>
+
+<h2>1　一页纸结论</h2>
+
+<div class="keybox">
+<b>结论 1：技术上可行，但“安卓替代一切”不可行。</b>把 1024×600 的显示与触摸交互迁移到 Android 完全做得到，界面表现力还大幅提升；但把激光能量控制、脉冲时序、安全联锁交给 Android，在现有 MCU 平台的抖动水平下<b class="hl">不可能</b>达到 III 类设备的确定性要求。这两件事必须分开决策。
+</div>
+
+<p>现役系统的本质是一个“<b>哑终端 + 强控制器</b>”结构：大彩屏只负责画图和上报按键，所有状态机、能量设定、脉冲发生、安全门、病历落盘都在 STM32F405 里。这个结构天然适合安卓化——因为屏幕本来就不承担任何安全功能。但目标形态不是“再找一个更聪明的屏幕继续让 MCU 遥控控件”，而是<b>角色归位</b>：Android 作为系统主机运行完整的原生应用（页面、导航、工作流都在 App 内闭环），STM32 通过 USB 枚举为安卓系统上的一个外设，对外暴露<b>功能化的测量与控制接口</b>（读状态、读遥测、请求布防/发射、读写病历），而不是 SetTextValue 之类的控件指令。</p>
+
+<p>反过来说，如果走“安卓板直接驱动激光驱动板”的一体机路线，等于把 FreeRTOS 上已经验证过的中断优先级体系、微秒级定时器、看门狗与安全链全部推倒重建，还要在通用操作系统上重新论证确定性——这在法规审评阶段几乎必然被质疑，工程上也拿不到收益。</p>
+
+<div class="keybox">
+<b>结论 2：推荐“安卓主机 + STM32 外设”双域架构（方案 B）。</b>Android 是 USB 主机，拥有原生 UI 与工作流；STM32 是 USB 设备（外设），保留全部控制与安全职能，以功能 API 接受请求、回报状态，报文带序号、CRC、心跳。急停、钥匙开关、门联锁、脚踏<b>物理直连</b>激光使能链，永不经 Android，MCU 对任何来自 App 的命令保留否决权。
+</div>
+
+<div class="keybox">
+<b>结论 3：多智能体协同是这个项目“值得用”的加速器，但必须配“独立验证者”。</b>预计可压缩 30%~40% 的编码与文档工时，主要收益在规格一致性、页面迁移的重复劳动、以及追溯文档的自动生成；风险集中在“规格漂移”和“自证正确”。规则只需一条硬约束：<b>写代码的 Agent 不得判定自己合格</b>。
+</div>
+
+<table>
+<tr><th style="width:22%">评估维度</th><th style="width:39%">现状（大彩串口屏）</th><th style="width:39%">安卓化后（方案 B）</th></tr>
+<tr><td>界面能力</td><td>1024×600 / 65K 色，控件受限，改版需 VisualTFT 重编并整包下载</td><td>任意分辨率/动画/图表/多语言，改版即发 APK，可做趋势曲线与图像引导</td></tr>
+<tr><td>安全职能承担</td><td>无（纯显示）</td><td>无（必须保持无）</td></tr>
+<tr><td>通信链路</td><td>USART1 115200 bps ≈ 11.5 KB/s</td><td>USB（Android 主机 / STM32 设备，FS 12 Mbit/s，实测可用约 200~800 KB/s），提升 1~2 个数量级</td></tr>
+<tr><td>启动时间</td><td>≈1~2 s</td><td>15~35 s（需专门设计“治疗中不重启”“休眠待机”策略）</td></tr>
+<tr><td>长期供货</td><td>屏厂 5~8 年</td><td>工业 SOM 可签 10 年，但需双源与结构预留</td></tr>
+<tr><td>法规工作量</td><td>已注册基线</td><td>新增 SOUP 清单、网络安全文档、平台变更控制，软件文档量约 +40%</td></tr>
+<tr><td>单台 BOM</td><td>屏 ≈ 300~500 元</td><td>工业安卓主板+屏 ≈ 700~1500 元，净增 400~1000 元</td></tr>
+</table>
+
+<div class="warnbox">
+<b>一句话建议：</b>先做 8 周 POC（一块工业安卓板 + 三个页面 + 协议 v2 原型），用第 10 章的 5 条 Go/No-Go 判据决定是否进入正式立项。不要一上来就停产改造。
+</div>
+
+<h2 class="pagebreak">2　现状基线：这套系统现在到底是怎么跑的</h2>
+
+<p>评估必须建立在真实基线上，否则“安卓能不能替代”就只是感觉。以下数据取自当前 <code>master</code> 分支（提交 a5d5a3ef）的源码与工程配置。</p>
+
+<h3>2.1 硬件与软件构成</h3>
+<table>
+<tr><th style="width:20%">项目</th><th>实测/源码事实</th><th style="width:26%">来源</th></tr>
+<tr><td>主控</td><td>STM32F405（Cortex-M4F，168 MHz），1 MB Flash / 192 KB RAM，AC5 编译</td><td>AI_RULES 第 13 章；工程 uvprojx</td></tr>
+<tr><td>操作系统</td><td>FreeRTOS，3 个应用任务：defaultTask（512 W）、mainAppTask（6144 W）、cliTask（2048 W）</td><td>Core/Src/freertos.c</td></tr>
+<tr><td>人机界面</td><td>大彩串口屏 1024×600，65K 色 RGB565，37 个页面（0~36），USART1 <b>115200 8N1</b></td><td>.tft 工程；AppConfig.h</td></tr>
+<tr><td>屏幕数据通道</td><td>TX 环形缓冲 2048 B + DMA；2026-12 由 768 B 扩至 2048 B（方案页一次刷新约 1 KB）</td><td>AppConfig.h：CONFIG_GDDC_UART_TX_BUF_SIZE</td></tr>
+<tr><td>调试/维护</td><td>USART3 115200，VT100/ANSI CLI（FreeRTOS+CLI），命令含 system_info、eprom_*、dac_set、rtc_*、磁盘命令</td><td>AI_RULES 第 17、18 章</td></tr>
+<tr><td>病历存储</td><td>SPI FRAM，块保护关闭，靠软件 InRegion 防护；断电由 magic 状态机保证原子提交</td><td>AI_RULES 第 14 章</td></tr>
+<tr><td>外设接口</td><td>USB HS：U 盘导入导出、无线脚踏；ADC 监测；DAC 功率设定；RTC；TEC 温控</td><td>USB_HOST / adc.c / dac.c</td></tr>
+<tr><td>固件升级</td><td>独立 Bootloader（64 KB 分区，microlib），APP/Boot 分离 tag 发布（<code>app/v*</code>、<code>boot/v*</code>），版本号由 Git 自动派生</td><td>AI_RULES 第 12、19 章</td></tr>
+<tr><td>中断体系</td><td>ADC / USART1 / USART3 / TIM7 / TIM8(UP,TIM13) / TIM8(TRG_COM,TIM14) / DMA2_S0 / OTG_FS / OTG_HS</td><td>Core/Src/stm32f4xx_it.c</td></tr>
+</table>
+
+<figure>
+<svg viewBox="0 0 1120 560" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei">
+  <defs>
+    <marker id="a1" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="#334155"/></marker>
+    <marker id="a1r" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="#c0392b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="560" fill="#ffffff"/>
+  <text x="20" y="28" font-size="17" font-weight="700" fill="#0f3d63">图 2-1　现役架构（哑终端 + 强控制器）</text>
+
+  <!-- operator -->
+  <rect x="24" y="120" width="150" height="300" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="99" y="146" font-size="13" font-weight="700" text-anchor="middle" fill="#334155">操作者</text>
+  <rect x="44" y="162" width="110" height="42" rx="4" fill="#fff" stroke="#cbd5e1"/><text x="99" y="188" font-size="11.5" text-anchor="middle">触摸屏</text>
+  <rect x="44" y="216" width="110" height="42" rx="4" fill="#fff" stroke="#cbd5e1"/><text x="99" y="242" font-size="11.5" text-anchor="middle">脚踏开关</text>
+  <rect x="44" y="270" width="110" height="42" rx="4" fill="#fff" stroke="#cbd5e1"/><text x="99" y="296" font-size="11.5" text-anchor="middle">急停 / 钥匙</text>
+  <rect x="44" y="324" width="110" height="42" rx="4" fill="#fff" stroke="#cbd5e1"/><text x="99" y="350" font-size="11.5" text-anchor="middle">门联锁</text>
+  <rect x="44" y="378" width="110" height="30" rx="4" fill="#fff" stroke="#cbd5e1"/><text x="99" y="398" font-size="11">U 盘 / 病历</text>
+
+  <!-- screen -->
+  <rect x="212" y="88" width="210" height="130" rx="8" fill="#e8f1fa" stroke="#7ba7d4"/>
+  <text x="317" y="114" font-size="13" font-weight="700" text-anchor="middle" fill="#0f4c81">大彩串口屏 1024×600</text>
+  <text x="317" y="136" font-size="11" text-anchor="middle" fill="#475569">RGB565 / 37 页 / 控件组态</text>
+  <text x="317" y="156" font-size="11" text-anchor="middle" fill="#475569">只做绘制 + 按键上报</text>
+  <text x="317" y="176" font-size="11" text-anchor="middle" fill="#475569">无任何安全逻辑</text>
+  <text x="317" y="200" font-size="11" text-anchor="middle" fill="#b91c1c">USART1 · 115200 · ≈11.5 KB/s</text>
+
+  <!-- MCU -->
+  <rect x="470" y="80" width="330" height="380" rx="10" fill="#f0f9f4" stroke="#22a06b" stroke-width="2"/>
+  <text x="635" y="106" font-size="14" font-weight="700" text-anchor="middle" fill="#14532d">STM32F405 · FreeRTOS</text>
+  <rect x="492" y="120" width="286" height="54" rx="5" fill="#fff" stroke="#86c9a8"/>
+  <text x="635" y="141" font-size="11.5" text-anchor="middle">mainAppTask：状态机 / 页面逻辑</text>
+  <text x="635" y="160" font-size="10.5" text-anchor="middle" fill="#64748b">statusLoop · treatment · treatmentHmi</text>
+  <rect x="492" y="182" width="286" height="46" rx="5" fill="#fff" stroke="#86c9a8"/>
+  <text x="635" y="200" font-size="11.5" text-anchor="middle">sPlc 软 PLC 扫描 + 方案表（双/三波长）</text>
+  <text x="635" y="218" font-size="10.5" text-anchor="middle" fill="#64748b">预置功率、脉宽、扫描参数</text>
+  <rect x="492" y="236" width="286" height="46" rx="5" fill="#fdecea" stroke="#e08a84"/>
+  <text x="635" y="254" font-size="11.5" text-anchor="middle" font-weight="700" fill="#8b1a1a">安全门：急停 / 联锁 / 故障 / 授权</text>
+  <text x="635" y="272" font-size="10.5" text-anchor="middle" fill="#8b1a1a">唯一可以关断能量的地方</text>
+  <rect x="492" y="290" width="286" height="46" rx="5" fill="#fff" stroke="#86c9a8"/>
+  <text x="635" y="308" font-size="11.5" text-anchor="middle">TIM8 / TIM7 脉冲发生 + ADC 闭环</text>
+  <text x="635" y="326" font-size="10.5" text-anchor="middle" fill="#64748b">微秒级定时，中断优先级受控</text>
+  <rect x="492" y="344" width="286" height="44" rx="5" fill="#fff" stroke="#86c9a8"/>
+  <text x="635" y="362" font-size="11.5" text-anchor="middle">病历状态机（magic 原子提交）</text>
+  <text x="635" y="380" font-size="10.5" text-anchor="middle" fill="#64748b">FRAM 写入 / CRC 校验 / 断电恢复</text>
+  <rect x="492" y="396" width="286" height="44" rx="5" fill="#fff" stroke="#86c9a8"/>
+  <text x="635" y="414" font-size="11.5" text-anchor="middle">CLI / 诊断 / Bootloader 升级</text>
+  <text x="635" y="432" font-size="10.5" text-anchor="middle" fill="#64748b">USART3 · VT100 · system_info</text>
+
+  <!-- laser -->
+  <rect x="856" y="150" width="230" height="240" rx="8" fill="#fef2f2" stroke="#e08a84"/>
+  <text x="971" y="176" font-size="13" font-weight="700" text-anchor="middle" fill="#8b1a1a">能量与光学链路</text>
+  <rect x="878" y="192" width="186" height="40" rx="4" fill="#fff" stroke="#f0b8b4"/><text x="971" y="217" font-size="11.5" text-anchor="middle">激光驱动 / DAC 功率设定</text>
+  <rect x="878" y="242" width="186" height="40" rx="4" fill="#fff" stroke="#f0b8b4"/><text x="971" y="267" font-size="11.5" text-anchor="middle">三波长通道（1470/980/635…）</text>
+  <rect x="878" y="292" width="186" height="40" rx="4" fill="#fff" stroke="#f0b8b4"/><text x="971" y="317" font-size="11.5" text-anchor="middle">TEC 温控 / 光路 / 光纤</text>
+  <rect x="878" y="342" width="186" height="34" rx="4" fill="#fff" stroke="#f0b8b4"/><text x="971" y="364" font-size="11.5" text-anchor="middle">能量/温度实测（ADC）</text>
+
+  <!-- storage -->
+  <rect x="470" y="484" width="330" height="52" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="635" y="505" font-size="11.5" text-anchor="middle">FRAM（病历）· USB HS（U 盘 / 无线脚踏）· RTC · 外部 SRAM</text>
+  <text x="635" y="524" font-size="10.5" text-anchor="middle" fill="#64748b">数据权威在 MCU，屏幕不参与任何存储</text>
+
+  <!-- arrows -->
+  <line x1="154" y1="183" x2="208" y2="160" stroke="#334155" stroke-width="1.6" marker-end="url(#a1)"/>
+  <line x1="424" y1="152" x2="468" y2="170" stroke="#334155" stroke-width="1.6" marker-end="url(#a1)"/>
+  <line x1="468" y1="190" x2="426" y2="176" stroke="#334155" stroke-width="1.6" marker-end="url(#a1)"/>
+  <line x1="154" y1="237" x2="466" y2="300" stroke="#c0392b" stroke-width="1.8" marker-end="url(#a1r)"/>
+  <line x1="154" y1="291" x2="466" y2="320" stroke="#c0392b" stroke-width="1.8" marker-end="url(#a1r)"/>
+  <line x1="154" y1="345" x2="466" y2="340" stroke="#c0392b" stroke-width="1.8" marker-end="url(#a1r)"/>
+  <line x1="800" y1="255" x2="852" y2="255" stroke="#c0392b" stroke-width="2" marker-end="url(#a1r)"/>
+  <line x1="800" y1="380" x2="852" y2="380" stroke="#334155" stroke-width="1.4" marker-end="url(#a1)"/>
+  <line x1="635" y1="460" x2="635" y2="480" stroke="#334155" stroke-width="1.4" marker-end="url(#a1)"/>
+  <text x="180" y="212" font-size="10" fill="#b91c1c">触摸坐标/按键值</text>
+  <text x="196" y="270" font-size="10" fill="#b91c1c">硬件直连（不经屏幕）</text>
+</svg>
+<figcaption>图 2-1　现役系统把“看得见”和“管得住”彻底分开：屏幕只是显示器，安全与实时性全部沉在 MCU。这正是安卓化可以低风险切入的结构基础。</figcaption>
+</figure>
+
+<h3>2.2 这套基线的三个关键性质</h3>
+<ol>
+<li><b>屏幕是“可替换件”，不是“部件”。</b>屏幕掉线、死机、拔线，设备最多失去显示与按键，激光链路本身不受影响（现有代码在屏幕无响应时仍能维持安全状态）。这意味着替换屏幕供应商的技术风险本来就被架构吸收掉了。</li>
+<li><b>所有安全相关判断都有唯一落点。</b>急停、联锁、脚踏、功率上限、脉宽范围（正/负脉宽 1~16000）、故障状态，全部在 MCU 侧判定并以“能否使能能量”表达。安卓化只要不侵入这个落点，就不会动摇安全论证。</li>
+<li><b>带宽是现架构真正的短板。</b>115200 bps 只有约 11.5 KB/s；而 1024×600 一帧原始 RGB565 是 1024×600×2 = 1,228,800 B，整帧传输需要 <b>约 107 秒</b>。所以现系统“看起来很流畅”，是因为图片预先烧在屏里，串口只传文字和坐标——这是一条必须继承的设计约束，不是可以随意突破的细节。</li>
+</ol>
+
+<div class="warnbox">
+<b>由此得出一条硬性技术结论：</b>新链路<b>既不能传像素，也不做控件级遥控</b>。协议必须是面向医疗业务的功能化接口（“读取控制单元状态”“请求布防”“下发通道参数”），页面如何绘制完全是安卓 App 自己的事。否则带宽再大，也会把一台确定性设备变成视频终端，或把安卓降格为另一个被遥控的大彩屏。
+</div>
+
+<h2>3　合规框架：安卓一旦进产品，法规上意味着什么</h2>
+
+<p>这一节不是法律咨询，而是把“工程量”翻译成“审评会发生什么”。III 类医用激光设备的软件通常按 <b>IEC 62304 Class C</b> 管理（软件失效可能导致不可接受风险）。屏幕替换看起来是硬件变更，实际上触发的是<b>软件全生命周期文档的重做</b>。</p>
+
+<h3>3.1 适用的标准与指导原则</h3>
+<table>
+<tr><th style="width:30%">标准/文件</th><th style="width:22%">版本口径</th><th>对本项目的直接影响</th></tr>
+<tr><td>GB 9706.1（IEC 60601-1）</td><td>2020 版</td><td>基本安全与 essential performance；显示屏属于“可编程电子子系统 PESS”的一部分</td></tr>
+<tr><td>IEC 60601-1-2 / YY 9706.102</td><td>第 4 版</td><td>安卓主板与屏的辐射/抗扰必须重新做 EMC，工程样机需预留整改窗口</td></tr>
+<tr><td>IEC 60601-2-22</td><td>医用激光设备专用</td><td>能量显示精度、待机/准备状态指示、发射指示的可见性有明确要求</td></tr>
+<tr><td>IEC 60825-1 / GB 7247.1</td><td>激光产品安全</td><td>警示标识、发射指示、钥匙控制不得由“通用 App”承担</td></tr>
+<tr><td>IEC 62304</td><td>Amd1:2015</td><td>Class C 全套：SRS/SAD/SDD/单元验证/集成测试/回归；安卓 App 与厂商 ROM 均需纳入 SOUP 管理</td></tr>
+<tr><td>ISO 14971</td><td>2019</td><td>新增“显示错误”“通信中断”“App 崩溃”“未授权访问”等危险源，需闭环</td></tr>
+<tr><td>IEC 62366-1</td><td>2015+A1</td><td>新界面必须重做形成性评价与总结性评价（可用性测试）</td></tr>
+<tr><td>NMPA 医疗器械软件注册审查指导原则</td><td>2022 修订</td><td>严重级别判定、现成软件（SOUP/OTS）论证、版本命名规则</td></tr>
+<tr><td>NMPA 医疗器械网络安全注册审查指导原则</td><td>2022</td><td>安卓引入网络与存储攻击面，必须提交网络安全描述文档与漏洞响应计划</td></tr>
+</table>
+
+<h3>3.2 三个必须提前想清楚的问题</h3>
+<p><b>（1）安卓系统算不算“现成软件（SOUP）”？</b>算。而且是无法完全验证其内部实现的黑盒 SOUP。可接受的做法不是“证明安卓安全”，而是：用架构把它的失效<b>限制在非安全功能</b>，再用供应商协议、版本冻结、SBOM、漏洞监控把残余风险管住。这条论证路径在已上市的同类设备里有成熟先例。</p>
+
+<p><b>（2）界面换了，可用性评价要重做吗？</b>要。而且这是本项目最容易被低估的工作量——形成性评价（迭代中）+ 总结性评价（含任务成功率和临界任务零失败）通常需要 3~6 个月，并需要真实临床用户参与。</p>
+
+<p><b>（3）App 更新怎么管？</b>医疗器械软件不允许“应用商店自动更新”。必须自建签名的更新通道、双分区回滚、更新前后版本校验，并把更新行为写进说明书与风险管理文件。</p>
+
+<div class="dangerbox">
+<b>红线：</b>任何“远程诊断/远程升级”能力一旦引入网络，就同时引入网络安全审评义务；如果只是为了调试方便，建议保留现有的 USART3 CLI + U 盘升级，不要在安卓上开网络后门。
+</div>
+
+<h2 class="pagebreak">4　架构方案：三种路线与推荐解</h2>
+
+<h3>4.1 三条候选路线</h3>
+<table>
+<tr><th style="width:16%">路线</th><th style="width:30%">形态</th><th style="width:27%">优点</th><th style="width:27%">致命问题</th></tr>
+<tr><td><b>A. 安卓一体机</b></td><td>安卓板直接跑控制逻辑并驱动激光驱动板，取消 MCU</td><td>BOM 最省、结构最简单</td><td>通用 OS 无法保证微秒级脉冲与确定性关断；实时性论证几乎不可能通过审评；现有 FreeRTOS 验证资产全部作废</td></tr>
+<tr><td><b>B. 主机+外设（推荐）</b></td><td>Android 为 USB 主机，运行原生 App 并拥有工作流；STM32 为 USB 设备外设，暴露功能化 API，保留全部控制与安全职能</td><td>安全论证主体不变；界面能力跃升；两侧按领域语义解耦、可独立升级；可渐进迁移、可回退</td><td>需新增 USB 设备栈与功能协议、状态投影同步；需解决安卓启动慢、可能死机及 USB 主机兼容性问题</td></tr>
+<tr><td><b>C. 双屏并行</b></td><td>保留大彩屏为“安全主显”，安卓作为增值副屏（趋势、教学、导出）</td><td>法规变更最小、风险最低</td><td>成本增加、界面割裂、用户体验不佳，长期看是过渡态</td></tr>
+</table>
+
+<h3>4.2 推荐架构：安卓主机 + STM32 外设 + 硬件安全链</h3>
+
+<p>核心思想是三句话：<b>安卓拥有界面与工作流，但不拥有安全权威</b>、<b>MCU 是外设，更是安全的唯一裁决者</b>、<b>能量开关不听软件</b>。</p>
+
+<figure>
+<svg viewBox="0 0 1120 700" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei">
+  <defs>
+    <marker id="a2" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="#334155"/></marker>
+    <marker id="a2g" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="#22a06b"/></marker>
+    <marker id="a2r" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="#c0392b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="700" fill="#fff"/>
+  <text x="20" y="28" font-size="17" font-weight="700" fill="#0f3d63">图 4-1　目标架构：Android 主机 + STM32 USB 外设，三层隔离</text>
+
+  <!-- Zone 1 Android host -->
+  <rect x="24" y="56" width="330" height="300" rx="10" fill="#eef4fb" stroke="#7ba7d4" stroke-width="2"/>
+  <text x="44" y="82" font-size="13.5" font-weight="700" fill="#0f4c81">主机域 · Android（USB Host）</text>
+  <text x="44" y="102" font-size="10.5" fill="#475569">非安全相关（Non-Safety Related）</text>
+  <rect x="44" y="114" width="290" height="40" rx="4" fill="#fff" stroke="#b9d3ea"/>
+  <text x="189" y="139" font-size="11.5" text-anchor="middle">UI 层：Compose 原生页面、表格、曲线、动画</text>
+  <rect x="44" y="162" width="290" height="40" rx="4" fill="#fff" stroke="#b9d3ea"/>
+  <text x="189" y="187" font-size="11.5" text-anchor="middle">工作流状态机：页面导航 / 表单 / 录入校验</text>
+  <rect x="44" y="210" width="290" height="40" rx="4" fill="#fff" stroke="#b9d3ea"/>
+  <text x="189" y="235" font-size="11.5" text-anchor="middle">状态缓存：MCU 状态的只读投影，按序号对齐</text>
+  <rect x="44" y="258" width="290" height="40" rx="4" fill="#fff" stroke="#b9d3ea"/>
+  <text x="189" y="283" font-size="11.5" text-anchor="middle">USB 主机服务：UsbManager / 白名单 / 重连</text>
+  <rect x="44" y="306" width="290" height="36" rx="4" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="189" y="329" font-size="10.5" text-anchor="middle" fill="#64748b">Kiosk / Device Owner / A-B 分区回滚 / 签名校验</text>
+
+  <!-- link -->
+  <rect x="376" y="150" width="118" height="112" rx="6" fill="#fffbea" stroke="#d6b656"/>
+  <text x="435" y="172" font-size="11.5" font-weight="700" text-anchor="middle" fill="#7a5c00">USB 链路</text>
+  <text x="435" y="190" font-size="10" text-anchor="middle" fill="#7a5c00">OTG_FS · 主机/设备</text>
+  <text x="435" y="206" font-size="10" text-anchor="middle" fill="#7a5c00">CDC ACM · Bulk</text>
+  <text x="435" y="224" font-size="10" text-anchor="middle" fill="#7a5c00">TLV + CRC16</text>
+  <text x="435" y="242" font-size="10" text-anchor="middle" fill="#7a5c00">序号 + 心跳 + ACK</text>
+
+  <!-- Zone 2 MCU device -->
+  <rect x="516" y="56" width="340" height="420" rx="10" fill="#f0f9f4" stroke="#22a06b" stroke-width="2"/>
+  <text x="536" y="82" font-size="13.5" font-weight="700" fill="#14532d">外设/控制域 · STM32F405（USB Device）</text>
+  <text x="536" y="102" font-size="10.5" fill="#475569">安全相关 · 唯一权威，对任何命令有否决权</text>
+  <rect x="536" y="114" width="300" height="46" rx="4" fill="#fff" stroke="#86c9a8"/>
+  <text x="686" y="134" font-size="11.5" text-anchor="middle">USB 设备协议层（新增）：功能 API 调度 / 白名单 / 限速</text>
+  <text x="686" y="152" font-size="10" text-anchor="middle" fill="#64748b">替代控件映射，不暴露任何能量寄存器</text>
+  <rect x="536" y="168" width="300" height="42" rx="4" fill="#fff" stroke="#86c9a8"/>
+  <text x="686" y="188" font-size="11.5" text-anchor="middle">心跳看门狗：3×200 ms 超时 → 受限模式</text>
+  <text x="686" y="204" font-size="10" text-anchor="middle" fill="#64748b">超时不关已开始的治疗，只禁止新的发射</text>
+  <rect x="536" y="218" width="300" height="42" rx="4" fill="#fff" stroke="#86c9a8"/>
+  <text x="686" y="238" font-size="11.5" text-anchor="middle">控制状态机 / 方案表 / 参数校验（范围与互斥）</text>
+  <text x="686" y="254" font-size="10" text-anchor="middle" fill="#64748b">与现 sPlc 完全一致，不因界面而放宽</text>
+  <rect x="536" y="268" width="300" height="44" rx="4" fill="#fdecea" stroke="#e08a84"/>
+  <text x="686" y="288" font-size="11.5" font-weight="700" text-anchor="middle" fill="#8b1a1a">安全门：急停 / 联锁 / 故障 / 授权</text>
+  <text x="686" y="304" font-size="10" text-anchor="middle" fill="#8b1a1a">全部输入来自硬线，不来自安卓</text>
+  <rect x="536" y="320" width="300" height="42" rx="4" fill="#fff" stroke="#86c9a8"/>
+  <text x="686" y="340" font-size="11.5" text-anchor="middle">TIM 脉冲发生 + ADC 闭环 + DAC 限幅</text>
+  <text x="686" y="356" font-size="10" text-anchor="middle" fill="#64748b">脉宽 / 占空 / 功率三重上限在硬件层</text>
+  <rect x="536" y="370" width="300" height="42" rx="4" fill="#fff" stroke="#86c9a8"/>
+  <text x="686" y="390" font-size="11.5" text-anchor="middle">病历 FRAM：原子提交 + CRC + 断电恢复</text>
+  <text x="686" y="406" font-size="10" text-anchor="middle" fill="#64748b">安卓不直接写入、不删除、不迁移</text>
+  <rect x="536" y="426" width="300" height="42" rx="4" fill="#fff" stroke="#86c9a8"/>
+  <text x="686" y="446" font-size="11.5" text-anchor="middle">IWDG 独立看门狗（建议新增）+ CLI 诊断</text>
+  <text x="686" y="462" font-size="10" text-anchor="middle" fill="#64748b">现有代码未见 IWDG，需评估补齐</text>
+
+  <!-- Zone 3 energy -->
+  <rect x="886" y="120" width="214" height="300" rx="10" fill="#fef2f2" stroke="#e08a84" stroke-width="2"/>
+  <text x="993" y="146" font-size="13.5" font-weight="700" text-anchor="middle" fill="#8b1a1a">能量域</text>
+  <rect x="904" y="160" width="178" height="44" rx="4" fill="#fff" stroke="#f0b8b4"/>
+  <text x="993" y="179" font-size="11" text-anchor="middle">安全继电器 / 使能链</text>
+  <text x="993" y="196" font-size="10" text-anchor="middle" fill="#b91c1c">硬件级断光</text>
+  <rect x="904" y="214" width="178" height="40" rx="4" fill="#fff" stroke="#f0b8b4"/>
+  <text x="993" y="239" font-size="11.5" text-anchor="middle">激光驱动 / 电源</text>
+  <rect x="904" y="264" width="178" height="40" rx="4" fill="#fff" stroke="#f0b8b4"/>
+  <text x="993" y="289" font-size="11.5" text-anchor="middle">三波长光路 / 光纤</text>
+  <rect x="904" y="314" width="178" height="40" rx="4" fill="#fff" stroke="#f0b8b4"/>
+  <text x="993" y="339" font-size="11.5" text-anchor="middle">TEC 温控 / 传感器</text>
+  <rect x="904" y="364" width="178" height="40" rx="4" fill="#fff" stroke="#f0b8b4"/>
+  <text x="993" y="389" font-size="11.5" text-anchor="middle">发射指示灯 / 声响</text>
+
+  <!-- hard safety chain -->
+  <rect x="24" y="492" width="480" height="80" rx="8" fill="#fff" stroke="#c0392b" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="264" y="514" font-size="12" font-weight="700" text-anchor="middle" fill="#8b1a1a">独立硬件安全链（不经 Android / 不经软件）</text>
+  <text x="264" y="536" font-size="10.5" text-anchor="middle" fill="#8b1a1a">急停按钮 → 安全继电器 → 激光使能</text>
+  <text x="264" y="556" font-size="10.5" text-anchor="middle" fill="#8b1a1a">钥匙开关 / 门联锁 / 脚踏 → 同样直连</text>
+
+  <!-- links -->
+  <line x1="354" y1="206" x2="374" y2="206" stroke="#334155" stroke-width="1.8" marker-end="url(#a2)"/>
+  <line x1="496" y1="206" x2="514" y2="206" stroke="#334155" stroke-width="1.8" marker-end="url(#a2)"/>
+  <line x1="856" y1="250" x2="884" y2="250" stroke="#22a06b" stroke-width="2" marker-end="url(#a2g)"/>
+  <path d="M504 532 L993 532 L993 446" stroke="#c0392b" stroke-width="2" fill="none" marker-end="url(#a2r)"/>
+  <text x="700" y="524" font-size="10.5" text-anchor="middle" fill="#8b1a1a">硬线直连（继电器回路，软件不可旁路）</text>
+
+  <!-- bottom notes -->
+  <rect x="24" y="592" width="1076" height="96" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="42" y="616" font-size="12" font-weight="700" fill="#0f3d63">三条铁律</text>
+  <text x="42" y="638" font-size="10.8">① 安卓失联 / 死机 / USB 拔插 / 重启 → 设备进入“受限模式”：维持已开始的治疗，禁止新的发射，不产生错误能量。</text>
+  <text x="42" y="658" font-size="10.8">② App 下发的任何参数与请求在 MCU 侧重新校验：范围、互斥、与状态机的合法性；非法请求回 NAK，不静默修正。</text>
+  <text x="42" y="678" font-size="10.8">③ 所有“能伤害患者”的动作必须有第二条独立路径；屏幕软停键只是请求，急停以硬线继电器为准。</text>
+</svg>
+<figcaption>图 4-1　安卓主机 + STM32 外设。绿色为保留的既有控制资产，蓝色为新增的原生主机应用，黄色为 USB 功能协议，红色为不可被软件旁路的硬件安全链。</figcaption>
+</figure>
+
+<h3>4.3 角色划分：两个状态机，一个权威</h3>
+<p>“主机 + 外设”不是把全部逻辑都搬给安卓，而是把<b>两种不同性质的状态机</b>放到正确的位置。</p>
+<table>
+<tr><th style="width:20%">状态机</th><th style="width:22%">归属</th><th>职责</th></tr>
+<tr><td>工作流 / 导航状态机</td><td>Android App</td><td>页面跳转、表单录入、录入级校验、提示与引导；只决定“操作者看到什么、能点什么”</td></tr>
+<tr><td>控制 / 安全状态机</td><td>STM32（唯一权威）</td><td>待机 / 布防 / READY / 发射 / 故障，能量与联锁判定；只接受“请求”，不接受“结果”</td></tr>
+</table>
+<p>两侧通过<b>“状态投影 + 请求/确认”</b>同步：App 缓存的状态只是 MCU 真实状态的投影，按报文序号对齐；任何用户操作在 App 侧只生成请求（如 ARM、START、SET_CHANNEL_PARAMS），MCU 校验后以实际状态应答，App 再更新投影。直接好处是：页面改版只动 App、不碰固件；固件内部优化不碰 App；协议版本在握手时协商，两侧可独立发布。</p>
+
+<h3>4.4 通信设计：功能化 API，而不是像素流或控件流</h3>
+<table>
+<tr><th style="width:24%">指标</th><th style="width:24%">现方案（UART 115200）</th><th style="width:30%">新方案（USB 功能 API）</th><th>说明</th></tr>
+<tr><td>链路形态</td><td>USART1，控件级指令</td><td>OTG_FS，Android Host / STM32 Device</td><td>角色关系反转</td></tr>
+<tr><td>有效吞吐</td><td>≈ 11.5 KB/s</td><td>实测可用约 200~800 KB/s</td><td>USB FS 12 Mbit/s，POC 实测</td></tr>
+<tr><td>报文语义</td><td>SetTextValue / SetScreen 等控件 ID</td><td>GET_STATE / ARM / START / SET_PARAMS 等领域语义</td><td>协议不含控件概念</td></tr>
+<tr><td>单次状态往返（约 100 B）</td><td>约 5.2 ms</td><td>约 2~10 ms</td><td>Bulk 往返，POC 实测</td></tr>
+<tr><td>页面切换</td><td>约 105 ms（30 条控件指令）</td><td>本地渲染 16~50 ms，数据仅一次状态同步</td><td>不再依赖链路逐条下发</td></tr>
+<tr><td>整帧 RGB565（1.2 MB）</td><td>107 s</td><td>不传输：界面素材打包在 APK 内</td><td>无像素流</td></tr>
+</table>
+<p>接口按四类服务划分：<b>测量</b>（状态、遥测、故障）、<b>控制</b>（布防、发射、停光、参数下发）、<b>病历</b>（查询、读取、导出状态）、<b>诊断</b>（自检、版本、固件更新）。协议中不出现任何控件 ID，也不存在绕过控制状态机的能量写接口。</p>
+
+<h3>4.5 MCU 侧改造清单</h3>
+<ul>
+<li><b>新增：</b>OTG_FS 配置为 USB Device（CDC ACM 或厂商类），分配自定义 VID/PID；ST USB Device 库锁定版本并纳入 SOUP 清单。</li>
+<li><b>新增：</b>功能 API 层——命令分发、白名单、速率限制、TLV 编解码（CRC16 + 序号）、握手/心跳/超时状态机、诊断计数器（CLI 可读）。</li>
+<li><b>保留不动：</b>控制状态机、sPlc 方案表、安全门、TIM/ADC/DAC、FRAM 病历、OTG_HS 主机（U 盘 / 无线脚踏）、Bootloader 与版本机制。</li>
+<li><b>过渡策略：</b>用编译配置保留大彩 HMI 通路，切换期两种界面分别构建、可回退；验证完成后再删除旧通路。</li>
+<li><b>建议补齐：</b>IWDG 独立看门狗（当前代码未检索到 IWDG 使用）、栈水位、通信错误计数进入 <code>system_info</code>。</li>
+<li><b>禁止：</b>任何直接写能量寄存器、绕过状态机的接口——这是评审最容易被追问的点。</li>
+</ul>
+
+<h3>4.6 安卓侧工程化要求</h3>
+<table>
+<tr><th style="width:22%">要求</th><th>做法</th></tr>
+<tr><td>专机专用</td><td>Device Owner + Lock Task（Kiosk），隐藏状态栏/导航栏，禁止安装未知来源、禁用 ADB、禁用开发者选项</td></tr>
+<tr><td>固定版本</td><td>锁定单一 Android 版本与厂商 BSP，禁止 OTA 自动更新；系统升级视为“重大变更”，走变更控制</td></tr>
+<tr><td>启动即用</td><td>开机自启 + 常驻前台服务；屏幕常亮；无锁屏、无手势密码；掉电恢复后自动重新枚举并全量同步</td></tr>
+<tr><td>输入可靠</td><td>自绘数字键盘，禁用系统输入法弹窗；触摸去抖 ≥ 40 ms；危险操作（删除病历、恢复默认）二次确认</td></tr>
+<tr><td>USB 主机管理</td><td>用 android.hardware.usb 直接认领接口（无需 root/内核驱动）；按 VID/PID 白名单过滤；Device Owner 预置授权免弹窗；监听 ACTION_USB_DEVICE_DETACHED；关闭 USB autosuspend</td></tr>
+<tr><td>供电与连接</td><td>MCU 独立供电，不依赖安卓 VBUS；机内带锁连接器；USB 隔离器与 TVS；线缆机械固定防松</td></tr>
+<tr><td>可追溯</td><td>本地结构化日志（滚动文件 + 容量上限），关键事件带序号与时间戳；时间以 MCU RTC 为准</td></tr>
+<tr><td>可回滚</td><td>A/B 双分区；升级包签名校验；升级失败自动回退；升级期间禁止进入治疗状态</td></tr>
+</table>
+
+
+
+<h2 class="pagebreak">5　实时性与可靠性量化</h2>
+
+<h3>5.1 谁需要多快</h3>
+<p>把“实时”这个词拆开，项目里其实有三种完全不同的需求，混在一起讨论就会得出错误结论。</p>
+
+<table>
+<tr><th style="width:20%">需求</th><th style="width:22%">时间尺度</th><th style="width:26%">必须由谁保证</th><th>安卓能否承担</th></tr>
+<tr><td>激光脉冲时序 / 脉宽</td><td>微秒级（脉宽寄存器 1~16000 单位）</td><td>MCU 定时器 + 中断，抖动预算 &lt; 2 µs</td><td><b>不能</b>。差 3~4 个数量级</td></tr>
+<tr><td>安全关断（急停、联锁断开）</td><td>&lt; 100 ms（硬件链路更快）</td><td>安全继电器硬线，不经处理器</td><td><b>不能</b>，也不应参与</td></tr>
+<tr><td>状态采集与闭环（ADC、温度）</td><td>毫秒级（1~10 ms）</td><td>MCU ADC + DMA</td><td>不能（会引入调度抖动）</td></tr>
+<tr><td>界面反馈（按键→视觉响应）</td><td>50~150 ms 可接受</td><td>安卓本地渲染 + MCU 确认</td><td><b>可以</b>，且体验优于现在</td></tr>
+<tr><td>参数刷新（功率、时间、计数）</td><td>100~200 ms</td><td>MCU 推送状态量</td><td><b>可以</b></td></tr>
+<tr><td>报警显示</td><td>≤ 1 s（IEC 60601-1-8 中优先级）</td><td>安卓 + 独立声光（硬件兜底）</td><td><b>可以</b>，但必须有硬件声光并行</td></tr>
+</table>
+
+<figure>
+<svg viewBox="0 0 1120 470" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei">
+  <rect x="0" y="0" width="1120" height="470" fill="#fff"/>
+  <text x="20" y="28" font-size="17" font-weight="700" fill="#0f3d63">图 5-1　各执行环境的响应延迟量级（对数刻度，1 µs → 100 s）</text>
+  <!-- axis -->
+  <line x1="330" y1="404" x2="1060" y2="404" stroke="#94a3b8" stroke-width="1.4"/>
+  <g font-size="9.5" fill="#64748b" text-anchor="middle">
+    <text x="330" y="422">1µs</text><text x="425" y="422">10µs</text><text x="520" y="422">100µs</text>
+    <text x="615" y="422">1ms</text><text x="710" y="422">10ms</text><text x="805" y="422">100ms</text>
+    <text x="900" y="422">1s</text><text x="995" y="422">10s</text><text x="1055" y="422">100s</text>
+  </g>
+  <g stroke="#e2e8f0" stroke-width="1">
+    <line x1="330" y1="60" x2="330" y2="404"/><line x1="425" y1="60" x2="425" y2="404"/>
+    <line x1="520" y1="60" x2="520" y2="404"/><line x1="615" y1="60" x2="615" y2="404"/>
+    <line x1="710" y1="60" x2="710" y2="404"/><line x1="805" y1="60" x2="805" y2="404"/>
+    <line x1="900" y1="60" x2="900" y2="404"/><line x1="995" y1="60" x2="995" y2="404"/>
+  </g>
+
+  <!-- rows -->
+  <g font-size="11.5" fill="#1f2937">
+    <text x="30" y="92">MCU 定时器中断抖动</text>
+    <text x="30" y="137">MCU 主循环周期</text>
+    <text x="30" y="182">Linux PREEMPT_RT 最坏延迟</text>
+    <text x="30" y="227">Android App 正常调度抖动</text>
+    <text x="30" y="272">Android GC / 内存压力停顿</text>
+    <text x="30" y="317">Android 进程被杀后恢复</text>
+    <text x="30" y="362">Android 冷启动</text>
+  </g>
+  <g>
+    <rect x="330" y="78" width="60" height="22" fill="#22a06b" rx="2"/>
+    <text x="400" y="94" font-size="10" fill="#14532d">&lt;2 µs（预算）</text>
+    <rect x="330" y="123" width="330" height="22" fill="#22a06b" rx="2"/>
+    <text x="670" y="139" font-size="10" fill="#14532d">数 ms ~ 数十 ms（已隔离串口阻塞）</text>
+    <rect x="330" y="168" width="300" height="22" fill="#3b82f6" rx="2"/>
+    <text x="640" y="184" font-size="10" fill="#1e40af">50~150 µs（若改 Linux 路线）</text>
+    <rect x="520" y="213" width="300" height="22" fill="#ea580c" rx="2"/>
+    <text x="830" y="229" font-size="10" fill="#9a3412">5~20 ms</text>
+    <rect x="615" y="258" width="250" height="22" fill="#dc2626" rx="2"/>
+    <text x="875" y="274" font-size="10" fill="#7f1d1d">50~200 ms</text>
+    <rect x="805" y="303" width="190" height="22" fill="#dc2626" rx="2"/>
+    <text x="1005" y="319" font-size="10" fill="#7f1d1d">0.5~3 s</text>
+    <rect x="900" y="348" width="150" height="22" fill="#dc2626" rx="2"/>
+    <text x="1060" y="342" font-size="10" fill="#7f1d1d" text-anchor="end">15~35 s</text>
+  </g>
+  <rect x="24" y="436" width="1072" height="26" rx="4" fill="#fff7ed" stroke="#fed7aa"/>
+  <text x="38" y="454" font-size="10.5" fill="#9a3412">绿色 = 满足安全相关需求；橙色/红色 = 只能承担非安全功能；蓝色 = 若改走 Linux+Qt 路线可达，但仍需整机重新论证。</text>
+</svg>
+<figcaption>图 5-1　把三种“实时”放到同一根对数轴上，结论一目了然：安卓适合 50 ms 以上的场景，不适合 1 ms 以内的场景。二者并不冲突，只需要分工。</figcaption>
+</figure>
+
+<h3>5.2 心跳、命令与降级（关键设计）</h3>
+
+<figure>
+<svg viewBox="0 0 1120 520" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei">
+  <defs>
+    <marker id="a5" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 z" fill="#0f4c81"/></marker>
+    <marker id="a5g" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 z" fill="#22a06b"/></marker>
+    <marker id="a5r" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 z" fill="#c0392b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="520" fill="#fff"/>
+  <text x="20" y="28" font-size="17" font-weight="700" fill="#0f3d63">图 5-2　会话、心跳与超时降级时序</text>
+
+  <rect x="60" y="60" width="200" height="46" rx="6" fill="#eef4fb" stroke="#7ba7d4"/>
+  <text x="160" y="88" font-size="12.5" font-weight="700" text-anchor="middle" fill="#0f4c81">Android 主机 App</text>
+  <rect x="620" y="60" width="200" height="46" rx="6" fill="#f0f9f4" stroke="#22a06b"/>
+  <text x="720" y="88" font-size="12.5" font-weight="700" text-anchor="middle" fill="#14532d">STM32 控制域</text>
+  <line x1="160" y1="106" x2="160" y2="470" stroke="#7ba7d4" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <line x1="720" y1="106" x2="720" y2="470" stroke="#22a06b" stroke-width="1.4" stroke-dasharray="5 4"/>
+
+  <!-- handshake -->
+  <line x1="160" y1="140" x2="716" y2="140" stroke="#0f4c81" stroke-width="1.8" marker-end="url(#a5)"/>
+  <text x="430" y="133" font-size="10.5" text-anchor="middle" fill="#0f4c81">HELLO(协议版本, App 构建号)</text>
+  <line x1="720" y1="172" x2="164" y2="172" stroke="#22a06b" stroke-width="1.8" marker-end="url(#a5g)"/>
+  <text x="430" y="165" font-size="10.5" text-anchor="middle" fill="#14532d">HELLO_ACK(协议版本, 板型, 能力集)</text>
+  <text x="740" y="200" font-size="10" fill="#b91c1c">版本不匹配 → 仅允许只读诊断</text>
+
+  <!-- heartbeat -->
+  <line x1="160" y1="228" x2="716" y2="228" stroke="#0f4c81" stroke-width="1.4" marker-end="url(#a5)"/>
+  <line x1="160" y1="264" x2="716" y2="264" stroke="#0f4c81" stroke-width="1.4" marker-end="url(#a5)"/>
+  <line x1="160" y1="300" x2="716" y2="300" stroke="#0f4c81" stroke-width="1.4" marker-end="url(#a5)"/>
+  <text x="430" y="221" font-size="10.5" text-anchor="middle" fill="#0f4c81">HEARTBEAT（每 200 ms，含状态摘要 CRC）</text>
+  <text x="430" y="257" font-size="10" text-anchor="middle" fill="#64748b">…… 周期重复，MCU 侧维护超时计时器 ……</text>
+  <line x1="720" y1="330" x2="164" y2="330" stroke="#22a06b" stroke-width="1.4" marker-end="url(#a5g)"/>
+  <text x="430" y="323" font-size="10.5" text-anchor="middle" fill="#14532d">STATE（每 100 ms，全量状态快照）</text>
+
+  <!-- command -->
+  <line x1="160" y1="362" x2="716" y2="362" stroke="#0f4c81" stroke-width="1.8" marker-end="url(#a5)"/>
+  <text x="430" y="355" font-size="10.5" text-anchor="middle" fill="#0f4c81">CMD(seq=104, 设置功率 18 W)</text>
+  <line x1="720" y1="394" x2="164" y2="394" stroke="#22a06b" stroke-width="1.8" marker-end="url(#a5g)"/>
+  <text x="430" y="387" font-size="10.5" text-anchor="middle" fill="#14532d">ACK(seq=104) / NAK(seq=104, 原因码)</text>
+  <text x="740" y="416" font-size="10" fill="#14532d">MCU 侧重新校验范围与状态合法性</text>
+
+  <!-- timeout -->
+  <rect x="160" y="432" width="560" height="30" rx="4" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="440" y="452" font-size="10.8" text-anchor="middle" fill="#8b1a1a">连续 3 次心跳未达（600 ms）→ 受限模式：禁止新发射，保留已开始的治疗与全部安全功能</text>
+  <line x1="900" y1="150" x2="900" y2="462" stroke="#c0392b" stroke-width="2" marker-end="url(#a5r)"/>
+  <text x="1058" y="240" font-size="11" fill="#8b1a1a">恢</text>
+  <text x="1058" y="258" font-size="11" fill="#8b1a1a">复</text>
+  <text x="1058" y="276" font-size="11" fill="#8b1a1a">需</text>
+  <text x="1058" y="294" font-size="11" fill="#8b1a1a">重</text>
+  <text x="1058" y="312" font-size="11" fill="#8b1a1a">新</text>
+  <text x="1058" y="330" font-size="11" fill="#8b1a1a">握</text>
+  <text x="1058" y="348" font-size="11" fill="#8b1a1a">手</text>
+  <text x="1058" y="380" font-size="9.5" fill="#64748b">不自动</text>
+  <text x="1058" y="395" font-size="9.5" fill="#64748b">恢复发射</text>
+
+  <!-- side notes -->
+  <rect x="960" y="52" width="140" height="86" rx="6" fill="#fff7ed" stroke="#fed7aa"/>
+  <text x="972" y="72" font-size="9.5" fill="#9a3412">设计要点：</text>
+  <text x="972" y="90" font-size="9.5" fill="#9a3412">心跳带宽仅约</text>
+  <text x="972" y="106" font-size="9.5" fill="#9a3412">0.3 KB/s，对</text>
+  <text x="972" y="122" font-size="9.5" fill="#9a3412">115200 也不构成负担</text>
+</svg>
+<figcaption>图 5-2　心跳超时只降级、不切断正在进行的治疗——这是可用性与安全性的平衡点，也是审评时最容易问到的“断连会不会伤到患者”。</figcaption>
+</figure>
+
+<h3>5.3 可靠性指标的落地方式</h3>
+<table>
+<tr><th style="width:26%">指标</th><th style="width:22%">目标</th><th>如何证明（可验证）</th></tr>
+<tr><td>界面状态与 MCU 状态一致性</td><td>任意时刻一致，不一致 ≤ 200 ms</td><td>STATE 全量快照 + 序号；注入丢包测试；日志比对</td></tr>
+<tr><td>通信误码可检测</td><td>100%</td><td>CRC16 + 序号；注入位翻转测试，统计未检出次数（应为 0）</td></tr>
+<tr><td>断线可恢复</td><td>10 s 内自动重新枚举并恢复显示</td><td>拔插 USB / 重新枚举 / 断电重启各 500 次循环测试</td></tr>
+<tr><td>安卓崩溃不影响安全</td><td>不产生危险输出</td><td>故障注入：强杀进程、OOM、重启，全程监测激光使能信号</td></tr>
+<tr><td>误触防护</td><td>危险操作 0 次单点误触成功</td><td>可用性测试 + 二次确认 + 长按/组合键</td></tr>
+<tr><td>长期运行</td><td>7×24 h 无内存增长</td><td>72 h 连续老化 + 内存曲线；MCU 侧 heap/stack 水位</td></tr>
+</table>
+
+<h2 class="pagebreak">6　安卓的十二个陷阱与规避设计</h2>
+
+<p>这一节是整份报告最“值钱”的部分。安卓在消费电子上的一切优点（自由、可更新、生态丰富），在医疗设备上都会反向变成风险源。以下十二条是同类项目最常见的翻车点，逐条给出规避手段与验证方法。</p>
+
+<table>
+<tr><th style="width:5%">#</th><th style="width:17%">陷阱</th><th style="width:26%">后果</th><th style="width:32%">规避设计</th><th>验证方法</th></tr>
+<tr><td>1</td><td>调度非实时</td><td>把安全判断放上来就会出现毫秒级不确定延迟</td><td>约定“安卓不承担任何安全功能”，写进 SAD 与架构约束；代码评审设红线检查</td><td>架构评审 + 静态检查（禁止调用能量控制接口）</td></tr>
+<tr><td>2</td><td>GC / 内存抖动</td><td>界面卡顿、动画丢帧、极端时 ANR</td><td>UI 线程零分配；列表用固定池；图像解码限并发；开启 Baseline Profile；堆上限监控</td><td>Macrobenchmark + 72 h 内存曲线</td></tr>
+<tr><td>3</td><td>后台被杀 / Doze</td><td>治疗中界面消失，操作者失去状态可见性</td><td>Device Owner + 前台服务 + 电池优化白名单；关键状态同时由硬件指示灯呈现</td><td>厂商 ROM 上的长时间驻留测试（≥ 8 h）</td></tr>
+<tr><td>4</td><td>系统 OTA 变更行为</td><td>同版本 App 在不同系统上表现不一致，注册状态失控</td><td>锁定 BSP 与系统版本，关闭自动更新；升级走变更控制与再验证</td><td>版本冻结清单 + 出厂烧录核对</td></tr>
+<tr><td>5</td><td>屏幕休眠 / 锁屏</td><td>治疗中黑屏，违反发射指示可见性要求</td><td>KEEP_SCREEN_ON + 去除锁屏 + 亮度下限；发射期间强制常亮</td><td>可用性测试 + 电源策略检查</td></tr>
+<tr><td>6</td><td>触摸误触 / 抖动</td><td>误删病历、误改功率</td><td>去抖 40 ms、按下与抬起双沿判定、危险动作二次确认、按键互斥（沿用现有互锁规则）</td><td>误触注入测试（随机点 10 万次统计危险命中）</td></tr>
+<tr><td>7</td><td>输入法 / 系统弹窗</td><td>遮挡关键参数，或泄漏输入内容</td><td>自绘键盘；禁用第三方 IME；系统弹窗由 Kiosk 策略屏蔽</td><td>全流程走查 + 截图比对</td></tr>
+<tr><td>8</td><td>存储掉电损坏</td><td>本地日志/缓存损坏导致启动异常</td><td>安卓侧数据一律可重建；权威数据只在 MCU FRAM；日志滚动 + 容量上限</td><td>随机掉电 200 次启动成功率</td></tr>
+<tr><td>9</td><td>时间漂移</td><td>病历时间错乱，追溯失效</td><td>时间以 MCU RTC 为准，安卓只显示；禁止使用网络时间</td><td>断网运行 30 天比对偏差</td></tr>
+<tr><td>10</td><td>安全面（root/ADB/侧载）</td><td>被植入恶意应用，篡改显示或参数</td><td>关闭 ADB 与开发者选项、安全启动、APK 签名校验、SELinux enforcing、物理口封堵</td><td>渗透测试 + 启动链完整性校验</td></tr>
+<tr><td>11</td><td>EMC / ESD</td><td>静电导致触摸失灵或重启，且可能干扰激光驱动</td><td>医疗级 EMC 设计：屏蔽、单点接地、隔离电源、线缆磁环；触摸与 MCU 通信加 TVS</td><td>YY 9706.102 全项 + ESD 接触放电 ±8 kV</td></tr>
+<tr><td>12</td><td>供应链与长供货</td><td>主板停产导致已注册产品无法生产</td><td>选工业级 SOM 并签 10 年供货；结构预留第二供应商；关键器件双源</td><td>供应商 LTB 承诺函 + 替代方案预验证</td></tr>
+</table>
+
+<div class="dangerbox">
+<b>还有第十三条，最隐蔽：</b>“原系统能跑，新系统也能跑，但没人说得清为什么能跑。”安卓化会把原来靠单线程顺序执行隐式保证的时序关系全部打散。对策是<b>把隐式约束显式化</b>：把状态机的迁移条件、每次界面刷新依赖的数据、以及所有超时都写成可执行的规格（表格 + 状态图），再由测试用例逐条覆盖。这件事不做，项目后期一定返工。
+</div>
+
+<h3>6.1 一个具体的对比：现在的卡顿从哪来，安卓能解决到什么程度</h3>
+<p>现系统“点一下要等一下”的根因不在屏幕，而在 115200 的串口 + 主循环里同步等待。单条指令 5 ms、整页刷新 100 ms 量级，叠加主循环周期，用户感知就是 100~300 ms。换成 USB 主机/外设链路后，功能报文的往返可以做到 2~10 ms，且页面切换主要靠安卓本地渲染（16 ms 一帧），不再等链路逐条下发控件指令——<b>整体手感会从“迟滞”变成“跟手”</b>，这是本项目最直接、最容易被用户感知的收益。</p>
+
+<h3>6.2 USB 主机模式的专项风险与对策</h3>
+<table>
+<tr><th style="width:26%">专项问题</th><th style="width:38%">后果</th><th>对策</th></tr>
+<tr><td>USB 授权弹窗</td><td>首次连接弹系统对话框，重启后可能再次询问</td><td>Device Owner 预置默认 USB 授权；出厂 provisioning 固化；不依赖人工点击</td></tr>
+<tr><td>USB autosuspend</td><td>链路被系统挂起，心跳超时误触发受限模式</td><td>App 持有接口期间禁止自动挂起；前台服务保活；电源策略白名单</td></tr>
+<tr><td>BSP 主机兼容性</td><td>不同厂商 ROM 的枚举/批量传输稳定性差异大</td><td>选型阶段做 500 次枚举循环；锁定 BSP 版本；保留 UART 调试兜底</td></tr>
+<tr><td>VBUS 供电与浪涌</td><td>安卓口供电能力不足或插拔浪涌导致复位</td><td>MCU 独立供电，不依赖 VBUS；接口加 TVS 与隔离；结构上消除热插拔应力</td></tr>
+<tr><td>拔出/接触不良</td><td>状态冻结，操作者误判设备状态</td><td>DETACHED 意图即时提示；MCU 心跳超时进受限模式；恢复后全量状态再同步，不做增量续传</td></tr>
+</table>
+
+<h2 class="pagebreak">7　多智能体协同研发：角色、质量门与边界</h2>
+
+<p>这个项目的特殊之处在于：它同时包含固件（C/Keil/RTOS）、安卓应用（Kotlin）、协议设计、法规文档四条并行的工程线，而团队规模有限。多智能体协同在这里不是噱头，而是把“一个人串行做四件事”变成“四条线并行 + 一个守门人”。但它有一个前提：<b>必须承认 AI 会自信地写错，所以验证必须独立。</b></p>
+
+<h3>7.1 角色分工</h3>
+<table>
+<tr><th style="width:16%">角色</th><th style="width:26%">职责</th><th style="width:28%">产出物</th><th>不可越界</th></tr>
+<tr><td>A1 需求/法规</td><td>把临床需求翻译成可机器校验的需求条目，维护标准条款映射</td><td>需求 YAML（含 ID、验收条件）、追溯矩阵</td><td>不得自行判定风险可接受</td></tr>
+<tr><td>A2 架构</td><td>域划分、协议定义、状态机、接口契约</td><td>SAD、协议 ICD、状态图</td><td>不得改安全边界</td></tr>
+<tr><td>A3 固件</td><td>USB 设备协议层、功能 API、心跳、看门狗、CLI 诊断扩展</td><td>C 源码、单元测试、构建日志</td><td>不得改激光时序与安全门</td></tr>
+<tr><td>A4 安卓/HMI</td><td>原生 UI 与工作流、USB 主机服务、Kiosk 策略、崩溃恢复、A/B 升级</td><td>Kotlin 源码、UI 自动化脚本、APK</td><td>不得直连能量控制</td></tr>
+<tr><td>A5 独立验证</td><td>只读审查、红队、故障注入、覆盖率审计</td><td>验证报告、缺陷单、放行/阻断结论</td><td><b>不得修改被测代码</b></td></tr>
+<tr><td>A6 文档/追溯</td><td>自动生成 62304 要求的文档骨架与版本记录</td><td>SDD/SRS 草稿、变更记录</td><td>不得代替人工签字</td></tr>
+</table>
+
+<figure>
+<svg viewBox="0 0 1120 560" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei">
+  <defs>
+    <marker id="a7" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="#475569"/></marker>
+    <marker id="a7r" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 z" fill="#c0392b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="560" fill="#fff"/>
+  <text x="20" y="28" font-size="17" font-weight="700" fill="#0f3d63">图 7-1　多智能体协同与四道质量门</text>
+
+  <rect x="40" y="60" width="180" height="66" rx="8" fill="#eef4fb" stroke="#7ba7d4"/>
+  <text x="130" y="88" font-size="12" font-weight="700" text-anchor="middle" fill="#0f4c81">A1 需求 / 法规</text>
+  <text x="130" y="108" font-size="10" text-anchor="middle" fill="#475569">需求 YAML + 追溯矩阵</text>
+
+  <rect x="40" y="160" width="180" height="66" rx="8" fill="#eef4fb" stroke="#7ba7d4"/>
+  <text x="130" y="188" font-size="12" font-weight="700" text-anchor="middle" fill="#0f4c81">A2 架构</text>
+  <text x="130" y="208" font-size="10" text-anchor="middle" fill="#475569">SAD / ICD / 状态图</text>
+
+  <rect x="40" y="290" width="180" height="66" rx="8" fill="#f0f9f4" stroke="#22a06b"/>
+  <text x="130" y="318" font-size="12" font-weight="700" text-anchor="middle" fill="#14532d">A3 固件</text>
+  <text x="130" y="338" font-size="10" text-anchor="middle" fill="#475569">C 源码 + 构建证据</text>
+
+  <rect x="40" y="390" width="180" height="66" rx="8" fill="#f0f9f4" stroke="#22a06b"/>
+  <text x="130" y="418" font-size="12" font-weight="700" text-anchor="middle" fill="#14532d">A4 安卓 / HMI</text>
+  <text x="130" y="438" font-size="10" text-anchor="middle" fill="#475569">Kotlin 源码 + APK</text>
+
+  <!-- gates -->
+  <g>
+    <path d="M330 93 L400 130 L330 167 L260 130 z" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="330" y="126" font-size="10.5" text-anchor="middle" fill="#9a3412">门1 需求</text>
+    <text x="330" y="142" font-size="10" text-anchor="middle" fill="#9a3412">可测试性</text>
+
+    <path d="M330 193 L400 230 L330 267 L260 230 z" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="330" y="226" font-size="10.5" text-anchor="middle" fill="#9a3412">门2 接口</text>
+    <text x="330" y="242" font-size="10" text-anchor="middle" fill="#9a3412">契约冻结</text>
+
+    <path d="M330 323 L400 360 L330 397 L260 360 z" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="330" y="356" font-size="10.5" text-anchor="middle" fill="#9a3412">门3 静态</text>
+    <text x="330" y="372" font-size="10" text-anchor="middle" fill="#9a3412">编译/规范</text>
+
+    <path d="M330 423 L400 460 L330 497 L260 460 z" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="330" y="456" font-size="10.5" text-anchor="middle" fill="#9a3412">门4 集成</text>
+    <text x="330" y="472" font-size="10" text-anchor="middle" fill="#9a3412">HIL 回归</text>
+  </g>
+
+  <!-- verify agent -->
+  <rect x="470" y="250" width="230" height="150" rx="10" fill="#fef2f2" stroke="#c0392b" stroke-width="2"/>
+  <text x="585" y="278" font-size="12.5" font-weight="700" text-anchor="middle" fill="#8b1a1a">A5 独立验证（只读）</text>
+  <text x="585" y="300" font-size="10" text-anchor="middle" fill="#8b1a1a">红队视角 · 故障注入</text>
+  <text x="585" y="320" font-size="10" text-anchor="middle" fill="#8b1a1a">覆盖率审计 · 证据链核对</text>
+  <text x="585" y="336" font-size="10" text-anchor="middle" fill="#8b1a1a">只输出结论，不改代码</text>
+  <text x="585" y="364" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b91c1c">放行 / 阻断 的唯一出口</text>
+  <text x="585" y="386" font-size="9.5" text-anchor="middle" fill="#64748b">写代码的 Agent 无权自评合格</text>
+
+  <!-- release -->
+  <rect x="760" y="280" width="200" height="90" rx="10" fill="#eef4fb" stroke="#0f4c81" stroke-width="2"/>
+  <text x="860" y="308" font-size="12.5" font-weight="700" text-anchor="middle" fill="#0f4c81">人工放行</text>
+  <text x="860" y="330" font-size="10" text-anchor="middle" fill="#475569">签字 · 版本冻结 · 发布 tag</text>
+  <text x="860" y="350" font-size="10" text-anchor="middle" fill="#475569">app/v* · boot/v* · hmi/v*</text>
+
+  <!-- docs -->
+  <rect x="760" y="60" width="200" height="66" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="860" y="88" font-size="12" font-weight="700" text-anchor="middle" fill="#334155">A6 文档 / 追溯</text>
+  <text x="860" y="108" font-size="10" text-anchor="middle" fill="#475569">自动生成 + 人工审签</text>
+
+  <!-- arrows -->
+  <line x1="220" y1="93" x2="256" y2="120" stroke="#475569" stroke-width="1.6" marker-end="url(#a7)"/>
+  <line x1="220" y1="180" x2="256" y2="215" stroke="#475569" stroke-width="1.6" marker-end="url(#a7)"/>
+  <line x1="220" y1="320" x2="256" y2="350" stroke="#475569" stroke-width="1.6" marker-end="url(#a7)"/>
+  <line x1="220" y1="420" x2="256" y2="450" stroke="#475569" stroke-width="1.6" marker-end="url(#a7)"/>
+  <line x1="400" y1="360" x2="466" y2="340" stroke="#475569" stroke-width="1.6" marker-end="url(#a7)"/>
+  <line x1="400" y1="460" x2="466" y2="380" stroke="#475569" stroke-width="1.6" marker-end="url(#a7)"/>
+  <line x1="700" y1="325" x2="756" y2="325" stroke="#c0392b" stroke-width="2" marker-end="url(#a7r)"/>
+  <line x1="700" y1="120" x2="800" y2="128" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#a7)"/>
+  <text x="452" y="212" font-size="10" fill="#8b1a1a">任何门未过 → 打回上游</text>
+</svg>
+<figcaption>图 7-1　四道质量门 + 独立验证者。多智能体的效率来自并行，可靠性来自“谁来否决”。没有 A5 这一环，多智能体只会更快地产生更多需要返工的代码。</figcaption>
+</figure>
+
+<h3>7.2 让协同真正有效的五条工程约束</h3>
+<ol>
+<li><b>规格单一事实源。</b>需求写在机器可读的 YAML 里（ID、验收条件、关联标准条款），代码与测试都引用 ID。这样 AI 之间传递的是“编号”而不是“自然语言复述”，能消掉大部分漂移。</li>
+<li><b>作者 ≠ 验证者。</b>任何 AI 生成的代码，必须由另一个实例（或人）做独立审查；验证方只读，不允许顺手改。</li>
+<li><b>证据链必须可复现。</b>每次放行都要有：编译日志（0 Error 的实际输出）、静态分析报告、单元测试覆盖率、HIL 回归结果、以及对应的需求 ID 列表。缺一项即阻断——这正是本仓库 <code>AI_RULES.md</code> 已经在做的事，只需扩展到安卓侧。</li>
+<li><b>禁止“顺手改”。</b>AI 最典型的事故是超出授权范围修改无关代码。用 diff 范围检查 + 提交前人工确认双保险。</li>
+<li><b>AI 的工具链要“工具确认”。</b>IEC 62304 要求对开发工具做确认（tool validation）。做法很朴素：固定模型与提示模板版本、记录每次生成与审查的对应关系、对关键模块要求人工逐行确认。这不能省。</li>
+</ol>
+
+<h3>7.3 预期收益与代价（务实估计）</h3>
+<table>
+<tr><th style="width:34%">工作项</th><th style="width:22%">传统方式</th><th style="width:22%">多 Agent</th><th>依据</th></tr>
+<tr><td>37 个页面迁移（布局 + 逻辑）</td><td>约 14 人周</td><td>约 8 人周</td><td>模板化程度高，AI 擅长的重复劳动</td></tr>
+<tr><td>USB 设备栈与功能 API</td><td>约 8 人周</td><td>约 6 人周</td><td>收益有限，验证成本高</td></tr>
+<tr><td>62304 文档与追溯</td><td>约 10 人周</td><td>约 4 人周</td><td>结构化生成，收益最大</td></tr>
+<tr><td>验证与回归</td><td>约 12 人周</td><td>约 10 人周</td><td>不能压缩，反而要加独立审查</td></tr>
+<tr><td>合计</td><td>约 44 人周</td><td>约 28 人周</td><td>约 −36%，但前期规范投入 +2 人周</td></tr>
+</table>
+<p class="note">说明：以上为工程经验估计，非实测数据；实际收益高度依赖规格质量，规格模糊时 AI 的返工率会抵消全部收益。</p>
+
+<h2 class="pagebreak">8　风险分析（ISO 14971 口径）</h2>
+
+<p>下表按“危险源 → 可能后果 → 控制措施 → 残余风险”组织。严重度 S（1~5）、发生概率 P（1~5），风险值 R = S×P，≥ 12 为不可接受区，需设计控制后复评。</p>
+
+<table>
+<tr><th style="width:4%">#</th><th style="width:21%">危险源</th><th style="width:21%">可能后果</th><th style="width:6%">S</th><th style="width:6%">P</th><th style="width:6%">R</th><th>控制措施</th></tr>
+<tr><td>H1</td><td>界面显示功率与实际不符</td><td>操作者按错误参数治疗，过量照射</td><td>5</td><td>2</td><td>10</td><td>显示值来自 MCU 实测回读而非设定值；设定值与回读值不一致时以红色提示并禁止进入 READY</td></tr>
+<tr><td>H2</td><td>通信中断导致状态冻结</td><td>误以为设备仍在发射或已停止</td><td>4</td><td>3</td><td>12</td><td>心跳 600 ms 超时 → 受限模式；硬件发射指示灯与声响独立于安卓</td></tr>
+<tr><td>H3</td><td>Android 死机 / 重启</td><td>治疗中断，操作者失去参数可见性</td><td>3</td><td>4</td><td>12</td><td>维持已开始的治疗至自然结束；禁止新发射；MCU 侧最小状态显示（LED/蜂鸣编码）</td></tr>
+<tr><td>H4</td><td>误触（尤其是删除病历、恢复默认）</td><td>数据丢失、参数被改</td><td>3</td><td>4</td><td>12</td><td>二次确认 + 长按 1.5 s + 按键互斥 + 操作日志</td></tr>
+<tr><td>H5</td><td>未授权访问（侧载、ADB）</td><td>参数被篡改</td><td>5</td><td>2</td><td>10</td><td>关闭 ADB、签名校验、安全启动、物理口封堵、参数在 MCU 侧二次校验</td></tr>
+<tr><td>H6</td><td>固件/App 版本不匹配</td><td>协议不兼容导致行为异常</td><td>4</td><td>2</td><td>8</td><td>握手阶段校验协议版本 + 构建号；不匹配仅允许只读诊断</td></tr>
+<tr><td>H7</td><td>EMC 干扰导致触摸异常</td><td>误操作</td><td>3</td><td>3</td><td>9</td><td>医疗级 EMC 设计；触摸链路 TVS + 屏蔽；发射期间锁定关键按键</td></tr>
+<tr><td>H8</td><td>掉电导致数据损坏</td><td>病历丢失或错乱</td><td>4</td><td>2</td><td>8</td><td>沿用 MCU 侧 magic 原子提交；安卓侧不存权威数据</td></tr>
+<tr><td>H9</td><td>供应商停产 / BSP 停更</td><td>无法生产或无法修复安全漏洞</td><td>4</td><td>3</td><td>12</td><td>工业 SOM + 10 年供货协议；第二供应商预验证；结构预留</td></tr>
+<tr><td>H10</td><td>AI 生成代码缺陷</td><td>逻辑错误、越界、竞态</td><td>4</td><td>3</td><td>12</td><td>独立验证者 + 静态分析 + 单元测试门槛 + 人工逐行确认关键模块</td></tr>
+<tr><td>H11</td><td>注册变更未获批准</td><td>产品无法上市</td><td>5</td><td>2</td><td>10</td><td>提前与审评沟通变更类别；先做 POC 再做型式检验</td></tr>
+<tr><td>H12</td><td>USB 枚举 / 主机链路异常</td><td>App 失去控制单元连接，状态冻结或误判</td><td>3</td><td>3</td><td>9</td><td>DETACHED 监听 + 自动重新枚举与全量状态再同步；MCU 心跳超时进受限模式；带锁连接器、独立供电、USB 隔离；500 次拔插循环</td></tr>
+</table>
+
+<figure>
+<svg viewBox="0 0 1120 520" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei">
+  <rect x="0" y="0" width="1120" height="520" fill="#fff"/>
+  <text x="20" y="28" font-size="17" font-weight="700" fill="#0f3d63">图 8-1　风险矩阵（控制前）</text>
+
+  <!-- grid: 5 cols P, 5 rows S -->
+  <g>
+    <rect x="150" y="60" width="130" height="80" fill="#fee2e2"/><rect x="280" y="60" width="130" height="80" fill="#fecaca"/><rect x="410" y="60" width="130" height="80" fill="#fca5a5"/><rect x="540" y="60" width="130" height="80" fill="#f87171"/><rect x="670" y="60" width="130" height="80" fill="#ef4444"/>
+    <rect x="150" y="140" width="130" height="80" fill="#fef3c7"/><rect x="280" y="140" width="130" height="80" fill="#fee2e2"/><rect x="410" y="140" width="130" height="80" fill="#fecaca"/><rect x="540" y="140" width="130" height="80" fill="#fca5a5"/><rect x="670" y="140" width="130" height="80" fill="#f87171"/>
+    <rect x="150" y="220" width="130" height="80" fill="#dcfce7"/><rect x="280" y="220" width="130" height="80" fill="#fef3c7"/><rect x="410" y="220" width="130" height="80" fill="#fee2e2"/><rect x="540" y="220" width="130" height="80" fill="#fecaca"/><rect x="670" y="220" width="130" height="80" fill="#fca5a5"/>
+    <rect x="150" y="300" width="130" height="80" fill="#dcfce7"/><rect x="280" y="300" width="130" height="80" fill="#dcfce7"/><rect x="410" y="300" width="130" height="80" fill="#fef3c7"/><rect x="540" y="300" width="130" height="80" fill="#fee2e2"/><rect x="670" y="300" width="130" height="80" fill="#fecaca"/>
+    <rect x="150" y="380" width="130" height="80" fill="#dcfce7"/><rect x="280" y="380" width="130" height="80" fill="#dcfce7"/><rect x="410" y="380" width="130" height="80" fill="#dcfce7"/><rect x="540" y="380" width="130" height="80" fill="#fef3c7"/><rect x="670" y="380" width="130" height="80" fill="#fee2e2"/>
+  </g>
+  <g stroke="#fff" stroke-width="2">
+  </g>
+  <g font-size="10.5" fill="#334155" text-anchor="middle">
+    <text x="215" y="482">1 极少</text><text x="345" y="482">2 偶尔</text><text x="475" y="482">3 可能</text><text x="605" y="482">4 经常</text><text x="735" y="482">5 频繁</text>
+  </g>
+  <g font-size="10.5" fill="#334155" text-anchor="end">
+    <text x="140" y="105">5 灾难</text><text x="140" y="185">4 严重</text><text x="140" y="265">3 中等</text><text x="140" y="345">2 轻微</text><text x="140" y="425">1 可忽略</text>
+  </g>
+  <text x="820" y="105" font-size="10.5" fill="#7f1d1d">不可接受区</text>
+  <text x="820" y="265" font-size="10.5" fill="#9a3412">ALARP 区（需论证）</text>
+  <text x="820" y="425" font-size="10.5" fill="#14532d">可接受区</text>
+
+  <g font-size="10.5" font-weight="700" text-anchor="middle">
+  <circle cx="345" cy="100" r="13" fill="#1f2937"/><text x="345" y="104" fill="#fff">H1</text>
+  <circle cx="372" cy="118" r="13" fill="#1f2937"/><text x="372" y="122" fill="#fff">H5</text>
+  <circle cx="316" cy="120" r="13" fill="#1f2937"/><text x="316" y="124" fill="#fff">H11</text>
+  <circle cx="475" cy="178" r="13" fill="#1f2937"/><text x="475" y="182" fill="#fff">H2</text>
+  <circle cx="505" cy="196" r="13" fill="#1f2937"/><text x="505" y="200" fill="#fff">H9</text>
+  <circle cx="445" cy="198" r="13" fill="#1f2937"/><text x="445" y="202" fill="#fff">H10</text>
+  <circle cx="342" cy="178" r="13" fill="#1f2937"/><text x="342" y="182" fill="#fff">H6</text>
+  <circle cx="318" cy="198" r="13" fill="#1f2937"/><text x="318" y="202" fill="#fff">H8</text>
+  <circle cx="605" cy="258" r="13" fill="#1f2937"/><text x="605" y="262" fill="#fff">H3</text>
+  <circle cx="632" cy="276" r="13" fill="#1f2937"/><text x="632" y="280" fill="#fff">H4</text>
+  <circle cx="475" cy="258" r="13" fill="#1f2937"/><text x="475" y="262" fill="#fff">H7</text>
+  <circle cx="448" cy="276" r="13" fill="#1f2937"/><text x="448" y="280" fill="#fff">H12</text>
+  </g>
+  
+  <text x="820" y="180" font-size="10.5" fill="#334155">H10（AI 代码缺陷）</text>
+  <text x="820" y="198" font-size="10" fill="#64748b">≈ 落在 H2/H3 同区，需独立验证门</text>
+  <text x="820" y="220" font-size="10.5" fill="#334155">H11（注册未通过）</text>
+  <text x="820" y="238" font-size="10" fill="#64748b">S5×P2，同 H5 位置</text>
+  <text x="820" y="302" font-size="10.5" fill="#334155">H12（USB 链路异常）</text>
+  <text x="820" y="320" font-size="10" fill="#64748b">S3×P3，同 H7 位置</text>
+</svg>
+<figcaption>图 8-1　控制前风险分布。注意几乎全部风险都集中在“信息传递”与“平台生存性”，而不是“能量控制”——因为能量控制本来就在 MCU 里，这正是方案 B 的价值。</figcaption>
+</figure>
+
+<h2>9　实施路线图、工作量与成本</h2>
+
+<figure>
+<svg viewBox="0 0 1120 470" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei">
+  <rect x="0" y="0" width="1120" height="470" fill="#fff"/>
+  <text x="20" y="28" font-size="17" font-weight="700" fill="#0f3d63">图 9-1　14 个月实施路线（含两个决策门）</text>
+
+  <!-- month header -->
+  <g font-size="10" fill="#64748b" text-anchor="middle">
+    <text x="240" y="62">M1</text><text x="300" y="62">M2</text><text x="360" y="62">M3</text><text x="420" y="62">M4</text>
+    <text x="480" y="62">M5</text><text x="540" y="62">M6</text><text x="600" y="62">M7</text><text x="660" y="62">M8</text>
+    <text x="720" y="62">M9</text><text x="780" y="62">M10</text><text x="840" y="62">M11</text><text x="900" y="62">M12</text>
+    <text x="960" y="62">M13</text><text x="1020" y="62">M14</text>
+  </g>
+  <line x1="210" y1="72" x2="1060" y2="72" stroke="#cbd5e1"/>
+
+  <!-- bars -->
+  <g font-size="11">
+    <text x="20" y="112">P0 可行性 POC</text>
+    <rect x="210" y="98" width="120" height="24" rx="3" fill="#0f4c81"/>
+    <text x="340" y="115" font-size="9.5" fill="#0f4c81">安卓板 + 3 页 + USB 功能 API 原型</text>
+
+    <text x="20" y="152">P1 架构与协议冻结</text>
+    <rect x="330" y="138" width="90" height="24" rx="3" fill="#2563eb"/>
+    <text x="428" y="155" font-size="9.5" fill="#1e40af">ICD / 状态机 / 安全边界</text>
+
+    <text x="20" y="192">P2 页面全量迁移</text>
+    <rect x="420" y="178" width="240" height="24" rx="3" fill="#22a06b"/>
+    <text x="668" y="195" font-size="9.5" fill="#14532d">37 页原生 UI + USB 设备协议层 + CLI 扩展</text>
+
+    <text x="20" y="232">P3 系统集成与 HIL</text>
+    <rect x="600" y="218" width="180" height="24" rx="3" fill="#7c3aed"/>
+    <text x="788" y="235" font-size="9.5" fill="#5b21b6">故障注入 / 老化 / EMC 预测试</text>
+
+    <text x="20" y="272">P4 型式检验与注册</text>
+    <rect x="780" y="258" width="240" height="24" rx="3" fill="#ea580c"/>
+    <text x="1028" y="275" font-size="9.5" fill="#9a3412">可用性评价 + 注册变更</text>
+
+    <text x="20" y="312">P5 小批试产与切换</text>
+    <rect x="960" y="298" width="100" height="24" rx="3" fill="#94a3b8"/>
+    <text x="964" y="315" font-size="9.5" fill="#475569">双轨并行</text>
+  </g>
+
+  <!-- decision gates -->
+  <g>
+    <polygon points="430,86 448,102 430,118 412,102" fill="#fef2f2" stroke="#c0392b" stroke-width="2"/>
+    <text x="430" y="134" font-size="10" fill="#8b1a1a" text-anchor="middle">G1 立项决策</text>
+    <polygon points="800,86 818,102 800,118 782,102" fill="#fef2f2" stroke="#c0392b" stroke-width="2"/>
+    <text x="800" y="134" font-size="10" fill="#8b1a1a" text-anchor="middle">G2 注册前决策</text>
+  </g>
+
+  <line x1="430" y1="150" x2="430" y2="418" stroke="#c0392b" stroke-width="1" stroke-dasharray="4 4" opacity="0.45"/><line x1="800" y1="150" x2="800" y2="418" stroke="#c0392b" stroke-width="1" stroke-dasharray="4 4" opacity="0.45"/><rect x="20" y="424" width="1080" height="34" rx="5" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="34" y="446" font-size="10.5" fill="#334155">关键节奏：G1 之前不投入结构模具与认证费用；P5 保持大彩屏产线可回退，直到新方案连续 3 批直通率达标。</text>
+</svg>
+<figcaption>图 9-1　路线图。P0 与 P1 的投入很小，但决定了后面 12 个月的方向；把“判决点”放在 G1，是全项目最省钱的一步。</figcaption>
+</figure>
+
+<h3>9.1 工作量与人力</h3>
+<table>
+<tr><th style="width:22%">阶段</th><th style="width:12%">工期</th><th style="width:18%">人力</th><th>主要交付</th></tr>
+<tr><td>P0 可行性 POC</td><td>8 周</td><td>1.5 FTE</td><td>能跑的三个页面、USB 功能 API 原型、延迟实测数据、Go/No-Go 报告</td></tr>
+<tr><td>P1 架构与协议冻结</td><td>6 周</td><td>2 FTE</td><td>ICD v1.0、状态机、安全边界文档、需求 YAML 基线</td></tr>
+<tr><td>P2 迁移</td><td>16 周</td><td>3.5 FTE</td><td>安卓 App v1、USB 设备协议层、37 页原生 UI、CLI 扩展</td></tr>
+<tr><td>P3 集成与 HIL</td><td>12 周</td><td>2.5 FTE</td><td>故障注入报告、老化报告、EMC 预测试整改清单</td></tr>
+<tr><td>P4 型式检验与注册</td><td>20 周</td><td>1.5 FTE + 外部</td><td>检验报告、可用性报告、注册变更资料</td></tr>
+<tr><td>P5 试产切换</td><td>8 周</td><td>2 FTE</td><td>工艺文件、直通率数据、回退预案</td></tr>
+</table>
+
+<h3>9.2 成本估算（单台与一次性）</h3>
+<table>
+<tr><th style="width:26%">项目</th><th style="width:24%">数量/口径</th><th style="width:20%">估算</th><th>说明</th></tr>
+<tr><td>工业安卓主板 + 10.1" 屏</td><td>单台</td><td>700~1500 元</td><td>含触摸、结构件另计；若用消费级 SOM 可降至 400~700 元，但供货风险上升</td></tr>
+<tr><td>减去原大彩屏</td><td>单台</td><td>−300~−500 元</td><td>净增约 400~1000 元/台</td></tr>
+<tr><td>结构模具修改</td><td>一次性</td><td>8~20 万元</td><td>取决于是否沿用现有面板开孔</td></tr>
+<tr><td>EMC / 安规型式检验</td><td>一次性</td><td>15~35 万元</td><td>含整改复测预算</td></tr>
+<tr><td>可用性评价（形成性+总结性）</td><td>一次性</td><td>10~25 万元</td><td>含受试者费用与场地</td></tr>
+<tr><td>注册变更</td><td>一次性</td><td>5~15 万元</td><td>视变更类别</td></tr>
+<tr><td>研发人力</td><td>约 70 人月</td><td>按内部成本核算</td><td>多 Agent 模式可压缩约 1/3 的编码与文档工时</td></tr>
+</table>
+
+<div class="warnbox">
+<b>成本结论：</b>单台 BOM 是净增的，一次性投入在百万级。<b>这笔钱买到的不是“更好看的界面”，而是</b>：更低的界面改版成本（改版从“重编屏工程 + 整包下载”变成“发 APK”）、更强的数据呈现能力（趋势曲线、图像引导、多语言）、以及未来接入医院信息系统的可能性。如果这些都不在产品规划里，那么这次移植的 ROI 是不成立的——这一点必须在上会时说清楚。
+</div>
+
+<h2>10　决策建议与 Go / No-Go 判据</h2>
+
+<h3>10.1 推荐结论</h3>
+<ol>
+<li><b>采用方案 B（安卓主机 + STM32 外设）</b>，Android 拥有原生 UI 与工作流，STM32 以 USB 设备保留全部控制与安全职能；硬件安全链物理直连，任何软件都不可旁路。</li>
+<li><b>先做 8 周 POC 再立项</b>，用真实样机测出 USB 往返延迟、枚举稳定性、启动时间、触摸手感四项数据，作为 G1 决策输入。</li>
+<li><b>协议按功能化 API 设计</b>（测量 / 控制 / 病历 / 诊断四类服务），不出现控件级指令，不提供绕过 MCU 状态机的接口。</li>
+<li><b>多智能体协同必须配独立验证者</b>，并纳入 62304 的工具确认记录；作者与验证者分离是硬规则。</li>
+<li><b>保留回退路径</b>：P5 之前大彩屏产线不停，固件用编译配置保留旧 HMI 通路，随时可回退。</li>
+</ol>
+
+<h3>10.2 G1 立项决策的五条判据（全部满足才继续）</h3>
+<table>
+<tr><th style="width:6%">#</th><th style="width:38%">判据</th><th>不满足时的处置</th></tr>
+<tr><td>1</td><td>按键到界面响应 ≤ 100 ms（P95），页面切换 ≤ 150 ms</td><td>优化协议与本地渲染；仍不达标则说明选型错误，重选主板</td></tr>
+<tr><td>2</td><td>连续运行 72 h 无崩溃、无内存增长、无掉线未恢复</td><td>更换 BSP 或主板；不接受“偶发”</td></tr>
+<tr><td>3</td><td>冷启动到可操作 ≤ 25 s，且支持休眠快速唤醒 ≤ 2 s</td><td>做休眠方案；否则治疗间隙的等待不可接受</td></tr>
+<tr><td>4</td><td>强杀 App / 断电 / 拔 USB，设备均进入安全状态且不产生错误能量</td><td>架构问题，回退方案 B→C（双屏并行）</td></tr>
+<tr><td>5</td><td>供应商提供 ≥ 10 年供货承诺与 BSP 安全更新承诺</td><td>换供应商；拿不到承诺就不做</td></tr>
+</table>
+
+<div class="dangerbox">
+<b>什么情况下应该直接否决这个项目：</b>① 产品线的核心诉求只是“界面好看一点”；② 团队没有能力长期维护 Android 与安全更新；③ 供应商无法给出长供货与 BSP 支持；④ 注册变更风险无法承受。<b>这四条里命中两条，建议维持现状或只做方案 C（保留主屏 + 安卓副屏）。</b>
+</div>
+
+<h2 class="pagebreak">11　附录</h2>
+
+<h3>11.1 协议草案（TLV，示意）</h3>
+<table>
+<tr><th style="width:14%">字段</th><th style="width:10%">长度</th><th>说明</th></tr>
+<tr><td>SOF</td><td>2 B</td><td>0xA5 0x5A</td></tr>
+<tr><td>VER</td><td>1 B</td><td>协议版本，不匹配即拒绝</td></tr>
+<tr><td>TYPE</td><td>1 B</td><td>0x01 HELLO / 0x02 HEARTBEAT / 0x03 STATE / 0x04 EVENT / 0x10 CMD / 0x11 ACK / 0x12 NAK / 0x20 LOG</td></tr>
+<tr><td>SEQ</td><td>2 B</td><td>递增序号，用于去重与乱序检测</td></tr>
+<tr><td>LEN</td><td>2 B</td><td>负载长度</td></tr>
+<tr><td>PAYLOAD</td><td>n B</td><td>TLV 列表：TAG(1) + LEN(1) + VALUE</td></tr>
+<tr><td>CRC16</td><td>2 B</td><td>CCITT-FALSE，覆盖 VER 至 PAYLOAD</td></tr>
+</table>
+<p class="small">功能命令白名单示例（语义化，无控件 ID）：</p>
+<table class="small">
+<tr><th style="width:18%">服务类</th><th>命令（示例）</th></tr>
+<tr><td>测量</td><td><code>0x0101 GET_DEVICE_INFO</code>、<code>0x0102 GET_FULL_STATE</code>、<code>0x0103 TELEMETRY_SUBSCRIBE</code></td></tr>
+<tr><td>控制</td><td><code>0x0201 ARM</code>、<code>0x0202 DISARM</code>、<code>0x0203 START_EMISSION</code>、<code>0x0204 STOP_EMISSION</code>、<code>0x0301 SET_CHANNEL_PARAMS</code>、<code>0x0302 SELECT_SCHEME</code></td></tr>
+<tr><td>病历</td><td><code>0x0401 RECORD_QUERY</code>、<code>0x0402 RECORD_READ</code>、<code>0x0403 EXPORT_STATUS</code></td></tr>
+<tr><td>诊断</td><td><code>0x0501 SELFTEST</code>、<code>0x0502 FIRMWARE_UPDATE</code>（签名 + 分段 + 校验，Bootloader 机制不变）</td></tr>
+<tr><td>事件</td><td><code>0x8001 FAULT</code>、<code>0x8002 EMISSION_STATE</code>、<code>0x8003 INTERLOCK_CHANGED</code>（MCU 主动上报）</td></tr>
+</table>
+<p class="small"><b>不存在</b>“直接设定激光功率/直接写能量寄存器”这类绕过状态机的命令；所有控制类命令必须经既有控制状态机迁移与参数校验，MCU 可拒绝任何请求。</p>
+
+<h3>11.2 标准与参考</h3>
+<ul class="small">
+<li>GB 9706.1-2020《医用电气设备 第 1 部分：基本安全和基本性能的通用要求》</li>
+<li>YY 9706.102-2021《医用电气设备 第 1-2 部分：电磁兼容》</li>
+<li>IEC 60601-2-22《医用电气设备 第 2-22 部分：激光设备的专用要求》</li>
+<li>IEC 60825-1 / GB 7247.1《激光产品的安全》</li>
+<li>IEC 62304:2006+Amd1:2015《医疗器械软件 软件生存周期过程》</li>
+<li>ISO 14971:2019《医疗器械 风险管理对医疗器械的应用》</li>
+<li>IEC 62366-1:2015+Amd1:2020《医疗器械 可用性工程》</li>
+<li>NMPA《医疗器械软件注册审查指导原则》（2022 年修订）、《医疗器械网络安全注册审查指导原则》（2022 年）</li>
+<li>仓库内部：《AI_RULES.md》《病历列表页UI规格.md》《工程质量门检查清单.md》《固件版本控制与发布操作说明.md》</li>
+</ul>
+
+<h3>11.3 术语</h3>
+<table class="small">
+<tr><th style="width:22%">术语</th><th>含义</th></tr>
+<tr><td>主机域</td><td>运行原生 App、拥有 UI 与工作流但不参与安全裁决的部分（本方案中的 Android，USB Host）</td></tr>
+<tr><td>外设/控制域</td><td>承担控制状态机、能量设定、安全门与实时任务，作为 USB 设备被主机枚举的部分（本方案中的 STM32）</td></tr>
+<tr><td>USB CDC</td><td>Communications Device Class，STM32 枚举为虚拟串口，App 通过 Bulk 端点收发，无需 root 或内核驱动</td></tr>
+<tr><td>功能 API</td><td>面向医疗业务语义的接口（测量/控制/病历/诊断），区别于控件级指令，协议中不含控件 ID</td></tr>
+<tr><td>状态投影</td><td>App 内缓存的 MCU 状态副本，按报文序号对齐；真实状态的唯一权威在 MCU</td></tr>
+<tr><td>SOUP</td><td>Software of Unknown Provenance，来源不明的现成软件，安卓系统、厂商 BSP 与 USB 设备库均属此类</td></tr>
+<tr><td>受限模式</td><td>通信异常时的降级状态：禁止新的发射，保留已开始的治疗与全部安全功能</td></tr>
+<tr><td>质量门</td><td>进入下一阶段前必须通过的检查点，未通过则打回上游</td></tr>
+</table>
+
+<p class="note" style="margin-top:24px">—— 报告结束 ——<br>
+本报告基于当前 <code>master</code> 分支源码与大彩官方指令集（V5.1）实测口径编写，目标架构按“Android 主机 + STM32 USB 外设”角色划分；涉及时间、带宽、延迟的数值均标注了推导依据，未标注者为工程经验估计，需在 POC 阶段以实测替换。</p>
+
+</body></html>
