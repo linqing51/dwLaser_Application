@@ -4773,11 +4773,19 @@ static void NotifyScreen(uint16_t screen_id){
       refreshOperatorUsbDisplay();//页面冷加载完成后再下发一次摘要与U盘状态
       break;
     }
-    case GDDC_PAGE_VERIFY_TREATMENT:{
+    case GDDC_PAGE_VERIFY_TREATMENT_NEW:{
       //冷加载完成后重新清空并按当前treatmentLog渲染, 保证新患者姓名/年龄/性别空白、不残留旧控件值
       listTreatmentRefreshVerifyDisplay();
       //冷加载可能恢复切页前的按下态, 重发三键弹起兜底, 保证SAVE等键不卡按下
       listTreatmentReleaseVerifyKeys();
+      //进入/冷加载无条件恢复四项输入使能, 锁定态不带入下一次进入(规格5.6第7条)
+      listTreatmentVerifyEnableNewInputs(1U);
+      break;
+    }
+    case GDDC_PAGE_VERIFY_TREATMENT_USER:{
+      //USER页为只读: 重新渲染姓名/ID-年龄-性别/摘要与MSG
+      listTreatmentRefreshVerifyDisplay();
+      listTreatmentReleaseVerifyKeys();//四键弹起兜底(SAVE/DISCARD/SELECT/MANAGE)
       break;
     }
     default:break;

@@ -50,21 +50,22 @@ extern "C" {
 #define GDDC_PAGE_OPERATOR_USB              19 //USB导入导出操作页面
 #define GDDC_PAGE_OPERATOR_USB_SAVE         20 //USB储存操作确认页面
 #define GDDC_PAGE_OPERATOR_USB_LOAD         21 //USB载入操作确认页面
-#define GDDC_PAGE_VERIFY_TREATMENT          22 //核对治疗记录
-#define GDDC_PAGE_DISCARD_TREATMENT         23 //放弃本次治疗记录
-#define GDDC_PAGE_READY                     24 //准备页面
-#define GDDC_PAGE_OPTION                    25 //选项页面
-#define GDDC_PAGE_SCHEME_CLASSIFY_DUAL      26 //方案分类页 双波长
-#define GDDC_PAGE_SCHEME_CLASSIFY_TRI       27 //方案分类页 三波长
-#define GDDC_PAGE_SCHEME_DETAIL             28 //方案分类页 自定义
-#define GDDC_PAGE_INFORMATION               29 //信息页面
-#define GDDC_PAGE_DIAGNOSIS                 30 //诊断页面
-#define GDDC_PAGE_DIAGNOSIS_RAW             31 //诊断页面-原始寄存器
-#define GDDC_PAGE_DIAGNOSIS_CALI            32 //诊断页面-功率校准
-#define GDDC_PAGE_RENAME                    33 //SCHEME更名
-#define GDDC_PAGE_RESTORE                   34 //弹出菜单 确认恢复默认值
-#define GDDC_PAGE_WEAR_SAFETY               35 //脚踏安全警告
-#define GDDC_PAGE_POWEROFF_CONFIRM          36 //弹出菜单 确认关机
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW      22 //核对治疗记录-新建患者
+#define GDDC_PAGE_VERIFY_TREATMENT_USER     23 //核对治疗记录-已选患者
+#define GDDC_PAGE_DISCARD_TREATMENT         24 //放弃本次治疗记录
+#define GDDC_PAGE_READY                     25 //准备页面
+#define GDDC_PAGE_OPTION                    26 //选项页面
+#define GDDC_PAGE_SCHEME_CLASSIFY_DUAL      27 //方案分类页 双波长
+#define GDDC_PAGE_SCHEME_CLASSIFY_TRI       28 //方案分类页 三波长
+#define GDDC_PAGE_SCHEME_DETAIL             29 //方案分类页 自定义
+#define GDDC_PAGE_INFORMATION               30 //信息页面
+#define GDDC_PAGE_DIAGNOSIS                 31 //诊断页面
+#define GDDC_PAGE_DIAGNOSIS_RAW             32 //诊断页面-原始寄存器
+#define GDDC_PAGE_DIAGNOSIS_CALI            33 //诊断页面-功率校准
+#define GDDC_PAGE_RENAME                    34 //SCHEME更名
+#define GDDC_PAGE_RESTORE                   35 //弹出菜单 确认恢复默认值
+#define GDDC_PAGE_WEAR_SAFETY               36 //脚踏安全警告
+#define GDDC_PAGE_POWEROFF_CONFIRM          37 //弹出菜单 确认关机
 //GDDC页面控件编号
 #define GDDC_PAGE_PASSCODE_KEY_NUM1           1
 #define GDDC_PAGE_PASSCODE_KEY_NUM2           2
@@ -161,7 +162,7 @@ extern "C" {
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_2 13 //治疗记录数量
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_3 14 //治疗记录数量
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_4 15 //治疗记录数量
-#define GDDC_PAGE_LIST_TREATMENT_TEXT_CAPACITY       16 //病历容量
+//#define GDDC_PAGE_LIST_TREATMENT_TEXT_CAPACITY       16 //病历容量
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME    17 //按姓名或患者编号搜索
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM       18 //病历页数
 
@@ -185,14 +186,18 @@ extern "C" {
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE            38 //关闭
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW       39 //新建患者
 #define GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB     40 //操作USB
+
+#define GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY    50 //病历存储池容量条
+
+
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG           99 //显示调试信息
 //***************************************************************************
-#define GDDC_PAGE_DELETE_TREATMENT_KEY_OK         1 //确认删除
-#define GDDC_PAGE_DELETE_TREATMENT_KEY_CANCEL     2 //取消
-#define GDDC_PAGE_DELETE_TREATMENT_TEXT_NAME_ID   3 //名字-ID
-#define GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_0 4
-#define GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_1 5
-#define GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_2 6
+#define GDDC_PAGE_DELETE_TREATMENT_KEY_OK             1 //确认删除
+#define GDDC_PAGE_DELETE_TREATMENT_KEY_CANCEL         2 //取消
+#define GDDC_PAGE_DELETE_TREATMENT_TEXT_NAME_ID       3 //名字-ID
+#define GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_0     4
+#define GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_1     5
+#define GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_2     6
 //***************************************************************************
 #define GDDC_PAGE_LIST_RECORD_TEXT_NAME           1 //患者名字-ID
 #define GDDC_PAGE_LIST_RECORD_TEXT_TIME_ENERGY_0  2 //第1行治疗记录-显示日期-发射能量-发射时间-功率-波长显示
@@ -261,20 +266,33 @@ extern "C" {
 #define GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK         11 //确认按键
 #define GDDC_PAGE_OPERATOR_USB_LOAD_PROGRESS_LDISK 20 //读取进度条
 //***************************************************************************
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_ID               1 //患者编号
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_NAME             2 //患者姓名
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_AGE              3 //患者年龄
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_TIME     4 //治疗摘要-日期
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_ENERGY   5 //治疗摘要-能量
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_OUT_TIME 6 //治疗摘要-输出时长
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_POWER    7 //治疗摘要-功率
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_SUMMARY_SCHEME   8 //治疗摘要-方案
-#define GDDC_PAGE_VERIFY_TREATMENT_TEXT_MSG              10 //本页英文引导/错误提示(默认引导语, 校验或落盘失败时显示错误)
-#define GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD       30 //保存记录
-#define GDDC_PAGE_VERIFY_TREATMENT_KEY_DISCARD_RECORD    31 //放弃本次记录
-#define GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT  32 //选择患者
-#define GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE              33 //性别按键-男
-#define GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE            34 //性别按键-女
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_ID               1 //患者编号
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_NAME             2 //患者姓名
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_AGE              3 //患者年龄
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_TIME     4 //治疗摘要-日期
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_ENERGY   5 //治疗摘要-能量
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_OUTTIME  6 //治疗摘要-输出时长
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_POWER    7 //治疗摘要-功率
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_SCHEME   8 //治疗摘要-方案
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG              10 //本页英文引导/错误提示(默认引导语, 校验或落盘失败时显示错误)
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD       20 //保存记录
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_DISCARD_RECORD    21 //放弃本次记录
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT  22 //选择患者
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE              23 //性别按键-男
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE            24 //性别按键-女
+//***************************************************************************
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_NAME             1 //患者姓名
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_ID_YEAR  2 //患者ID-年龄-性别
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_TIME     3 //治疗摘要-日期
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_ENERGY   4 //治疗摘要-能量
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_OUTTIME 5 //治疗摘要-输出时长
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_POWER    6 //治疗摘要-功率
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_SCHEME   7 //治疗摘要-方案
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_MSG              8 //本页英文引导/错误提示(默认引导语, 校验或落盘失败时显示错误)
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD       20 //保存记录
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_DISCARD_RECORD    21 //放弃本次记录
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SELECT_TREATMENT  22 //选择患者
+#define GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_MANAGE_RECORD     23 //进入管理病历
 //***************************************************************************
 #define GDDC_PAGE_DISCARD_TREATMENT_TEXT_NAME   1 //名字与ID
 #define GDDC_PAGE_DISCARD_TREATMENT_TEXT_ENERGY 2 //能量时间功率

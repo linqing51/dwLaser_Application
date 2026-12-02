@@ -1184,29 +1184,19 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_EDIT_PATIENT:{//老患者编辑页(性别为男/女两键互斥, 见规格17.4)
+    case GDDC_PAGE_EDIT_PATIENT:{//老患者编辑页(只更新既有患者资料, 性别为男/女两键互斥, 见规格17.4)
       switch(control_id){
-        case GDDC_PAGE_EDIT_PATIENT_KEY_OK:{//保存: 记录页进入=更新患者信息; 正常流程=校验后追加到EPROM
+        case GDDC_PAGE_EDIT_PATIENT_KEY_OK:{//保存: 校验后更新患者信息, 回记录页
           if(state){
-            if(listTreatmentIsEditPatientMode()){
-              listTreatmentEditPatientConfirm();
-            }
-            else{
-              listTreatmentCreateConfirm();
-            }
-            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_OK);//规格16.2.4: 两种模式统一在 notify 层无条件释放, 不得留在功能函数守卫之后
+            listTreatmentEditPatientConfirm();
+            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_OK);//规格16.2.4: 在 notify 层无条件释放, 不得留在功能函数守卫之后
           }
           break;
         }
-        case GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL:{//取消: 记录页进入=回记录页; 正常流程=返回病历列表页, EPROM不变
+        case GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL:{//取消: 不更新, 按来源页返回(EPROM不变)
           if(state){
-            if(listTreatmentIsEditPatientMode()){
-              listTreatmentEditPatientCancel();
-            }
-            else{
-              listTreatmentCreateCancel();
-            }
-            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL);//规格16.2.4: 两种模式统一在 notify 层无条件释放, 不得留在功能函数守卫之后
+            listTreatmentEditPatientCancel();
+            treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL);//规格16.2.4: 在 notify 层无条件释放, 不得留在功能函数守卫之后
           }
           break;
         }
@@ -1228,40 +1218,73 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_VERIFY_TREATMENT:{//激光核对页
+    case GDDC_PAGE_VERIFY_TREATMENT_NEW:{//激光核对NEW页(22): 未选患者, 本页录入并新建患者
       switch(control_id){
-        case GDDC_PAGE_VERIFY_TREATMENT_KEY_SAVE_RECORD:{
+        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD:{
           if(state){
             //瞬变按钮: 按下执行落盘, 松开屏幕自动弹起; 校验失败停留本页也不卡按下
             listTreatmentVerifySaveRecord();
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_KEY_DISCARD_RECORD:{
+        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_DISCARD_RECORD:{
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_DISCARD_RECORD);
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_DISCARD_RECORD);
             listTreatmentVerifyDiscard();
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT:{
+        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT:{
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_SELECT_TREATMENT);
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT);
             listTreatmentVerifySelect();
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE:{//性别男: 瞬变按钮, 新患者路径回写MALE并置两键互斥; 已选患者路径函数内直接忽略
+        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE:{//性别男: 瞬变按钮, 回写MALE并置两键互斥; 锁定态(患者已建)函数内忽略
           if(state){
-            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT, (uint8_t)MALE);
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_MALE);
+            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT_NEW, (uint8_t)MALE);
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE);
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE:{//性别女: 瞬变按钮, 新患者路径回写FEMALE并置两键互斥; 已选患者路径函数内直接忽略
+        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE:{//性别女: 瞬变按钮, 回写FEMALE并置两键互斥; 锁定态(患者已建)函数内忽略
           if(state){
-            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT, (uint8_t)FEMALE);
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT, GDDC_PAGE_VERIFY_TREATMENT_KEY_FEMALE);
+            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT_NEW, (uint8_t)FEMALE);
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE);
+          }
+          break;
+        }
+        default:break;
+      }
+      break;
+    }
+    case GDDC_PAGE_VERIFY_TREATMENT_USER:{//激光核对USER页(23): 已选患者只读, 记录归其名下
+      switch(control_id){
+        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD:{
+          if(state){
+            listTreatmentVerifySaveRecord();
+          }
+          break;
+        }
+        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_DISCARD_RECORD:{
+          if(state){
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_DISCARD_RECORD);
+            listTreatmentVerifyDiscard();
+          }
+          break;
+        }
+        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SELECT_TREATMENT:{
+          if(state){
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SELECT_TREATMENT);
+            listTreatmentVerifySelect();
+          }
+          break;
+        }
+        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_MANAGE_RECORD:{
+          if(state){
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_MANAGE_RECORD);
+            listTreatmentVerifyManage();
           }
           break;
         }

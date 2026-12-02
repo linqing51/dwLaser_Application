@@ -29,22 +29,21 @@ void listTreatmentDeleteCancel(void);
 void dcHmiShowTreatmentRecord(uint16_t index, const treatmentLog_t *log);
 
 // ***************************************************************************
-// 新建/注册患者(GDDC_PAGE_EDIT_PATIENT / GDDC_PAGE_REGISTER_PATIENT)
-void listTreatmentCreateStart(void);
-void listTreatmentCreateConfirm(void);
-void listTreatmentCreateCancel(void);
+// 新建/注册患者(GDDC_PAGE_REGISTER_PATIENT; 编辑页17仅用于更新既有患者, 不再承担新建)
 void listTreatmentRegisterNewPatient(void);
 void listTreatmentRegisterConfirm(void);
 void listTreatmentRegisterCancel(void);
 void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender);
 
 // ***************************************************************************
-// 发射后核对/丢弃(GDDC_PAGE_VERIFY_TREATMENT / GDDC_PAGE_DISCARD_TREATMENT)
+// 核对页GDDC_PAGE_VERIFY_TREATMENT_NEW(22)/_USER(23) + 丢弃页GDDC_PAGE_DISCARD_TREATMENT(24)
+// NEW: 未选患者, 本页录入姓名/年龄/性别后建患者并保存记录; USER: 已选患者只读展示并归其名下追加记录
 void listTreatmentVerifyAfterLaser(void);
 void listTreatmentVerifySaveRecord(void);
 void listTreatmentVerifySelect(void);
 void listTreatmentVerifySelectCancel(void);
 void listTreatmentVerifyDiscard(void);
+void listTreatmentVerifyManage(void);
 void listTreatmentDiscardReturn(void);
 void listTreatmentDiscardCancel(void);
 uint8_t listTreatmentExitReadyVerify(void);
@@ -64,7 +63,6 @@ void listTreatmentDeleteRecordCancel(void);
 void listTreatmentRecordEditPatient(void);
 void listTreatmentEditPatientConfirm(void);
 void listTreatmentEditPatientCancel(void);
-uint8_t listTreatmentIsEditPatientMode(void);
 uint8_t listTreatmentIsVerifySelectMode(void);
 
 // ***************************************************************************
@@ -92,6 +90,8 @@ void listTreatmentWriteStandbyPatientName(void);
 void listTreatmentRenderRegisterDisplay(void);
 void listTreatmentRefreshVerifyDisplay(void);
 void listTreatmentReleaseVerifyKeys(void);
+// NEW页(22)四项输入(NAME/AGE/KEY_MALE/KEY_FEMALE)使能: 0=锁定态(患者已落盘), 1=可编辑; 冷加载兜底恢复1
+void listTreatmentVerifyEnableNewInputs(uint8_t enable);
 void listTreatmentRecordEnumerate(void);
 void listTreatmentRecordUpdatePageKeys(void);
 
