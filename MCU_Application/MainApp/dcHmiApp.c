@@ -4715,7 +4715,7 @@ static void NotifySlider(uint16_t screen_id, uint16_t control_id, uint32_t value
 // \param value 值
 //
 static void NotifyMeter(uint16_t screen_id, uint16_t control_id, uint32_t value){
-    //TODO: 添加用户代码
+    //彩屏框架保留的空骨架, 本产品不使用仪表回调
 }
 
 // !
@@ -4762,7 +4762,7 @@ static void NotifyTimer(uint16_t screen_id, uint16_t control_id){
 // \param length 数据长度
 //
 static void NotifyReadFlash(uint8_t status,uint8_t *_data,uint16_t length){
-    //TODO: 添加用户代码
+    //彩屏框架保留的空骨架, 本产品不使用读用户FLASH回调
 }
 
 // !
@@ -4770,7 +4770,7 @@ static void NotifyReadFlash(uint8_t status,uint8_t *_data,uint16_t length){
 // \param status 0失败，1成功
 //
 static void NotifyWriteFlash(uint8_t status){
-    //TODO: 添加用户代码
+    //彩屏框架保留的空骨架, 本产品不使用写用户FLASH回调
 }
 
 

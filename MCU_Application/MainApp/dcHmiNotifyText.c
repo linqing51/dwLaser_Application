@@ -14,7 +14,7 @@
 // \param str 文本控件内容
 //
 void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
-   //TODO: 添加用户
+  //文本控件回写分派
   uint16_t tmp;int32_t sValue;float fValue;
   switch(screen_id){
     case GDDC_PAGE_RENAME:{

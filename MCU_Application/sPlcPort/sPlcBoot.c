@@ -126,7 +126,7 @@ uint8_t sPlcBootValidateImage(const char *pcPath, uint8_t ucCompareVendor,
       if((((ulStack >= 0x20000000U) && (ulStack <= 0x20020000U)) ||
           ((ulStack >= 0x10000000U) && (ulStack <= 0x10010000U))) &&
          ((ulStack & 7U) == 0U)){
-        /* stack pointer in SRAM/CCM and 8-byte aligned */
+        // stack pointer in SRAM/CCM and 8-byte aligned: nothing to do
       }
       else{
         prvBootSetError(pcError, xErrorLen, "bad stack 0x%08lX", (unsigned long)ulStack);

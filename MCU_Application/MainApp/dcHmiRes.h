@@ -1,4 +1,4 @@
-//----------------------------------------------------------------------------
+﻿//----------------------------------------------------------------------------
 // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
 // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
 // 请以 UTF-8 编码保存, 并在文件头保留本注释。
@@ -30,7 +30,7 @@ extern "C" {
 //HMI页面编号
 #define GDDC_PAGE_START                     0 //开始页面
 #define GDDC_PAGE_POWERUP_DUAL_1470_635     1 //启动页面
-#define GDDC_PAGE_POWERUP_DUAL_1940_636     2 //启动页面
+#define GDDC_PAGE_POWERUP_DUAL_1940_635     2 //启动页面
 #define GDDC_PAGE_POWERUP_DUAL_450_980      3 //启动页面
 #define GDDC_PAGE_POWERUP_TRI_1470_980_635  4 //启动页面
 #define GDDC_PAGE_POWERUP_TRI_1940_1470_635 5 //启动页面
@@ -43,7 +43,7 @@ extern "C" {
 #define GDDC_PAGE_STANDBY_TRI_1940_1470_635 12 //待机页面
 #define GDDC_PAGE_LIST_TREATMENT            13 //显示病历列表
 #define GDDC_PAGE_DELETE_TREATMENT          14 //删除病历确认
-#define GDDC_PAGE_LIST_RECORD               15 //‌治疗记录页面
+#define GDDC_PAGE_LIST_RECORD               15 //治疗记录页面
 #define GDDC_PAGE_DELETE_RECORD             16 //治疗记录删除页面
 #define GDDC_PAGE_EDIT_PATIENT              17 //编辑患者
 #define GDDC_PAGE_REGISTER_PATIENT          18 //添加患者
@@ -106,7 +106,7 @@ extern "C" {
 #define GDDC_PAGE_STANDBY_KEY_POWER_CH1_ADD      5 //通道1功率增加
 #define GDDC_PAGE_STANDBY_KEY_POWER_CH1_INC      6 //通道1功率减小
 #define GDDC_PAGE_STANDBY_KEY_POWER_CH2_ADD      7 //通道2功率增加
-#define GDDC_PAGE_STANDBY_KEY_POWER_CH2_INC      8 //公道2功率减小
+#define GDDC_PAGE_STANDBY_KEY_POWER_CH2_INC      8 //通道2功率减小
 #define GDDC_PAGE_STANDBY_KEY_POWER_AIM_ADD      9 //指示光亮度加
 #define GDDC_PAGE_STANDBY_KEY_POWER_AIM_INC      10 //指示光亮度减
 #define GDDC_PAGE_STANDBY_KEY_STANDBY            11 //进入准备

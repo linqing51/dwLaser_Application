@@ -74,6 +74,7 @@
 ## 第 4 章 源码编码
 - 自编源码（`.c`/`.h`，含中文注释与字符串）一律以 **UTF-8** 保存；严禁 GBK、ANSI、Latin-1。
 - BOM 约定：新建文件用 UTF-8 带 BOM；既有文件保持原 BOM 状态（带 BOM 保持带、无 BOM 保持无），不做批量转换；保存前后核对 BOM 不被编辑器改动。
+- 例外（2026-12-02 一次性收口）：活跃工程自编源码中历史遗留的无 BOM 文件已统一补 BOM（`MainApp/dcHmiNotifyButton.c`、`MainApp/dcHmiRes.h`、`config/G5_TRI_A1_20260915/AppConfig.h`），至此自编 `.c`/`.h` 全部为 UTF-8 带 BOM；第三方库与 CubeMX 生成文件仍保持各自原状，不在此列，也不得据此对第三方库做批量编码转换。
 - 换行符约定：仓库由 `.gitattributes` 统一（全局 `* text=auto`，`.bat`/`.uvprojx`/`.uvoptx`/`.sct` 固定 `eol=crlf`），Windows 检出为 CRLF、Linux/macOS 检出为 LF（上述构建/工程文件在任何系统都保持 CRLF）；编辑器保存必须保持文件原有换行风格与 BOM 状态，不得因换系统或换编辑器产生整文件 diff。
 
 ## 第 5 章 代码风格（用于新增/实际修改部分）
