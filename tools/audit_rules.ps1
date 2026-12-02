@@ -1,0 +1,259 @@
+﻿# ----------------------------------------------------------------------------
+# audit_rules.ps1 - 自编源码规则机检（把 AI_RULES 第 1/2/3/4/5/17 章里可机检的项固化）
+# 用法:
+#   tools\audit_rules.ps1             # 全量机检, 有违规退出码 1
+#   tools\audit_rules.ps1 -ShowPass   # 额外打印通过的检查项
+#   tools\audit_rules.ps1 -Json out.json
+# 说明:
+#   - 范围只含活跃工程自编源码: MainApp / sPlc / sPlcPort / config 板级配置;
+#     排除停维护板工程(M450_RASPI_2V0 / 6M3S_JL_FC / LYPE_2V0_M450)、
+#     第三方库(Drivers / Middlewares / CMSIS)与 CubeMX 生成文件;
+#   - 只能判"可机检项"（编码、字符、缩进、注释形态、未完成标记、CLI 基线命令）,
+#     页面流程、门控放行集合、时序与断电原子性仍需上板/人工复核, 本脚本不替代;
+#   - 退出码: 0=全部通过, 1=存在违规, 2=环境/参数错误。
+# ----------------------------------------------------------------------------
+param(
+  [switch]$ShowPass,
+  [string]$Json
+)
+
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$scanDirs = @(
+  'MCU_Application\MainApp',
+  'MCU_Application\sPlc',
+  'MCU_Application\sPlcPort',
+  'MCU_Application\config\G5_TRI_A1_20260915'
+)
+# 停维护板工程按“独立目录段”排除, 不能误伤 CORE_6M3S_JL_FC_1470_1940 这类活跃共用目录
+$excludeSegments = @('\M450_RASPI_2V0\', '\6M3S_JL_FC\', '\LYPE_2V0_M450\')
+
+$files = New-Object System.Collections.Generic.List[object]
+foreach ($d in $scanDirs) {
+  $full = Join-Path $repoRoot $d
+  if (-not (Test-Path -LiteralPath $full)) { continue }
+  Get-ChildItem -LiteralPath $full -Recurse -File | Where-Object { $_.Extension -eq '.c' -or $_.Extension -eq '.h' } | ForEach-Object {
+    $rel = $_.FullName.Substring($repoRoot.Length).TrimStart('\')
+    $wrapped = '\' + $rel + '\'
+    $skip = $false
+    foreach ($seg in $excludeSegments) { if ($wrapped -like ('*' + $seg + '*')) { $skip = $true } }
+    if (-not $skip) { $files.Add($_) }
+  }
+}
+
+if ($files.Count -eq 0) {
+  Write-Host 'audit: 未找到自编源码, 请确认在仓库根目录或 tools 下执行'
+  exit 2
+}
+
+$findings = New-Object System.Collections.Generic.List[object]
+function Add-Finding {
+  param([string]$Check, [string]$Path, [int]$Line, [string]$Message)
+  $findings.Add([pscustomobject]@{ Check = $Check; Path = $Path; Line = $Line; Message = $Message })
+}
+
+# 取一行的“代码部分”: 去掉行尾注释(// 及之后), 保留字符串内容, 用于判字符串里是否有非 ASCII
+function Get-CodePart {
+  param([string]$Line)
+  $sb = New-Object System.Text.StringBuilder
+  $inString = $false
+  for ($i = 0; $i -lt $Line.Length; $i++) {
+    $c = $Line[$i]
+    if ($inString) {
+      [void]$sb.Append($c)
+      if ($c -eq '\') { if ($i + 1 -lt $Line.Length) { $i++; [void]$sb.Append($Line[$i]) } continue }
+      if ($c -eq '"') { $inString = $false }
+      continue
+    }
+    if ($c -eq '"') { $inString = $true; [void]$sb.Append($c); continue }
+    if ($c -eq '/' -and $i + 1 -lt $Line.Length -and $Line[$i + 1] -eq '/') { break }
+    [void]$sb.Append($c)
+  }
+  return $sb.ToString()
+}
+
+$utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
+$controlAllman = 0
+$eofNewline = 0
+$bomMissing = 0
+$invisible = 0
+$tabIndent = 0
+$blockComment = 0
+$trailingWs = 0
+$todoMark = 0
+$nonAsciiLiteral = 0
+$headerMissing = 0
+
+foreach ($f in $files) {
+  $rel = $f.FullName.Substring($repoRoot.Length).TrimStart('\')
+  $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+
+  # 1) UTF-8 BOM
+  if (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)) {
+    Add-Finding 'BOM' $rel 0 '缺少 UTF-8 BOM(自编 .c/.h 一律带 BOM)'
+    $bomMissing++
+  }
+
+  # 2) 严格 UTF-8 解码
+  try { $text = $utf8Strict.GetString($bytes) }
+  catch {
+    Add-Finding 'ENC' $rel 0 '不是合法 UTF-8(可能是 GBK/ANSI)'
+    continue
+  }
+  if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+
+  # 3) 文件尾换行
+  if (-not $text.EndsWith("`n")) {
+    Add-Finding 'EOF' $rel 0 '文件末尾缺换行(会触发 AC5 #1-D)'
+    $eofNewline++
+  }
+
+  # 4) 文件头编码约定注释
+  $headText = ($text -split "`r`n|`n" | Select-Object -First 6) -join "`n"
+  if ($headText.IndexOf('文件编码约定') -lt 0) {
+    Add-Finding 'HEADER' $rel 0 '文件头缺“文件编码约定”注释'
+    $headerMissing++
+  }
+
+  $lines = $text -split "`r`n|`n"
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $ln = $i + 1
+    $line = $lines[$i]
+
+    # 5) 不可见/易混字符(零宽、不换行空格、全角空格)
+    if ($line -match '[\u200B-\u200F\u00A0\u3000]') {
+      Add-Finding 'INVISIBLE' $rel $ln '含零宽/不换行空格/全角空格等不可见字符'
+      $invisible++
+    }
+
+    # 6) 行首 Tab 缩进
+    if ($line -match '^[ ]*\t') {
+      Add-Finding 'TAB' $rel $ln '行首使用 Tab 缩进(只允许 2 空格)'
+      $tabIndent++
+    }
+
+    # 7) 行尾空白
+    if ($line.Length -gt 0 -and $line -match '[ \t]+$') {
+      Add-Finding 'TRAILWS' $rel $ln '行尾有多余空白'
+      $trailingWs++
+    }
+
+    # 8) 块注释(注释只用 //)
+    if (($line.TrimStart().StartsWith('//') -eq $false) -and ($line -match '(?<![/])/\*')) {
+      Add-Finding 'BLOCKCOMMENT' $rel $ln '出现 /* */ 块注释(注释只用 //)'
+      $blockComment++
+    }
+
+    # 9) 未完成标记
+    if ($line -match 'TODO|FIXME|HACK') {
+      Add-Finding 'TODO' $rel $ln '残留 TODO/FIXME/HACK 未完成标记'
+      $todoMark++
+    }
+
+    # 10) 字符串字面量里的非 ASCII(显示文本必须英文)
+    $code = Get-CodePart -Line $line
+    if ($code.IndexOf('"') -ge 0) {
+      $bad = $false
+      for ($k = 0; $k -lt $code.Length; $k++) { if ([int][char]$code[$k] -gt 127) { $bad = $true; break } }
+      if ($bad) {
+        Add-Finding 'ASCIITEXT' $rel $ln '字符串字面量含非 ASCII 字符(显示文本须英文)'
+        $nonAsciiLiteral++
+      }
+    }
+  }
+
+  # 11) 控制语句/函数的左大括号必须同行(K&R); else 必须写成 } else {
+  for ($i = 1; $i -lt $lines.Count; $i++) {
+    $cur = $lines[$i].Trim()
+    $prev = $lines[$i - 1].Trim()
+    if ($cur -eq '{' -and $prev -ne '') {
+      if ($prev.StartsWith('//') -or $prev.IndexOf('{') -ge 0) { } elseif ($prev -match '^(if|for|while|switch|else)\b' -or
+          ($prev.EndsWith(')') -and -not $prev.EndsWith(';') -and -not $prev.EndsWith('='))) {
+        Add-Finding 'K&R' $rel ($i + 1) ('左大括号未与上一行同行: ' + $prev)
+        $controlAllman++
+      }
+    }
+    if ($cur -eq 'else' -and ($i + 1) -lt $lines.Count -and $lines[$i + 1].Trim() -eq '{') {
+      Add-Finding 'K&R' $rel ($i + 1) 'else 独占一行(应为 } else {)'
+      $controlAllman++
+    }
+  }
+}
+
+# 12) CLI 基线命令(AI_RULES 第 17 章第 4 条)
+$baseline = @(
+  'help', 'tasklist', 'echo-parameters', 'echo-3-parameters', 'system_info', 'query-heap',
+  'run-time-stats', 'trace', 'led_ctrl', 'eprom_clear', 'eprom_test', 'dac_set', 'rtc_get',
+  'rtc_set', 'bkram_clear', 'rtc_reset', 'dir', 'cd', 'pwd', 'type', 'copy', 'del', 'ren',
+  'mkdir', 'rmdir', 'disk', 'reset_mcu'
+)
+$cliSources = @(
+  'MCU_Application\sPlcPort\sPlcCli.c',
+  'MCU_Application\sPlcPort\sPlcDisk.c',
+  'MCU_Application\sPlcPort\G5_TRI_A1_20260915\sPlcCliPort.c',
+  'MCU_Application\lib\cli\cmd_fun.c',
+  'MCU_Application\lib\cli\FreeRTOS_CLI.c'
+)
+$cliText = ''
+foreach ($s in $cliSources) {
+  $p = Join-Path $repoRoot $s
+  if (Test-Path -LiteralPath $p) { $cliText += [System.IO.File]::ReadAllText($p) }
+}
+$missingCmd = 0
+foreach ($name in $baseline) {
+  if ($cliText.IndexOf('"' + $name + '"') -lt 0) {
+    Add-Finding 'CLI' 'MCU_Application\sPlcPort' 0 ('基线命令缺失: ' + $name)
+    $missingCmd++
+  }
+}
+
+# ---------------------------- 输出 ----------------------------
+$checkNames = [ordered]@{
+  'BOM'          = '编码 BOM'
+  'ENC'          = 'UTF-8 合法性'
+  'EOF'          = '文件尾换行'
+  'HEADER'       = '文件头编码约定'
+  'INVISIBLE'    = '不可见字符'
+  'TAB'          = '行首 Tab'
+  'TRAILWS'      = '行尾空白'
+  'BLOCKCOMMENT' = '块注释'
+  'TODO'         = '未完成标记'
+  'ASCIITEXT'    = '显示文本 ASCII'
+  'K&R'          = '大括号 K&R'
+  'CLI'          = 'CLI 基线命令'
+}
+
+Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)
+foreach ($key in $checkNames.Keys) {
+  $n = 0
+  foreach ($x in $findings) { if ($x.Check -eq $key) { $n++ } }
+  if ($n -eq 0) {
+    if ($ShowPass) { Write-Host ("  [PASS] {0}" -f $checkNames[$key]) }
+  } else {
+    Write-Host ("  [FAIL] {0}: {1} 处" -f $checkNames[$key], $n)
+    $shown = 0
+    foreach ($x in $findings) {
+      if ($x.Check -ne $key) { continue }
+      if ($shown -ge 20) { Write-Host '         ... 其余略(见 -Json 全量输出)'; break }
+      if ($x.Line -gt 0) { Write-Host ("         {0}:{1}: {2}" -f $x.Path, $x.Line, $x.Message) }
+      else { Write-Host ("         {0}: {1}" -f $x.Path, $x.Message) }
+      $shown++
+    }
+  }
+}
+
+if ($Json) {
+  $jsonPath = $Json
+  if (-not [System.IO.Path]::IsPathRooted($jsonPath)) { $jsonPath = Join-Path $repoRoot $jsonPath }
+  $findings | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $jsonPath -Encoding UTF8
+  Write-Host ("audit: 明细已写入 {0}" -f $jsonPath)
+}
+
+if ($findings.Count -eq 0) {
+  Write-Host 'audit: 全部通过 (可机检项 12 项, 0 违规)'
+  exit 0
+}
+
+Write-Host ("audit: 共 {0} 处违规, 门禁不通过" -f $findings.Count)
+exit 1

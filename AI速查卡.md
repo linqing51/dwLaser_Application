@@ -1,4 +1,4 @@
-# AI 速查卡（事实索引，不是规则）
+﻿# AI 速查卡（事实索引，不是规则）
 
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
@@ -25,6 +25,8 @@
 tools\build.ps1 -Mode Inc
 # 交付：全量 Rebuild + 出 hex + 尺寸
 tools\build.ps1 -Mode Full
+# 编码与风格机检（12 项，0 违规才算过门）
+tools\audit_rules.ps1 -ShowPass
 ```
 
 ## 2. HMI 页面 ID（`MainApp/dcHmiRes.h`）
@@ -110,4 +112,4 @@ tools\build.ps1 -Mode Full
 | `MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md` | CLI 调试命令用法与地址模型 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U）、`tools/audit_rules.ps1`（自编源码 12 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。
