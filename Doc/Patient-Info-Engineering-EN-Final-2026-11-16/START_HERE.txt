@@ -15,7 +15,7 @@ assets/                 Required original screen images
 ENGINEERING_NOTES.md    Final behavior, demo scenarios and implementation notes
 UI_SPEC_EN.md           Layout, type sizes and colors
 VALIDATION.md           Checks performed and validation scope
-source/                 Complete editable source, tests and build configuration
+source/                 Removed from this repository (not shipped with the offline demo)
 SHA256SUMS.txt           File checksums
 
 IMPORTANT DEMO BEHAVIOR

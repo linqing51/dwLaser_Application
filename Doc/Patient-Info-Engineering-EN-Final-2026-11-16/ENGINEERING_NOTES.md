@@ -65,6 +65,8 @@ From the patient list, open USB Transfer and export to USB A. Confirm Export and
 
 ## Source and build
 
+> The editable `source/` tree (React/Vite project, `package.json`, `pnpm-lock.yaml`, tests) was **removed from this repository** to stop dependency alerts from a delivered demo that is not part of the firmware build. What remains here is the prebuilt, offline `index.html` plus `assets/`; it needs no install and no build step. The original source can be restored from Git history if development resumes.
+
 - app/page.tsx: screens, fixed history popup, confirmations and navigation.
 - app/globals.css and app/fonts: styles and embedded Myriad Pro fonts.
 - lib/demo-model.mjs: treatment, device archives, capacity checks and USB transfer.

@@ -8,4 +8,4 @@
 USB B 演示：选择 USB B → 患者列表 → USB 导入／导出 → 从 USB 导入 → 替换并导入；设备变为2位患者、合计2条记录。导出成功会清空设备，失败时保留原数据。
 跨设备测试：Device A → USB Transfer 导出到 USB A → Device B → USB Transfer 导入并确认替换。
 本原型的设备存储与 USB 均为内存模拟；Restart Demo Device 保留已保存数据，刷新网页重置整个演示。
-使用说明.md：演示操作；实现说明.md：工程交接；字号与颜色规格.md：UI规格；source：完整源码。
+使用说明.md：演示操作；实现说明.md：工程交接；字号与颜色规格.md：UI规格；source：已从仓库移除（离线演示不再随附源码，需要时从 Git 历史恢复）。
