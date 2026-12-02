@@ -51,7 +51,7 @@
 2. **统一命名形式**：`GDDC_PAGE_<页面名>_<控件类型>_<控件具体名称>`。其中“控件类型”为全大写英文单词，是该控件类型的**唯一权威标识**，必须与屏幕工程中控件的真实类型一一对应：
    - `KEY`：**按钮**控件，如 `GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD`；
    - `TEXT`：**文本输入与显示**控件，如 `GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_ENERGY`；
-   - `MENU`：**菜单（下拉）**控件，如 `GDDC_PAGE_<页面名>_MENU_<控件名>`（2026-12-01 起本工程三页性别菜单已删除、当前无在用菜单控件，将来新增菜单控件仍按此类型词命名）；
+   - `MENU`：**菜单（下拉）**控件，如 `GDDC_PAGE_<页面名>_MENU_<控件名>`（当前无在用菜单控件；将来新增菜单控件仍按此类型词命名，原三页性别菜单的删除缘由见 `AI_RULES历史叙述归档.md` H2）；
    - `ICON`：**图标**控件，如 `GDDC_PAGE_STANDBY_ICON_MPKEY`；
    - `PROGRESS`：**拖动条（滑块）**控件，如 `GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_SEL`。
 3. **使用规则**：
@@ -124,7 +124,7 @@
 
 ## 第 8 章 触摸屏/HMI 验证由所有者上板实测，AI 不做虚拟屏验证
 
-1. **规则定位**：**废止 AI 操控 VisualTFT 运行虚拟串口屏（DCIOT 模拟器）做 HMI 闭环调试的做法**；该方式操作效率低，AI 不以虚拟屏方式验证任何触摸屏/HMI 功能，也不启动 DCIOT 模拟器做点击、截图或触摸模拟。
+1. **规则定位**：AI 不以虚拟屏方式验证任何触摸屏/HMI 功能，也不启动 DCIOT 模拟器（虚拟串口屏）做点击、截图或触摸模拟（原虚拟屏闭环调试做法已废止，缘由见 `AI_RULES历史叙述归档.md` H1）。
 2. **验证责任划分（强制）**：
    - 所有触摸屏/HMI 相关的显示、触摸交互、菜单、文本录入、页面跳转、按键互锁等**实际行为验证，一律由仓库所有者在真实硬件（G5 板 + 真实大彩串口屏）上板测试确认**，不由 AI 代验；
    - AI 对 HMI 部分只负责按规格编写/修改固件、**在所有者逐项授权下**修改 `.tft` 屏幕工程（授权口径见第 9 章），并完成**编译级验证**（固件按第 12 章做 AC5 完整 Rebuild 达 0 Error 并生成 hex、VisualTFT 工程编译成功），同时保证代码与规格一致。
@@ -171,9 +171,9 @@
 - 自编源码（非第三方库、非 HAL/中间件）在 `master` 主线的长期目标是 AC5（armcc）与 AC6（armclang）两个编译器均达到 **0 Error**。
 - 当前落地标准：**AC5 完整 Rebuild 0 Error 并正常生成 hex**，每次 Rebuild 保存日志作为证据；第三方库不要求零警告，自编代码目标零警告（具体警告以构建日志为准）。
 - 切换编译器：在活跃工程 `targetBoard_G5_TRI_A1_20260915.uvprojx` 中改 `<uAC6>`：`0` 用 AC5、`1` 用 AC6；命令行完整 Rebuild 用 `-r`（`-b` 可能只做增量）。
-- **AC6 迁移是独立专项，未完成前不阻断日常 AC5 开发**：当前 AC6 仍有未解决的历史阻断（具体阻断点在专项启动时核实，以构建日志为准）；任何 AI 不得在未获所有者明确授权时擅自启动 AC6 迁移、新增 port 或为 armclang 调整工程选项/第三方库。
+- **AC6 迁移是独立专项，未完成前不阻断日常 AC5 开发**：AC6 当前未达 0 Error，具体阻断点属专项启动时核实的内容（历史记录见 `AI_RULES历史叙述归档.md` H3）；任何 AI 不得在未获所有者明确授权时擅自启动 AC6 迁移、新增 port 或为 armclang 调整工程选项/第三方库。
 - 第三方库（STM32 HAL、FreeRTOS、FatFs、USB Host、mbedTLS 等）不要求零警告；自编代码对第三方库的调用方式在两个编译器下都可编译，是 `master` 主线双编译目标的一部分。
-- **软件版本号关联 Git（构建前自动生成，发布版本由 tag 派生）**：Keil 工程在 BeforeMake 构建前钩子自动运行 `MCU_Application/config/gen_version.py`，依据 Git 信息生成 `MCU_Application/config/version_generated.h`（含 `FW_GIT_HASH`、`FW_GIT_BRANCH`、`FW_GIT_BUILD_NO`、`FW_GIT_DIRTY`、`FW_GIT_DESCRIBE`、`FW_VERSION_GIT`、`FW_BUILD_TIME`，以及 `FW_RELEASE_APP_VER/APP_TAG/APP_EXACT`、`FW_RELEASE_BOOT_MAJOR/MINOR/VER/TAG/BOOT_EXACT`）；信息页 `GDDC_PAGE_INFORMATION` 软件版本行引用 `FW_VERSION_GIT` 显示，原 `__DATE__`/`__TIME__` 已替换。APP 与 Bootloader 的发布版本、tag 格式、发布门禁详见第 19 章；手工 `SW_VERSION` 不再是发布版本源。
+- **软件版本号关联 Git（构建前自动生成，发布版本由 tag 派生）**：Keil 工程在 BeforeMake 构建前钩子自动运行 `MCU_Application/config/gen_version.py`，依据 Git 信息生成 `MCU_Application/config/version_generated.h`（含 `FW_GIT_HASH`、`FW_GIT_BRANCH`、`FW_GIT_BUILD_NO`、`FW_GIT_DIRTY`、`FW_GIT_DESCRIBE`、`FW_VERSION_GIT`、`FW_BUILD_TIME`，以及 `FW_RELEASE_APP_VER/APP_TAG/APP_EXACT`、`FW_RELEASE_BOOT_MAJOR/MINOR/VER/TAG/BOOT_EXACT`）；信息页 `GDDC_PAGE_INFORMATION` 软件版本行只允许引用 `FW_VERSION_GIT`，不得用编译期 `__DATE__`/`__TIME__`（缘由见 `AI_RULES历史叙述归档.md` H4）。APP 与 Bootloader 的发布版本、tag 格式、发布门禁详见第 19 章；手工 `SW_VERSION` 不再是发布版本源。
   - `version_generated.h` 已被 `.gitignore` 忽略，不入库、禁止手工编辑；脚本仅在内容变化时写回，避免无谓全量重编译；无 `.git`、Git 调用失败或浅克隆时一律兜底 `unknown` 且退出码为 0，不阻断构建，所有输出做 ASCII 清洗。
 - **microlib 精简工程的 printf 级别隔离（强制，容量规则）**：
   - 机制：在使用 microlib（`useUlib=1`）的容量敏感工程里，引用带 size 参数的裸 `snprintf`/`vsnprintf` 时，armlink 在 `--remove`（gc）**之前的符号解析阶段**就会把整套 microlib printf 引擎从精简整数版 `printf8.o` 绑定到含浮点支持的最高级 `printfa.o`，并连带 `dmul/ddiv/dadd` 等 double 运算库；即使该调用点随后被 gc，printf 级别也不会回退，导致 Flash 暴涨（实测单引擎差约 1KB）。注意裸 `sprintf` 在 microlib 中有 printf8 级别的 `__0sprintf$8` 精简实现，引用它不会拉高（bootloader 路径拼接用 sprintf 实测仍保持 printf8）；`vsprintf` 未在本工程实测，使用前须先以 map 验证。
