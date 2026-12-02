@@ -116,13 +116,17 @@ def parse_boot_tag(tag):
 
 
 def collect(git_exe, root):
+    # 构建时刻只取一次: 字符串供诊断/版本显示, 数值供 RTC 掉电初始时间(避免两处取时刻出现秒级偏差)
+    build_dt = datetime.now()
     info = {
         "hash": "00000000",
         "branch": "unknown",
         "build_no": 0,
         "dirty": 1,
         "describe": "unknown",
-        "build_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "build_time": build_dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "build_bt": (build_dt.year, build_dt.month, build_dt.day,
+                     build_dt.hour, build_dt.minute, build_dt.second),
         "git": 0,
         "app_tag": "none",
         "app_ver": "dev",
@@ -226,6 +230,13 @@ def render(info):
         '#define FW_GIT_DESCRIBE   "{0}"'.format(info["describe"]),
         '#define FW_VERSION_GIT    "{0}"'.format(git_short),
         '#define FW_BUILD_TIME     "{0}"'.format(info["build_time"]),
+        # RTC首次上电/备份域掉电的初始时间(见 sPlcRtc.c RtcInitTimeDefault), 数值直取构建时刻
+        "#define FW_BUILD_YEAR     {0}".format(info["build_bt"][0]),
+        "#define FW_BUILD_MONTH    {0}".format(info["build_bt"][1]),
+        "#define FW_BUILD_DAY      {0}".format(info["build_bt"][2]),
+        "#define FW_BUILD_HOUR     {0}".format(info["build_bt"][3]),
+        "#define FW_BUILD_MIN      {0}".format(info["build_bt"][4]),
+        "#define FW_BUILD_SEC      {0}".format(info["build_bt"][5]),
         "",
         '#define FW_RELEASE_APP_VER   "{0}"'.format(info["app_ver"]),
         '#define FW_RELEASE_APP_TAG   "{0}"'.format(info["app_tag"]),

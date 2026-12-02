@@ -64,21 +64,42 @@ static uint8_t RtcCheckDate(uint16_t year, uint8_t month, uint8_t day){
   return 1;
 }
 // ***************************************************************************
-void RtcInitTimeDefault(void){//设置默认时间(仅首次上电/备份域掉电时调用)
-  sTime.Hours           = 12;
-  sTime.Minutes         = 0;
-  sTime.Seconds         = 0;
+// 首次上电/备份域掉电(无电池)的初始时间: 取固件构建时刻(FW_BUILD_*, 由 gen_version.py 每次构建生成)
+// 不再使用 STM32CubeMX 在 rtc.c 里写死的固定日期, 也不依赖任何人工维护的常量;
+// 构建时刻无效(生成文件缺失/被改坏)时退回固定日期, 保证 RTC 仍能走时。
+void RtcInitTimeDefault(void){
+  uint16_t year  = (uint16_t)FW_BUILD_YEAR;
+  uint8_t  month = (uint8_t)FW_BUILD_MONTH;
+  uint8_t  day   = (uint8_t)FW_BUILD_DAY;
+  uint8_t  hour  = (uint8_t)FW_BUILD_HOUR;
+  uint8_t  min   = (uint8_t)FW_BUILD_MIN;
+  uint8_t  sec   = (uint8_t)FW_BUILD_SEC;
+
+  if((RtcCheckDate(year, month, day) == 0U) || (hour > 23U) || (min > 59U) || (sec > 59U)){
+    year  = 2026U;
+    month = 4U;
+    day   = 23U;
+    hour  = 12U;
+    min   = 0U;
+    sec   = 0U;
+  }
+  sTime.Hours           = hour;
+  sTime.Minutes         = min;
+  sTime.Seconds         = sec;
   sTime.DayLightSaving  = RTC_DAYLIGHTSAVING_NONE;
   sTime.StoreOperation  = RTC_STOREOPERATION_RESET;
   HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BIN);
 
-  sDate.Year        = 26;    // 2026
-  sDate.Month       = 4;
-  sDate.Date        = 23;
-  sDate.WeekDay     = RTC_WEEKDAY_THURSDAY;
+  sDate.Year        = (uint8_t)(year - 2000U);
+  sDate.Month       = month;
+  sDate.Date        = day;
+  sDate.WeekDay     = RtcCalcWeekDay(year, month, day);
   HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
 #if (CONFIG_DEBUG_RTC == 1)
-  printf("%s,%d,%s:default time set 2026-04-23 12:00:00\n",__FILE__, __LINE__, __func__);
+  printf("%s,%d,%s:default time set to build time %04u-%02u-%02u %02u:%02u:%02u\n",
+         __FILE__, __LINE__, __func__,
+         (unsigned)year, (unsigned)month, (unsigned)day,
+         (unsigned)hour, (unsigned)min, (unsigned)sec);
 #endif
 }
 

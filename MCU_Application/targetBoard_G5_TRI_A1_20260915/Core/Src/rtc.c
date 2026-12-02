@@ -28,7 +28,7 @@
 #include "rtc.h"
 
 /* USER CODE BEGIN 0 */
-
+#include "sPlc.h"//RtcInitTimeDefault(): 备份域掉电时用固件构建时刻初始化RTC
 /* USER CODE END 0 */
 
 RTC_HandleTypeDef hrtc;
@@ -101,6 +101,8 @@ void MX_RTC_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN RTC_Init 2 */
+  //用固件构建时刻覆盖上面的CubeMX固定日期(2020-01-01): 之后不再依赖CubeMX的时间设置
+  RtcInitTimeDefault();
   //首次初始化完成,写入RTC有效标志(备份域掉电后该标志被清空,下次上电重新初始化)
   WRITE_REG(RTC_BKP_REG_(RTC_FLAG_BKP_REG_), RTC_VALID_FLAG_);
 

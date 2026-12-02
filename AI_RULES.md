@@ -190,6 +190,7 @@
 - FRAM 硬件块保护（状态寄存器 BP1/BP0）必须保持关闭（状态寄存器写 `0x00`）；存储越界一律由软件 `InRegion`/`FreeBytesPR` 防护，不依赖硬件块保护。
 - 患者编号**最小空缺优先回收复用、无空缺才取最大 ID+1**（`treatmentPatientSuggestId` / `FirstFreePatientId`）；`DM_TREATMENT_NEXT_ID` 仅记录高水位，补空缺不拉低它，删除患者留下的编号会被后续新患者优先复用；无实际激光输出不建治疗记录；断电靠 magic 状态机保证原子提交。
 - 容量受 FRAM 物理大小与编译期静态断言约束，改动容量/字段前必须先核算并由所有者拍板。
+- **RTC 初始时间取固件构建时刻**：备份域掉电（无电池/首次上电）时由 `RtcInitTimeDefault()` 用 `FW_BUILD_*`（`gen_version.py` 每次构建生成）初始化，`rtc.c` 里 CubeMX 生成的固定日期只作为被立即覆盖的过场；不得把初始时间改回写死常量，也不得依赖 CubeMX 的 RTC 时间设置作为业务时间来源。有效标志（`RTC_BKP_DR19` 魔法字）存在时必须跳过初始化，避免清零既有走时。
 - **HMI 交互规则单一事实源（全硬件板通用）**：病历按键互锁、notify 层无条件释放（自锁键经 `treatmentReleaseButton`、异步动作键在其完成路径释放）、页面出口、显示格式等交互行为，以 `MCU_Application/Doc/病历列表页UI规格.md` 为唯一权威；该规格不绑定具体板、对全部硬件板统一生效，本文件不重复其细节。
 
 ## 第 15 章 接口与 Git 纪律
