@@ -1463,6 +1463,36 @@ uint8_t treatmentHmiDebugWriteBlock(void){
   }
 }
 
+//Bootloader 更新写门控(诊断页按键与 CLI boot_update 共用同一判定):
+// 0=允许; 1=不在可写页面(治疗中/记录流程中); 2=USB导入导出流程中; 3=未进入工程模式
+// 允许页面: 5 个待机页、选项页、诊断页三屏(含原始/校准), 与"仅待机无治疗无导出"一致
+uint8_t treatmentHmiBootUpdateBlock(void){
+  uint16_t page = NVRAM0[EM_DC_PAGE];
+
+  if((listTreatmentCtx.usbState != 0U) || (page == GDDC_PAGE_OPERATOR_USB)
+     || (page == GDDC_PAGE_OPERATOR_USB_SAVE) || (page == GDDC_PAGE_OPERATOR_USB_LOAD)){
+    return 2U;
+  }
+  switch(page){
+    case GDDC_PAGE_STANDBY_DUAL_1470_635:
+    case GDDC_PAGE_STANDBY_DUAL_1940_635:
+    case GDDC_PAGE_STANDBY_DUAL_450_980:
+    case GDDC_PAGE_STANDBY_TRI_1470_980_635:
+    case GDDC_PAGE_STANDBY_TRI_1940_1470_635:
+    case GDDC_PAGE_OPTION:
+    case GDDC_PAGE_DIAGNOSIS:
+    case GDDC_PAGE_DIAGNOSIS_RAW:
+    case GDDC_PAGE_DIAGNOSIS_CALI:
+      break;
+    default:
+      return 1U;
+  }
+  if(LD(R_ENGINEER_MODE) == 0U){//工程师模式: 防止现场误触擦除引导区
+    return 3U;
+  }
+  return 0U;
+}
+
 static uint16_t listTreatmentUsbPageOf(uint16_t state){//确认页状态(6/7/8)对应页面ID, 用于判断页面是否被别处切走
   (void)state;
   //按操作类型返回拆分后的确认页: 导入LOAD, 导出SAVE

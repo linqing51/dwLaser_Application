@@ -8,6 +8,7 @@
 #include "treatment.h"
 #include "treatmentHmi.h"//病历HMI交互(列表/编辑/核对/U盘页), 实现已平移至treatmentHmi.c
 #include "version_generated.h"//构建时自动生成的Git版本信息(commit/分支/提交数/dirty), 该文件不入库
+#include "sPlcBoot.h"//bootloader 校验/备份/擦写公共核心(与 CLI boot_update 共用)
 // ***************************************************************************
 uint8_t hmiCmdBuffer[CMD_MAX_SIZE];//指令缓存
 static int8_t standbyKeyTouchEnableStatus = -1;
@@ -25,7 +26,6 @@ uint32_t newBootloadCrc32;
 FanController FanTec;
 // ***************************************************************************
 FRESULT retUsbH;
-FIL BootLoadFile;//FATFS File Object 记录信息
 extern ApplicationTypeDef Appli_state;
 static uint16_t legalUsbDev[5] = {0x16C0, 0, 0, 0, 0};
 static uint16_t legalUsbPid[5] = {0x05E2, 0, 0, 0, 0};
@@ -42,11 +42,25 @@ void saveSchemeToDisk(void){//将方案储存到U盘
 void loadSchemeFromDisk(void){//从U盘载入方案
 
 }
+// 诊断页 Bootloader 更新: 复用 CLI 的 sPlcBoot 核心(校验/备份/擦写/回读CRC),
+// HMI 流程保持不变: REQ -> 校验镜像并备份当前引导区 -> 上屏 "Confirm..." + YES/NO -> YES 执行 -> 成功重启。
+// 与 CLI 的差异只在交互: 诊断页用 YES/NO 人工确认, 且失败时先尝试用 /bootload.bak 自动回滚。
 uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不能更新
-  uint32_t TmpReadSize = 0x00;
-  uint32_t LastPGAddress;
-  uint8_t readflag = TRUE;
-  uint32_t bytesread;//实际文件读取字节数
+  char pcError[96];
+  uint32_t ulImageCrc = 0U;
+  uint32_t ulCurrentCrc;
+  uint8_t ucBlock;
+
+  //写门控: 仅待机/选项/诊断页、无治疗与无U盘导出、且工程模式
+  ucBlock = treatmentHmiBootUpdateBlock();
+  if(ucBlock != 0U){
+    printf("BootLoader:refused by write gate(%u),exit update!\n", (unsigned int)ucBlock);
+    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO,
+                 (uint8_t*)((ucBlock == 3U) ? "Engineer mode required,exit update!" :
+                            (ucBlock == 2U) ? "USB busy,exit update!" :
+                                              "Only in standby,exit update!"));
+    return false;
+  }
   //警告信息
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Please Standby,Do Not Power Off!!"));
 #if defined(LDR2P1_G5_A1_20250731_DUAL) || defined(LDR2P1_G5_A1_20250731_TRIP)
@@ -70,201 +84,89 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
     return false;
   }
   vTaskDelay(6000);
-  //打开文件
-  retUsbH = f_open(&BootLoadFile, (const TCHAR*)(BOOTLOAD_FILENAME), FA_OPEN_EXISTING | FA_READ);//
-  if(retUsbH != FR_OK){//读取失败跳过固件更新直接运行程序
-    printf("BootLoader:Open %s fail,keep usb disk mounted,ECODE=0x%02XH\n", BOOTLOAD_FILENAME, retUsbH);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Open file errror,exit update!"));
+  //镜像校验: 长度/向量表/厂商码/版本字符/整片CRC, 与 CLI boot_update 同一套判定
+  if(sPlcBootValidateImage(BOOTLOAD_FILENAME, 1U, CcmRamBuf, (uint32_t)sizeof(CcmRamBuf),
+                           &ulImageCrc, NULL, NULL, pcError, sizeof(pcError)) == 0U){
+    printf("BootLoader:image rejected(%s),exit update!\n", pcError);
+    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Image rejected,exit update!"));
     return false;
   }
-  //检查文件大小: 必须为完整64KB bootloader镜像, 避免短文件/错文件进入擦写流程
-  f_lseek(&BootLoadFile, 0);//读取指针移动到开头
-  if(f_size(&BootLoadFile) != BOOTLOADER_FLASH_SIZE){//MCU固件不等于FLASH容量
-    f_close(&BootLoadFile);
-    printf("BootLoader:File %s size is not %u, close file!\n", BOOTLOAD_FILENAME, (unsigned int)BOOTLOADER_FLASH_SIZE);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("File must be 64KB,exit update!"));
-    return false;
-  }
-  vTaskDelay(800);
-  //计算新固件CRC值(分块读取+纯软件CRC流式累加; 中间值由本函数自己持有, 不依赖任何全局状态)
-  newBootloadCrc32 = CRC32_SW_INIT;
-  LastPGAddress = BOOTLOADER_FLASH_START_ADDRESS;
-  while(readflag){
-    //分块读取固件文件, 块大小 BOOTLOAD_BUF_SIZE(8KB), 复用 CCM 缓冲
-    retUsbH = f_read(&BootLoadFile, CcmRamBuf, BOOTLOAD_BUF_SIZE, (void*)&bytesread);
-    if(retUsbH != FR_OK){//读失败停止CRC计算, 避免拿旧块/空块得到错误CRC
-      f_close(&BootLoadFile);
-      printf("BootLoader:Read %s fail(%d), exit update!\n", BOOTLOAD_FILENAME, (int)retUsbH);
-      SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Read file fail,exit update!"));
-      return false;
-    }
-    if(bytesread == 0){//文件已读完
-      break;
-    }
-    newBootloadCrc32 = crc32SwUpdate(newBootloadCrc32, CcmRamBuf, bytesread);//CRC32 累加: 把上一块结果传进来继续算
-    //Temp variable
-    TmpReadSize = bytesread;
-    //The read data < "BOOTLOAD_BUF_SIZE" 字节
-    if(TmpReadSize < BOOTLOAD_BUF_SIZE){
-      readflag = FALSE;
-    }
-    LastPGAddress += TmpReadSize;
-  }
-  f_close(&BootLoadFile);
-  if(LastPGAddress < (BOOTLOADER_FLASH_START_ADDRESS + BOOTLOADER_FLASH_SIZE)){//仅在剩余空间为正时补FF: 按完整64KB补, 与getOriginBootloadCrc范围一致
-    newBootloadCrc32 = crc32SwUpdateFill(newBootloadCrc32, 0xFF, (uint32_t)((BOOTLOADER_FLASH_START_ADDRESS + BOOTLOADER_FLASH_SIZE) - LastPGAddress));//补完剩余CRC(未编程区域按0xFF参与)
-  }
-  //与已有的固件进行对比并给出提示
-  if(BootloadCrc == newBootloadCrc32){
-    printf("BootLoader:old crc%08X: and new crc:%08X is same,skip update!\n", BootloadCrc , newBootloadCrc32);
+  newBootloadCrc32 = ulImageCrc;
+  //与当前的固件进行对比并给出提示
+  ulCurrentCrc = sPlcBootCurrentCrc();
+  BootloadCrc = ulCurrentCrc;
+  if(ulCurrentCrc == ulImageCrc){
+    printf("BootLoader:old crc%08X: and new crc:%08X is same,skip update!\n",
+           (unsigned int)ulCurrentCrc, (unsigned int)ulImageCrc);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"File is same,skip update...");
     vTaskDelay(800);
     return false;
   }
-  else{
-    printf("BootLoader:old crc%08X: and new crc:%08X is not same,need confirm update!\n", BootloadCrc , newBootloadCrc32);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"Confirm update...YES OR NO!!!");
-
-    SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
-    SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
-
-    SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
-    SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
-
-    vTaskDelay(800);
-    return true;
+  //擦写前先备份当前引导区到 /bootload.bak: 备份失败绝不擦除
+  SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Backup current bootload..."));
+  if(sPlcBootBackupCurrent(ulCurrentCrc, CcmRamBuf, (uint32_t)sizeof(CcmRamBuf),
+                           pcError, sizeof(pcError)) == 0U){
+    printf("BootLoader:backup failed(%s),exit update!\n", pcError);
+    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Backup old boot fail,exit update!"));
+    return false;
   }
+  printf("BootLoader:old crc%08X: and new crc:%08X is not same,need confirm update!\n",
+         (unsigned int)ulCurrentCrc, (unsigned int)ulImageCrc);
+  SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"Confirm update...YES OR NO!!!");
+
+  SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
+  SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
+
+  SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
+  SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
+
+  vTaskDelay(800);
+  return true;
 }
-void confirmBootloadUpdate(void){//执行Bootload更新（分块边读边写：正常上下文读USB块，关中断写Flash块，块缓冲8KB）
-  uint32_t i;
-  uint32_t tmpWord;
-  uint32_t remain;
-  uint32_t fileOffset = 0;
-  uint32_t bytesread = 0;
-  uint8_t  readflag = 1;
-  uint8_t  writeOk = 1;
-  uint8_t  firstBlock = 1;
-  FRESULT res;
 
-  // 重新挂载并打开固件文件（正常上下文，USB 协议栈依赖中断，必须开中断读）
+void confirmBootloadUpdate(void){//执行Bootload更新: 擦写+回读CRC 由 sPlcBoot 完成, 失败按 /bootload.bak 回滚
+  char pcError[96];
+  uint8_t ucFlashTouched = 0U;
+
   (void)USBH_FatFsRemount();
-  res = f_open(&BootLoadFile, (const TCHAR*)(BOOTLOAD_FILENAME), FA_OPEN_EXISTING | FA_READ);
-  if(res != FR_OK){//打开失败，保留旧固件
-    printf("BootLoader:Open %s fail,exit update!\n", BOOTLOAD_FILENAME);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Open file fail,Game Over!"));
+  //诊断页在按钮回调里已有写门控, 这里再判一次: 防止按键停留期间 U 盘被其他流程占用
+  if(treatmentHmiBootUpdateBlock() != 0U){
+    printf("BootLoader:refused by write gate on confirm!\n");
+    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Write gate refused,exit update!"));
     return;
   }
-  if(f_size(&BootLoadFile) > BOOTLOADER_FLASH_SIZE){//超长防护
-    printf("BootLoader:File is over length, exit update!\n");
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("File is over length,exit update!"));
-    f_close(&BootLoadFile);
-    HAL_FLASH_Lock();//恢复锁定
-    return;
-  }
-  f_lseek(&BootLoadFile, 0);//读取指针移动到开头
-  HAL_FLASH_Unlock();//解锁FLASH锁定（无时序敏感，提前到循环外）
-  __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_BSY | FLASH_FLAG_EOP | FLASH_FLAG_PGSERR | FLASH_FLAG_WRPERR);
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Start update new bootload..."));
-
-  while(readflag){
-    // 正常上下文读一块（USB MSC 底层轮询需中断驱动，禁止在关中断段读取）
-    res = f_read(&BootLoadFile, CcmRamBuf, BOOTLOAD_BUF_SIZE, (void*)&bytesread);
-    if(res != FR_OK){//读失败必须停止, 不能继续拿旧块内容覆盖Flash
-      HAL_FLASH_Lock();//恢复锁定
-      printf("BootLoader:Read %s fail(%d), update aborted!\n", BOOTLOAD_FILENAME, (int)res);
-      SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Read file fail, do NOT power off! Use CLI boot_update restore."));
-      f_close(&BootLoadFile);
+  printf("BootLoader:Start update new bootload...\n");
+  if(sPlcBootProgramImage(BOOTLOAD_FILENAME, newBootloadCrc32, CcmRamBuf,
+                          (uint32_t)sizeof(CcmRamBuf), &ucFlashTouched,
+                          pcError, sizeof(pcError)) == 0U){
+    printf("BootLoader:update failed(%s),touched=%u\n", pcError, (unsigned int)ucFlashTouched);
+    if(ucFlashTouched != 0U){
+      //引导区已被擦写: 用擦写前的备份回滚, 回滚失败才提示断电风险
+      if(sPlcBootProgramImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, BootloadCrc, CcmRamBuf,
+                              (uint32_t)sizeof(CcmRamBuf), &ucFlashTouched,
+                              pcError, sizeof(pcError)) != 0U){
+        printf("BootLoader:old bootload restored from backup\n");
+        SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Update failed, old boot restored!"));
+        return;//回滚成功也不要重启, 留给现场重试
+      }
+      printf("BootLoader:CRITICAL rollback failed(%s), do NOT power off!\n", pcError);
+      SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("CRITICAL: keep power, use SWD!"));
       return;
     }
-    if(bytesread == 0){//文件已读完
-      break;
-    }
-    if(bytesread < BOOTLOAD_BUF_SIZE){
-      readflag = 0;
-    }
-    // 关键写段：关调度+关中断+关SysTick，保证 Flash 编程时序
-    vTaskSuspendAll();//禁用任务切换
-    __disable_irq();//关闭中断
-    SysTick->CTRL = 0;//关键代码
-    if(firstBlock){//第一块写入前：整区擦除+查空（与旧版一次性流程等价，仅执行一次）
-      firstBlock = 0;
-      if (FLASH_If_EraseBootload() != 0x00){//擦除BOOTLOAD 失败
-        SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
-        __enable_irq();
-        (void)xTaskResumeAll();
-        HAL_FLASH_Lock();//恢复锁定
-        printf("BootLoader:Erase bootload fail, GameOver!!!!!\n");
-        SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Erase bootload fail,Game Over!"));
-        f_close(&BootLoadFile);
-        return;
-      }
-      if(checkBlank(BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_SIZE)){//FLASH 查空
-        printf("Bootloader:Check mcu booload blank sucess.\n");
-        SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Erase bootload sucessful..."));
-      }
-      else{
-        SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
-        __enable_irq();
-        (void)xTaskResumeAll();
-        HAL_FLASH_Lock();//恢复锁定
-        printf("Bootloader:Check mcu booload blank not empty!\n");
-        SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Erase bootload fail,Game Over!"));
-        f_close(&BootLoadFile);
-        return;
-      }
-    }
-    // 写当前块（块内 4 字节对齐；尾部不足 4 字节补 0xFF，与文件 CRC 补全逻辑一致）
-    for(i = 0; i < bytesread; i += 4){
-      tmpWord = 0xFFFFFFFFU;
-      remain = bytesread - i;
-      if(remain > 4){ remain = 4; }
-      memcpy(&tmpWord, CcmRamBuf + i, (size_t)remain);//小端：剩余字节填低字节，高位保持0xFF
-      if(FLASH_lf_WriteBootload((BOOTLOADER_FLASH_START_ADDRESS + fileOffset + i), tmpWord) != 0x00){
-        printf("BootLoader:Write mcu bootload fail at %08X!\n", (unsigned int)(BOOTLOADER_FLASH_START_ADDRESS + fileOffset + i));//写入FLASH错误
-        writeOk = 0;
-        break;
-      }
-    }
-    fileOffset += bytesread;
-    // 恢复：先恢复SysTick，再开中断，再恢复调度
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
-    __enable_irq();
-    (void)xTaskResumeAll();
-    if(writeOk == 0){//写失败立即停止, 不再继续写后续块
-      HAL_FLASH_Lock();
-      printf("BootLoader:Write bootload aborted, do NOT power off!\n");
-      SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Write failed, do NOT power off! Use CLI boot_update restore."));
-      f_close(&BootLoadFile);
-      return;
-    }
+    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Update failed, nothing changed!"));
+    return;
   }
-  HAL_FLASH_Lock();
-  printf("BootLoader:Update new bootload done...\n");
-  SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"Update new bootload done...");
+  printf("BootLoader:Checksum bootload pass,flash crc:%08X, file crc:%08X\n",
+         (unsigned int)sPlcBootCurrentCrc(), (unsigned int)newBootloadCrc32);
+  BootloadCrc = newBootloadCrc32;
+  SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Checksum bootload pass,power cycle the system"));
   softDelayMs(1000);
-  //检查已写入的Bootload是否正确（全区读回：未写的0xFF填充区与文件CRC的补全逻辑一致）
-  printf("BootLoader:Start checksum new bootload...\n");
-  SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Start checksum new bootload..."));
-  BootloadCrc = getOriginBootloadCrc();
-  softDelayMs(1000);
-  if(BootloadCrc == newBootloadCrc32){
-    printf("BootLoader:Checksum bootload pass,flash crc:%08X, file crc:%08X\n", BootloadCrc , newBootloadCrc32);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Checksum bootload pass,power cycle the system"));
-    f_close(&BootLoadFile);
-  }
-  else{
-    printf("BootLoader:Checksum bootload fail,flash crc:%08X, file crc:%08X\n", BootloadCrc , newBootloadCrc32);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Checksum fail, do NOT power off! Use CLI boot_update restore."));
-    f_close(&BootLoadFile);
-    return;//校验失败绝不能重启进入不完整bootloader
-  }
-  softDelayMs(100);
   REBOOT();
   while(1);
 }
 
-void exitBootloadUpdate(void){//退出Bootload更新
-  f_close(&BootLoadFile);
+void exitBootloadUpdate(void){//退出Bootload更新(镜像文件由 sPlcBoot 打开并关闭, 此处不再持有文件句柄)
   vTaskDelay(300);
   //切换回内部USB
 #if defined(LDR2P1_G5_A1_20250731_DUAL) || defined(LDR2P1_G5_A1_20250731_TRIP)

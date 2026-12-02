@@ -77,6 +77,7 @@ void listTreatmentUsbCancel(void);
 void listTreatmentUsbLoop(void);
 uint8_t listTreatmentUsbBusy(void);
 uint8_t treatmentHmiDebugWriteBlock(void);//CLI 破坏性写门控: 0=允许, 1=治疗/核对流程中, 2=USB导入导出中
+uint8_t treatmentHmiBootUpdateBlock(void);//boot更新写门控: 0=允许, 1=页面不允许, 2=USB导入导出中, 3=未进工程模式
 uint8_t listTreatmentUsbButtonAllowed(uint16_t screen_id, uint16_t control_id);
 
 // ***************************************************************************

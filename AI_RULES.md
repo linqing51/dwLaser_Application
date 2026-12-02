@@ -242,7 +242,8 @@
    - 导出采用“临时文件写完后改名”的原子提交，失败只清理临时文件，不得把半成品留在正式文件名上；导出不得清空机内病历。下次导出挂载成功后必须先恢复上次断电遗留的 `.bak`（正式文件缺失时），不得让旧数据因断电改名窗口丢失。
    - U 盘拔插/换盘时由 `fatfs.c` 失效挂载缓存，下一次挂载强制重新枚举；任何命令不得因缓存命中而继续使用已拔出的卷。
 6. **验证口径**：按第 12 章完成 AC5 完整 Rebuild（0 Error、自编代码零警告、出 hex）；实际收发、热拔插、进度显示与命令副作用按第 0 章 0.4 由所有者上板实测，AI 仅可称编译级验证。
-7. **破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区或整片 EPROM 的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`eprom_clear`、`eprom_test`、`bkram_clear`）执行前**必须**调用 `treatmentHmiDebugWriteBlock()` 守卫：当前页为 READY（可出光）、核对页（`VERIFY_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_TREATMENT`/`DELETE_RECORD`），或 USB 导入导出流程在途/位于 USB 操作页时，一律拒绝执行并提示原因；仅在待机与管理类页面放行。该守卫属产品级能力，按第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
+7. **破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区、整片 EPROM 或引导区的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`eprom_clear`、`eprom_test`、`bkram_clear`、`boot_update` 的 `backup/update/restore` 三种写模式）执行前**必须**调用固件守卫：病历/寄存器类调用 `treatmentHmiDebugWriteBlock()`，引导区类调用 `treatmentHmiBootUpdateBlock()`。守卫判定：当前页为 READY（可出光）、核对页（`VERIFY_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_TREATMENT`/`DELETE_RECORD`），或 USB 导入导出流程在途/位于 USB 操作页时一律拒绝；病历类仅在待机与管理类页面放行，引导区类还须位于待机页/选项页/诊断三屏**且处于工程模式**（`R_ENGINEER_MODE`），防止现场误触擦除。守卫属产品级能力，按第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
+8. **引导区维护的单一实现（强制）**：擦除/写入 bootloader 只允许经 `sPlcPort/sPlcBoot.c` 的 `sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`，CLI `boot_update` 与诊断页 `updateBootloadReq/confirmBootloadUpdate` 必须共用该实现，禁止再出现第二套擦写循环。固定顺序为“校验镜像 → 备份当前引导区到 U 盘并回读校验 → 擦写 → 回读整片 CRC 复核 → 失败按备份回滚”，备份失败不得进入擦写。诊断页交互流程不得改动：REQ → 人工 YES/NO 确认 → 执行；回滚成功或校验失败一律不得 `REBOOT()`，只有整片 CRC 复核通过才允许重启。
 
 ## 第 18 章 串口调试终端升级为 VT100/ANSI 兼容（强制）
 

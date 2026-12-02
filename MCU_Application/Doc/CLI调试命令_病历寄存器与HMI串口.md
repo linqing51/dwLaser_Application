@@ -149,16 +149,35 @@ hmi_baud default confirm        // 回到板级默认 CONFIG_GDDC_UART_BAUDRATE(
 - 重配会先排空发送缓冲再切换（最多等 `CONFIG_GDDC_UART_TX_WAIT_MS`），超时未发完的残留数据被丢弃，屏幕侧可能收到一帧不完整命令，属正常代价；不要在治疗过程中改。
 - 调试串口是独立 USART3，不受影响，可随时用 `hmi_baud default confirm` 救回。
 
-## 6. 编译与验证
+## 6. bootloader 维护命令
+
+```
+boot_update status              // 当前引导区 CRC/版本/构建号 + 备份文件状态
+boot_update backup              // 把当前引导区备份到 U 盘 /bootload.bak 并回读校验
+boot_update update CONFIRM      // 写入 U 盘 /bootload.bin(必须 64KB), 写后回读整片 CRC
+boot_update restore CONFIRM     // 用 /bootload.bak 回滚引导区
+```
+
+规则：
+
+- `status` 只读不受门控；`backup/update/restore` 三种写模式统一调用 `treatmentHmiBootUpdateBlock()`：必须同时满足“当前页 ∈ {5 个待机页, 选项页, 诊断三屏}”“无治疗/记录流程在途”“无 USB 导入导出”“已进入工程模式”，否则打印 `refused (...)` 且不发生任何擦写。
+- 校验四道且缺一不可：文件长度必须等于 `BOOTLOADER_FLASH_SIZE`、向量表（栈顶在 SRAM/CCM 且 8 字节对齐、复位向量落在引导区且为奇地址）、底部厂商码与版本字符、整片 CRC。
+- 擦写前必须先 `backup` 成功；`update/restore` 会内部先备份当前引导区，备份失败即中止，不会出现“擦了一半没有退路”。
+- 写入完成后以 Flash 实际内容复核整片 CRC；失败时 `update` 自动用 `/bootload.bak` 回滚，回滚失败会打印 `CRITICAL ... use SWD`。
+- 成功后**不会自动重启**，须执行 `reset_mcu` 让新引导区生效。
+- 与诊断页 `KEY_UPDATE_BOOTLOAD_REQ/YES/NO` 共用同一实现 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`），不允许各自维护擦写循环；诊断页流程仍是 REQ → 人工 YES/NO。
+
+## 7. 编译与验证
 
 - AC5 完整 Rebuild：0 Error、2 Warning（`usbh_cdc.c` #225-D 固定基线，自编代码零警告）。
-- 本次新增后尺寸：Code=290564、RO=202496、RW=1712、ZI=128384（含 `cmdNames` 补全表 32→64 的 ZI 增量、波特率运行期重配代码与写命令门控）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/cli_writegate2_*.log`。
+- 本次新增后尺寸：Code=290264、RO=202428、RW=1708、ZI=127780（boot 维护逻辑上移到 `sPlcBoot.c` 后较上一版 Code −300B、ZI −604B）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261202_231010.log`。
 - 编译级验证完成；命令实际收发、输出可读性、写操作副作用须由所有者在实机 CLI 上确认。
 
-## 7. 变更记录
+## 8. 变更记录
 
 | 日期 | 内容 |
 | --- | --- |
 | 2026-12-02 | 新增 `rec_*` 8 条病历区调试命令、`reg_*` 6 条 sPLC 寄存器调试命令；CLI Tab 补全表容量 32→64 |
 | 2026-12-02 | 新增 `hmi_baud`：HMI 串口（USART1）波特率运行期可配并落盘 `DM_HMI_BAUD_100`，不再由 CubeMX 生成的 `usart.c` 固定值锁死 |
 | 2026-12-02 | 全部写类命令加固件门控 `treatmentHmiDebugWriteBlock()`：治疗/核对/删除确认流程与 USB 导入导出期间拒绝执行，仅待机与管理页放行 |
+| 2026-12-02 | boot 维护逻辑上移为 `sPlcPort/sPlcBoot.c` 公共核心，CLI 与诊断页共用；`boot_update` 三种写模式纳入 `treatmentHmiBootUpdateBlock()` 门控（含工程模式）；诊断页擦写前增加 `/bootload.bak` 备份与失败自动回滚 |

@@ -66,6 +66,7 @@ tools\build.ps1 -Mode Full
 
 - 分域：`sPlcCli.c` 产品命令（21 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 板级硬件命令｜`cmd_fun.c` 通用。
 - 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
+- 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
 - 调试命令文档：`MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md`。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 
