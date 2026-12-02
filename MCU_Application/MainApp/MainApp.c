@@ -6,6 +6,7 @@
 #include "MainApp.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "sPlcWatchdog.h"
 // ***************************************************************************
 void StartMainAppTask(void *argument){
   sPlcInit();
@@ -17,6 +18,7 @@ void StartMainAppTask(void *argument){
     dcHmiLoop();
     sPlcProcessEnd();
     hmiUartErrorReset();
+    sPlcWatchdogFeed();//喂狗点: 主业务每轮一次(见 sPlcWatchdog.c), 主循环停摆即复位
     // 每轮让出至少 1 个 tick, 使低优先级任务(如 cliTask)可被调度
     vTaskDelay(1);
   }

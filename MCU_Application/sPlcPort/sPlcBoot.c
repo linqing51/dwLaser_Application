@@ -16,6 +16,13 @@
 #include "libcrc.h"
 #include "sPlcEprom.h"//checkBlank: MCU Flash 查空
 #include "sPlcBoot.h"
+#include "sPlcWatchdog.h"//长操作分块补喂: 擦除/写入/备份不允许把看门狗窗口当超时用
+
+// flash_if.c 内的 __weak 擦除分块钩子由本文件提供强符号:
+// 引导区擦除已改成"一次一个扇区", 每个扇区前喂狗, 单扇区擦除时长(百毫秒级)远小于窗口。
+void FLASH_If_EraseHook(void){
+  sPlcWatchdogFeed();
+}
 
 // 取本次读写使用的块长: 受调用者缓冲大小限制, 且必须为 4 字节的整数倍
 static uint32_t prvBootChunkSize(uint32_t ulBufSize){
@@ -173,6 +180,7 @@ uint8_t sPlcBootValidateImage(const char *pcPath, uint8_t ucCompareVendor,
 
     ulCrc = crc32SwUpdate(ulCrc, pucBuf, ulChunk);
     ulOffset += ulChunk;
+    sPlcWatchdogFeed();//镜像校验按块读盘, 每块补喂一次
   }
 
   if(pulCrc != NULL){
@@ -219,6 +227,7 @@ uint8_t sPlcBootBackupCurrent(uint32_t ulExpectedCrc, uint8_t *pucBuf,
       return 0U;
     }
     ulOffset += ulChunk;
+    sPlcWatchdogFeed();//U盘写入按块推进, 每块补喂一次
   }
   xResult = f_sync(&xFile);
   if(xResult != FR_OK){
@@ -344,6 +353,7 @@ uint8_t sPlcBootProgramImage(const char *pcPath, uint32_t ulExpectedCrc,
 
     ulCrc = crc32SwUpdate(ulCrc, pucBuf, ulChunk);
     ulOffset += ulChunk;
+    sPlcWatchdogFeed();//Flash 写入按块推进: 每块补喂一次, 单块(<=8KB)写入时长远小于窗口
     if((ulOffset % (ulChunkMax * 2U)) == 0U){
       printf("boot_update: write %lu%%\r\n",
              (unsigned long)((ulOffset * 100U) / BOOTLOADER_FLASH_SIZE));

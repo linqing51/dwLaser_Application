@@ -313,6 +313,15 @@ extern "C" {
 //闭环时目标转速>0 且连续无 FG 脉冲超过该毫秒数, 判测速失效并回退开环
 #define CONFIG_FAN0_TACH_TIMEOUT_MS    5000
 // ***************************************************************************
+//独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
+//是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值
+#define CONFIG_WATCHDOG_DEFAULT_ENABLE 1
+//IWDG_PR 编码: 0=/4 1=/8 2=/16 3=/32 4=/64 5=/128 6=/256
+#define CONFIG_WATCHDOG_PRESCALER      4
+//重装值(12bit): 与分频共同决定窗口。PR=4(/64) + RLR=4000 => 4000*64/32000 = 8.0s(标称)
+//窗口必须覆盖"主循环单轮最长耗时", 擦除/写入等长操作按分块点补喂, 不得靠加大本值掩盖
+#define CONFIG_WATCHDOG_RELOAD         4000
+// ***************************************************************************
 #ifdef __cplusplus
 }
 #endif

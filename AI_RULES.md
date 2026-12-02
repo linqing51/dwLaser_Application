@@ -236,15 +236,23 @@
    - 重新实现板级串口接收（中断 + 字符队列）、控制台任务与命令注册，保证 cliTask 能被调度（任务须有 FreeRTOS 阻塞点，避免高优先级任务饥饿）；
    - 恢复运行时间统计时钟与 trace 等条件命令所需的 port 接入；平台不具备 Percepio 时按现状明确提示，不得假装录制；
    - 产品级命令（EPROM 清空、RTC、BKRAM 等）沿用 `sPlcPort/sPlcCli.c`，只按新平台底层接口恢复其调用的产品 API；板级硬件命令（DAC、LED 等）在 `sPlcCliPort.c` 重新对接，语义保持一致。
-4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及 `led_ctrl`、`eprom_clear`、`eprom_test`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset` 和磁盘 `dir`、`cd`、`pwd`、`type`、`copy`、`del`、`ren`、`mkdir`、`rmdir`、`disk`；新增命令不得减少既有命令。
+4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及 `led_ctrl`、`eprom_clear`、`eprom_test`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset`、`watchdog` 和磁盘 `dir`、`cd`、`pwd`、`type`、`copy`、`del`、`ren`、`mkdir`、`rmdir`、`disk`；新增命令不得减少既有命令。
 5. **U 盘并发与介质口径（强制）**：
    - 病历导出整段持有 `sPlcUsbLock`，CLI 磁盘命令每次执行前取同一把锁；流式 `dir`/`type` 跨多次回调保持锁、命令结束释放。禁止导出与磁盘命令同时改写同一卷。
    - 导出前必须校验介质：MSC 单元在位、共享卷挂载成功、剩余空间可容纳全部病历；校验过程按 `病历列表页UI规格.md` 4.5 纳入导出进度条。
    - 导出采用“临时文件写完后改名”的原子提交，失败只清理临时文件，不得把半成品留在正式文件名上；导出不得清空机内病历。下次导出挂载成功后必须先恢复上次断电遗留的 `.bak`（正式文件缺失时），不得让旧数据因断电改名窗口丢失。
    - U 盘拔插/换盘时由 `fatfs.c` 失效挂载缓存，下一次挂载强制重新枚举；任何命令不得因缓存命中而继续使用已拔出的卷。
 6. **验证口径**：按第 12 章完成 AC5 完整 Rebuild（0 Error、自编代码零警告、出 hex）；实际收发、热拔插、进度显示与命令副作用按第 0 章 0.4 由所有者上板实测，AI 仅可称编译级验证。
-7. **破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区、整片 EPROM 或引导区的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`eprom_clear`、`eprom_test`、`bkram_clear`、`boot_update` 的 `backup/update/restore` 三种写模式）执行前**必须**调用固件守卫：病历/寄存器类调用 `treatmentHmiDebugWriteBlock()`，引导区类调用 `treatmentHmiBootUpdateBlock()`。拒绝清单只有两类：①当前页为 READY（可出光）、核对页（`VERIFY_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_TREATMENT`/`DELETE_RECORD`）；②USB 导入导出流程在途或位于 USB 操作页（`OPERATOR_USB`/`_SAVE`/`_LOAD`）。**诊断三屏（`DIAGNOSIS` 31、`DIAGNOSIS_RAW` 32、`DIAGNOSIS_CALI` 33）必须放行**：它是 boot 更新的 HMI 唯一入口，不得因加严门控使其按键永久失效。病历/寄存器类的放行集合 = 拒绝清单之外的全部页面（待机页、选项页、信息页、方案页、病历列表/记录/编辑页、诊断三屏等）；引导区类的放行集合更窄，仅待机五页（8–12）、选项页（26）与诊断三屏（31–33），并**追加工程模式要求**（`R_ENGINEER_MODE`），防止现场误触擦除。守卫属产品级能力，按第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
+7. **破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区、整片 EPROM 或引导区的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`watchdog`、`eprom_clear`、`eprom_test`、`bkram_clear`、`boot_update` 的 `backup/update/restore` 三种写模式）执行前**必须**调用固件守卫：病历/寄存器类调用 `treatmentHmiDebugWriteBlock()`，引导区类调用 `treatmentHmiBootUpdateBlock()`。拒绝清单只有两类：①当前页为 READY（可出光）、核对页（`VERIFY_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_TREATMENT`/`DELETE_RECORD`）；②USB 导入导出流程在途或位于 USB 操作页（`OPERATOR_USB`/`_SAVE`/`_LOAD`）。**诊断三屏（`DIAGNOSIS` 31、`DIAGNOSIS_RAW` 32、`DIAGNOSIS_CALI` 33）必须放行**：它是 boot 更新的 HMI 唯一入口，不得因加严门控使其按键永久失效。病历/寄存器类的放行集合 = 拒绝清单之外的全部页面（待机页、选项页、信息页、方案页、病历列表/记录/编辑页、诊断三屏等）；引导区类的放行集合更窄，仅待机五页（8–12）、选项页（26）与诊断三屏（31–33），并**追加工程模式要求**（`R_ENGINEER_MODE`），防止现场误触擦除。守卫属产品级能力，按第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
 8. **引导区维护的单一实现（强制）**：擦除/写入 bootloader 只允许经 `sPlcPort/sPlcBoot.c` 的 `sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`，CLI `boot_update` 与诊断页 `updateBootloadReq/confirmBootloadUpdate` 必须共用该实现，禁止再出现第二套擦写循环。固定顺序为“校验镜像 → 备份当前引导区到 U 盘并回读校验 → 擦写 → 回读整片 CRC 复核 → 失败按备份回滚”，备份失败不得进入擦写。诊断页交互流程不得改动：REQ → 人工 YES/NO 确认 → 执行；回滚成功或校验失败一律不得 `REBOOT()`，只有整片 CRC 复核通过才允许重启。诊断三屏（31/32/33）为 boot 更新的 HMI 入口，门控必须对其放行（含工程模式要求），不得以“仅待机页可写”之名把入口收窄到待机页。
+9. **独立看门狗（强制）**：
+   - **实现位置与不依赖 CubeMX**：IWDG 由 `sPlcPort/sPlcWatchdog.c` 以寄存器级方式自管理（直接写 `IWDG->KR/PR/RLR/SR`），**禁止**依赖 STM32CubeMX 的 `.ioc`/`MX_IWDG_Init`，也**禁止**为此打开 `HAL_IWDG_MODULE_ENABLED`；重新生成 CubeMX 代码不得导致看门狗能力丢失或被改回固定配置。
+   - **软件可配置**：是否启用由 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START+17`，0=下次上电不启动 / 1=启动）决定，板级默认值取 `CONFIG_WATCHDOG_DEFAULT_ENABLE`；窗口由 `CONFIG_WATCHDOG_PRESCALER`/`CONFIG_WATCHDOG_RELOAD` 决定（当前 /64 + 4000 ≈ 8s 标称）。CLI `watchdog status` 只读展示 `cfg/running/timeout/pr/reload/feeds/lastreset`，`watchdog on|off confirm` 写配置并落盘、纳入第 7 条写门控。
+   - **语义必须写清**：IWDG 启动后只能靠复位停止；“off” 只表示下次上电不启动，本次运行继续计数；`on` 允许当轮立即启动。CLI 输出与文档不得暗示可软件停狗。
+   - **喂狗点固定**：仅 `mainAppTask` 主循环每轮喂一次（`MainApp.c`），用于反映主业务是否在推进；**禁止**把喂狗放进独立“健康任务”或空闲钩子来掩盖主循环停摆，**禁止**靠加大窗口掩盖长操作。
+   - **长操作必须分块补喂**：引导区擦除按“一次一个擦除单元”推进并在每个单元前调用 `FLASH_If_EraseHook`（`flash_if.c` 提供 `__weak` 空实现，`sPlcBoot.c` 提供强符号喂狗）；镜像校验、备份写盘、Flash 分块写入均在每块补喂。新增任何可能阻塞超过一个窗口的循环，必须同样在循环内补喂。
+   - **复位原因可查**：上电最早时刻捕获 `RCC_FLAG_IWDGRST` 并清标志，经 CLI `watchdog status` 的 `lastreset` 呈现；不得在捕获前清 RCC 复位标志。
+   - **调试豁免**：允许置 DBGMCU 的 IWDG 冻结位，使内核被调试器停机时不计数。
 
 ## 第 18 章 串口调试终端升级为 VT100/ANSI 兼容（强制）
 

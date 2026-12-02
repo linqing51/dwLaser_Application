@@ -24,6 +24,7 @@
 | `reg_bit` | `<bit_addr>` | 只读 | 读 1 个线圈位 |
 | `reg_bit_set` | `<bit_addr> <0\|1\|t> confirm` | **写** | 线圈位复位 / 置位 / 翻转 |
 | `hmi_baud` | `[<rate>\|default] confirm` | 只读 / **写** | 查看或运行期修改 HMI 串口（USART1）波特率并落盘 NVRAM |
+| `watchdog` | `[status\|on\|off] [confirm]` | 只读 / **写** | 查看独立看门狗（IWDG）状态；`on/off` 写 DM 使能开关并落盘 |
 
 所有写类命令都要求末位参数严格等于 `confirm`（不接受前缀缩写），缺少该令牌时只提示用法、不执行任何写入。
 
@@ -167,13 +168,32 @@ boot_update restore CONFIRM     // 用 /bootload.bak 回滚引导区
 - 成功后**不会自动重启**，须执行 `reset_mcu` 让新引导区生效。
 - 与诊断页 `KEY_UPDATE_BOOTLOAD_REQ/YES/NO` 共用同一实现 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`），不允许各自维护擦写循环；诊断页流程仍是 REQ → 人工 YES/NO。
 
-## 7. 编译与验证
+## 7. 独立看门狗命令
+
+```
+watchdog                        // 等同 watchdog status
+watchdog status                 // 只读：cfg / running / timeout / pr / reload / feeds / lastreset
+watchdog on confirm             // 写 DM 使能开关=1 并落盘；当轮立即启动 IWDG
+watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运行无法停狗，下次上电才不启动
+```
+
+规则：
+
+- 实现为寄存器级自管理（`sPlcPort/sPlcWatchdog.c` 直接写 `IWDG->KR/PR/RLR/SR`），**不依赖** STM32CubeMX 的 `.ioc`/`MX_IWDG_Init`，也没有打开 `HAL_IWDG_MODULE_ENABLED`；重新生成 CubeMX 代码不会丢掉看门狗。
+- 使能开关存 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START + 17`，即字地址 49；0=下次上电不启动，1=启动），无有效值时按 `CONFIG_WATCHDOG_DEFAULT_ENABLE` 兜底（当前 =1，即默认开狗）。
+- 窗口 = `CONFIG_WATCHDOG_PRESCALER`(/64) + `CONFIG_WATCHDOG_RELOAD`(4000)，标称 `4000*64/32000 = 8.0s`；`timeout` 字段由寄存器回读换算，不是写死的常量。
+- 喂狗点只有 `mainAppTask` 主循环每轮一次；引导区擦除按扇区、镜像校验/备份/写入按块在循环内补喂（`flash_if.c` 的 `FLASH_If_EraseHook` + `sPlcBoot.c` 各分块点），因此 boot 更新这类长操作不会误触发复位。
+- `lastreset` 为 `IWDG` 表示上次复位由看门狗触发（上电最早时刻捕获 `RCC_FLAG_IWDGRST` 后清标志）；`other` 表示普通上电/引脚复位等。
+- `on/off` 属破坏性写命令，走 `treatmentHmiDebugWriteBlock()` 门控：治疗/核对/删除确认流程与 USB 导入导出期间拒绝执行。
+- **IWDG 一旦启动只能靠复位停止**：`off` 只是把“下次上电是否启动”置 0，本次运行仍继续计数并从当前窗口开始要求喂狗。
+
+## 8. 编译与验证
 
 - AC5 完整 Rebuild：0 Error、2 Warning（`usbh_cdc.c` #225-D 固定基线，自编代码零警告）。
-- 本次新增后尺寸：Code=290264、RO=202428、RW=1708、ZI=127780（boot 维护逻辑上移到 `sPlcBoot.c` 后较上一版 Code −300B、ZI −604B）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261202_231010.log`。
+- 本次新增后尺寸：Code=291308、RO=202956、RW=1724、ZI=127780（新增 `sPlcWatchdog.c` 与 CLI `watchdog` 后较上一版 Code +1044B、RO +528B、RW +16B、ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_005848.log`。
 - 编译级验证完成；命令实际收发、输出可读性、写操作副作用须由所有者在实机 CLI 上确认。
 
-## 8. 变更记录
+## 9. 变更记录
 
 | 日期 | 内容 |
 | --- | --- |
@@ -181,3 +201,4 @@ boot_update restore CONFIRM     // 用 /bootload.bak 回滚引导区
 | 2026-12-02 | 新增 `hmi_baud`：HMI 串口（USART1）波特率运行期可配并落盘 `DM_HMI_BAUD_100`，不再由 CubeMX 生成的 `usart.c` 固定值锁死 |
 | 2026-12-02 | 全部写类命令加固件门控 `treatmentHmiDebugWriteBlock()`：治疗/核对/删除确认流程与 USB 导入导出期间拒绝执行，仅待机与管理页放行 |
 | 2026-12-02 | boot 维护逻辑上移为 `sPlcPort/sPlcBoot.c` 公共核心，CLI 与诊断页共用；`boot_update` 三种写模式纳入 `treatmentHmiBootUpdateBlock()` 门控（含工程模式）；诊断页擦写前增加 `/bootload.bak` 备份与失败自动回滚 |
+| 2026-12-03 | 新增 `watchdog` 命令：寄存器级 IWDG（`sPlcPort/sPlcWatchdog.c`，不依赖 CubeMX 的 `MX_IWDG_Init`），使能开关落 DM `DM_WATCHDOG_ENABLE`，喂狗点为主循环 + 长操作分块补喂（`FLASH_If_EraseHook`、boot 分块点） |

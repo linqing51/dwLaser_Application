@@ -1,4 +1,4 @@
-﻿# ----------------------------------------------------------------------------
+# ----------------------------------------------------------------------------
 # audit_rules.ps1 - 自编源码规则机检（把 AI_RULES 第 1/2/3/4/5/17 章里可机检的项固化）
 # 用法:
 #   tools\audit_rules.ps1             # 全量机检, 有违规退出码 1
@@ -185,8 +185,8 @@ foreach ($f in $files) {
 $baseline = @(
   'help', 'tasklist', 'echo-parameters', 'echo-3-parameters', 'system_info', 'query-heap',
   'run-time-stats', 'trace', 'led_ctrl', 'eprom_clear', 'eprom_test', 'dac_set', 'rtc_get',
-  'rtc_set', 'bkram_clear', 'rtc_reset', 'dir', 'cd', 'pwd', 'type', 'copy', 'del', 'ren',
-  'mkdir', 'rmdir', 'disk', 'reset_mcu'
+  'rtc_set', 'bkram_clear', 'rtc_reset', 'watchdog', 'dir', 'cd', 'pwd', 'type', 'copy', 'del',
+  'ren', 'mkdir', 'rmdir', 'disk', 'reset_mcu'
 )
 $cliSources = @(
   'MCU_Application\sPlcPort\sPlcCli.c',

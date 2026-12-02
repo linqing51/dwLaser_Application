@@ -15,6 +15,7 @@
 #include "treatment.h"    //病历区调试命令(患者/记录读写与校验)依赖
 #include "treatmentHmi.h" //写命令固件门控(treatmentHmiDebugWriteBlock: 治疗/核对/USB流程中禁止写)
 #include "hmiLib.h"       //HMI串口运行期波特率(hmiUartGetBaud/hmiUartSetBaud)
+#include "sPlcWatchdog.h" //独立看门狗状态查询与使能开关(watchdog 命令)
 #include "term.h"         //统一终端输出: 彩色/串行化, 多行输出走 term_printf 不经共享输出缓冲
 #include <stdio.h>
 #include <string.h>
@@ -66,6 +67,9 @@ static BaseType_t prvRegBitSetCommand(char *pcWriteBuffer, size_t xWriteBufferLe
 // HMI 串口波特率命令
 static BaseType_t prvHmiBaudCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString);
+// 独立看门狗命令(状态查询与上电使能开关)
+static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString);
 // 破坏性写命令门控(实现见下文 prvWriteGated): 1=已拒绝, 0=放行
 static uint8_t prvWriteGated(const char *cmd);
 // 调试命令统一返回空缓冲(实现见下文)
@@ -197,6 +201,12 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "hmi_baud",
     "\r\nhmi_baud [<rate>|default] confirm:\r\n Shows or changes the HMI UART baud rate at runtime (persisted in NVRAM; screen must match)\r\n",
     prvHmiBaudCommand,
+    -1
+  },
+  {
+    "watchdog",
+    "\r\nwatchdog [status|on|off] [confirm]:\r\n Shows IWDG state (cfg/running/timeout/reset cause); on|off persist the boot enable flag in NVRAM\r\n",
+    prvWatchdogCommand,
     -1
   }
 };
@@ -1128,6 +1138,66 @@ static BaseType_t prvHmiBaudCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   else{
     term_printf("hmi_baud: reconfig FAILED, rolled back to %lu\r\n",
                 (unsigned long)hmiUartGetBaud());
+  }
+  return prvDbgDone(pcWriteBuffer);
+}
+
+//============================================================================
+// 独立看门狗命令: 寄存器级 IWDG(见 sPlcWatchdog.c), 不依赖 CubeMX 配置
+//   status  : 只读打印配置/运行/窗口/喂狗次数/上次复位是否由看门狗触发
+//   on|off  : 写 DM 区使能开关并落盘(需 confirm); on 立即启动, off 仅对下次上电生效
+//============================================================================
+static void prvWatchdogPrint(void){
+  term_printf("watchdog: cfg=%u running=%u timeout=%lums pr=%lu reload=%lu feeds=%lu lastreset=%s\r\n",
+              (unsigned)sPlcWatchdogGetEnableCfg(), (unsigned)sPlcWatchdogIsRunning(),
+              (unsigned long)sPlcWatchdogTimeoutMs(),
+              (unsigned long)sPlcWatchdogPrescaler(), (unsigned long)sPlcWatchdogReload(),
+              (unsigned long)sPlcWatchdogFeedCount(),
+              (sPlcWatchdogLastResetIwdg() != 0U) ? "IWDG" : "other");
+}
+
+static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString){
+  const char *p;
+  BaseType_t len;
+  const char *p2;
+  BaseType_t len2;
+  uint8_t en;
+
+  (void)xWriteBufferLen;
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if((p == NULL) || (prvParamIs(p, len, "status") != 0U)){
+    prvWatchdogPrint();
+    term_printf(" usage: watchdog on|off confirm\r\n");
+    return prvDbgDone(pcWriteBuffer);
+  }
+  if(prvParamIs(p, len, "on") != 0U){
+    en = 1U;
+  }
+  else if(prvParamIs(p, len, "off") != 0U){
+    en = 0U;
+  }
+  else{
+    term_printf("watchdog: bad argument, usage: watchdog [status|on|off] [confirm]\r\n");
+    return prvDbgDone(pcWriteBuffer);
+  }
+  p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len2);
+  if(prvParamIs(p2, len2, "confirm") == 0U){
+    term_printf("watchdog: refused, append 'confirm' (watchdog %s confirm)\r\n",
+                (en != 0U) ? "on" : "off");
+    return prvDbgDone(pcWriteBuffer);
+  }
+  if(prvWriteGated("watchdog") != 0U){
+    return prvDbgDone(pcWriteBuffer);
+  }
+  if(sPlcWatchdogSetEnableCfg(en) != 0U){
+    term_printf("watchdog: failed to store config\r\n");
+    return prvDbgDone(pcWriteBuffer);
+  }
+  prvWatchdogPrint();
+  if(en == 0U){
+    term_printf("watchdog: stored off for next power-up; a running IWDG cannot be stopped"
+                " (only reset clears it)\r\n");
   }
   return prvDbgDone(pcWriteBuffer);
 }

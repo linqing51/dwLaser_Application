@@ -45,6 +45,11 @@ static FLASH_EraseInitTypeDef FLASH_EraseInitStruct;
 
 // Private functions ---------------------------------------------------------
 
+// 擦除分块钩子: 默认空实现(bootloader/无看门狗场景直接用它),
+// 应用固件在 sPlcBoot.c 提供同名强符号, 在每个擦除单元之间喂狗。
+__weak void FLASH_If_EraseHook(void) {
+}
+
 void FLASH_If_FlashUnlock(void) {
   HAL_FLASH_Unlock();
 }
@@ -125,22 +130,33 @@ uint32_t FLASH_If_EraseApplication(void){
 }
 
 uint32_t FLASH_If_EraseBootload(void){
-  FLASH_If_Prepare();
+  uint32_t firstSector;
+  uint32_t sectorCount;
+  uint32_t i;
+
   FirstSector = FLASH_If_GetSectorNumber(BOOTLOADER_FLASH_START_ADDRESS);
   NbOfSectors = FLASH_If_GetSectorNumber((BOOTLOADER_FLASH_END_ADDRESS - 4)) - FirstSector + 1;
+  firstSector = FirstSector;
+  sectorCount = NbOfSectors;
+  // 按"一次一个擦除单元"推进, 每个单元擦除前调一次 FLASH_If_EraseHook,
+  // 使应用固件能在扇区之间喂狗: 单扇区擦除时长远小于看门狗窗口, 整片擦除则可能远超。
+  for (i = 0; i < sectorCount; i++) {
+    FLASH_If_EraseHook();
+    FLASH_If_Prepare();
 #if defined(STM32F1xx)
-  // F1: 按页擦除, PageAddress为起始地址(页对齐), NbPages为页数
-  FLASH_EraseInitStruct.TypeErase = FLASH_TYPEERASE_PAGES;
-  FLASH_EraseInitStruct.PageAddress = BOOTLOADER_FLASH_START_ADDRESS;
-  FLASH_EraseInitStruct.NbPages = NbOfSectors;
+    // F1: 按页擦除, PageAddress为起始地址(页对齐), NbPages为页数
+    FLASH_EraseInitStruct.TypeErase = FLASH_TYPEERASE_PAGES;
+    FLASH_EraseInitStruct.PageAddress = BOOTLOADER_FLASH_START_ADDRESS + (i * FLASH_PAGE_SIZE);
+    FLASH_EraseInitStruct.NbPages = 1;
 #else
-  FLASH_EraseInitStruct.TypeErase = FLASH_TYPEERASE_SECTORS;
-  FLASH_EraseInitStruct.Sector = FirstSector;
-  FLASH_EraseInitStruct.NbSectors = NbOfSectors;
-  FLASH_EraseInitStruct.VoltageRange = FLASH_VOLTAGE_RANGE_3;
+    FLASH_EraseInitStruct.TypeErase = FLASH_TYPEERASE_SECTORS;
+    FLASH_EraseInitStruct.Sector = firstSector + i;
+    FLASH_EraseInitStruct.NbSectors = 1;
+    FLASH_EraseInitStruct.VoltageRange = FLASH_VOLTAGE_RANGE_3;
 #endif
-  if(HAL_FLASHEx_Erase(&FLASH_EraseInitStruct, &SectorError) != HAL_OK){
-    return (1);
+    if(HAL_FLASHEx_Erase(&FLASH_EraseInitStruct, &SectorError) != HAL_OK){
+      return (1);
+    }
   }
   return (0);
 }

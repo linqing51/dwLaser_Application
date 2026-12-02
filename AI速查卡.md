@@ -1,4 +1,4 @@
-﻿# AI 速查卡（事实索引，不是规则）
+# AI 速查卡（事实索引，不是规则）
 
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
@@ -63,12 +63,14 @@ tools\audit_rules.ps1 -ShowPass
 | 46 | `DM_TREATMENT_PATIENT_NUM` | 患者数 |
 | 47 | `DM_TREATMENT_NEXT_ID` | 患者编号高水位 |
 | 48 | `DM_HMI_BAUD_100` | HMI 波特率/100，0 = 用板级默认 |
+| 49 | `DM_WATCHDOG_ENABLE` | 独立看门狗上电使能，0 = 不启动 / 1 = 启动（默认 1） |
 
 ## 6. CLI（`sPlcPort/sPlcCli.c` 等）
 
-- 分域：`sPlcCli.c` 产品命令（21 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 板级硬件命令｜`cmd_fun.c` 通用。
+- 分域：`sPlcCli.c` 产品命令（22 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 板级硬件命令｜`cmd_fun.c` 通用。
 - 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
+- 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
 - 调试命令文档：`MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md`。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 

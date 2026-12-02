@@ -599,6 +599,7 @@ extern "C" {
 #define DM_TREATMENT_PATIENT_NUM (DM_START + 14) //EPROM中已储存患者(人数)总数 P
 #define DM_TREATMENT_NEXT_ID     (DM_START + 15) //患者编号高水位(最小空缺回收, 补空缺不拉低)
 #define DM_HMI_BAUD_100          (DM_START + 16) //HMI串口波特率/100(1152=115200), 0=用板级默认; 见 hmiUserUart.c
+#define DM_WATCHDOG_ENABLE       (DM_START + 17) //独立看门狗使能配置 0=下次上电不启动 1=启动; 见 sPlcWatchdog.c
 
 // ***************************************************************************
 #define X_ESTOP_NC      (X_START * 16 + 0) //XIN0 紧急停止开关

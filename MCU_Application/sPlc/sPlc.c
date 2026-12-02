@@ -7,6 +7,7 @@
 #include "sPlc.h"
 #include "elog_ext.h"
 #include "term.h"
+#include "sPlcWatchdog.h"
 extern void restoreDefault(void);//预设方案恢复默认设置(MainAppLib层, DM区CRC校验失败时使用)
 //避免指针和动态RAM分配 移植大部分8BIT和16BIT单片机效率低存在问题
 #pragma pack(push, 4)
@@ -592,6 +593,7 @@ void sPlcInit(void){//软逻辑初始化
   RRES(Y_TICK_LED);
   NVRAM0[SPREG_BOARD_VENDOR] = *((char*)(BOOTLOAD_BOARD_VENDOR));//读取BOARD VENDOR
   NVRAM0[SPREG_LASER_VENDOR] = *((char*)(BOOTLOAD_LASER_VENDOR));//读取LASER VENDOR
+  sPlcWatchdogInit();//独立看门狗: 按DM配置决定是否启动(寄存器级, 不依赖CubeMX); 必须在NVRAM载入之后
 }
 void sPlcProcessStart(void){//sPLC轮询起始
   if(TD_10MS_SP >= 1){
