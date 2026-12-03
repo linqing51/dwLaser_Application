@@ -236,7 +236,7 @@ foreach ($relPath in $delayFiles) {
   }
 }
 
-# 14) 公共区跨板可用(AI_RULES 第 20 章): sPlcPort 根目录文件不得出现裸外设句柄名
+# 14) 公共区跨板可用(AI_RULES 第 17 章第 2 条): sPlcPort 根目录文件不得出现裸外设句柄名
 #     板级句柄一律经 sPlcBoardCap.h 的 CONFIG_BOARD_*_HANDLE 或 presence 宏间接引用,
 #     否则"公共区里的东西一定跨板可用"这条规则就无法机械判定
 #     例外: sPlcBoardCap.h 本身就是句柄名映射表, 默认值必然写真实句柄名

@@ -12,7 +12,7 @@
 | 主线 | `master`（`run_treatment` 已冻结，tag `frozen/run_treatment`） |
 | 唯一活跃工程 | `MCU_Application/targetBoard_G5_TRI_A1_20260915` |
 | 工程文件 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/targetBoard_G5_TRI_A1_20260915.uvprojx` |
-| Keil | `C:\Keil_v5\UV4\UV4.exe`（AC5） |
+| Keil | 开工前实时探测（注册表 Keil MDK `Path` → 安装根下逐目录找 `UV4.exe`，见 `AI_RULES` 第16章），仓库内不记录本机路径 |
 | 构建日志 | 同目录 `build_logs/`，每次构建一个新文件 |
 | 版本头 | `MCU_Application/config/version_generated.h`（git-ignored，Before Build 由 `config/gen_version.py` 生成） |
 | 基线 | 0 Error / 2 Warning（`usbh_cdc.c` #225-D 固定基线），`Code=324612 / RO=206796 / RW=1804 / ZI=122244` |

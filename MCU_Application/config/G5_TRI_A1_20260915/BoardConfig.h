@@ -390,6 +390,7 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #if defined(MODLE_JL_FC_1470_15W_200_22_1S)
   #define CONFIG_FIBER_PD_THRESHOLD 50 //光纤插入时ADC阈值
 #endif
+#define CONFIG_FIBER_DETECT_MAX   4095 //光纤探测阈值上限 = 12 位 ADC 满量程(SPREG_ADC_54), 板级常量不进公共代码
 
 // ***************************************************************************
 // 板级温控/PID 参数表(G5_TRI_A1_20260915 专用, 唯一来源)

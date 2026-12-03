@@ -119,8 +119,8 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_FIBER_DETECT:{
           sscanf((const char*)str, "%d", &sValue);
-          if(sValue > 4095){
-            sValue = 4095;
+          if(sValue > CONFIG_FIBER_DETECT_MAX){
+            sValue = CONFIG_FIBER_DETECT_MAX;
           }
           if(sValue < 1){
             sValue = 1;
@@ -141,11 +141,11 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_DIODE_B_TEMP:{
           sscanf((const char*)str, "%d", &sValue);
-          if(sValue > 400){
-            sValue = 400;
+          if(sValue > CONFIG_TEMP_CTL_HMI_SET_MAX10){
+            sValue = CONFIG_TEMP_CTL_HMI_SET_MAX10;
           }
-          if(sValue < 150){
-            sValue = 150;
+          if(sValue < CONFIG_TEMP_CTL_HMI_SET_MIN10){
+            sValue = CONFIG_TEMP_CTL_HMI_SET_MIN10;
           }
           deviceConfig.laserDiodeB_Temp = sValue;
           break;
