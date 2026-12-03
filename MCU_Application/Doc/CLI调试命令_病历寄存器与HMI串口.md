@@ -180,7 +180,7 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 规则：
 
 - 实现为寄存器级自管理（`sPlcPort/sPlcWatchdog.c` 直接写 `IWDG->KR/PR/RLR/SR`），**不依赖** STM32CubeMX 的 `.ioc`/`MX_IWDG_Init`，也没有打开 `HAL_IWDG_MODULE_ENABLED`；重新生成 CubeMX 代码不会丢掉看门狗。
-- 使能开关存 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START + 17`，即字地址 49；0=下次上电不启动，1=启动），无有效值时按 `CONFIG_WATCHDOG_DEFAULT_ENABLE` 兜底（当前 =1，即默认开狗）。
+- 使能开关存 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START + 17`，即字地址 49；0=下次上电不启动，1=启动），无有效值时按 `CONFIG_WATCHDOG_DEFAULT_ENABLE` 兜底（当前 =0，即默认不启动；需要时用 `watchdog on confirm` 显式开启并落盘）。
 - 窗口 = `CONFIG_WATCHDOG_PRESCALER`(/64) + `CONFIG_WATCHDOG_RELOAD`(4000)，标称 `4000*64/32000 = 8.0s`；`timeout` 字段由寄存器回读换算，不是写死的常量。
 - 喂狗点只有 `mainAppTask` 主循环每轮一次；引导区擦除按扇区、镜像校验/备份/写入按块在循环内补喂（`flash_if.c` 的 `FLASH_If_EraseHook` + `sPlcBoot.c` 各分块点），因此 boot 更新这类长操作不会误触发复位。
 - `lastreset` 为 `IWDG` 表示上次复位由看门狗触发（上电最早时刻捕获 `RCC_FLAG_IWDGRST` 后清标志）；`other` 表示普通上电/引脚复位等。
@@ -190,7 +190,7 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 ## 8. 编译与验证
 
 - AC5 完整 Rebuild：0 Error、2 Warning（`usbh_cdc.c` #225-D 固定基线，自编代码零警告）。
-- 本次新增后尺寸：Code=291308、RO=202956、RW=1724、ZI=127780（新增 `sPlcWatchdog.c` 与 CLI `watchdog` 后较上一版 Code +1044B、RO +528B、RW +16B、ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_005848.log`。
+- 本次新增后尺寸：Code=291308、RO=202956、RW=1724、ZI=127780（新增 `sPlcWatchdog.c` 与 CLI `watchdog` 后较上一版 Code +1044B、RO +528B、RW +16B、ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_091944.log`。
 - 编译级验证完成；命令实际收发、输出可读性、写操作副作用须由所有者在实机 CLI 上确认。
 
 ## 9. 变更记录

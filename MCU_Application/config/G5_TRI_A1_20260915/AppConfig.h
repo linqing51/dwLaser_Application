@@ -314,8 +314,8 @@ extern "C" {
 #define CONFIG_FAN0_TACH_TIMEOUT_MS    5000
 // ***************************************************************************
 //独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
-//是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值
-#define CONFIG_WATCHDOG_DEFAULT_ENABLE 1
+//是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值(0=默认不启动)
+#define CONFIG_WATCHDOG_DEFAULT_ENABLE 0
 //IWDG_PR 编码: 0=/4 1=/8 2=/16 3=/32 4=/64 5=/128 6=/256
 #define CONFIG_WATCHDOG_PRESCALER      4
 //重装值(12bit): 与分频共同决定窗口。PR=4(/64) + RLR=4000 => 4000*64/32000 = 8.0s(标称)

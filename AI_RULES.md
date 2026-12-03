@@ -247,7 +247,7 @@
 8. **引导区维护的单一实现（强制）**：擦除/写入 bootloader 只允许经 `sPlcPort/sPlcBoot.c` 的 `sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`，CLI `boot_update` 与诊断页 `updateBootloadReq/confirmBootloadUpdate` 必须共用该实现，禁止再出现第二套擦写循环。固定顺序为“校验镜像 → 备份当前引导区到 U 盘并回读校验 → 擦写 → 回读整片 CRC 复核 → 失败按备份回滚”，备份失败不得进入擦写。诊断页交互流程不得改动：REQ → 人工 YES/NO 确认 → 执行；回滚成功或校验失败一律不得 `REBOOT()`，只有整片 CRC 复核通过才允许重启。诊断三屏（31/32/33）为 boot 更新的 HMI 入口，门控必须对其放行（含工程模式要求），不得以“仅待机页可写”之名把入口收窄到待机页。
 9. **独立看门狗（强制）**：
    - **实现位置与不依赖 CubeMX**：IWDG 由 `sPlcPort/sPlcWatchdog.c` 以寄存器级方式自管理（直接写 `IWDG->KR/PR/RLR/SR`），**禁止**依赖 STM32CubeMX 的 `.ioc`/`MX_IWDG_Init`，也**禁止**为此打开 `HAL_IWDG_MODULE_ENABLED`；重新生成 CubeMX 代码不得导致看门狗能力丢失或被改回固定配置。
-   - **软件可配置**：是否启用由 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START+17`，0=下次上电不启动 / 1=启动）决定，板级默认值取 `CONFIG_WATCHDOG_DEFAULT_ENABLE`；窗口由 `CONFIG_WATCHDOG_PRESCALER`/`CONFIG_WATCHDOG_RELOAD` 决定（当前 /64 + 4000 ≈ 8s 标称）。CLI `watchdog status` 只读展示 `cfg/running/timeout/pr/reload/feeds/lastreset`，`watchdog on|off confirm` 写配置并落盘、纳入第 7 条写门控。
+   - **软件可配置**：是否启用由 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START+17`，0=下次上电不启动 / 1=启动）决定，板级默认值取 `CONFIG_WATCHDOG_DEFAULT_ENABLE`（当前 0，即默认不启动，须 `watchdog on confirm` 显式开启）；窗口由 `CONFIG_WATCHDOG_PRESCALER`/`CONFIG_WATCHDOG_RELOAD` 决定（当前 /64 + 4000 ≈ 8s 标称）。CLI `watchdog status` 只读展示 `cfg/running/timeout/pr/reload/feeds/lastreset`，`watchdog on|off confirm` 写配置并落盘、纳入第 7 条写门控。
    - **语义必须写清**：IWDG 启动后只能靠复位停止；“off” 只表示下次上电不启动，本次运行继续计数；`on` 允许当轮立即启动。CLI 输出与文档不得暗示可软件停狗。
    - **喂狗点固定**：仅 `mainAppTask` 主循环每轮喂一次（`MainApp.c`），用于反映主业务是否在推进；**禁止**把喂狗放进独立“健康任务”或空闲钩子来掩盖主循环停摆，**禁止**靠加大窗口掩盖长操作。
    - **长操作必须分块补喂**：引导区擦除按“一次一个擦除单元”推进并在每个单元前调用 `FLASH_If_EraseHook`（`flash_if.c` 提供 `__weak` 空实现，`sPlcBoot.c` 提供强符号喂狗）；镜像校验、备份写盘、Flash 分块写入均在每块补喂。新增任何可能阻塞超过一个窗口的循环，必须同样在循环内补喂。

@@ -63,7 +63,7 @@ tools\audit_rules.ps1 -ShowPass
 | 46 | `DM_TREATMENT_PATIENT_NUM` | 患者数 |
 | 47 | `DM_TREATMENT_NEXT_ID` | 患者编号高水位 |
 | 48 | `DM_HMI_BAUD_100` | HMI 波特率/100，0 = 用板级默认 |
-| 49 | `DM_WATCHDOG_ENABLE` | 独立看门狗上电使能，0 = 不启动 / 1 = 启动（默认 1） |
+| 49 | `DM_WATCHDOG_ENABLE` | 独立看门狗上电使能，0 = 不启动 / 1 = 启动（默认 0） |
 
 ## 6. CLI（`sPlcPort/sPlcCli.c` 等）
 
