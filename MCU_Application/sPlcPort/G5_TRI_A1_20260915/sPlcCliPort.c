@@ -933,6 +933,8 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   uint8_t ucBootMain;
   uint8_t ucBootMinor;
   char pcBootGit[BOOTLOAD_GIT_VERSION_SIZE];
+  uint32_t lRtcSel;//RCC_BDCR.RTCSEL 实测值
+  const char *pcRtcClk;//RTC 时钟源名(LSE/LSI/HSE-BOOT/PDB)
   const char *pcAppMatch;
   uint32_t ulHmiTxDrop;
   uint32_t ulHmiTxErr;
@@ -1078,10 +1080,14 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (int)NVRAM0[SPREG_ADC_1], (int)NVRAM0[SPREG_ADC_55],
                            (int)NVRAM0[SPREG_ADC_54], (int)NVRAM0[SPREG_ADC_60]);
 
-  // RTC: LSI 时钟源, 当前日期时间与预分频
+  // RTC: 时钟源按 RCC_BDCR.RTCSEL 实测上报(2026-12-03 起 .ioc 由 LSI 改为 LSE, 不再写死)
   RtcGetDateTime(&year, &mon, &day, &hour, &min, &sec);
+  lRtcSel = (uint32_t)((RCC->BDCR & RCC_BDCR_RTCSEL) >> RCC_BDCR_RTCSEL_Pos);
+  pcRtcClk = (lRtcSel == 1U) ? "LSE" : (lRtcSel == 2U) ? "LSI" :
+             (lRtcSel == 3U) ? "HSE/25" : "NONE";
   xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                           "RTC LSI %04u-%02u-%02u %02u:%02u:%02u P=%lu/%lu STATE=%s\r\n",
+                           "RTC %s %04u-%02u-%02u %02u:%02u:%02u P=%lu/%lu STATE=%s\r\n",
+                           pcRtcClk,
                            (unsigned int)year, (unsigned int)mon, (unsigned int)day,
                            (unsigned int)hour, (unsigned int)min, (unsigned int)sec,
                            (unsigned long)hrtc.Init.AsynchPrediv,

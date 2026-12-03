@@ -2820,22 +2820,22 @@
             <File>
               <FileName>sPlcDac.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcDac.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcDac.c</FilePath>
             </File>
             <File>
               <FileName>sPlcIoIn.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcIoIn.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcIoIn.c</FilePath>
             </File>
             <File>
               <FileName>sPlcIoOut.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcIoOut.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcIoOut.c</FilePath>
             </File>
             <File>
               <FileName>sPlcLaser.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcLaser.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcLaser.c</FilePath>
             </File>
             <File>
               <FileName>sPlcPmu.c</FileName>
@@ -2845,7 +2845,7 @@
             <File>
               <FileName>sPlcTimer.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcTimer.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcTimer.c</FilePath>
             </File>
             <File>
               <FileName>sPlcEpromSelfTest.c</FileName>
@@ -2910,12 +2910,12 @@
             <File>
               <FileName>sPlcDiskPort.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcDiskPort.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcDiskPort.c</FilePath>
             </File>
             <File>
               <FileName>sPlcTerm.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcTerm.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcTerm.c</FilePath>
             </File>
           </Files>
         </Group>
