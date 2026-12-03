@@ -13,6 +13,7 @@
 #include "sPlcMon.h"
 #include "sPlc.h"
 #include "sPlcBoardCap.h"
+#include "BoardConfig.h"//板级能力宏(CONFIG_BOARD_HAS_USB_HOST 等)与 USB Host 句柄声明
 #include "FreeRTOS.h"
 #include "task.h"
 #include "FreeRTOS_CLI.h"
@@ -52,6 +53,52 @@ static int32_t prv_milli(float v){
 
 static void prv_sampleTasks(void){
   s_monTaskCount = (uint8_t)uxTaskGetSystemState(s_monTaskStatus, MON_SAMPLE_TASKS, &s_monTotalRunTime);
+}
+
+// ---- 任务名去歧义(DEF-PID-005) ---------------------------------------------
+// 背景: ST 官方 usbh_core.c 把两个 USB Host 实例(HS/FS)的线程名都写死成 "USBH_Queue",
+//       mon 任务表里就出现两条同名任务, 看不出谁是谁。
+// 策略: 一、板级能力宏 CONFIG_BOARD_HAS_USB_HOST=1 时先调板级 usbHostTaskTag(), 由板级按
+//          TCB 精确标注为 USBH_HS / USBH_FS, 与任务表枚举顺序无关(推荐路径);
+//       二、其余仍然同名的条目按枚举顺序追加 #1/#2 后缀, 只保证"不再看起来重复"。
+//       枚举顺序是 uxTaskGetSystemState 的遍历顺序(就绪链顺序), 任务阻塞后被唤醒会排到
+//       就绪链队尾, 因此 #n 只是显示序号, 不能当作创建顺序或身份判据。
+#if defined(CONFIG_BOARD_HAS_USB_HOST) && (CONFIG_BOARD_HAS_USB_HOST == 1)
+extern uint8_t usbHostTaskTag(const void *tcb, char *buf, uint8_t bufLen);//板级实现: USB_HOST/App/usb_host.c
+#endif
+
+static void prv_taskLabel(uint8_t idx, char *out, size_t len){
+  const char *name;
+  uint8_t i, dupAll = 0U, dupIdx = 0U;
+#if defined(CONFIG_BOARD_HAS_USB_HOST) && (CONFIG_BOARD_HAS_USB_HOST == 1)
+  char tag[12];
+#endif
+
+  name = s_monTaskStatus[idx].pcTaskName;
+  if(name == NULL){
+    name = "?";
+  }
+#if defined(CONFIG_BOARD_HAS_USB_HOST) && (CONFIG_BOARD_HAS_USB_HOST == 1)
+  tag[0] = '\0';
+  if(usbHostTaskTag((const void *)s_monTaskStatus[idx].xHandle, tag, (uint8_t)sizeof(tag)) != 0U){
+    (void)snprintf(out, len, "%s", tag);
+    return;
+  }
+#endif
+  for(i = 0U; i < s_monTaskCount; i ++){
+    if((s_monTaskStatus[i].pcTaskName != NULL) && (strcmp(s_monTaskStatus[i].pcTaskName, name) == 0)){
+      dupAll ++;
+      if(i < idx){
+        dupIdx ++;
+      }
+    }
+  }
+  if(dupAll > 1U){
+    (void)snprintf(out, len, "%s#%u", name, (unsigned)(dupIdx + 1U));
+  }
+  else{
+    (void)snprintf(out, len, "%s", name);
+  }
 }
 
 // ---- CPU 占用率 ------------------------------------------------------------
@@ -207,8 +254,11 @@ static void prv_drawFrame(uint32_t periodMs){
   term_printf(" TASK            stack free(word)" TERM_CLEAR_LINE_STR "\r\n");
   for(i = 0; i < MON_SHOW_TASKS; i++){
     if(i < s_monTaskCount){
+      char lbl[24];//名字列宽 14, 留出 USBH_Queue#2 这类后缀空间
+
+      prv_taskLabel((uint8_t)i, lbl, sizeof(lbl));
       term_printf("  %-14s %5u" TERM_CLEAR_LINE_STR "\r\n",
-                  s_monTaskStatus[i].pcTaskName,
+                  lbl,
                   (unsigned)s_monTaskStatus[i].usStackHighWaterMark);
     }
     else{

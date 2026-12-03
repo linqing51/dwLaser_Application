@@ -15,7 +15,7 @@
 | Keil | `C:\Keil_v5\UV4\UV4.exe`（AC5） |
 | 构建日志 | 同目录 `build_logs/`，每次构建一个新文件 |
 | 版本头 | `MCU_Application/config/version_generated.h`（git-ignored，Before Build 由 `config/gen_version.py` 生成） |
-| 基线 | 0 Error / 2 Warning（`usbh_cdc.c` #225-D 固定基线），`Code=290636 / RO=202496 / RW=1712 / ZI=128384` |
+| 基线 | 0 Error / 2 Warning（`usbh_cdc.c` #225-D 固定基线），`Code=324612 / RO=206796 / RW=1804 / ZI=122244` |
 | 端口 | 调试 USART3 115200 8N1；HMI USART1，波特率运行期可配 |
 
 构建命令（必须带 `-WorkingDirectory`，否则报 C3904U）：
@@ -81,7 +81,7 @@ tools\audit_rules.ps1 -ShowPass
 - 风扇 PWM/FG：`sPlcPort/sPlcFanTim.c` 程序化配置（不调 `MX_TIM3_Init`），周期 `CONFIG_FAN0_PWM_PERIOD_US=40`（25kHz，4 线风扇规范 21–28kHz），占空比用 `sPlcFanSetDutyPercent()` 百分比换算 CCR；换 TIM 改 `BoardConfig` 的实例/向量名/通道/引脚宏，`fan_info` 回读 `PWM: freq=25000Hz period=40us duty=x%`。细则见 `AI_RULES.md` 第 20 章第 10 条。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 - 长命令中断：`cli_console.h` 的 `CliAbortCheck()`/`CliKeyPoll()`/`CliAbortClear()`；Ctrl+C/X/Z 置标志，长循环每轮必须查一次才可被打断，写 Flash/EPROM 路径不给取消点。
-- 常驻监控 `mon [100..5000ms]`（`sPlcPort/sPlcMon.c`，btop 式定点重绘 + 温控专段）、在线调参 `pid target|gain|weight|reset|log`（只改 RAM，改增益带 `CONFIRM`）、指令自测 `splc_test [group]|all CONFIRM|timer CONFIRM`（`sPlc/sPlcInstrTest.c`，TMP 暂存只用 `TMP_START+16..47`, 位指令线圈 `(TMP+47)*16`）。
+- 常驻监控 `mon [100..5000ms]`（`sPlcPort/sPlcMon.c`，btop 式定点重绘 + 温控专段；任务表两条同名 `USBH_Queue` 由板级 `usbHostTaskTag()` 按 TCB 标成 `USBH_HS`/`USBH_FS`（`CONFIG_BOARD_HAS_USB_HOST` 守公共区，`USBH_PROCESS_STACK_SIZE` 1024 字节））、在线调参 `pid target|gain|weight|reset|log`（只改 RAM，改增益带 `CONFIRM`）、指令自测 `splc_test [group]|all CONFIRM|timer CONFIRM`（`sPlc/sPlcInstrTest.c`，TMP 暂存只用 `TMP_START+16..47`, 位指令线圈 `(TMP+47)*16`）。
 - 温控是 **NN-PID**（`lib/nn_pid.c`，`CONFIG_USING_NN_PID 1`）。**所有温控/PID 参数都在板级**：`config/<board>/BoardConfig.h` 的"板级温控/PID 参数表"（`CONFIG_TEMP_CTL_*`，G5 现值：HW_DAC=1、OUT_MAX=4095、PERIOD=250ms、设定 5.0~60.0℃、K=20/1000、eta=1/1/1、deadband=200/1000、预测 2.0s），契约与自检在 `MainApp/tempCtlParam.h`；公共代码 `tempCtrLoop.c`/`sPlcMon.c` 只引用 `CONFIG_TEMP_CTL_*`，**不许出现 4095、250、5.0~60.0 等板级数字**；旧板未声明 `CONFIG_TEMP_CTL_TUNED` 时走 `tempCtlParam.h` 的兼容默认。执行链路：PID×`OUT_MAX` → `SPREG_DAC_8` → `UPDAC8()` 写 TIM9 CH2（41kHz/12bit）→ GP8101C-SH → 0~10V → TEC；**不使用软件 PWM**，`Y_TEC` 只是通断状态位。温控节拍必须 `LDP||LDN` 才是真实 250ms；反馈用 `T+τ·dT/dt` 预测（`CONFIG_TEMP_CTL_PREDICT_S10`），实测把 1.5K 阶跃过冲从 1.8℃ 降到 0.1~0.3℃。台架定标 `tec out <0..OUT_MAX> <sec> CONFIRM`。细则见 `AI_RULES.md` 第 23 章，问题台账见 `MCU_Application/Doc/软件缺陷列表.md`。
 
 ## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）

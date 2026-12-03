@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file            : usb_host.c
@@ -222,3 +222,40 @@ static void USBH_UserProcess2  (USBH_HandleTypeDef *phost, uint8_t id)
   * @}
   */
 
+
+/* ---------------------------------------------------------------------------
+// 板级任务标签(供 sPlcPort/sPlcMon.c 的 mon 任务表使用, DEF-PID-005)
+// ST 官方 usbh_core.c 把两个 Host 实例的任务名都写死为 USBH_Queue, 监控里会出现
+// 两条同名任务。本函数按 TCB 精确标注 HS/FS, 不依赖任务表枚举顺序: 枚举顺序是
+// 就绪链顺序, 任务被唤醒后会排到队尾, 不能当身份判据。
+// 依据: 本工程 CMSIS-RTOS2 端口里 osThreadId_t 就是 TaskHandle_t(cmsis_os2.c 直接
+//       返回 xTaskCreate 的句柄), 所以可与 uxTaskGetSystemState() 给的 xHandle 直接比较。
+// 返回: 1 命中(标签已写入 buf), 0 表示不是本板的 USB Host 任务。
+--------------------------------------------------------------------------- */
+static void prv_copyTag(char *buf, uint8_t bufLen, const char *tag){
+  uint8_t i = 0U;
+
+  if((buf == NULL) || (bufLen == 0U)){
+    return;
+  }
+  while(((uint8_t)(i + 1U) < bufLen) && (tag[i] != '\0')){
+    buf[i] = tag[i];
+    i ++;
+  }
+  buf[i] = '\0';
+}
+
+uint8_t usbHostTaskTag(const void *tcb, char *buf, uint8_t bufLen){
+  if(tcb == NULL){
+    return 0U;
+  }
+  if(tcb == (const void *)hUsbHostHS.thread){
+    prv_copyTag(buf, bufLen, "USBH_HS");
+    return 1U;
+  }
+  if(tcb == (const void *)hUsbHostFS.thread){
+    prv_copyTag(buf, bufLen, "USBH_FS");
+    return 1U;
+  }
+  return 0U;
+}

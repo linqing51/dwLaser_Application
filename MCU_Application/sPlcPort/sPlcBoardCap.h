@@ -48,6 +48,10 @@ extern "C" {
 #define CONFIG_BOARD_HAS_RTC 1
 #endif
 
+// USB Host 双实例(HS + FS): 由板级 BoardConfig.h 定义 CONFIG_BOARD_HAS_USB_HOST=1 使能,
+// 使能后该板必须提供板级 usbHostTaskTag()(两个实例在 ST 库里线程名都写死 "USBH_Queue",
+// 只有板级知道哪个 TCB 是 HS/FS)。未定义的板按"无 USB Host"处理, 公共区因此不引用 USB 符号。
+
 // ---- 句柄名映射: 公共实现需要引用外设句柄时不得直接写 CubeMX 生成名 ----
 // 默认值即 CubeMX 常规命名; 某块板的句柄名不同(如第二个 DAC 实例), 在 BoardConfig.h 覆盖即可。
 // 目的: 公共区文件里搜不到裸句柄名(hadc1/hdac/hrtc/htim9), 机检才能机械判定"是否跨板可用"。

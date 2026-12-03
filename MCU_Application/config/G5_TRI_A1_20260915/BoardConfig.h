@@ -55,6 +55,8 @@ extern UART_HandleTypeDef huart3;//BT/DEV UART
 extern UART_HandleTypeDef huart6;//NFS UART
 extern USBH_HandleTypeDef hUsbHostHS;
 extern USBH_HandleTypeDef hUsbHostFS;
+// 本板两个 USB Host 实例(HS + FS)都在用: 使能板级能力宏, mon 才能区分两条同名任务
+#define CONFIG_BOARD_HAS_USB_HOST 1
 // ***************************************************************************
 //定义外设总线
 //激光脉冲时基: 时钟/时基/NVIC 全部由 sPlcPort/sPlcLaserTim.c 在程序里配置,

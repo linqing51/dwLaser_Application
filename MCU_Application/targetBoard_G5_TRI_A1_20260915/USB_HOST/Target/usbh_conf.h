@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : Target/usbh_conf.h
@@ -97,7 +97,10 @@
 #if (USBH_USE_OS == 1)
   #include "cmsis_os.h"
   #define USBH_PROCESS_PRIO          osPriorityNormal
-  #define USBH_PROCESS_STACK_SIZE    ((uint16_t)512)
+  /* 两条 USBH 任务(HS/FS)各一条线程, 单位是字节(经 CMSIS 端口 /sizeof(StackType_t) 换算成字):
+     512 字节 = 128 字, 实测量低者只剩 28 字余量, 故加到 1024 字节 = 256 字。
+     加大后必须同步抬高 Core/Inc/FreeRTOSConfig.h 的 configTOTAL_HEAP_SIZE, 否则任务栈抢占堆余量。 */
+  #define USBH_PROCESS_STACK_SIZE    ((uint16_t)1024)
 #endif /* (USBH_USE_OS == 1) */
 
 /**
