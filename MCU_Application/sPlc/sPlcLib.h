@@ -18,7 +18,8 @@
 #include <limits.h>
 #include <math.h>
 #include "crc16.h"
-#include "delay.h"
+// 原厂家头 "delay.h" 已不存在: 软件延时的唯一实现是 lib/libcpu.c 的
+// softDelayMs/softDelayUs(AI_RULES 第 22 章), 不再保留按型号标定的空循环延时。
 #include "endian.h"
 #include "stdbool.h"
 #include "stdint.h"

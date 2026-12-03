@@ -75,7 +75,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
   SET_USBA1_PSON_OFF;
 #endif
   printf("Bootloader:switch ext usb,power off int usb power\n");
-  vTaskDelay(2000);
+  vTaskDelay(pdMS_TO_TICKS(2000));
   //挂载USB DISK FAT文件系统
   retUsbH = USBH_FatFsRemount();
   if(retUsbH != FR_OK){//挂载U盘失败
@@ -83,7 +83,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Mount usb disk errror,exit update!"));
     return false;
   }
-  vTaskDelay(6000);
+  vTaskDelay(pdMS_TO_TICKS(6000));
   //镜像校验: 长度/向量表/厂商码/版本字符/整片CRC, 与 CLI boot_update 同一套判定
   if(sPlcBootValidateImage(BOOTLOAD_FILENAME, 1U, CcmRamBuf, (uint32_t)sizeof(CcmRamBuf),
                            &ulImageCrc, NULL, NULL, pcError, sizeof(pcError)) == 0U){
@@ -99,7 +99,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
     printf("BootLoader:old crc%08X: and new crc:%08X is same,skip update!\n",
            (unsigned int)ulCurrentCrc, (unsigned int)ulImageCrc);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"File is same,skip update...");
-    vTaskDelay(800);
+    vTaskDelay(pdMS_TO_TICKS(800));
     return false;
   }
   //擦写前先备份当前引导区到 /bootload.bak: 备份失败绝不擦除
@@ -120,7 +120,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
   SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
   SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
 
-  vTaskDelay(800);
+  vTaskDelay(pdMS_TO_TICKS(800));
   return true;
 }
 
@@ -167,7 +167,7 @@ void confirmBootloadUpdate(void){//执行Bootload更新: 擦写+回读CRC 由 sP
 }
 
 void exitBootloadUpdate(void){//退出Bootload更新(镜像文件由 sPlcBoot 打开并关闭, 此处不再持有文件句柄)
-  vTaskDelay(300);
+  vTaskDelay(pdMS_TO_TICKS(300));
   //切换回内部USB
 #if defined(LDR2P1_G5_A1_20250731_DUAL) || defined(LDR2P1_G5_A1_20250731_TRIP)
   SET_USB_FS_SEL_LEGACY_OFF;

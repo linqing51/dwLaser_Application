@@ -22,6 +22,7 @@
 #include "compiler.h"
 #include "sPlcConfig.h"
 #include "term.h"
+#include "libcpu.h"//softDelayMs: 统一的 DWT 精确延时(AI_RULES 第 22 章)
 // ***************************************************************************
 #ifndef CONFIG_MORSECODE_DOT_MS
   #define CONFIG_MORSECODE_DOT_MS 200
@@ -182,14 +183,14 @@ void morseCodeDiag(uint8_t diag){//莫尔斯电码诊断闪烁，循环不返回
       sym = (uint8_t)((code >> i) & 0x01);
       SET_RED_LED_ON;
       if(sym){//bit=1 为点
-        HAL_Delay(CONFIG_MORSECODE_DOT_MS);
+        softDelayMs(CONFIG_MORSECODE_DOT_MS);
       }else{//bit=0 为划
-        HAL_Delay(CONFIG_MORSECODE_DASH_MS);
+        softDelayMs(CONFIG_MORSECODE_DASH_MS);
       }
       SET_RED_LED_OFF;
-      HAL_Delay(CONFIG_MORSECODE_GAP_MS);
+      softDelayMs(CONFIG_MORSECODE_GAP_MS);
     }
-    HAL_Delay(CONFIG_MORSECODE_REPEAT_MS);
+    softDelayMs(CONFIG_MORSECODE_REPEAT_MS);
   }
 }
 

@@ -7,55 +7,111 @@
 // ***************************************************************************
 uint32_t UniqueId[3];//处理器序列号
 // ***************************************************************************
-// 初始化 DWT 周期计数器。
- // DWT 是 Cortex-M3/M4 内核的标准调试单元, 其 CYCCNT 对每个 HCLK 周期
- // 自增 1, 属于硬件周期计数: 用它做忙等不依赖 Flash 等待周期、指令流水线
- // 或编译器优化等级, 精度可达单周期。STM32F1(Cortex-M3)、F4(Cortex-M4)均内置。
-static uint8_t s_dwt_inited = 0U;
-static void softDelayInit(void){
-  if(s_dwt_inited == 0U){
-    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;//使能 DWT/ITM 跟踪
-    DWT->CYCCNT = 0U;
-    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;           //使能周期计数器
-    s_dwt_inited = 1U;
+// 软件延时的唯一实现: softDelayUs / softDelayMs(AI_RULES 第 22 章)。
+ // 计时原理: DWT(Data Watchpoint and Trace)的 CYCCNT 对每个 HCLK 周期自增 1,
+ // 是内核硬件周期计数, 不依赖 Flash 等待周期、指令流水线、中断开销或编译器
+ // 优化等级, 误差为单个周期量级。Cortex-M3/M4/M7 均内置 CYCCNT(CMSIS 头文件
+ // 用 DWT_CTRL_CYCCNTENA_Msk 表达), 因此同一份代码在 F1/F4/H7 等系列上行为一致。
+ // 时钟来源用 CMSIS 的 SystemCoreClock(HAL 在时钟配置时同步维护, 等于 HCLK),
+ // 只有该值为 0 时才退回 HAL_RCC_GetHCLKFreq(), 换系列只需换 HAL 头文件包含,
+ // 延时算法本身不含任何系列/型号相关代码。
+ // 无 DWT 的内核(Cortex-M0/M0+)自动降级为按 HCLK 折算的 NOP 循环, 只保证
+ // 随主频等比缩放且"宁可略长不偏短", 精度为近似值。
+#define SOFT_DELAY_CHUNK_CYCLES  0x20000000UL//单次等待上限(2^29 周期), 远小于 CYCCNT 回绕周期
+#define SOFT_DELAY_FALLBACK_DIV  4U         //降级分支每个循环约 4 个周期
+
+static uint8_t s_dwtState = 0U;//0=未探测 1=可用 2=不可用
+
+// 探测并启动 DWT 周期计数器; 返回 1 表示可用
+static uint8_t softDelayDwtInit(void){
+#ifdef DWT_CTRL_CYCCNTENA_Msk
+  uint32_t c1, c2;
+  uint32_t i;
+
+  if(s_dwtState != 0U){
+    return (uint8_t)(s_dwtState == 1U);
   }
+  s_dwtState = 2U;//先按不可用处理, 下面探测成功再改成可用
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;//使能 DWT/ITM 跟踪
+#if (__CORTEX_M == 7)
+  DWT->LAR = 0xC5ACCE55UL;//Cortex-M7 需解锁 DWT 访问(其他内核无此寄存器)
+#endif
+  DWT->CYCCNT = 0U;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;//使能周期计数器
+  c1 = DWT->CYCCNT;
+  for(i = 0U; i < 32U; i ++){
+    __NOP();
+  }
+  c2 = DWT->CYCCNT;
+  if(c2 != c1){//计数器在动, 说明调试单元可用
+    s_dwtState = 1U;
+  }
+  return (uint8_t)(s_dwtState == 1U);
+#else
+  return 0U;//该内核无 CYCCNT
+#endif
+}
+
+uint8_t softDelayDwtAvailable(void){//供 CLI 自检判断当前是否走精确分支
+  return softDelayDwtInit();
 }
 
 void softDelayUs(uint32_t us){
   uint32_t hclk;
-  uint32_t cycles;
+  uint64_t cycles;
 
-  hclk = HAL_RCC_GetHCLKFreq();//动态获取当前 HCLK, 任意频率自动适配
-  // 目标周期数 = us*HCLK/1e6; 用 64 位中间值防溢出, 并兼容非整数 MHz 的时钟
-  cycles = (uint32_t)(((uint64_t)us * (uint64_t)hclk) / 1000000ULL);
-  if(cycles == 0U){
-    cycles = 1U;//极短延时至少等待 1 个周期
+  if(us == 0U){
+    return;
+  }
+  hclk = SystemCoreClock;//HAL 在时钟配置后同步维护, 等于 HCLK
+  if(hclk == 0U){
+    hclk = HAL_RCC_GetHCLKFreq();
+  }
+  if(hclk == 0U){
+    hclk = 16000000U;//极小概率的异常值兜底(HSI 16MHz), 保证不死循环
+  }
+  // 目标周期数 = us*HCLK/1e6; 64 位中间值防溢出, 兼容非整数 MHz 主频
+  cycles = ((uint64_t)us * (uint64_t)hclk) / 1000000ULL;
+  if(cycles == 0ULL){
+    cycles = 1ULL;//极短延时至少等待 1 个周期
   }
 
-#ifdef DWT_CTRL_CYCCNTENA_Msk
-  {
-    uint32_t start;
-    softDelayInit();
-    start = DWT->CYCCNT;//初始化后取基准
-    // 无符号差值天然正确处理 CYCCNT 的 32 位回绕(168MHz 下约 25.6s 溢出)
-    while((DWT->CYCCNT - start) < cycles){
+  if(softDelayDwtInit() != 0U){
+    // 按块等待: 每块都重新取基准, 天然兼容 CYCCNT 的 32 位回绕
+    while(cycles > 0ULL){
+      uint32_t chunk = (cycles > (uint64_t)SOFT_DELAY_CHUNK_CYCLES) ?
+                       SOFT_DELAY_CHUNK_CYCLES : (uint32_t)cycles;
+      uint32_t start = DWT->CYCCNT;
+
+      while((uint32_t)(DWT->CYCCNT - start) < chunk){
+        __NOP();
+      }
+      cycles -= (uint64_t)chunk;
+    }
+  }
+  else{
+    // 降级: 无 DWT 的内核或调试单元不可用; 循环体约 4 个周期, 取 cycles/4,
+    // 因循环开销只多不少, 实际延时不短于请求值(宁可略长, 不可偏短)
+    volatile uint32_t n = (uint32_t)(cycles / (uint64_t)SOFT_DELAY_FALLBACK_DIV);
+
+    if(n == 0U){
+      n = 1U;
+    }
+    while(n --){
       __NOP();
     }
   }
-#else
-  // 无 DWT 的内核(如 Cortex-M0/M0+): 按 HCLK 折算 NOP 循环, 仅保证随
-   // 频率等比缩放, 精度为近似值; F1/F4 走上面的精确分支, 不会进入此处。
-  {
-    volatile uint32_t n = cycles;
-    while(n--){
-      __NOP();
-    }
-  }
-#endif
 }
 
 void softDelayMs(uint32_t ms){
-  softDelayUs(ms * 1000U);//复用微秒级精确延时
+  if(ms == 0U){
+    return;
+  }
+  while(ms > 1000U){//分段避免 ms*1000 溢出(uint32_t 上限约 4294967 ms)
+    softDelayUs(1000000U);
+    ms -= 1000U;
+  }
+  softDelayUs(ms * 1000U);
 }
 
 void tickCheckTask(void){//TICK 检测程序

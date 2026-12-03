@@ -186,7 +186,7 @@ $baseline = @(
   'help', 'tasklist', 'echo-parameters', 'echo-3-parameters', 'system_info', 'query-heap',
   'run-time-stats', 'trace', 'led_ctrl', 'eprom_clear', 'eprom_test', 'dac_set', 'rtc_get',
   'rtc_set', 'bkram_clear', 'rtc_reset', 'watchdog', 'dir', 'cd', 'pwd', 'type', 'copy', 'del',
-  'ren', 'mkdir', 'rmdir', 'disk', 'reset_mcu'
+  'ren', 'mkdir', 'rmdir', 'disk', 'reset_mcu', 'delay_test'
 )
 $cliSources = @(
   'MCU_Application\sPlcPort\sPlcCli.c',
@@ -208,6 +208,34 @@ foreach ($name in $baseline) {
   }
 }
 
+# 13) 软件延时统一(AI_RULES 第 22 章): 只允许 lib/libcpu.c 的 softDelayUs/softDelayMs
+$delayFiles = @(
+  'MCU_Application\lib\libcpu.c',
+  'MCU_Application\lib\libdbg.c',
+  'MCU_Application\dcHmi\hmiDriver.c',
+  'MCU_Application\dcHmi\hmiUserUart.c'
+)
+foreach ($f in $files) { $delayFiles += $f.FullName.Substring($repoRoot.Length).TrimStart('\') }
+$delaySeen = @{}
+foreach ($relPath in $delayFiles) {
+  if ($delaySeen.ContainsKey($relPath)) { continue }
+  $delaySeen[$relPath] = 1
+  $p = Join-Path $repoRoot $relPath
+  if (-not (Test-Path -LiteralPath $p)) { continue }
+  $lines = [System.IO.File]::ReadAllLines($p)
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $code = Get-CodePart $lines[$i]
+    # HAL_Delay 依赖 1ms 系统节拍且必须靠中断推进; 仅 libcpu.c 的 tick 自检把它当被测对象
+    if ($code -match 'HAL_Delay\s*\(' -and $relPath -ne 'MCU_Application\lib\libcpu.c') {
+      Add-Finding 'DELAY' $relPath ($i + 1) '禁止用 HAL_Delay 做延时(改用 softDelayMs/softDelayUs 或 vTaskDelay)'
+    }
+    # 空循环忙等延时: for(...); 空体, 或 while(cnt--) 递减空循环; while(1) 死等属故障/停机语义、比较型 while 属外设就绪等待, 均不在此列
+    if ($code -match 'for\s*\([^)]*\)\s*;\s*$' -or $code -match 'while\s*\(\s*[A-Za-z_]\w*\s*--\s*\)\s*;\s*$') {
+      Add-Finding 'DELAY' $relPath ($i + 1) '禁止用空循环做延时(改用 softDelayMs/softDelayUs)'
+    }
+  }
+}
+
 # ---------------------------- 输出 ----------------------------
 $checkNames = [ordered]@{
   'BOM'          = '编码 BOM'
@@ -222,6 +250,7 @@ $checkNames = [ordered]@{
   'ASCIITEXT'    = '显示文本 ASCII'
   'K&R'          = '大括号 K&R'
   'CLI'          = 'CLI 基线命令'
+  'DELAY'        = '软件延时统一'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)
@@ -251,7 +280,7 @@ if ($Json) {
 }
 
 if ($findings.Count -eq 0) {
-  Write-Host 'audit: 全部通过 (可机检项 12 项, 0 违规)'
+  Write-Host ("audit: 全部通过 (可机检项 {0} 项, 0 违规)" -f $checkNames.Count)
   exit 0
 }
 

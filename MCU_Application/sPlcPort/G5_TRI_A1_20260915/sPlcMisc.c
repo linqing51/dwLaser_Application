@@ -26,8 +26,12 @@ size_t get_offset(size_t type_size, void *member_ptr) {
 
 
 
-void delayMs(uint32_t delayMs){//SPLC 阻塞延时
-  vTaskDelay(delayMs);
+// SPLC 阻塞延时(任务级, 参数单位毫秒): 走 FreeRTOS vTaskDelay 让出 CPU,
+// 用 pdMS_TO_TICKS 换算, tick 频率变化后仍按毫秒生效。
+// 注意: 这里是"让出型"延时; 需要微秒级/中断上下文的忙等精确延时请调用
+// libcpu 的 softDelayMs()/softDelayUs(), 不要自行写空循环(AI_RULES 第 22 章)。
+void delayMs(uint32_t delayMs){
+  vTaskDelay(pdMS_TO_TICKS(delayMs));
 }
 
 // 风扇 FG 转速脉冲捕获(试验性闭环用): TIM3_CH1 每个上升沿计数, 固定窗口换算 RPM

@@ -40,8 +40,13 @@ extern uint32_t UniqueId[3];//处理器序列号
 // ***************************************************************************
 extern uint16_t cpuGetFlashSize(void);
 extern void readStm32UniqueID(void);
-extern void softDelayMs(uint32_t ms);//软件延时
-extern void softDelayUs(uint32_t us);//软件延时
+// 软件延时的唯一实现(AI_RULES 第 22 章): 忙等精确延时, 可在任务/中断上下文调用。
+ // 计时基于 DWT CYCCNT + SystemCoreClock, 不含系列相关代码; 新系列只需在本头文件
+ // 的系列探测段补一条 HAL 包含, 延时算法无需改动。
+ // 需要让出 CPU 的任务级延时不走这里, 用 vTaskDelay(); 也不要再用 HAL_Delay()。
+extern void softDelayMs(uint32_t ms);//软件延时(毫秒)
+extern void softDelayUs(uint32_t us);//软件延时(微秒)
+extern uint8_t softDelayDwtAvailable(void);//1=DWT 周期计数可用(精确分支)
 extern void tickCheckTask(void);//TICK 检测程序
 extern void morseCodeDiag(uint8_t diag);//蜂鸣器诊断声音 摩尔斯电码
 // ***************************************************************************

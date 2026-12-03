@@ -13,6 +13,7 @@
 #include "sPlcUsbLock.h"
 #include "sPlcBoot.h"//bootloader 校验/备份/擦写公共核心(与 HMI 诊断页共用)
 #include "sPlcTimBase.h"//定时器时钟/周期换算与实例->中断号映射
+#include "libcpu.h"//softDelayUs/softDelayMs: 统一延时实现(延时自检命令用)
 #include "treatmentHmi.h"//treatmentHmiBootUpdateBlock: boot 更新写门控
 #include "FreeRTOS.h"
 #include "task.h"
@@ -57,6 +58,8 @@ static BaseType_t prvBootUpdateCommand(char *pcWriteBuffer, size_t xWriteBufferL
                                        const char *pcCommandString);
 static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString);
+static BaseType_t prvDelayTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString);
 static void prvResetMcuTimerCallback(TimerHandle_t xTimer);
 
 // 板级命令表(仅直接操作本板外设)
@@ -83,6 +86,13 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "irq_info",
     "\r\nirq_info:\r\n Shows NVIC priorities of laser, SPLC, ADC, UART and USB IRQs\r\n",
     prvIrqInfoCommand,
+    0
+  },
+  {
+    "delay_test",
+    "\r\ndelay_test:\r\n Measures softDelayUs/softDelayMs accuracy with DWT CYCCNT\r\n"
+    " and prints nominal vs measured us plus relative error\r\n",
+    prvDelayTestCommand,
     0
   },
   {
@@ -731,6 +741,81 @@ static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     used = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
                             s_irqInfoItems[i].pcName, s_irqInfoItems[i].eIrq);
   }
+  return pdFALSE;
+}
+
+// 单条延时自检: 连续调用 loops 次, 用 DWT 周期计数器折算实测微秒数与相对误差
+static size_t prvDelayTestAppend(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed,
+                                 const char *pcName, uint32_t ulArg, uint32_t ulLoops,
+                                 uint8_t ucIsMs){
+  uint32_t ulHclk = SystemCoreClock;
+  uint32_t ulStart, ulCycles, i;
+  uint64_t ullNominalUs, ullMeasuredUs;
+  int32_t lPpm, lErr100;
+  char cSign = '+';
+
+  if(ulHclk == 0U){
+    ulHclk = HAL_RCC_GetHCLKFreq();
+  }
+  if(ulHclk == 0U){
+    ulHclk = 1U;
+  }
+
+  ulStart = DWT->CYCCNT;
+  for(i = 0U; i < ulLoops; i ++){
+    if(ucIsMs != 0U){
+      softDelayMs(ulArg);
+    }
+    else{
+      softDelayUs(ulArg);
+    }
+  }
+  ulCycles = DWT->CYCCNT - ulStart;//无符号差值天然处理 32 位回绕
+
+  ullNominalUs = (ucIsMs != 0U) ? ((uint64_t)ulArg * 1000ULL * (uint64_t)ulLoops)
+                                : ((uint64_t)ulArg * (uint64_t)ulLoops);
+  ullMeasuredUs = ((uint64_t)ulCycles * 1000000ULL) / (uint64_t)ulHclk;
+  lPpm = (int32_t)((((int64_t)ullMeasuredUs) - ((int64_t)ullNominalUs)) * 1000000LL /
+                   ((int64_t)ullNominalUs));
+  if(lPpm < 0){
+    cSign = '-';
+    lPpm = -lPpm;
+  }
+  lErr100 = lPpm / 10000;//误差的百分之一, 用于打印 x.xx%
+
+  return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "%s(%lu)x%lu nominal=%luus measured=%luus err=%c%ld.%02ld%%\r\n",
+                          pcName, (unsigned long)ulArg, (unsigned long)ulLoops,
+                          (unsigned long)ullNominalUs, (unsigned long)ullMeasuredUs,
+                          cSign, (long)lErr100, (long)((lPpm % 10000) / 100));
+}
+
+// delay_test: 证明统一延时实现的实际精度(不依赖推测), 同时给出当前走的分支
+static BaseType_t prvDelayTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  size_t used = 0U;
+  uint32_t ulHclk = SystemCoreClock;
+  uint8_t ucDwt;
+
+  (void)pcCommandString;
+  if(ulHclk == 0U){
+    ulHclk = HAL_RCC_GetHCLKFreq();
+  }
+  ucDwt = softDelayDwtAvailable();
+  used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                          "\r\nDELAY TEST hclk=%luHz dwt=%s\r\n",
+                          (unsigned long)ulHclk, (ucDwt != 0U) ? "ON" : "OFF(approx)");
+  if(ucDwt == 0U){
+    // 无 DWT 时无法自证精度, 明确说明走降级分支, 不伪造数据
+    used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                            "DWT CYCCNT unavailable: fallback NOP loop, approximate\r\n");
+    return pdFALSE;
+  }
+
+  used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayUs", 100U, 50U, 0U);
+  used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayUs", 1000U, 5U, 0U);
+  used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayMs", 10U, 2U, 1U);
+  (void)used;
   return pdFALSE;
 }
 

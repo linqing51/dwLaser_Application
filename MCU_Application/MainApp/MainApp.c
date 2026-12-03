@@ -19,7 +19,7 @@ void StartMainAppTask(void *argument){
     sPlcProcessEnd();
     hmiUartErrorReset();
     sPlcWatchdogFeed();//喂狗点: 主业务每轮一次(见 sPlcWatchdog.c), 主循环停摆即复位
-    // 每轮让出至少 1 个 tick, 使低优先级任务(如 cliTask)可被调度
+    // 每轮让出至少 1 个 tick(按 tick 计, 不按毫秒换算, 避免低 tick 率下算成 0 而不让出)
     vTaskDelay(1);
   }
 }

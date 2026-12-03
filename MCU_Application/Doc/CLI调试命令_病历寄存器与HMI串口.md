@@ -25,6 +25,7 @@
 | `reg_bit_set` | `<bit_addr> <0\|1\|t> confirm` | **写** | 线圈位复位 / 置位 / 翻转 |
 | `hmi_baud` | `[<rate>\|default] confirm` | 只读 / **写** | 查看或运行期修改 HMI 串口（USART1）波特率并落盘 NVRAM |
 | `watchdog` | `[status\|on\|off] [confirm]` | 只读 / **写** | 查看独立看门狗（IWDG）状态；`on/off` 写 DM 使能开关并落盘 |
+| `delay_test` | 无 | 只读 | 用 DWT CYCCNT 实测 `softDelayUs/softDelayMs` 的 nominal/measured/相对误差 |
 
 所有写类命令都要求末位参数严格等于 `confirm`（不接受前缀缩写），缺少该令牌时只提示用法、不执行任何写入。
 
@@ -190,8 +191,12 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 ## 8. 编译与验证
 
 - AC5 完整 Rebuild：0 Error、2 Warning（`usbh_cdc.c` #225-D 固定基线，自编代码零警告）。
-- 本次新增后尺寸：Code=292772、RO=202984、RW=1724、ZI=127780（定时器运行时周期配置 + 激光 ISR 起停清挂起后，较上一版 Code +1464B、RO +28B、RW/ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_093536.log`。
+- 本次新增后尺寸：Code=293736、RO=203144、RW=1724、ZI=127780（软件延时统一 + `delay_test` 后，较上一版 Code +964B、RO +160B、RW/ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_095545.log`。
 - 编译级验证完成；命令实际收发、输出可读性、写操作副作用须由所有者在实机 CLI 上确认。
+- 软件延时自证（`delay_test`，板级命令）：
+  - 输出首行 `DELAY TEST hclk=..Hz dwt=ON`；`dwt=OFF(approx)` 说明该内核无 CYCCNT（M0/M0+）或调试单元不可用，此时只走“宁可略长”的降级循环，不得宣称微秒精度。
+  - 三行测量：`softDelayUs(100)x50`、`softDelayUs(1000)x5`、`softDelayMs(10)x2`，格式 `nominal=..us measured=..us err=+/−x.xx%`；测量值含函数调用与换算开销，属真实行为，10ms 档应在 ±2% 内。
+  - 总阻塞约 30ms，是诊断命令，不参与治疗时序。
 - 定时器时基核对（`system_info` / `irq_info`，板级命令，源码在 `sPlcPort/G5_TRI_A1_20260915/sPlcCliPort.c`）：
   - `system_info` 新增/变更三块输出：`CLK HCLK=..M PCLK1=..M PCLK2=..M`（总线时钟现场换算）、`TIM` 表的 `TLAS`（激光时基）与 `TSPL`（sPLC 时基）行（时钟/PSC/ARR/CNT/频率均按实际时钟算，实例取自 `BoardConfig.h`）、末尾 `T-BASE LASER=1000us(target 1000) SPLC=1000us(target 1000)`；`T-BASE` 应与 target 完全一致，不一致说明该 TIM 输入时钟无法整除 1ms（会同时打印 `WARN ... period ... failed` 上电日志）。
   - `irq_info` 改为 `名称 irq=中断号 prio=优先级` 三段式，`LASER TIM` / `SPLC TIM` 两行的中断号由 `sPlcTimIrqN()` 按实例反查，自动跟随换 TIM。
@@ -208,3 +213,4 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 | 2026-12-03 | 新增 `watchdog` 命令：寄存器级 IWDG（`sPlcPort/sPlcWatchdog.c`，不依赖 CubeMX 的 `MX_IWDG_Init`），使能开关落 DM `DM_WATCHDOG_ENABLE`，喂狗点为主循环 + 长操作分块补喂（`FLASH_If_EraseHook`、boot 分块点） |
 | 2026-12-03 | 激光 ISR 起停加固：`STLAR()`/`EDLAR()` 清 UIF + NVIC 挂起位（`prvLaserTimerClearPending()`），ISR 首行判 `TIM_CR1.CEN`，CW 计数加 `INT16_MAX` 限幅——修掉“首个脉冲短 1mS”与“停表后迟到中断重新点火” |
 | 2026-12-03 | 两个 1ms 时基改为运行时自配置：新增 `sPlcPort/sPlcTimBase.c`（`sPlcTimClockHz` / `sPlcTimSetPeriodUs` / `sPlcTimGetPeriodUs` / `sPlcTimIrqN`），周期宏 `CONFIG_LASER_TIM_PERIOD_US`、`CONFIG_SPLC_TIM_PERIOD_US`（各 1000us）落 `BoardConfig.h`；`sPlcTimerIsr` 派生节拍改为“先自增再 `>=` 周期清零”（原 `> N` 写法使 10ms 实为约 12ms），`TD_100MS` 遍历修正为闭区间；`sPlcMisc.c` 与 `sPlcCliPort.c` 去掉 `TIM7_IRQn` / `TIM8_TRG_COM_TIM14_IRQn` 硬编码；`system_info` 增 `CLK`/`T-BASE` 行，`irq_info` 增中断号列 |
+| 2026-12-03 | 软件延时统一：`lib/libcpu.c` 的 `softDelayUs/softDelayMs` 成为唯一忙等延时实现（DWT CYCCNT + `SystemCoreClock`，带可用性探测、32 位回绕分块、无 DWT 降级）；`libdbg.c` 摩尔斯码改走 `softDelayMs`，`sPlcLib.h` 去掉不存在的 `delay.h`，`delayMs()` 改 `pdMS_TO_TICKS` 由注释明确“任务级让出”；新增 `delay_test` 命令实测偏差 |

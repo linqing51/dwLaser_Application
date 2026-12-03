@@ -313,3 +313,16 @@
 4. **T10MS / T100MS 的到时误差**：TD 计数器只在 10ms / 100ms 网格点上 +1，而使能时刻相对网格有随机相位，实际到时 = `value × 10ms − φ`（φ ∈ (0,10ms]），再加 ≤1ms 的扫描延迟，故 T10MS 误差约 **−10…+1ms**、T100MS 约 **−100…+100ms**，只早不晚、逐周期不累积。需要更准的定时必须新增 1ms 级接口或改判据，**禁止用改 value 的方式补偿**，也不得据此宣称定时器“精确到 1ms”。
 5. **TD_1MS 只有计数、没有输出**：1ms 定时器块没有 `T1MS()` API，也没有任何消费者，仅作为寄存器计数存在；需要 1ms 级定时须新增接口并按本章第 3 条同步口径，禁止把 10ms 块的 value 除以 10 冒充 1ms 定时器。
 6. **验证口径**：以上语义属于时基“算法层”，`system_info` 只能证明 1ms 硬节拍正确，证明不了 PS 位与折算口径；相关改动必须由所有者按“标称 vs 实测（示波器/屏上计时）”上板确认后才可宣称通过。
+## 第 22 章 软件延时统一（强制）
+
+1. **唯一实现**：软件忙等延时的唯一实现是 `MCU_Application/lib/libcpu.c` 的 `softDelayUs()` / `softDelayMs()`。禁止新增 `Delay_ms`、`delay_us` 之类的私有实现，禁止用 `for(...);`、`while(cnt--);` 空循环凑时间，禁止在业务代码里用 `HAL_Delay()`。
+2. **跨系列适配（算法不含型号）**：实现只用两样内核通用资源——DWT 的 `CYCCNT`（每个 HCLK 周期 +1）与 CMSIS 的 `SystemCoreClock`（等于 HCLK，退路是 `HAL_RCC_GetHCLKFreq()`）。换 STM32 系列只需在 `libCpu.h` 的系列探测段补一条对应 `stm32xxxx_hal.h` 包含，延时算法本身不需要改；禁止把 84MHz/168MHz 之类的主频写成常量参与延时计算，禁止按固定空循环次数标定。
+3. **无 DWT 自动降级**：Cortex-M0/M0+ 或调试单元不可用时自动降级为按 HCLK 折算的 NOP 循环，原则是“宁可略长、不可偏短”，只保证随主频等比缩放；此时禁止宣称微秒级精度，`delay_test` 必须如实打印 `OFF(approx)`。
+4. **三类延时分工（禁止混用）**：
+   - 忙等精确延时、中断上下文、外设时序（EEPROM 写周期、DMA 排空、HMI 发送背压）→ `softDelayUs()` / `softDelayMs()`；
+   - 任务里纯粹要让出 CPU 的毫秒级等待 → `vTaskDelay(pdMS_TO_TICKS(ms))`，禁止直接写裸 tick 数字（tick 频率一变就错）；只表达“至少让出 1 个 tick”的场合才用 `vTaskDelay(1)`；
+   - `HAL_Delay()` 只允许出现在 `libcpu.c` 的 `tickCheckTask()` 里作为被测对象，其他位置一律禁止。
+5. **单位与溢出**：`softDelayUs` 参数单位微秒、`softDelayMs` 单位毫秒，内部用 64 位换算并按块等待（兼容 CYCCNT 32 位回绕与超长延时）；调用方不得自行 `ms * 1000` 再传微秒接口。
+6. **自证而非推测**：`delay_test` 命令必须存在，用 DWT 实测 `softDelayUs(100)×50`、`softDelayUs(1000)×5`、`softDelayMs(10)×2`，打印 nominal / measured / 相对误差；无 DWT 时明示降级，禁止输出伪造的实测值。上板验收以该命令输出为准。
+7. **厂家驱动**：`dcHmi/hmiDriver.c` 的 `DelayMS()` 只是厂家签名兼容的转发壳，内部必须调 `softDelayMs()`；新接入的厂家驱动若自带空循环延时，一律替换为 `softDelay*`，不得保留第二套标定。
+8. **机检**：`tools/audit_rules.ps1` 的 `DELAY` 项负责拦截 `HAL_Delay()` 与空循环延时（`for(...);`、`while(cnt--);`）；`while(1);`（故障停机/死等）与比较型 `while(ready == 0);`（外设就绪等待）不属于延时，不在拦截范围。

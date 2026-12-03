@@ -12,8 +12,10 @@ size_t get_offset(size_t type_size, void *member_ptr) {
   return (size_t)member_ptr;
 }
 
-void delayMs(uint32_t delayMs){//SPLC 阻塞延时
-  vTaskDelay(delayMs);
+// SPLC 阻塞延时(任务级, 参数单位毫秒): vTaskDelay 让出 CPU, 按 pdMS_TO_TICKS 换算。
+// 需要微秒级/中断上下文的忙等精确延时请用 libcpu 的 softDelayMs()/softDelayUs()。
+void delayMs(uint32_t delayMs){
+  vTaskDelay(pdMS_TO_TICKS(delayMs));
 }
 
 void loadDeviceConfig(void){//从EPROM载入配置文件
