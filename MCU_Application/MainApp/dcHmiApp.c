@@ -1994,8 +1994,8 @@ void updateReleaseTimeEnergy(void){//刷新发射时间能量
   char dispBuf1[CONFIG_DCHMI_DISKBUF_SIZE];
   int32_t *p;
   memset(dispBuf1, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-  temp0 = *((int32_t*)&NVRAM0[EM_LASER_TRIG_TIME]);//激光打开时间秒
-  temp0 = temp0 / 50;
+  temp0 = *((int32_t*)&NVRAM0[EM_LASER_TRIG_TIME]);//激光打开时间计数(20ms/计数)
+  temp0 = temp0 / 50;//折算秒: 20ms x N / 1000 = N/50(见AI_RULES第21章, 禁改/100)
   minute = temp0 / 60;
   seconds = temp0 % 60;
   sprintf(dispBuf1, "%3d:%02d", minute, seconds);//00:00
@@ -3914,7 +3914,7 @@ void dcHmiLoop(void){//HMI轮训程序
     if(LDP(SPCOIL_PS10MS) && LD(R_LASER_FALG_EMITING)){
       ADLS1(EM_LASER_RELEASE_TIME);
     }
-    if(LDP(SPCOIL_PS100MS)){//每隔1S刷新累计时间和能量
+    if(LDP(SPCOIL_PS100MS)){//每200mS刷新累计时间和能量(PS100MS为翻转位, LDP上升沿为200mS)
       updateReleaseTimeEnergy();//更新累计发射时间和能量
     }
     if(LD(R_ENGINEER_MODE)){//工程模式显示调试信息

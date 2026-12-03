@@ -460,7 +460,7 @@ void sPlcDeviceLogClear(void){//清除设备记录
 }
 
 void sPlcSpwmLoop(void){//SPWM轮询
-  if(LDP(SPCOIL_PS10MS)){//每10mS执行一次
+  if(LDP(SPCOIL_PS10MS)){//每20mS执行一次(PS10MS为翻转位, 其LDP上升沿为20mS, 见AI_RULES第21章)
     //SPWM0
     if(LD(SPCOIL_SPWM_RESET_0)){//复位
       NVRAM0[SPREG_SPWM_COUNTER_0] = SHRT_MAX;

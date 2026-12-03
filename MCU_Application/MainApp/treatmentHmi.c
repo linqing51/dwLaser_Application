@@ -725,7 +725,7 @@ static void listTreatmentStampRtc(treatmentLog_t *log){
 static void listTreatmentPendingCapture(void){//退出ready时调用: 补齐累计后整条快照
   int32_t trigTicks;
   updateReleaseTimeEnergy();//用当前参数刷新整个ready累计的时间/能量, 补齐最后一个节拍
-  trigTicks = *((int32_t*)&NVRAM0[EM_LASER_TRIG_TIME]);//整个ready累计的激光实际打开时间(10ms计数)
+  trigTicks = *((int32_t*)&NVRAM0[EM_LASER_TRIG_TIME]);//整个ready累计的激光实际打开时间(20ms/计数, 秒 = /50, 见AI_RULES第21章)
   if(trigTicks <= 0){//整个ready没有实际发射: 不产生待存病历
     return;
   }
