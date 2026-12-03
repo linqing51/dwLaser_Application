@@ -45,6 +45,7 @@
 /* USER CODE BEGIN Includes */
 #include "sPlc.h"
 #include "sPlcLaserTim.h"//激光脉冲时基: 时钟/时基/NVIC 程序化配置
+#include "sPlcScanTim.h"//sPLC 扫描时基: 时钟/时基/NVIC 程序化配置
 extern void sPlcTimerIsr(void);
 extern void sPlcLaserTimerIsr(void);
 extern void sPlcIrqPriorityInit(void);
@@ -130,8 +131,7 @@ int main(void)
   MX_RNG_Init();
   MX_FATFS_Init();
   MX_LIBJPEG_Init();
-  //MX_TIM7_Init();//激光脉冲时基不再由 CubeMX 配置: 时钟/时基/NVIC 由 sPlcPort/sPlcLaserTim.c 运行时配置
-  MX_TIM14_Init();
+  //MX_TIM14_Init();//sPLC 扫描时基不再由 CubeMX 配置: 时钟/时基/NVIC 由 sPlcPort/sPlcScanTim.c 运行时配置
   MX_RTC_Init();
   /* Call PreOsInit function */
   MX_MBEDTLS_Init();
@@ -140,6 +140,11 @@ int main(void)
   //激光脉冲时基: 自开时钟 + 自设 1ms 时基 + 自使能 NVIC, 替代原 MX_TIM7_Init()
   if(sPlcLaserTimInit() == 0U){
     printf("WARN main: laser tim init failed\n");
+  }
+  //sPLC 扫描时基: 自开时钟 + 自设 1ms 时基 + 自使能 NVIC, 替代原 MX_TIM14_Init()
+  //(起表仍在 sPlcInit 的 sPlcTimerInit 里, 保持扫描从软逻辑初始化那一刻开始)
+  if(sPlcScanTimInit() == 0U){
+    printf("WARN main: splc scan tim init failed\n");
   }
   sPlcIrqPriorityInit();//统一覆盖其余外设中断优先级, 见 sPlcMisc.c
   /* USER CODE END 2 */

@@ -700,14 +700,8 @@ void saveCalibrationTable(uint8_t channel){//储存选定通道的功率校准�
 
 // 中断优先级统一收口: CubeMX 各外设初始化都会写默认优先级 5, 这里在进入
 // FreeRTOS 调度前统一覆盖。USART3 CLI 在 ISR 中调用 xQueueSendFromISR, 必须保持 >=5。
-// 激光时基的优先级由 sPlcLaserTim.c 的 sPlcLaserTimInit() 自己设(0), 不在这里重复。
-// 两个业务定时器的中断号按实例反查(sPlcTimIrqN), 换 TIM 时这里不需要改。
+// 激光/SPLC 两个业务定时器的优先级由各自模块初始化时自设(sPlcLaserTimInit/sPlcScanTimInit), 这里不重复。
 void sPlcIrqPriorityInit(void){
-  IRQn_Type xSplcTimIrq = sPlcTimIrqN(CONFIG_SPLC_TIM);
-
-  if((int32_t)xSplcTimIrq >= 0){
-    HAL_NVIC_SetPriority(xSplcTimIrq, CONFIG_IRQ_PRIO_SPLC_TIM, 0);
-  }
   HAL_NVIC_SetPriority(ADC_IRQn, CONFIG_IRQ_PRIO_ADC, 0);
   HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, CONFIG_IRQ_PRIO_ADC, 0);
   HAL_NVIC_SetPriority(USART1_IRQn, CONFIG_IRQ_PRIO_UART, 0);

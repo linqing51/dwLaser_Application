@@ -6,23 +6,14 @@
 
 #include "sPlc.h"
 #include "sPlcTimBase.h"
+#include "sPlcScanTim.h"//sPLC 扫描时基的程序化配置(时钟/1ms/NVIC/向量)
 // ***************************************************************************
 uint32_t sPlcTick;
 // ***************************************************************************
 void sPlcTimerInit(void){//硬件sTimer计时器初始化
-  IRQn_Type xIrq;
-
-  //周期在程序里按实际 TIM 输入时钟反算(CubeMX 的 PSC/ARR 只作初值),
-  //换 TIM 或改主频后仍然是精确 1mS; 失败则保留原寄存器值并告警, 便于上板发现
-  if(sPlcTimSetPeriodUs(&CONFIG_SPLC_TIM_HANDLE, CONFIG_SPLC_TIM_PERIOD_US) == 0U){
-    printf("%s,%d,%s:WARN splc timer period(set %luus) failed, keep cube value\n",
-           __FILE__, __LINE__, __func__, (unsigned long)CONFIG_SPLC_TIM_PERIOD_US);
-  }
-  //NVIC 按实例反查中断号, 换 TIM 不需要改这里
-  xIrq = sPlcTimIrqN(CONFIG_SPLC_TIM);
-  if((int32_t)xIrq >= 0){
-    HAL_NVIC_SetPriority(xIrq, CONFIG_IRQ_PRIO_SPLC_TIM, 0);
-    HAL_NVIC_EnableIRQ(xIrq);
+  //时钟/时基/NVIC 由 sPlcScanTim.c 统一配置(与激光、风扇同口径), 本函数只负责起表与节拍复位
+  if(sPlcScanTimInit() == 0U){
+    printf("%s,%d,%s:WARN splc scan tim init failed\n", __FILE__, __LINE__, __func__);
   }
   HAL_TIM_Base_Start_IT(&CONFIG_SPLC_TIM_HANDLE);
   TD_10MS_SP = 0;

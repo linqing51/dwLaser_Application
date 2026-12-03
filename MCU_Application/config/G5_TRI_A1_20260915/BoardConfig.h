@@ -48,7 +48,7 @@ extern TIM_HandleTypeDef htim5;//AIM TIM
 extern TIM_HandleTypeDef sPlcLaserTimHandle;//LASER TIM(时基由 sPlcLaserTim.c 程序化配置)
 extern TIM_HandleTypeDef htim8;//SKP TIM
 
-extern TIM_HandleTypeDef htim14;//SPLC TIM
+extern TIM_HandleTypeDef sPlcScanTimHandle;//SPLC TIM(时基由 sPlcScanTim.c 程序化配置)
 extern UART_HandleTypeDef huart1;//DBG UART
 extern UART_HandleTypeDef huart2;//GDDC UART
 extern UART_HandleTypeDef huart3;//BT/DEV UART
@@ -65,8 +65,12 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_LASER_TIM_IRQn   TIM7_IRQn       //参考值; NVIC 由 sPlcTimIrqN() 反查
 #define CONFIG_LASER_TIM_ISR    TIM7_IRQHandler //该 TIM 的向量入口名, 由 sPlcLaserTim.c 定义
 
-#define CONFIG_SPLC_TIM_HANDLE htim14 //SPLC 计时器定义
-#define CONFIG_SPLC_TIM        TIM14
+//sPLC 扫描时基: 时钟/时基/NVIC 全部由 sPlcPort/sPlcScanTim.c 在程序里配置,
+//不再依赖 CubeMX 的 MX_TIM14_Init/MSP; 换 TIM 只改这里的实例、向量名与优先级宏
+#define CONFIG_SPLC_TIM_HANDLE  sPlcScanTimHandle
+#define CONFIG_SPLC_TIM         TIM14
+#define CONFIG_SPLC_TIM_IRQn    TIM8_TRG_COM_TIM14_IRQn //参考值; NVIC 由 sPlcTimIrqN() 反查
+#define CONFIG_SPLC_TIM_ISR     TIM8_TRG_COM_TIM14_IRQHandler //向量入口名, 由 sPlcScanTim.c 定义
 
 //定时器周期(微秒): 由 sPlcPort/sPlcTimBase.c 在运行时按实际 TIM 输入时钟反算 PSC/ARR,
 //CubeMX 里 tim.c 的 Prescaler/Period 只作初值, 换 TIM 或改主频都不需要改这里以外的代码
