@@ -183,6 +183,19 @@ static BaseType_t prvMonCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 
+// 把板级整定值(CONFIG_TEMP_NN_*)套到控制器上; 未定义的板保持 lib/nn_pid.c 的通用默认值
+static void prv_applyBoardTuning(void){
+#if CONFIG_USING_NN_PID == 1
+#if defined(CONFIG_TEMP_NN_K_MILLI)
+  NNPid_A.k_neuron       = (float)CONFIG_TEMP_NN_K_MILLI / 1000.0f;
+  NNPid_A.eta1           = (float)CONFIG_TEMP_NN_ETA1_MILLI / 1000.0f;
+  NNPid_A.eta2           = (float)CONFIG_TEMP_NN_ETA2_MILLI / 1000.0f;
+  NNPid_A.eta3           = (float)CONFIG_TEMP_NN_ETA3_MILLI / 1000.0f;
+  NNPid_A.learn_deadband = (float)CONFIG_TEMP_NN_DEADBAND_MILLI / 1000.0f;
+#endif
+#endif
+}
+
 // pid: 查看/调整温控 NN-PID
 static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                 const char *pcCommandString){
@@ -319,12 +332,16 @@ static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     const char *pCf = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
 
     if((pCf == NULL) || (subLen != 7U) || (strncmp(pCf, "CONFIRM", subLen) != 0)){
-      term_printf("pid reset CONFIRM  (re-init weights to K0.050 / w 0.5,0,0)\r\n");
+      term_printf("pid reset CONFIRM  (re-init to board baseline: CONFIG_TEMP_NN_* , else lib default K0.050)\r\n");
       return pdFALSE;
     }
 #if CONFIG_USING_NN_PID == 1
     NNPid_Init(&NNPid_A, (float)target010 / 10.0f);
-    term_printf("pid: NN-PID re-initialized\r\n");
+    prv_applyBoardTuning();//恢复板级整定值, 不能停在 lib/nn_pid.c 的通用默认值上
+    term_printf("pid: NN-PID re-initialized (K %ld, eta %ld/%ld/%ld, deadband %ldmC)\r\n",
+                (long)(NNPid_A.k_neuron * 1000.0f),
+                (long)(NNPid_A.eta1 * 1000.0f), (long)(NNPid_A.eta2 * 1000.0f), (long)(NNPid_A.eta3 * 1000.0f),
+                (long)(NNPid_A.learn_deadband * 1000.0f));
 #else
     term_printf("pid reset: NN-PID not compiled in this build\r\n");
 #endif
@@ -376,6 +393,90 @@ static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 
+#if !defined(CONFIG_TEC_OUT_MAX)
+// 无 TEC 电流 DAC 的板: 命令保留但只给提示(与"能力不足不删命令"的约定一致)
+// tec out <0..CONFIG_TEC_OUT_MAX> <sec 1..120> CONFIRM
+static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+  term_printf("tec: this board has no TEC current DAC\r\n");
+  return pdFALSE;
+}
+#else
+// tec out <0..CONFIG_TEC_OUT_MAX> <sec 1..120> CONFIRM
+// 台架定标: 用固定 TEC 电流(开环)跑一段时间, 打印 t_ms,actual,out 曲线,
+// 用于测被控对象增益/时间常数, 结束后恢复闭环并把学习状态清零。
+static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  const char *pcSub = NULL;
+  const char *pV = NULL;
+  const char *pS = NULL;
+  const char *pCf = NULL;
+  BaseType_t subLen = 0;
+  long v, sec;
+  uint32_t t0;
+  uint32_t i, n;
+
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+
+  pcSub = FreeRTOS_CLIGetParameter(pcCommandString, 1, &subLen);
+  if((pcSub == NULL) || (subLen == 0)){
+    term_printf("tec out %d/%d%s\r\n", (int)NVRAM0[EM_TPID0_OUT], CONFIG_TEC_OUT_MAX,
+                (s_tecOutOverride >= 0) ? " (OVERRIDE)" : "");
+    term_printf("tec out <0..%d> <sec 1..120> CONFIRM  : fixed TEC current bench test\r\n",
+                CONFIG_TEC_OUT_MAX);
+    return pdFALSE;
+  }
+  if((subLen != 3) || (strncmp(pcSub, "out", 3) != 0)){
+    term_printf("tec: unknown subcommand (out)\r\n");
+    return pdFALSE;
+  }
+
+  pV  = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
+  pS  = FreeRTOS_CLIGetParameter(pcCommandString, 3, &subLen);
+  pCf = FreeRTOS_CLIGetParameter(pcCommandString, 4, &subLen);
+  if((pV == NULL) || (pS == NULL) || (pCf == NULL) ||
+     (subLen != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
+    term_printf("tec out <0..%d> <sec 1..120> CONFIRM\r\n", CONFIG_TEC_OUT_MAX);
+    return pdFALSE;
+  }
+
+  v   = strtol(pV, NULL, 10);
+  sec = strtol(pS, NULL, 10);
+  if((v < 0L) || (v > (long)CONFIG_TEC_OUT_MAX) || (sec < 1L) || (sec > 120L)){
+    term_printf("tec: out 0..%d, sec 1..120\r\n", CONFIG_TEC_OUT_MAX);
+    return pdFALSE;
+  }
+
+  s_tecOutOverride = (int16_t)v;
+  term_printf("tec: fixed out %ld/%d for %ld s, CSV t_ms,actual,out\r\n",
+              v, CONFIG_TEC_OUT_MAX, sec);
+  t0 = HAL_GetTick();
+  n = (uint32_t)sec * 2U;//500ms 采样
+  for(i = 0; i < n; i++){
+    vTaskDelay(pdMS_TO_TICKS(500));
+    term_printf("%lu,%d,%d\r\n", (unsigned long)(HAL_GetTick() - t0),
+                (int)NVRAM0[EM_LASER_A_DIODE_TEMP], (int)NVRAM0[EM_TPID0_OUT]);
+    if(CliAbortRequested() != 0U){
+      term_printf("# aborted at %lu ms\r\n", (unsigned long)(HAL_GetTick() - t0));
+      break;
+    }
+  }
+  s_tecOutOverride = TEC_OUT_OVERRIDE_NONE;
+  //固定电流期间积累的 u/e 历史会与当前工况不符, 清零后回到闭环重新积累
+  NNPid_A.u_prev = 0.0f;
+  NNPid_A.e1 = 0.0f;
+  NNPid_A.e2 = 0.0f;
+  NNPid_A.first_run = 1;
+  term_printf("tec: override cleared, loop resumed\r\n");
+  CliAbortClear();
+  return pdFALSE;
+}
+#endif
+
 // 命令表: 由 CliPortRegisterBoardCommands 统一注册
 static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
@@ -391,6 +492,13 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     "\r\npid [target <0.1C|auto> | gain <Km> <e1m> <e2m> <e3m> CONFIRM | reset CONFIRM | log <sec>]:\r\n"
     " Thermal NN-PID inspect and live tuning (RAM only, revert on reboot)\r\n",
     prvPidCommand,
+    -1
+  },
+  {
+    "tec",
+    "\r\ntec [out <0..4095> <sec 1..120> CONFIRM]:\r\n"
+    " Fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n",
+    prvTecCommand,
     -1
   }
 };

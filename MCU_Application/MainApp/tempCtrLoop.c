@@ -23,8 +23,12 @@ NNPid_t NNPid_A;
 #endif
 
 FanController AutoFan0, AutoFan1, AutoFan2, AutoFan3, AutoFan4, AutoFan5, AutoFan6, AutoFan7;// 创建风扇控制器实例
-int16_t LaserTecOutCounter0, LaserTecOut0;
+int16_t LaserTecOut0;
+#if !defined(CONFIG_TEC_OUT_MAX)
+int16_t LaserTecOutCounter0;//仅旧板软件 PWM 路径使用
+#endif
 volatile int16_t s_tempTargetOverride = TEMP_TARGET_OVERRIDE_NONE;//CLI 调参覆盖设定值(默认不覆盖)
+volatile int16_t s_tecOutOverride = TEC_OUT_OVERRIDE_NONE;//CLI 台架测试: 固定 TEC 电流设定(默认不覆盖)
 #if CONFIG_FAN_CLOSED_LOOP
 static uint32_t s_fanTachLastPulseTick = 0;//最近一次收到风扇 FG 脉冲的时刻
 #endif
@@ -80,12 +84,36 @@ void tempControlInit(void){
 #endif
 }
 
+#if defined(CONFIG_TEC_PREDICT_S10) && (CONFIG_TEC_PREDICT_S10 > 0)
+// 斜率预测反馈: 返回 T + τ·dT/dt, 用 2s 量级超前量抵消二极管—TEC 的热滞后。
+// 斜率按控制周期(250ms)差分后做一阶滤波, 抑制 0.1℃ 量化噪声被放大。
+static float32_t prv_predictTemp(float32_t tNow){
+  static float32_t s_prevTemp = 0.0f;
+  static float32_t s_rate = 0.0f;
+  static uint8_t s_first = 1;
+  float32_t rate;
+
+  if(s_first != 0U){
+    s_prevTemp = tNow;
+    s_first = 0U;
+  }
+  rate = (tNow - s_prevTemp) * 4.0f;//控制周期 250ms
+  s_rate = 0.5f * s_rate + 0.5f * rate;
+  s_prevTemp = tNow;
+  return tNow + (((float32_t)CONFIG_TEC_PREDICT_S10 / 10.0f) * s_rate);
+}
+#endif
+
 void tempControlLoop(void){//温度风扇控制循环
   float32_t ftmp0, ftmp1;
   ftmp0 = !ftmp0;
   ftmp1 = !ftmp1;
   //温控执行 激光等待发射及错误状态启动温控
-  if(LDP(SPCOIL_PS250MS)){//1秒间隔
+#if defined(CONFIG_TEC_OUT_MAX)
+  if(LDP(SPCOIL_PS250MS) || LDN(SPCOIL_PS250MS)){//PS 位是 FLIP 位, LDP/LDN 都要判才是真实 250ms 节拍(原仅 LDP 实为 500ms)
+#else
+  if(LDP(SPCOIL_PS250MS)){//旧板沿用原 500ms 实际节拍, 不改其行为
+#endif
     fanTachSample();
     NVRAM0[EM_FAN0_GET_SPEED] = (int16_t)getFanRpm(FAN_CH0);//同步诊断页实际转速
     if(LD(R_TEMP_FAULT)){//温度异常无条件打开风扇
@@ -146,6 +174,16 @@ void tempControlLoop(void){//温度风扇控制循环
     int16_t tgt010 = (s_tempTargetOverride == TEMP_TARGET_OVERRIDE_NONE)
                      ? (int16_t)deviceConfig.laserDiodeA_Temp : s_tempTargetOverride;
 
+    // 反馈量: 原始温度, 或按斜率外推的预测温度(抵消二极管—TEC 的热滞后, 提前收手)
+    // 被控对象实测在 4.9% 电流下仍有约 0.5K/s 降温速率, 滞后约 1.5~2s, 仅靠误差过零
+    // 才收手必然反向过冲; 预测量 = T + τ·dT/dt, τ 取 CONFIG_TEC_PREDICT_S10/10 秒。
+    float32_t tempFb;
+#if defined(CONFIG_TEC_PREDICT_S10) && (CONFIG_TEC_PREDICT_S10 > 0)
+    tempFb = prv_predictTemp((float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0f);
+#else
+    tempFb = (float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0f;
+#endif
+
 #if CONFIG_USING_CLASSIC_PID == 1
     ClassicPid_A.setpoint = tgt010;
     LaserTecOut0 = PID_Compute(&ClassicPid_A, NVRAM0[EM_LASER_A_DIODE_TEMP]);
@@ -167,8 +205,52 @@ void tempControlLoop(void){//温度风扇控制循环
 #endif
 #if CONFIG_USING_NN_PID == 1
     NNPid_SetTarget(&NNPid_A, (float_t)tgt010 / 10.0F);
-    LaserTecOut0 = (int16_t)(NNPid_Compute(&NNPid_A, (float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0F) * 4095.0F);
+    LaserTecOut0 = (int16_t)(NNPid_Compute(&NNPid_A, tempFb) * 4095.0F);
 #endif
+#if defined(CONFIG_TEC_OUT_MAX)
+    //TEC 制冷电流由 DAC8 直接给定: TIM9 CH2 硬件 PWM -> GP8101C-SH -> 0~10V 模拟电压 -> TEC 驱动
+    //(GP8101C: 0~100% 占空比线性转 0~10.05V, 输入 50Hz~50kHz, 12 位设定下占空比误差 <0.2%)
+    //本板不使用软件 PWM: 旧实现把 out/20 后交给 10ms 计数器在 Y_TEC 上做占空比调制, 而本板
+    //Y_TEC 的门控宏是空宏, 该调制对硬件无效, 只会把 12 位电流设定压成约 25 档, 已删除。
+    if(LaserTecOut0 < 0){
+      LaserTecOut0 = 0;
+    }
+    else if(LaserTecOut0 > CONFIG_TEC_OUT_MAX){
+      LaserTecOut0 = CONFIG_TEC_OUT_MAX;
+    }
+    if(s_tecOutOverride >= 0){//CLI 台架测试: 固定电流, 覆盖闭环输出
+      LaserTecOut0 = s_tecOutOverride;
+    }
+    NVRAM0[EM_TPID0_OUT] = LaserTecOut0;
+    NVRAM0[SPREG_DAC_8] = LaserTecOut0;
+    NVRAM0[SPREG_DAC_9] = LaserTecOut0;
+    if(LaserTecOut0 == 0){
+      SET_TEC_CH0_OFF;
+      SET_TEC_CH1_OFF;
+      SET_TEC_CH2_OFF;
+      SET_TEC_CH3_OFF;
+      SET_TEC_CH4_OFF;
+      SET_TEC_CH5_OFF;
+      SET_TEC_CH6_OFF;
+      SET_TEC_CH7_OFF;
+      RRES(Y_TEC);//Y_TEC 仅作 TEC 通断状态位(供 HMI/监控显示), 不参与电流调制
+    }
+    else{
+      SET_TEC_CH0_ON;
+      SET_TEC_CH1_ON;
+      SET_TEC_CH2_ON;
+      SET_TEC_CH3_ON;
+      SET_TEC_CH4_ON;
+      SET_TEC_CH5_ON;
+      SET_TEC_CH6_ON;
+      SET_TEC_CH7_ON;
+      SSET(Y_TEC);
+    }
+    UPDAC8();
+    UPDAC9();
+#else
+    //未声明 CONFIG_TEC_OUT_MAX 的旧板(6M3S_JL_FC / LYPE_2V0_M450)沿用原软件 PWM 门控路径,
+    //本文件的改动不影响其执行器行为。
     NVRAM0[EM_TPID0_OUT] = LaserTecOut0;
     NVRAM0[SPREG_DAC_8] = LaserTecOut0;
     NVRAM0[SPREG_DAC_9] = LaserTecOut0;
@@ -195,7 +277,9 @@ void tempControlLoop(void){//温度风扇控制循环
     UPDAC8();UPDAC9();
     LaserTecOut0 = LaserTecOut0 / 20;
     LaserTecOutCounter0 = 0;
+#endif
   }
+#if !defined(CONFIG_TEC_OUT_MAX)
   if(LaserTecOutCounter0 == 0){
     SSET(Y_TEC);
   }
@@ -205,6 +289,7 @@ void tempControlLoop(void){//温度风扇控制循环
     }
     LaserTecOutCounter0 ++;
   }
+#endif
 }
 
 

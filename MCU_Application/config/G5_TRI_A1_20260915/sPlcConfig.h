@@ -857,7 +857,7 @@ typedef enum{//风扇通道
 //       K=0.006 → 峰值 239(5.8%)/超调 1.5℃。故取 K=0.006，并把学习率降到 1/1/1，
 //       避免持续误差下 w1 从 0.5 涨到 0.58 使等效增益翻倍（发散风险）。
 //       死区取 0.2℃：原 0.1℃ 与 0.1℃ 量化同量级，稳态会持续出小脉冲（极限环）。
-#define CONFIG_TEMP_NN_K_MILLI        6   // 神经元增益 K ×1000
+#define CONFIG_TEMP_NN_K_MILLI        20   // 神经元增益 K ×1000
 #define CONFIG_TEMP_NN_ETA1_MILLI     1   // w1 学习率 ×1000
 #define CONFIG_TEMP_NN_ETA2_MILLI     1   // w2 学习率 ×1000
 #define CONFIG_TEMP_NN_ETA3_MILLI     1   // w3 学习率 ×1000

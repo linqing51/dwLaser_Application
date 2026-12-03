@@ -82,7 +82,7 @@ tools\audit_rules.ps1 -ShowPass
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 - 长命令中断：`cli_console.h` 的 `CliAbortCheck()`/`CliKeyPoll()`/`CliAbortClear()`；Ctrl+C/X/Z 置标志，长循环每轮必须查一次才可被打断，写 Flash/EPROM 路径不给取消点。
 - 常驻监控 `mon [100..5000ms]`（`sPlcPort/sPlcMon.c`，btop 式定点重绘 + 温控专段）、在线调参 `pid target|gain|weight|reset|log`（只改 RAM，改增益带 `CONFIRM`）、指令自测 `splc_test [group]|all CONFIRM|timer CONFIRM`（`sPlc/sPlcInstrTest.c`，TMP 暂存只用 `TMP_START+16..`, 位指令线圈 `(TMP+15)*16`）。
-- 温控是 **NN-PID**（`lib/nn_pid.c`，`CONFIG_USING_NN_PID 1`），板级整定值在 `config/<board>/sPlcConfig.h` 的 `CONFIG_TEMP_NN_*` 宏（G5 现值：K=0.006、eta=1/1/1、deadband=0.2℃）；`out>500` 即 TEC 整窗全开（有效档位约 25 档）。细则见 `AI_RULES.md` 第 23 章。
+- 温控是 **NN-PID**（`lib/nn_pid.c`，`CONFIG_USING_NN_PID 1`），板级整定值在 `config/<board>/sPlcConfig.h` 的 `CONFIG_TEMP_NN_*` 宏（G5 现值：K=0.020、eta=1/1/1、deadband=0.2℃）。执行链路：PID×4095 → `SPREG_DAC_8` → `UPDAC8()` 写 TIM9 CH2（41kHz/12bit）→ GP8101C-SH → 0~10V → TEC；**不使用软件 PWM**，`Y_TEC` 只是通断状态位。温控节拍必须 `LDP||LDN` 才是真实 250ms；反馈用 `T+2s·dT/dt` 预测（`CONFIG_TEC_PREDICT_S10`），实测把 1.5K 阶跃过冲从 1.8℃ 降到 0.1~0.3℃。台架定标 `tec out <0..4095> <sec> CONFIRM`。细则见 `AI_RULES.md` 第 23 章，问题台账见 `MCU_Application/Doc/软件缺陷列表.md`。
 
 ## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）
 

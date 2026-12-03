@@ -391,6 +391,8 @@ extern USBH_HandleTypeDef hUsbHostFS;
 
 // ***************************************************************************
 //配置TEC温控(TIM9 CH2 PWM -> GP8101C-SH -> 模拟电压, 逻辑DAC8)
+#define CONFIG_TEC_OUT_MAX           4095 //TEC 电流设定满量程(TIM9 ARR=4095, 12 位, 对应 GP8101C 100% 占空比)
+#define CONFIG_TEC_PREDICT_S10       20   //反馈预测超前量 x10(0.1s): 反馈用 T+τ·dT/dt, 抵消热滞后避免反向过冲; 0=不预测
 #define CONFIG_TEC_HT_FF_GAIN        20.0f //散热器温度前馈增益: 温差(×10单位)×增益=叠加计数, 散热器高设定10℃时约叠加49%满幅输出
 #define CONFIG_TEC_SLEW_STEP         200 //输出变化率限幅: 每500ms控制周期最多变化计数(0~4095), 0→满幅约需10s
 #define CONFIG_TEC_TEMP_FILTER_ALPHA 0.5f //反馈温度一阶滤波系数(0~1), 抑制NTC噪声放大
