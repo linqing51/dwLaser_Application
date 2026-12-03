@@ -121,7 +121,6 @@ int main(void)
   MX_CAN2_Init();
   MX_DAC_Init();
   MX_SPI3_Init();
-  //MX_TIM3_Init();//风扇 PWM/FG 不再由 CubeMX 配置: 时基/通道/引脚由 sPlcPort/sPlcFanTim.c 运行时配置
   MX_TIM5_Init();
   MX_TIM8_Init();
   MX_TIM9_Init();
@@ -131,7 +130,6 @@ int main(void)
   MX_RNG_Init();
   MX_FATFS_Init();
   MX_LIBJPEG_Init();
-  //MX_TIM14_Init();//sPLC 扫描时基不再由 CubeMX 配置: 时钟/时基/NVIC 由 sPlcPort/sPlcScanTim.c 运行时配置
   MX_RTC_Init();
   /* Call PreOsInit function */
   MX_MBEDTLS_Init();

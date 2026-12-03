@@ -410,10 +410,6 @@ void TIM8_UP_TIM13_IRQHandler(void)
   /* USER CODE END TIM8_UP_TIM13_IRQn 1 */
 }
 
-//TIM8_TRG_COM_TIM14_IRQHandler 由 sPlcPort/sPlcScanTim.c 用 CONFIG_SPLC_TIM_ISR 宏定义
-//(与风扇 TIM3、激光 TIM7 同口径); 本文件不再定义, 否则重复符号。TIM14 已从 CubeMX 撤销,
-//重新生成后如又出现该函数, 直接删除即可 —— 向量归属见 AI_RULES 第 20 章。
-
 /**
   * @brief This function handles DMA2 stream0 global interrupt.
   */
