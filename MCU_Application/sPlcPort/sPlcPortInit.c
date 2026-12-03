@@ -6,6 +6,29 @@
 // sPlcPortInit.c - 端口层初始化与中断优先级收口(板级无关)
 // 职责: 任务级毫秒延时、NVIC 优先级统一覆盖、sPlcPort 各驱动(输入/输出/ADC/DAC)初始化; 优先级数值来自 CONFIG_IRQ_PRIO_* 宏
 #include "sPlc.h"
+#include <stdio.h>
+
+// ---------------------------------------------------------------------------
+// 栈溢出钩子(FreeRTOSConfig.h 中 configCHECK_FOR_STACK_OVERFLOW = 2 时由内核调用)
+// 触发即表示某任务栈已越界, 现场已发生内存破坏, 不能继续跑:
+//   ① 停光(EDLAR)是唯一优先动作, 保证任何情况下激光功率先归零;
+//   ② 任务名/次数只写静态变量, 不在钩子里做日志/队列/文件操作(栈已不可信);
+//   ③ 打印一行后死等, 由看门狗或人工复位, 不自动恢复。
+// 注: 这里的 printf 借用的是已损坏任务的栈, 属"既然已经失败, 尽量留下线索"的最后一招;
+//     若把断点挂在下面那行 for(;;) 上, 可用调试器读 g_splcStackOverflowTask 确认肇事任务。
+volatile const char *g_splcStackOverflowTask = 0;//调试器可读: 肇事任务名
+volatile uint32_t g_splcStackOverflowCount = 0;//调试器可读: 溢出次数
+
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName){
+  (void)xTask;
+  g_splcStackOverflowTask = pcTaskName;
+  g_splcStackOverflowCount++;
+  EDLAR();//安全优先: 停发射脉冲
+  printf("\r\n[FATAL] STACK_OVERFLOW task=%s\r\n", (pcTaskName != 0) ? pcTaskName : "?");
+  for(;;){
+    __NOP();
+  }
+}
 
 
 

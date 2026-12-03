@@ -69,8 +69,8 @@
 #define configCPU_CLOCK_HZ                       ( SystemCoreClock )
 #define configTICK_RATE_HZ                       ((TickType_t)1000)
 #define configMAX_PRIORITIES                     ( 56 )
-#define configMINIMAL_STACK_SIZE                 ((uint16_t)512)
-#define configTOTAL_HEAP_SIZE                    ((size_t)40960)
+#define configMINIMAL_STACK_SIZE                 ((uint16_t)256)
+#define configTOTAL_HEAP_SIZE                    ((size_t)36864)
 #define configMAX_TASK_NAME_LEN                  ( 16 )
 #define configUSE_TRACE_FACILITY                 1
 #define configUSE_STATS_FORMATTING_FUNCTIONS     1
@@ -95,7 +95,12 @@
 #define configUSE_TIMERS                         1
 #define configTIMER_TASK_PRIORITY                ( 2 )
 #define configTIMER_QUEUE_LENGTH                 10
-#define configTIMER_TASK_STACK_DEPTH             1024
+#define configTIMER_TASK_STACK_DEPTH             256
+
+/* 栈溢出检测: 2 = 上下文切换时同时检查栈指针越界与栈尾哨兵(0xA5..).
+ * 2026-12-03 起开启: 缩栈后必须能在现场抓到越界, 不能靠"栈给得大"兜底。
+ * 触发时进 vApplicationStackOverflowHook(sPlcPortInit.c): 停光 -> 记录任务名 -> 停机。 */
+#define configCHECK_FOR_STACK_OVERFLOW           2
 
 /* CMSIS-RTOS V2 flags */
 #define configUSE_OS2_THREAD_SUSPEND_RESUME  1
