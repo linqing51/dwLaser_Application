@@ -81,7 +81,7 @@ tools\audit_rules.ps1 -ShowPass
 - 风扇 PWM/FG：`sPlcPort/sPlcFanTim.c` 程序化配置（不调 `MX_TIM3_Init`），周期 `CONFIG_FAN0_PWM_PERIOD_US=40`（25kHz，4 线风扇规范 21–28kHz），占空比用 `sPlcFanSetDutyPercent()` 百分比换算 CCR；换 TIM 改 `BoardConfig` 的实例/向量名/通道/引脚宏，`fan_info` 回读 `PWM: freq=25000Hz period=40us duty=x%`。细则见 `AI_RULES.md` 第 20 章第 10 条。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 - 长命令中断：`cli_console.h` 的 `CliAbortCheck()`/`CliKeyPoll()`/`CliAbortClear()`；Ctrl+C/X/Z 置标志，长循环每轮必须查一次才可被打断，写 Flash/EPROM 路径不给取消点。
-- 常驻监控 `mon [100..5000ms]`（`sPlcPort/sPlcMon.c`，btop 式定点重绘 + 温控专段）、在线调参 `pid target|gain|weight|reset|log`（只改 RAM，改增益带 `CONFIRM`）、指令自测 `splc_test [group]|all CONFIRM|timer CONFIRM`（`sPlc/sPlcInstrTest.c`，TMP 暂存只用 `TMP_START+16..`, 位指令线圈 `(TMP+15)*16`）。
+- 常驻监控 `mon [100..5000ms]`（`sPlcPort/sPlcMon.c`，btop 式定点重绘 + 温控专段）、在线调参 `pid target|gain|weight|reset|log`（只改 RAM，改增益带 `CONFIRM`）、指令自测 `splc_test [group]|all CONFIRM|timer CONFIRM`（`sPlc/sPlcInstrTest.c`，TMP 暂存只用 `TMP_START+16..47`, 位指令线圈 `(TMP+47)*16`）。
 - 温控是 **NN-PID**（`lib/nn_pid.c`，`CONFIG_USING_NN_PID 1`）。**所有温控/PID 参数都在板级**：`config/<board>/BoardConfig.h` 的"板级温控/PID 参数表"（`CONFIG_TEMP_CTL_*`，G5 现值：HW_DAC=1、OUT_MAX=4095、PERIOD=250ms、设定 5.0~60.0℃、K=20/1000、eta=1/1/1、deadband=200/1000、预测 2.0s），契约与自检在 `MainApp/tempCtlParam.h`；公共代码 `tempCtrLoop.c`/`sPlcMon.c` 只引用 `CONFIG_TEMP_CTL_*`，**不许出现 4095、250、5.0~60.0 等板级数字**；旧板未声明 `CONFIG_TEMP_CTL_TUNED` 时走 `tempCtlParam.h` 的兼容默认。执行链路：PID×`OUT_MAX` → `SPREG_DAC_8` → `UPDAC8()` 写 TIM9 CH2（41kHz/12bit）→ GP8101C-SH → 0~10V → TEC；**不使用软件 PWM**，`Y_TEC` 只是通断状态位。温控节拍必须 `LDP||LDN` 才是真实 250ms；反馈用 `T+τ·dT/dt` 预测（`CONFIG_TEMP_CTL_PREDICT_S10`），实测把 1.5K 阶跃过冲从 1.8℃ 降到 0.1~0.3℃。台架定标 `tec out <0..OUT_MAX> <sec> CONFIRM`。细则见 `AI_RULES.md` 第 23 章，问题台账见 `MCU_Application/Doc/软件缺陷列表.md`。
 
 ## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）
@@ -123,7 +123,7 @@ tools\audit_rules.ps1 -ShowPass
 | `MCU_Application/Doc/工程质量门检查清单.md` | 构建/内存/FRAM/HMI/证据/提交各质量门 |
 | `MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md` | CLI 调试命令用法与地址模型 |
 | `MCU_Application/Doc/软件缺陷列表.md` | 已知缺陷台账（DEF-SPLC-* / DEF-PID-*），带状态与落点 |
-| `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条已实施（语义/钳位/错误计数落点），P1 与"明确不做"边界 |
+| `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
 工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U）、`tools/audit_rules.ps1`（自编源码 12 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。

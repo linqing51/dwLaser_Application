@@ -5,7 +5,7 @@
  // ----------------------------------------------------------------------------
 // sPlcInstrTest.c - sPLC 指令功能测试(CLI 命令 splc_test)
 // 职责: 逐条驱动 sPlcFun.c 里的指令实现并校验寄存器结果, 覆盖位/定时器/传送/
-//       算术/32位/数组/模拟量换算/除法取模/比较/条件选择/移位/字逻辑/计数器共 13 组;
+//       算术/32位/数组/模拟量换算/除法取模/比较/条件选择/移位/字逻辑/计数器/块搬移/间接寻址/Q12定标共 16 组;
 //       存储类与 IO 类指令会破坏掉电保持数据或改写输入输出镜像, 只登记为 SKIP 并说明原因。
 //
 // 安全边界(重要):
@@ -31,11 +31,11 @@
 #include <stdlib.h>
 #include <limits.h>
 
-// 测试暂存区: TMP+16 起 16 个字(TMP+0..15 供 TNTUC/TNTLC 内部使用, 不可占用)
+// 测试暂存区: TMP+16 起 32 个字(TMP+0..15 供 TNTUC/TNTLC 内部使用, 不可占用)
 #define IT_BASE   (TMP_START + 16)
 #define IT_W(n)   ((uint16_t)(IT_BASE + (n)))
 // 位指令线圈地址: 暂存区最后一个字的 16 个位
-#define IT_COILW  IT_W(15)
+#define IT_COILW  IT_W(31)
 #define IT_B(n)   ((uint16_t)(IT_COILW * 16 + (n)))
 // 定时器测试编号: 每类最后一个(63), 产品扫描不使��
 #define IT_TIMER_IDX 63U
@@ -67,7 +67,7 @@ static int32_t prv_get32(uint16_t w){
 static void prv_clearScratch(void){
   uint16_t i;
 
-  for(i = IT_BASE; i <= IT_W(15); i++){
+  for(i = IT_BASE; i <= IT_W(31); i++){
     NVRAM0[i] = 0;
     NVRAM1[i] = 0;
   }
@@ -721,6 +721,181 @@ static void prv_testCnt(void){
 }
 
 // ---------------------------------------------------------------------------
+// 组15: 块搬移/填充 BMOV FMOV
+// ---------------------------------------------------------------------------
+static void prv_testBlockMove(void){
+  prv_clearScratch();
+  NVRAM0[IT_W(0)] = 10;
+  NVRAM0[IT_W(1)] = 20;
+  NVRAM0[IT_W(2)] = 30;
+
+  // 正向搬移 3 个字
+  BMOV(IT_W(4), IT_W(0), 3U);
+  IT_CHECK((NVRAM0[IT_W(4)] == 10) && (NVRAM0[IT_W(5)] == 20) && (NVRAM0[IT_W(6)] == 30));
+
+  // 长度 0: 不动数据
+  NVRAM0[IT_W(8)] = 0x5555;
+  BMOV(IT_W(8), IT_W(0), 0U);
+  IT_CHECK(NVRAM0[IT_W(8)] == 0x5555);
+
+  // 同址搬移: 原样不变
+  BMOV(IT_W(0), IT_W(0), 3U);
+  IT_CHECK(NVRAM0[IT_W(0)] == 10);
+
+  // 填充: 用 IT_W(10) 的值填 4 个字
+  NVRAM0[IT_W(10)] = 777;
+  FMOV(IT_W(12), IT_W(10), 4U);
+  IT_CHECK((NVRAM0[IT_W(12)] == 777) && (NVRAM0[IT_W(13)] == 777) &&
+           (NVRAM0[IT_W(14)] == 777) && (NVRAM0[IT_W(15)] == 777));
+
+  // 填充长度 0: 不动数据
+  NVRAM0[IT_W(16)] = 0x1234;
+  FMOV(IT_W(16), IT_W(10), 0U);
+  IT_CHECK(NVRAM0[IT_W(16)] == 0x1234);
+}
+
+// ---------------------------------------------------------------------------
+// 组16: 间接寻址 LDIND STIND LDIDX STIDX(含越界跳过与计数)
+// ---------------------------------------------------------------------------
+static void prv_testIndirect(void){
+  uint16_t e0;
+
+  prv_clearScratch();
+#if defined(SPREG_ADDR_ERR)
+  e0 = (uint16_t)NVRAM0[SPREG_ADDR_ERR];
+#else
+  e0 = 0;
+#endif
+
+  // 指针间接读: IT_W(0) 存 IT_W(2) 的绝对字地址
+  NVRAM0[IT_W(2)] = 1234;
+  NVRAM0[IT_W(0)] = (int16_t)IT_W(2);
+  LDIND(IT_W(3), IT_W(0));
+  IT_CHECK(NVRAM0[IT_W(3)] == 1234);
+
+  // 指针间接写
+  NVRAM0[IT_W(4)] = 5678;
+  STIND(IT_W(0), IT_W(4));
+  IT_CHECK(NVRAM0[IT_W(2)] == 5678);
+
+  // 基址+索引读: base=IT_W(8), 索引寄存器 IT_W(6)
+  NVRAM0[IT_W(8)] = 100;
+  NVRAM0[IT_W(9)] = 200;
+  NVRAM0[IT_W(10)] = 300;
+  NVRAM0[IT_W(6)] = 1;
+  LDIDX(IT_W(7), IT_W(8), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(7)] == 200);
+  NVRAM0[IT_W(6)] = 2;
+  LDIDX(IT_W(7), IT_W(8), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(7)] == 300);
+
+  // 基址+索引写
+  NVRAM0[IT_W(6)] = 1;
+  NVRAM0[IT_W(5)] = -1;
+  STIDX(IT_W(8), IT_W(6), IT_W(5));
+  IT_CHECK(NVRAM0[IT_W(9)] == -1);
+
+  // 越界: 指针等于 NVRAM 字数 -> 跳过且不改结果寄存器
+  NVRAM0[IT_W(3)] = 4321;
+  NVRAM0[IT_W(0)] = (int16_t)CONFIG_NVRAM_SIZE;
+  LDIND(IT_W(3), IT_W(0));
+  IT_CHECK(NVRAM0[IT_W(3)] == 4321);
+
+  // 负索引: 按越界处理
+  NVRAM0[IT_W(3)] = 8765;
+  NVRAM0[IT_W(6)] = -1;
+  LDIDX(IT_W(3), IT_W(8), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(3)] == 8765);
+
+#if defined(SPREG_ADDR_ERR)
+  IT_CHECK((uint16_t)((uint16_t)NVRAM0[SPREG_ADDR_ERR] - e0) == 2U);
+#else
+  (void)e0;
+#endif
+}
+
+// ---------------------------------------------------------------------------
+// 组17: Q12 定点定标 TOQ12 FROMQ12 Q12MUL Q12DIV
+// ---------------------------------------------------------------------------
+static void prv_testQ12(void){
+  uint16_t e0;
+
+  prv_clearScratch();
+#if defined(SPREG_MATH_ERR)
+  e0 = (uint16_t)NVRAM0[SPREG_MATH_ERR];
+#else
+  e0 = 0;
+#endif
+
+  // 整数 -> Q12
+  NVRAM0[IT_W(0)] = 2;
+  TOQ12(IT_W(1), IT_W(0));
+  IT_CHECK(NVRAM0[IT_W(1)] == 8192);
+  NVRAM0[IT_W(0)] = -1;
+  TOQ12(IT_W(1), IT_W(0));
+  IT_CHECK(NVRAM0[IT_W(1)] == -4096);
+  NVRAM0[IT_W(0)] = 8;// 8*4096 溢出, 饱和到 SHRT_MAX
+  TOQ12(IT_W(1), IT_W(0));
+  IT_CHECK(NVRAM0[IT_W(1)] == SHRT_MAX);
+
+  // Q12 -> 整数(四舍五入, 半数远离0)
+  NVRAM0[IT_W(2)] = 8192;
+  FROMQ12(IT_W(3), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(3)] == 2);
+  NVRAM0[IT_W(2)] = 2048;// 0.5 -> 1
+  FROMQ12(IT_W(3), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(3)] == 1);
+  NVRAM0[IT_W(2)] = -2048;// -0.5 -> -1
+  FROMQ12(IT_W(3), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(3)] == -1);
+  NVRAM0[IT_W(2)] = 2047;// 0.4998 -> 0
+  FROMQ12(IT_W(3), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(3)] == 0);
+  NVRAM0[IT_W(2)] = -2047;
+  FROMQ12(IT_W(3), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(3)] == 0);
+
+  // Q12 × Q12
+  NVRAM0[IT_W(4)] = 8192;// 2.0
+  NVRAM0[IT_W(5)] = 2048;// 0.5
+  Q12MUL(IT_W(4), IT_W(5), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(6)] == 4096);// 1.0
+  NVRAM0[IT_W(4)] = 2048;// 0.5
+  NVRAM0[IT_W(5)] = 2048;// 0.5
+  Q12MUL(IT_W(4), IT_W(5), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(6)] == 1024);// 0.25
+  NVRAM0[IT_W(4)] = -8192;// -2.0
+  NVRAM0[IT_W(5)] = 2048;
+  Q12MUL(IT_W(4), IT_W(5), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(6)] == -4096);
+
+  // Q12 / Q12
+  NVRAM0[IT_W(4)] = 8192;// 2.0
+  NVRAM0[IT_W(5)] = 4096;// 1.0
+  Q12DIV(IT_W(4), IT_W(5), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(6)] == 8192);
+  NVRAM0[IT_W(4)] = 2048;// 0.5
+  NVRAM0[IT_W(5)] = 12288;// 3.0, 商 0.1666 应进位到 683
+  Q12DIV(IT_W(4), IT_W(5), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(6)] == 683);
+  NVRAM0[IT_W(4)] = -2048;
+  NVRAM0[IT_W(5)] = 12288;
+  Q12DIV(IT_W(4), IT_W(5), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(6)] == -683);
+
+  // 除零: 结果 0 且计一次运算错误
+  NVRAM0[IT_W(5)] = 0;
+  NVRAM0[IT_W(6)] = 0x5555;
+  Q12DIV(IT_W(4), IT_W(5), IT_W(6));
+  IT_CHECK(NVRAM0[IT_W(6)] == 0);
+#if defined(SPREG_MATH_ERR)
+  IT_CHECK((uint16_t)((uint16_t)NVRAM0[SPREG_MATH_ERR] - e0) == 1U);
+#else
+  (void)e0;
+#endif
+}
+
+// ---------------------------------------------------------------------------
 // 命令实现
 // ---------------------------------------------------------------------------
 typedef struct {
@@ -743,6 +918,9 @@ static const it_group_t s_itGroups[] = {
   {"shift",   prv_testShift,   0},
   {"wtlogic", prv_testWordLogic, 0},
   {"cnt",     prv_testCnt,     0},
+  {"bmov",    prv_testBlockMove, 0},
+  {"ind",     prv_testIndirect, 0},
+  {"q12",     prv_testQ12,      0},
   {"timer",   prv_testTimer,   1},
 };
 
@@ -808,7 +986,7 @@ static BaseType_t prvSplcTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   s_itSkip = 0;
   t0 = HAL_GetTick();
   term_printf("sPLC instruction test (scratch TMP %d..%d, coils %d..%d)\r\n",
-              (int)IT_BASE, (int)IT_W(15), (int)IT_COILW * 16, (int)IT_COILW * 16 + 15);
+              (int)IT_BASE, (int)IT_W(31), (int)IT_COILW * 16, (int)IT_COILW * 16 + 15);
 
   if((pcGroup != NULL) && (len1 > 0)){
     char name[12];
@@ -822,7 +1000,7 @@ static BaseType_t prvSplcTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen
       }
     }
     if(known == 0U){
-      term_printf("unknown group '%s'; groups: move bit incdec arith16 arith32 array conv divmod cmp sel shift wtlogic cnt timer all\r\n",
+      term_printf("unknown group '%s'; groups: move bit incdec arith16 arith32 array conv divmod cmp sel shift wtlogic cnt bmov ind q12 timer all\r\n",
                   name);
       return pdFALSE;
     }
@@ -848,7 +1026,7 @@ static const CLI_Command_Definition_t s_cliTestCommands[] = {
     "splc_test",
     "\r\nsplc_test [group|all] [CONFIRM]:\r\n"
     " Functional test of all sPLC instructions on a TMP-area scratch window.\r\n"
-    " groups: move bit incdec arith16 arith32 array conv divmod cmp sel shift wtlogic cnt timer all\r\n"
+    " groups: move bit incdec arith16 arith32 array conv divmod cmp sel shift wtlogic cnt bmov ind q12 timer all\r\n"
     " no arg = all safe groups; timer writes real timer slots and needs CONFIRM;\r\n"
     " NV*/FD*/REBOOT/IMDIO/PRTM are listed as SKIP (destructive or IO side effects)\r\n",
     prvSplcTestCommand,

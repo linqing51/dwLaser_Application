@@ -300,6 +300,16 @@ extern void WAND16(uint16_t Sa, uint16_t Sb, uint16_t D);//字级按位与
 extern void WOR16(uint16_t Sa, uint16_t Sb, uint16_t D);//字级按位或
 extern void WXOR16(uint16_t Sa, uint16_t Sb, uint16_t D);//字级按位异或
 extern void WNOT16(uint16_t Sa, uint16_t D);//字级按位取反
+extern void BMOV(uint16_t dist, uint16_t src, uint16_t length);//块搬移(不支持重叠, 重叠用 BCPY)
+extern void FMOV(uint16_t dist, uint16_t src, uint16_t length);//块填充: 用 src 的值填 length 个字
+extern void LDIND(uint16_t dist, uint16_t ptr);//间接读 D = NVRAM[ NVRAM[ptr] ]
+extern void STIND(uint16_t ptr, uint16_t src);//间接写 NVRAM[ NVRAM[ptr] ] = src
+extern void LDIDX(uint16_t dist, uint16_t base, uint16_t idx);//基址+索引读 D = NVRAM[ base + NVRAM[idx] ]
+extern void STIDX(uint16_t base, uint16_t idx, uint16_t src);//基址+索引写 NVRAM[ base + NVRAM[idx] ] = src
+extern void TOQ12(uint16_t dist, uint16_t src);//整数 -> Q12(×4096), 溢出饱和
+extern void FROMQ12(uint16_t dist, uint16_t src);//Q12 -> 整数(四舍五入, 半数远离0)
+extern void Q12MUL(uint16_t Sa, uint16_t Sb, uint16_t D);//Q12 × Q12 -> Q12, 32位中间量+四舍五入+饱和
+extern void Q12DIV(uint16_t Sa, uint16_t Sb, uint16_t D);//Q12 / Q12 -> Q12, 除零置0并计数
 extern void UPDAC0(void);//立即更新LASER DAC0
 extern void UPDAC1(void);//立即更新LASER DAC1
 extern void UPDAC2(void);//立即更新LASER DAC2

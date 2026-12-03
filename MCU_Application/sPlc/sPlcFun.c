@@ -821,6 +821,167 @@ void WNOT16(uint16_t Sa, uint16_t D){//字级按位取反
   NVRAM0[D] = (int16_t)(~(uint16_t)NVRAM0[Sa]);
 }
 // ***************************************************************************
+//扩展指令(P1): 块搬移/填充、索引间接寻址、Q12 定点定标
+void BMOV(uint16_t dist, uint16_t src, uint16_t length){//块搬移: 正向拷贝 length 个字(不支持区间重叠, 重叠请用 BCPY)
+  uint16_t i;
+  if((length == 0U) || (dist == src)){
+    return;
+  }
+#if CONFIG_SPLC_ASSERT == 1
+  if(((uint32_t)dist + length > (uint32_t)CONFIG_NVRAM_SIZE) ||
+     ((uint32_t)src + length > (uint32_t)CONFIG_NVRAM_SIZE)){
+    while(1);
+  }
+#endif
+  for(i = 0;i < length;i ++){
+    NVRAM0[dist + i] = NVRAM0[src + i];
+  }
+}
+void FMOV(uint16_t dist, uint16_t src, uint16_t length){//块填充: 用 src 的值填满 [dist, dist+length) 共 length 个字
+  uint16_t i;
+  int16_t v = NVRAM0[src];
+#if CONFIG_SPLC_ASSERT == 1
+  if((uint32_t)dist + length > (uint32_t)CONFIG_NVRAM_SIZE){
+    while(1);
+  }
+#endif
+  for(i = 0;i < length;i ++){
+    NVRAM0[dist + i] = v;
+  }
+}
+static void sPlcAddrErr(void){//间接寻址越界计数
+#if defined(SPREG_ADDR_ERR)
+  if(NVRAM0[SPREG_ADDR_ERR] < SHRT_MAX){
+    NVRAM0[SPREG_ADDR_ERR] += 1;
+  }
+#endif
+}
+static uint8_t sPlcIndirectAddrOk(uint32_t adr){//间接寻址目标地址检查: 越界只计数并跳过操作, 不 while(1) 停扫描
+  if(adr >= (uint32_t)CONFIG_NVRAM_SIZE){
+    sPlcAddrErr();
+    return 0U;
+  }
+  return 1U;
+}
+void LDIND(uint16_t dist, uint16_t ptr){//间接读: D = NVRAM0[ NVRAM0[ptr] ]
+  uint32_t adr = (uint16_t)NVRAM0[ptr];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(dist);
+#endif
+  if(sPlcIndirectAddrOk(adr) == 0U){//越界不写结果, 保持 D 原值
+    return;
+  }
+  NVRAM0[dist] = NVRAM0[adr];
+}
+void STIND(uint16_t ptr, uint16_t src){//间接写: NVRAM0[ NVRAM0[ptr] ] = NVRAM0[src]
+  uint32_t adr = (uint16_t)NVRAM0[ptr];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(src);
+#endif
+  if(sPlcIndirectAddrOk(adr) == 0U){
+    return;
+  }
+  NVRAM0[adr] = NVRAM0[src];
+}
+void LDIDX(uint16_t dist, uint16_t base, uint16_t idx){//基址+索引读: D = NVRAM0[ base + NVRAM0[idx] ]
+  int16_t off = NVRAM0[idx];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(base);
+  sPlcAssertRegisterAddress(dist);
+#endif
+  if(off < 0){//负偏移按越界处理, 不做回绕
+    sPlcAddrErr();
+    return;
+  }
+  if(sPlcIndirectAddrOk((uint32_t)base + (uint32_t)off) == 0U){
+    return;
+  }
+  NVRAM0[dist] = NVRAM0[base + (uint16_t)off];
+}
+void STIDX(uint16_t base, uint16_t idx, uint16_t src){//基址+索引写: NVRAM0[ base + NVRAM0[idx] ] = NVRAM0[src]
+  int16_t off = NVRAM0[idx];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(base);
+  sPlcAssertRegisterAddress(src);
+#endif
+  if(off < 0){
+    sPlcAddrErr();
+    return;
+  }
+  if(sPlcIndirectAddrOk((uint32_t)base + (uint32_t)off) == 0U){
+    return;
+  }
+  NVRAM0[base + (uint16_t)off] = NVRAM0[src];
+}
+void TOQ12(uint16_t dist, uint16_t src){//整数 -> Q12(×4096), 溢出饱和
+  int32_t v = (int32_t)NVRAM0[src] * 4096;
+  if(v > SHRT_MAX){
+    v = SHRT_MAX;
+  }
+  if(v < SHRT_MIN){
+    v = SHRT_MIN;
+  }
+  NVRAM0[dist] = (int16_t)v;
+}
+void FROMQ12(uint16_t dist, uint16_t src){//Q12 -> 整数, 四舍五入(半数远离0)
+  int16_t q = NVRAM0[src];
+  int32_t v;
+  if(q >= 0){
+    v = ((int32_t)q + 2048) >> 12;
+  }
+  else{
+    v = -((((int32_t)0 - (int32_t)q) + 2048) >> 12);
+  }
+  NVRAM0[dist] = (int16_t)v;
+}
+void Q12MUL(uint16_t Sa, uint16_t Sb, uint16_t D){//Q12×Q12 -> Q12, 32位中间量 + 四舍五入 + 饱和
+  int32_t prod = (int32_t)NVRAM0[Sa] * (int32_t)NVRAM0[Sb];
+  int32_t res;
+  if(prod >= 0){
+    res = (prod + 2048) >> 12;
+  }
+  else{
+    res = -((((int32_t)0 - prod) + 2048) >> 12);
+  }
+  if(res > SHRT_MAX){
+    res = SHRT_MAX;
+  }
+  if(res < SHRT_MIN){
+    res = SHRT_MIN;
+  }
+  NVRAM0[D] = (int16_t)res;
+}
+void Q12DIV(uint16_t Sa, uint16_t Sb, uint16_t D){//Q12/Q12 -> Q12, 64位中间量 + 四舍五入 + 饱和
+  int32_t a = NVRAM0[Sa];
+  int32_t b = NVRAM0[Sb];
+  int64_t num, den, q, r, sign, an, ad;
+  if(b == 0){//除零
+    NVRAM0[D] = 0;
+    sPlcMathErr();
+    return;
+  }
+  num = (int64_t)a * 4096;
+  den = (int64_t)b;
+  sign = (((num < 0) != (den < 0)) ? -1 : 1);
+  an = (num < 0) ? -num : num;
+  ad = (den < 0) ? -den : den;
+  q = an / ad;
+  r = an % ad;
+  if((r * 2) >= ad){//半数远离0
+    q += 1;
+  }
+  if(sign < 0){
+    q = -q;
+  }
+  if(q > SHRT_MAX){
+    q = SHRT_MAX;
+  }
+  if(q < SHRT_MIN){
+    q = SHRT_MIN;
+  }
+  NVRAM0[D] = (int16_t)q;
+}
+// ***************************************************************************
 void BCPY(uint16_t dist, uint16_t src, uint16_t length) {//块复制(memmove语义,支持区间重叠)
   uint16_t i;
   if((length == 0U) || (dist == src)){

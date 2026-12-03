@@ -62,7 +62,7 @@ extern "C" {
 #define CONFIG_Y_SIZE           8L
 #define CONFIG_SPREG_SIZE       128L
 #define CONFIG_SPCOIL_SIZE      16L
-#define CONFIG_TMP_SIZE         32L
+#define CONFIG_TMP_SIZE         48L //TMP+0..15 被 TNTUC/TNTLC 内部占用, TMP+16..47 供指令自测使用
 #define CONFIG_FDRAM_SIZE       2048L //存档区 32个自定义方案*64字=2048字(勿改小, 否则FDRAM方案索引越界)
 #define CONFIG_BKRAM_SIZE       1024L //BK 单组1K字(2K字节),BKRAM0/BKRAM1两组共4KB,映射硬件BKSRAM 4K掉电保持区
 // ***************************************************************************
@@ -298,6 +298,7 @@ extern "C" {
 #define SPREG_BOARD_VENDOR (SPREG_START + 127) //电路板型号
 // ***************************************************************************
 #define SPREG_MATH_ERR (SPREG_START + 114) //运算错误计数: DIV/MOD 除零与 INT_MIN/-1 溢出, 只增不清(需清零由上位写0)
+#define SPREG_ADDR_ERR (SPREG_START + 115) //间接寻址越界计数: LDIND/STIND/LDIDX/STIDX 目标地址超 NVRAM 时跳过操作并计数
 // ***************************************************************************
 //需要存储的方案
 #define EM_LASER_SCHEME_NAME    (EM_START + 0) //方案名称
