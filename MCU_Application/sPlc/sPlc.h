@@ -292,6 +292,7 @@ extern void LINKS(void);//从机接收
 extern void LINKM(void);//主机发送
 extern void EDLAR(void);//停止发射脉冲
 extern void STLAR(void);//开始发射脉冲
+extern uint8_t sPlcLaserIsEmitting(void);//1=激光时基在跑(CR1.CEN=1, 可能正在出光)
 extern void sPlcTimerInit(void);//硬件sTimer计时器初始化
 extern void sPlcPortInit(void);//sPlcPort端口驱动初始化(ADC/IO/DAC)
 extern void sPlcInputRefresh(void);//读取X口输入

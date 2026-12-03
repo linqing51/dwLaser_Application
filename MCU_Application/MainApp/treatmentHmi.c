@@ -1490,6 +1490,9 @@ uint8_t treatmentHmiBootUpdateBlock(void){
   if(LD(R_ENGINEER_MODE) == 0U){//工程师模式: 防止现场误触擦除引导区
     return 3U;
   }
+  if(sPlcLaserIsEmitting() != 0U){//激光时基在跑: 页面状态可能被异常流程滞留, 以硬件使能位为准硬拦
+    return 4U;
+  }
   return 0U;
 }
 

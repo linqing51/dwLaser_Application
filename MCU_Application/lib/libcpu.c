@@ -205,3 +205,34 @@ uint32_t getOriginAppCrc(void){//计算MCU APP CRC32
 
 
 
+
+//============================================================================
+// 中断屏蔽原语(AI_RULES 第 20 章第 13 条)
+//  为什么分两种: 1ms 激光时基跑在 prio 0, 任何 __disable_irq()/PRIMASK 段都会把它推迟,
+//  脉冲边沿跟着漂; 而业务里要保护的绝大多数是"任务与 HMI/USB 中断共享的数据",
+//  只需要屏蔽 prio>=5 即可 —— 用 BASEPRI 就不会误伤激光/sPLC/ADC。
+//  SPLC_IRQ_LOW_MASK = configMAX_SYSCALL_INTERRUPT_PRIORITY(5) << (8 - __NVIC_PRIO_BITS(4))
+//============================================================================
+#define SPLC_IRQ_LOW_MASK  (0x50U)
+
+uint32_t sPlcIrqLockAll(void){//屏蔽全部可屏蔽中断(含 prio0 激光时基), 返回原 PRIMASK
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  return primask;
+}
+
+void sPlcIrqUnlockAll(uint32_t state){//恢复调用前的 PRIMASK(不得直接写0, 会破坏外层嵌套)
+  __set_PRIMASK(state);
+}
+
+uint32_t sPlcIrqLockLow(void){//只屏蔽 prio>=5(HMI/USB/CLI), prio0..4 照常抢占; 返回原 BASEPRI
+  uint32_t basepri = __get_BASEPRI();
+  if((basepri == 0U) || (basepri > SPLC_IRQ_LOW_MASK)){
+    __set_BASEPRI(SPLC_IRQ_LOW_MASK);
+  }
+  return basepri;
+}
+
+void sPlcIrqUnlockLow(uint32_t state){//恢复调用前的 BASEPRI
+  __set_BASEPRI(state);
+}

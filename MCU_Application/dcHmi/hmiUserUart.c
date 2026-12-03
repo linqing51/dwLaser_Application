@@ -206,14 +206,14 @@ void hmiRequestReset(void){
 // 主循环消费复位请求; 与普通HMI帧同生产者上下文, 不会出现半帧交错
 void hmiProcessResetRequest(void){
   uint8_t pending = 0U;
-  uint32_t primask = __get_PRIMASK();
+  // 只屏蔽 prio>=5: 激光(0)/sPLC(1)/ADC(2) 不受影响(AI_RULES 第 20 章第 13 条)
+  uint32_t irqState = sPlcIrqLockLow();
 
-  __disable_irq();
   if((s_hmiUartReady != 0U) && (s_hmiResetPending != 0U)){
     pending = 1U;
     s_hmiResetPending = 0U;
   }
-  __set_PRIMASK(primask);
+  sPlcIrqUnlockLow(irqState);
   if(pending != 0U){
     resetGddcHmi();
   }
@@ -221,7 +221,7 @@ void hmiProcessResetRequest(void){
 
 void hmiUartSendChar(uint8_t sdat){
 #if defined(CONFIG_GDDC_UART_TX_DMA_ENABLE) && (CONFIG_GDDC_UART_TX_DMA_ENABLE)
-  uint32_t primask = __get_PRIMASK();
+  uint32_t irqState = sPlcIrqLockLow();
   uint16_t waitMs = 0U;
 
   if(s_hmiUartReady == 0U){
@@ -248,11 +248,11 @@ void hmiUartSendChar(uint8_t sdat){
       s_hmiTxDropCount++;
       return;
     }
-    __set_PRIMASK(primask);
+    sPlcIrqUnlockLow(irqState);
     softDelayMs(1U);
     waitMs++;
   }
-  __disable_irq();
+  irqState = sPlcIrqLockLow();
   if(s_hmiTxCount < CONFIG_GDDC_UART_TX_BUF_SIZE){
     s_hmiTxBuf[s_hmiTxHead] = sdat;
     s_hmiTxHead++;
@@ -265,7 +265,7 @@ void hmiUartSendChar(uint8_t sdat){
     s_hmiTxDropCount++;
   }
   prvHmiTxKick();
-  __set_PRIMASK(primask);
+  sPlcIrqUnlockLow(irqState);
 #else
   HAL_StatusTypeDef ret;
 
@@ -294,21 +294,19 @@ uint32_t hmiUartGetTxErrorCount(void){
 
 void hmiUartClearTxStats(void){
 #if defined(CONFIG_GDDC_UART_TX_DMA_ENABLE) && (CONFIG_GDDC_UART_TX_DMA_ENABLE)
-  uint32_t primask = __get_PRIMASK();
+  uint32_t irqState = sPlcIrqLockLow();
 
-  __disable_irq();
   s_hmiTxDropCount = 0U;
   s_hmiTxErrorCount = 0U;
-  __set_PRIMASK(primask);
+  sPlcIrqUnlockLow(irqState);
 #endif
 }
 
 #if defined(CONFIG_GDDC_UART_TX_DMA_ENABLE) && (CONFIG_GDDC_UART_TX_DMA_ENABLE)
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart){
   if(huart->Instance == CONFIG_GDDC_UART_INSTANCE){
-    uint32_t primask = __get_PRIMASK();
+    uint32_t irqState = sPlcIrqLockLow();
 
-    __disable_irq();
     if(s_hmiTxBusy != 0U){
       s_hmiTxTail = (uint16_t)(s_hmiTxTail + s_hmiTxChunkLen);
       if(s_hmiTxTail >= CONFIG_GDDC_UART_TX_BUF_SIZE){
@@ -319,7 +317,7 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart){
       s_hmiTxBusy = 0U;
       prvHmiTxKick();
     }
-    __set_PRIMASK(primask);
+    sPlcIrqUnlockLow(irqState);
   }
 }
 

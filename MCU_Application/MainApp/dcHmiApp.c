@@ -4281,37 +4281,51 @@ void dcHmiLoop(void){//HMI轮训程序
     }
     else if(LD(R_CLEAR_EPROM)){//
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, false);
-      __set_PRIMASK(0);//关闭中断
-      sPlcNvramClear();//清空NVRAM
-      sPlcFdramClear();//清空FDRAM
-      sPlcDeviceConfigClear();//清空config
-      treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
+      {
+        // 整片 FRAM 验证式清除(0xFF->0x00->回读, 约 184KB SPI 流量)+ 病历区 56KB, 实测约 50ms:
+        // 只能用 BASEPRI 屏蔽 prio>=5(HMI/USB/CLI), 保住 prio0 激光时基、prio1 sPLC 与 PVD 欠压门控
+        uint32_t irqState = sPlcIrqLockLow();
+        sPlcNvramClear();//清空NVRAM
+        sPlcFdramClear();//清空FDRAM
+        sPlcDeviceConfigClear();//清空config
+        treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
+        sPlcIrqUnlockLow(irqState);
+      }
       resetGddcHmi();
       softDelayMs(1000);
       REBOOT();
     }
     else if(LD(R_SAVE_EPROM)){//储存配制到EPROM
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, false);
-      __set_PRIMASK(0);//关闭中断
-      sPlcNvramSave();//更新NVRAM
-      sPlcFdramSave();//更新FDRAM
-      saveDeviceConfig();//更新配制
+      {
+        // NVRAM 1712B + FDRAM 4096B + 配置 512B 全量回写: 实测合计 14.8ms(nvram 0.18/fdram 3.2/cfg 11.4),
+        // 15ms 的 PRIMASK 会丢 15 个 tick 并停掉 HMI 接收, 故仍用 BASEPRI 只压 prio>=5
+        uint32_t irqState = sPlcIrqLockLow();
+        sPlcNvramSave();//更新NVRAM
+        sPlcFdramSave();//更新FDRAM
+        saveDeviceConfig();//更新配制
+        sPlcIrqUnlockLow(irqState);
+      }
       resetGddcHmi();
       softDelayMs(1000);
       REBOOT();
     }
     else if(LD(R_CLEAR_CRC)){//清除固件CRC
       tmp8 = 0;
-      __set_PRIMASK(0);//关闭中断
-      epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 0), &tmp8);
-      epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 1), &tmp8);
-      epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 2), &tmp8);
-      epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 3), &tmp8);
+      {
+        // 只有 8 字节 CRC 回写(实测 <0.1ms), 关中断覆盖整段
+        uint32_t irqState = sPlcIrqLockAll();
+        epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 0), &tmp8);
+        epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 1), &tmp8);
+        epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 2), &tmp8);
+        epromWriteByte((CONFIG_EPROM_LCD_FW_CRC + 3), &tmp8);
 
-      epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 0), &tmp8);
-      epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 1), &tmp8);
-      epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 2), &tmp8);
-      epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 3), &tmp8);
+        epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 0), &tmp8);
+        epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 1), &tmp8);
+        epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 2), &tmp8);
+        epromWriteByte((CONFIG_EPROM_MCU_FW_CRC + 3), &tmp8);
+        sPlcIrqUnlockAll(irqState);
+      }
       resetGddcHmi();
       softDelayMs(1000);//等待4秒
       REBOOT();

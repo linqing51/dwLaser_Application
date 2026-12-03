@@ -177,6 +177,10 @@ void EDLAR(void){//停止发射脉冲
   RRES(R_LASER_FALG_EMITING);
   SSET(R_LASER_FLAG_EMITOVER);
 }
+uint8_t sPlcLaserIsEmitting(void){//1=激光时基正在跑(CR1.CEN=1), 即可能正在出光
+  // 以硬件计数器使能位为准: STLAR 后为1, EDLAR 后为0; 不依赖页面状态或软件标志
+  return (uint8_t)(((CONFIG_LASER_TIM->CR1 & TIM_CR1_CEN) != 0U) ? 1U : 0U);
+}
 void laserStart(void){//按通道选择打开激光
   if(LD(R_LASER_FALG_EMITING) == false){
     if(NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH0){

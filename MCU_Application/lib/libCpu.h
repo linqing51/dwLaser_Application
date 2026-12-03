@@ -44,6 +44,15 @@ extern void readStm32UniqueID(void);
  // 计时基于 DWT CYCCNT + SystemCoreClock, 不含系列相关代码; 新系列只需在本头文件
  // 的系列探测段补一条 HAL 包含, 延时算法无需改动。
  // 需要让出 CPU 的任务级延时不走这里, 用 vTaskDelay(); 也不要再用 HAL_Delay()。
+// 中断屏蔽原语(AI_RULES 第 20 章第 13 条): 两种粒度分开, 禁止在业务代码里随手用 PRIMASK。
+ //  sPlcIrqLockAll/UnlockAll: PRIMASK=1, 屏蔽全部可屏蔽中断——**含 prio0 的 TIM7 激光时基**,
+ //    只允许 boot 更新/Flash 编程这类"本来就不发射激光"的路径使用, 必须成对恢复调用前的 PRIMASK。
+ //  sPlcIrqLockLow/UnlockLow: BASEPRI=configMAX_SYSCALL_INTERRUPT_PRIORITY(5), 只屏蔽 prio>=5 的
+ //    HMI/USB/CLI 中断, prio 0..4(激光/sPLC/ADC) 照常抢占。任务间共享数据的临界区默认用这个。
+extern uint32_t sPlcIrqLockAll(void);
+extern void sPlcIrqUnlockAll(uint32_t state);
+extern uint32_t sPlcIrqLockLow(void);
+extern void sPlcIrqUnlockLow(uint32_t state);
 extern void softDelayMs(uint32_t ms);//软件延时(毫秒)
 extern void softDelayUs(uint32_t us);//软件延时(微秒)
 extern uint8_t softDelayDwtAvailable(void);//1=DWT 周期计数可用(精确分支)
