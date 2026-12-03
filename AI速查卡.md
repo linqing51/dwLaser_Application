@@ -72,11 +72,11 @@ tools\audit_rules.ps1 -ShowPass
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
 - 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
 - 调试命令文档：`MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md`。
-- 定时器时基：激光 `CONFIG_LASER_TIM = TIM7`、sPLC `CONFIG_SPLC_TIM = TIM14`；周期宏 `CONFIG_LASER_TIM_PERIOD_US` / `CONFIG_SPLC_TIM_PERIOD_US` 在 `BoardConfig.h`（各 1000us）。PSC/ARR 由 `sPlcPort/sPlcTimBase.c` 在 `sPlcLaserInit` / `sPlcTimerInit` 里按实际时钟反算（84MHz 下 PSC=1、ARR=41999，旧 CubeMX 值 84/1000 实为 987Hz），CubeMX 参数只作初值。
+- 定时器时基：激光 `CONFIG_LASER_TIM = TIM7`、sPLC `CONFIG_SPLC_TIM = TIM14`；周期宏 `CONFIG_LASER_TIM_PERIOD_US` / `CONFIG_SPLC_TIM_PERIOD_US` 在 `BoardConfig.h`（各 1000us）。PSC/ARR 由 `sPlcPort/sPlcTimBase.c` 在 `sPlcLaserTimInit` / `sPlcTimerInit` 里按实际时钟反算（84MHz 下 PSC=1、ARR=41999，旧 CubeMX 值 84/1000 实为 987Hz），CubeMX 参数只作初值。
 - 定时器核对：`system_info` 的 `CLK` / `TIM` / `T-BASE` 行（`T-BASE` 应为 `LASER=1000us SPLC=1000us`）、`irq_info` 的中断号与优先级；换 TIM 只改 `BoardConfig.h` 两个实例宏 + 保证该 TIM 向量里调 `HAL_TIM_IRQHandler()`。
 - 软件定时器语义：PS 时基位是 `FLIP` 翻转位，`LDP` 上升沿 = 标称周期的 **2 倍**（PS10MS=20ms、PS100MS=200ms、PS1MIN=2min），标称周期要写 `LDP||LDN`；激光 `EM_LASER_TRIG_TIME` 按 **20ms/计数**，秒 = `/50`（禁改 /100）；`T10MS` 误差 −10…+1ms、`T100MS` −100…+100ms（只早不晚）；`TD_1MS` 只有计数无 `T1MS()` 输出。细则见 `AI_RULES.md` 第 21 章。
 - 软件延时只有一套：`lib/libcpu.c` 的 `softDelayUs()/softDelayMs()`（DWT CYCCNT + `SystemCoreClock`，无 DWT 自动降级）；任务里让出 CPU 用 `vTaskDelay(pdMS_TO_TICKS(ms))`；禁止 `HAL_Delay()`、禁止空循环。`delay_test`（无参跑基线，`delay_test 500 10` 跑自定义组合，输出含 `tick=`/`req=` 交叉验证）；≥1ms 档实测 ≤0.2%，<1ms 会因预抢占偏长，不得用短延时做时序判据。细则见 `AI_RULES.md` 第 22 章。
-- 激光 1ms 脉冲时基在 `sPlcPortInit()`（板级 `sPlcMisc.c`）里按实际时钟设，`sPlcLaserInit()` 是死代码（无人调用，勿指望它）；上板核对看 `system_info` 的 `TLAS` 行与 `T-BASE LASER=1000us`。
+- 激光 1ms 脉冲时基：`sPlcPort/sPlcLaserTim.c` 的 `sPlcLaserTimInit()` 程序化配置（自开时钟 + 自设 1ms + 自使能 NVIC，`main.c` 在调度前调用，`MX_TIM7_Init()` 已停用，向量 `TIM7_IRQHandler` 由该模块定义）；`sPlcLaserInit()` 已删除。上板核对看 `system_info` 的 `TLAS` 行与 `T-BASE LASER=1000us`。
 - 风扇 PWM/FG：`sPlcPort/sPlcFanTim.c` 程序化配置（不调 `MX_TIM3_Init`），周期 `CONFIG_FAN0_PWM_PERIOD_US=40`（25kHz，4 线风扇规范 21–28kHz），占空比用 `sPlcFanSetDutyPercent()` 百分比换算 CCR；换 TIM 改 `BoardConfig` 的实例/向量名/通道/引脚宏，`fan_info` 回读 `PWM: freq=25000Hz period=40us duty=x%`。细则见 `AI_RULES.md` 第 20 章第 10 条。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 

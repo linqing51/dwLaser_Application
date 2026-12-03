@@ -233,7 +233,6 @@ extern HCD_HandleTypeDef hhcd_USB_OTG_FS;
 extern HCD_HandleTypeDef hhcd_USB_OTG_HS;
 extern DMA_HandleTypeDef hdma_adc1;
 extern ADC_HandleTypeDef hadc1;
-extern TIM_HandleTypeDef htim7;
 extern TIM_HandleTypeDef htim8;
 extern TIM_HandleTypeDef htim14;
 extern UART_HandleTypeDef huart1;
@@ -427,19 +426,9 @@ void TIM8_TRG_COM_TIM14_IRQHandler(void)
   /* USER CODE END TIM8_TRG_COM_TIM14_IRQn 1 */
 }
 
-/**
-  * @brief This function handles TIM7 global interrupt.
-  */
-void TIM7_IRQHandler(void)
-{
-  /* USER CODE BEGIN TIM7_IRQn 0 */
-
-  /* USER CODE END TIM7_IRQn 0 */
-  HAL_TIM_IRQHandler(&htim7);
-  /* USER CODE BEGIN TIM7_IRQn 1 */
-
-  /* USER CODE END TIM7_IRQn 1 */
-}
+//TIM7_IRQHandler 由 sPlcPort/sPlcLaserTim.c 用 CONFIG_LASER_TIM_ISR 宏定义
+//(与风扇 TIM3 同口径); 本文件不再定义, 否则重复符号。CubeMX 重新生成后
+//如又出现该函数, 直接删除即可 —— 向量归属见 AI_RULES 第 20 章。
 
 /**
   * @brief This function handles DMA2 stream0 global interrupt.

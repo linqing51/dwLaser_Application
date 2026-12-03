@@ -45,7 +45,7 @@ extern TIM_HandleTypeDef htim3;//FAN TIM
 extern TIM_HandleTypeDef htim4;//RGB LED TIM
 extern TIM_HandleTypeDef htim5;//AIM TIM
 
-extern TIM_HandleTypeDef htim7;//LASER TIM
+extern TIM_HandleTypeDef sPlcLaserTimHandle;//LASER TIM(时基由 sPlcLaserTim.c 程序化配置)
 extern TIM_HandleTypeDef htim8;//SKP TIM
 
 extern TIM_HandleTypeDef htim14;//SPLC TIM
@@ -57,8 +57,13 @@ extern USBH_HandleTypeDef hUsbHostHS;
 extern USBH_HandleTypeDef hUsbHostFS;
 // ***************************************************************************
 //定义外设总线
-#define CONFIG_LASER_TIM_HANDLE htim7
+//激光脉冲时基: 时钟/时基/NVIC 全部由 sPlcPort/sPlcLaserTim.c 在程序里配置,
+//不再依赖 CubeMX 的 MX_TIM7_Init/MSP(见 AI_RULES 第 20 章); 换 TIM 只改这里的
+//实例、向量名与优先级宏, 中断号由 sPlcTimIrqN() 按实例反查
+#define CONFIG_LASER_TIM_HANDLE sPlcLaserTimHandle
 #define CONFIG_LASER_TIM        TIM7
+#define CONFIG_LASER_TIM_IRQn   TIM7_IRQn       //参考值; NVIC 由 sPlcTimIrqN() 反查
+#define CONFIG_LASER_TIM_ISR    TIM7_IRQHandler //该 TIM 的向量入口名, 由 sPlcLaserTim.c 定义
 
 #define CONFIG_SPLC_TIM_HANDLE htim14 //SPLC 计时器定义
 #define CONFIG_SPLC_TIM        TIM14

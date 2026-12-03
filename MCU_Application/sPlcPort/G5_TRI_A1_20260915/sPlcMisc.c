@@ -699,16 +699,12 @@ void saveCalibrationTable(uint8_t channel){//储存选定通道的功率校准�
 
 
 // 中断优先级统一收口: CubeMX 各外设初始化都会写默认优先级 5, 这里在进入
-// FreeRTOS 调度前统一覆盖。激光 TIM7 置 0, 只做 GPIO/DAC 更新, 不调用
-// FreeRTOS API; USART3 CLI 在 ISR 中调用 xQueueSendFromISR, 必须保持 >=5。
+// FreeRTOS 调度前统一覆盖。USART3 CLI 在 ISR 中调用 xQueueSendFromISR, 必须保持 >=5。
+// 激光时基的优先级由 sPlcLaserTim.c 的 sPlcLaserTimInit() 自己设(0), 不在这里重复。
 // 两个业务定时器的中断号按实例反查(sPlcTimIrqN), 换 TIM 时这里不需要改。
 void sPlcIrqPriorityInit(void){
-  IRQn_Type xLasTimIrq = sPlcTimIrqN(CONFIG_LASER_TIM);
   IRQn_Type xSplcTimIrq = sPlcTimIrqN(CONFIG_SPLC_TIM);
 
-  if((int32_t)xLasTimIrq >= 0){
-    HAL_NVIC_SetPriority(xLasTimIrq, CONFIG_IRQ_PRIO_LASER_TIM, 0);
-  }
   if((int32_t)xSplcTimIrq >= 0){
     HAL_NVIC_SetPriority(xSplcTimIrq, CONFIG_IRQ_PRIO_SPLC_TIM, 0);
   }
@@ -721,12 +717,8 @@ void sPlcIrqPriorityInit(void){
 }
 
 void sPlcPortInit(void){//sPlcPort端口驱动初始化(ADC/IO/DAC)
-  //激光脉冲时基: 与风扇同类, 在程序里按实际 TIM 输入时钟反算(CubeMX 的 PSC/ARR 只作初值),
-  //不在这里配的话实际是 84e6/(85x1001)=987.2Hz(1.0129mS), 激光脉宽会整体偏长 1.3%
-  if(sPlcTimSetPeriodUs(&CONFIG_LASER_TIM_HANDLE, CONFIG_LASER_TIM_PERIOD_US) == 0U){
-    printf("%s,%d,%s:WARN laser timer period(set %luus) failed, keep cube value\n",
-           __FILE__, __LINE__, __func__, (unsigned long)CONFIG_LASER_TIM_PERIOD_US);
-  }
+  //激光脉冲时基不在这里初始化: 时钟/时基/NVIC 由 sPlcLaserTimInit() 统一负责,
+  //在 main.c 进入 FreeRTOS 调度前调用(与风扇定时器同口径)
   sPlcInputInit();
   sPlcOutputInit();
   sPlcAdcInit();

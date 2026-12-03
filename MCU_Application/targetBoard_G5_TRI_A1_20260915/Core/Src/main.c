@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : main.c
@@ -44,6 +44,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "sPlc.h"
+#include "sPlcLaserTim.h"//激光脉冲时基: 时钟/时基/NVIC 程序化配置
 extern void sPlcTimerIsr(void);
 extern void sPlcLaserTimerIsr(void);
 extern void sPlcIrqPriorityInit(void);
@@ -129,14 +130,18 @@ int main(void)
   MX_RNG_Init();
   MX_FATFS_Init();
   MX_LIBJPEG_Init();
-  MX_TIM7_Init();
+  //MX_TIM7_Init();//激光脉冲时基不再由 CubeMX 配置: 时钟/时基/NVIC 由 sPlcPort/sPlcLaserTim.c 运行时配置
   MX_TIM14_Init();
   MX_RTC_Init();
   /* Call PreOsInit function */
   MX_MBEDTLS_Init();
   /* USER CODE BEGIN 2 */
   treatmentPvdInit();
-  sPlcIrqPriorityInit();//统一覆盖外设中断优先级, 见 sPlcMisc.c
+  //激光脉冲时基: 自开时钟 + 自设 1ms 时基 + 自使能 NVIC, 替代原 MX_TIM7_Init()
+  if(sPlcLaserTimInit() == 0U){
+    printf("WARN main: laser tim init failed\n");
+  }
+  sPlcIrqPriorityInit();//统一覆盖其余外设中断优先级, 见 sPlcMisc.c
   /* USER CODE END 2 */
 
   /* Init scheduler */

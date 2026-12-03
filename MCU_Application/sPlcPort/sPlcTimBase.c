@@ -10,6 +10,29 @@
 // PSC=84/ARR=1000 在 84MHz 下实际是 84e6/(85*1001) = 987.2Hz(1.013ms),
 // 所以必须按"总计数 = 时钟/周期"反算, 不能照抄分频值。
 
+// 打开该 TIM 的 RCC 时钟: 程序化配置的所有业务定时器(激光/风扇/…)共用此入口,
+// 使它们不再依赖 CubeMX 的 HAL_TIM_Base_MspInit(); 未覆盖的实例返回 0 由调用方告警
+uint8_t sPlcTimClockEnable(TIM_TypeDef *instance){
+  if(instance == TIM1){ __HAL_RCC_TIM1_CLK_ENABLE(); return 1U; }
+  if(instance == TIM2){ __HAL_RCC_TIM2_CLK_ENABLE(); return 1U; }
+  if(instance == TIM3){ __HAL_RCC_TIM3_CLK_ENABLE(); return 1U; }
+  if(instance == TIM4){ __HAL_RCC_TIM4_CLK_ENABLE(); return 1U; }
+  if(instance == TIM5){ __HAL_RCC_TIM5_CLK_ENABLE(); return 1U; }
+  if(instance == TIM6){ __HAL_RCC_TIM6_CLK_ENABLE(); return 1U; }
+  if(instance == TIM7){ __HAL_RCC_TIM7_CLK_ENABLE(); return 1U; }
+#ifndef SPLC_STM32F1
+  if(instance == TIM8){ __HAL_RCC_TIM8_CLK_ENABLE(); return 1U; }
+  if(instance == TIM9){ __HAL_RCC_TIM9_CLK_ENABLE(); return 1U; }
+  if(instance == TIM10){ __HAL_RCC_TIM10_CLK_ENABLE(); return 1U; }
+  if(instance == TIM11){ __HAL_RCC_TIM11_CLK_ENABLE(); return 1U; }
+  if(instance == TIM12){ __HAL_RCC_TIM12_CLK_ENABLE(); return 1U; }
+  if(instance == TIM13){ __HAL_RCC_TIM13_CLK_ENABLE(); return 1U; }
+  if(instance == TIM14){ __HAL_RCC_TIM14_CLK_ENABLE(); return 1U; }
+#endif
+  (void)instance;
+  return 0U;
+}
+
 // 该 TIM 是否挂在 APB2 上(F1/F4 同族规则): 其余一律按 APB1
 static uint8_t prvTimOnApb2(TIM_TypeDef *instance){
   if((instance == TIM1) || (instance == TIM8)){

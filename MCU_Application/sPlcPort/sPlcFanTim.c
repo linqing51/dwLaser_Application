@@ -12,23 +12,6 @@
 // 定时器、通道、引脚、中断向量全部由 BoardConfig.h 的 CONFIG_FAN0_* 宏决定。
 TIM_HandleTypeDef sPlcFanTimHandle;
 
-// 使能该 TIM 的时钟; 支持通用定时器, 未覆盖的实例返回 0 由调用方告警
-static uint8_t prvFanTimClockEnable(TIM_TypeDef *instance){
-  if(instance == TIM1){ __HAL_RCC_TIM1_CLK_ENABLE(); return 1U; }
-  if(instance == TIM2){ __HAL_RCC_TIM2_CLK_ENABLE(); return 1U; }
-  if(instance == TIM3){ __HAL_RCC_TIM3_CLK_ENABLE(); return 1U; }
-  if(instance == TIM4){ __HAL_RCC_TIM4_CLK_ENABLE(); return 1U; }
-  if(instance == TIM5){ __HAL_RCC_TIM5_CLK_ENABLE(); return 1U; }
-#ifndef SPLC_STM32F1
-  if(instance == TIM8){ __HAL_RCC_TIM8_CLK_ENABLE(); return 1U; }
-  if(instance == TIM9){ __HAL_RCC_TIM9_CLK_ENABLE(); return 1U; }
-  if(instance == TIM10){ __HAL_RCC_TIM10_CLK_ENABLE(); return 1U; }
-  if(instance == TIM11){ __HAL_RCC_TIM11_CLK_ENABLE(); return 1U; }
-#endif
-  (void)instance;
-  return 0U;
-}
-
 // 配置 PWM 引脚与 FG 引脚: AF 复用、推挽输出(FG 为输入方向, 但 AF 模式下由外设接管)
 static void prvFanTimGpioInit(void){
   GPIO_InitTypeDef gpio;
@@ -55,7 +38,7 @@ uint8_t sPlcFanTimInit(void){
   TIM_IC_InitTypeDef ic = {0};
   IRQn_Type irq;
 
-  if(prvFanTimClockEnable(CONFIG_FAN0_TIM) == 0U){
+  if(sPlcTimClockEnable(CONFIG_FAN0_TIM) == 0U){
     printf("WARN %s:%d fan tim clock not supported\n", __FILE__, __LINE__);
     return 0U;
   }

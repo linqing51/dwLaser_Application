@@ -2893,6 +2893,11 @@
               <FilePath>..\..\sPlcPort\sPlcFanTim.c</FilePath>
             </File>
             <File>
+              <FileName>sPlcLaserTim.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcLaserTim.c</FilePath>
+            </File>
+            <File>
               <FileName>sPlcCliPort.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcCliPort.c</FilePath>
