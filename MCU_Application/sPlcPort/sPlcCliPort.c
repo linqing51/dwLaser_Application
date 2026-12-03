@@ -24,16 +24,16 @@
 #include "version_generated.h"//构建时自动生成的Git版本信息(与bootloader共用)
 #include "myConfig.h"
 #if CONFIG_BOARD_HAS_PHY_DAC || CONFIG_BOARD_HAS_TEC_DAC8
-#include "dac.h"//hdac / DAC 通道定义
+#include "dac.h"//CONFIG_BOARD_DAC_HANDLE / DAC 通道定义
 #endif
 #if CONFIG_BOARD_HAS_ADC_SCAN
-#include "adc.h"//hadc1
+#include "adc.h"//CONFIG_BOARD_ADC_HANDLE
 #endif
 #if CONFIG_BOARD_HAS_RTC
-#include "rtc.h"//hrtc / RtcGetDateTime
+#include "rtc.h"//CONFIG_BOARD_RTC_HANDLE / RtcGetDateTime
 #endif
 #if CONFIG_BOARD_HAS_TEC_DAC8
-#include "tim.h"//htim9(TEC PWM)
+#include "tim.h"//CONFIG_BOARD_TEC_TIM_HANDLE(TEC PWM)
 #endif
 #include "tempCtrLoop.h"
 #include "hmiDriver.h"
@@ -186,15 +186,15 @@ static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   switch(channel){
 #if CONFIG_BOARD_HAS_PHY_DAC
     case 1:
-      HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, (uint32_t)value);
+      HAL_DAC_SetValue(&CONFIG_BOARD_DAC_HANDLE, DAC_CHANNEL_1, DAC_ALIGN_12B_R, (uint32_t)value);
       break;
     case 2:
-      HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, (uint32_t)value);
+      HAL_DAC_SetValue(&CONFIG_BOARD_DAC_HANDLE, DAC_CHANNEL_2, DAC_ALIGN_12B_R, (uint32_t)value);
       break;
 #endif
 #if CONFIG_BOARD_HAS_TEC_DAC8
     case 8:
-      __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_2, (uint32_t)value);
+      __HAL_TIM_SET_COMPARE(&CONFIG_BOARD_TEC_TIM_HANDLE, TIM_CHANNEL_2, (uint32_t)value);
       break;
 #endif
     default:
@@ -461,7 +461,7 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
 #endif
 #if CONFIG_BOARD_HAS_TEC_DAC8
   xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T9", "DAC8/TEC", TIM9,
-                              htim9.Init.Prescaler, htim9.Init.Period, sPlcTimClockHz(TIM9));
+                              CONFIG_BOARD_TEC_TIM_HANDLE.Init.Prescaler, CONFIG_BOARD_TEC_TIM_HANDLE.Init.Period, sPlcTimClockHz(TIM9));
 #endif
   xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "TSPL", "SPLC",
                               CONFIG_SPLC_TIM,
@@ -482,8 +482,8 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   // DAC: 两个真实 DAC 通道 + 逻辑 DAC8(TIM9_CH2) + 输出缓冲状态(本板无该硬件则整行省略)
 #if CONFIG_BOARD_HAS_PHY_DAC || CONFIG_BOARD_HAS_TEC_DAC8
 #if CONFIG_BOARD_HAS_PHY_DAC
-  dac1 = HAL_DAC_GetValue(&hdac, DAC_CHANNEL_1);
-  dac2 = HAL_DAC_GetValue(&hdac, DAC_CHANNEL_2);
+  dac1 = HAL_DAC_GetValue(&CONFIG_BOARD_DAC_HANDLE, DAC_CHANNEL_1);
+  dac2 = HAL_DAC_GetValue(&CONFIG_BOARD_DAC_HANDLE, DAC_CHANNEL_2);
 #else
   dac1 = 0U;
   dac2 = 0U;
@@ -502,11 +502,11 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
 
   // ADC: ADC1 扫描 + DMA, 后一行给关键滤波后原始值(本板无 ADC 扫描则整段省略)
 #if CONFIG_BOARD_HAS_ADC_SCAN
-  adcStateText = ((hadc1.State & HAL_ADC_STATE_REG_BUSY) != 0U) ? "RUN" : "IDLE";
+  adcStateText = ((CONFIG_BOARD_ADC_HANDLE.State & HAL_ADC_STATE_REG_BUSY) != 0U) ? "RUN" : "IDLE";
   xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "ADC1 12B %luCH DMA=%s STATE=%s\r\n",
-                           (unsigned long)hadc1.Init.NbrOfConversion,
-                           (hadc1.DMA_Handle != NULL) ? "ON" : "OFF", adcStateText);
+                           (unsigned long)CONFIG_BOARD_ADC_HANDLE.Init.NbrOfConversion,
+                           (CONFIG_BOARD_ADC_HANDLE.DMA_Handle != NULL) ? "ON" : "OFF", adcStateText);
   xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "ADC RAW LD0=%d TEC=%d NTC=%d HT0=%d LD1=%d LPD=%d FPD=%d VBAT=%d\r\n",
                            (int)NVRAM0[SPREG_ADC_0], (int)NVRAM0[SPREG_ADC_16],
@@ -526,9 +526,9 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            pcRtcClk,
                            (unsigned int)year, (unsigned int)mon, (unsigned int)day,
                            (unsigned int)hour, (unsigned int)min, (unsigned int)sec,
-                           (unsigned long)hrtc.Init.AsynchPrediv,
-                           (unsigned long)hrtc.Init.SynchPrediv,
-                           (hrtc.State == HAL_RTC_STATE_READY) ? "READY" : "BUSY");
+                           (unsigned long)CONFIG_BOARD_RTC_HANDLE.Init.AsynchPrediv,
+                           (unsigned long)CONFIG_BOARD_RTC_HANDLE.Init.SynchPrediv,
+                           (CONFIG_BOARD_RTC_HANDLE.State == HAL_RTC_STATE_READY) ? "READY" : "BUSY");
 #endif
 
   // HMI: 串口/波特率/当前页面/操作步骤/复位与恢复状态; IMG_CRC为最近一次屏幕固件升级写入值
@@ -537,7 +537,7 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   if((ulHmiCrc == 0U) || (ulHmiCrc == 0xFFFFFFFFUL)){
     xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                              "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=NA DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
-                             (unsigned long)huart1.Init.BaudRate,
+                             (unsigned long)hmiUartGetBaud(),
                              (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
                              (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
                              (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN),
@@ -546,7 +546,7 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   else{
     xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                              "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=%08lX DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
-                             (unsigned long)huart1.Init.BaudRate,
+                             (unsigned long)hmiUartGetBaud(),
                              (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
                              (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
                              (int)LD(R_DCHMI_UPDATEUI_DONE), (int)LD(R_DCHMI_DISPLAY_WARN),

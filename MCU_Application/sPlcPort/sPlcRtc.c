@@ -7,6 +7,7 @@
 #include "stdio.h"
 #include "sPlc.h"
 #include "..\config\myConfig.h"
+#include "sPlcBoardCap.h"//CONFIG_BOARD_RTC_HANDLE: 句柄名不写死
 // ***************************************************************************
 // 自定义魔术标记值: 用于检测RTC/BKSRAM备份域是否掉电
 #define RTC_VALID_FLAG    0x52544346U   // "RTCF"
@@ -88,13 +89,13 @@ void RtcInitTimeDefault(void){
   sTime.Seconds         = sec;
   sTime.DayLightSaving  = RTC_DAYLIGHTSAVING_NONE;
   sTime.StoreOperation  = RTC_STOREOPERATION_RESET;
-  HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BIN);
+  HAL_RTC_SetTime(&CONFIG_BOARD_RTC_HANDLE, &sTime, RTC_FORMAT_BIN);
 
   sDate.Year        = (uint8_t)(year - 2000U);
   sDate.Month       = month;
   sDate.Date        = day;
   sDate.WeekDay     = RtcCalcWeekDay(year, month, day);
-  HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
+  HAL_RTC_SetDate(&CONFIG_BOARD_RTC_HANDLE, &sDate, RTC_FORMAT_BIN);
 #if (CONFIG_DEBUG_RTC == 1)
   printf("%s,%d,%s:default time set to build time %04u-%02u-%02u %02u:%02u:%02u\n",
          __FILE__, __LINE__, __func__,
@@ -123,7 +124,7 @@ void RtcCheckAndInit(void){//RTC掉电检测与防锁死初始化
   }
   //6.首次上电或电池掉电(备份域被清空):重新初始化RTC并写入有效标志
   //  若RTC句柄尚未初始化(在MX_RTC_Init之前调用),交由后续MX_RTC_Init完成初始化
-  if(hrtc.Instance == 0){
+  if(CONFIG_BOARD_RTC_HANDLE.Instance == 0){
 #if (CONFIG_DEBUG_RTC == 1)
     printf("%s,%d,%s:RTC handle not ready, init deferred to MX_RTC_Init\n",__FILE__, __LINE__, __func__);
 #endif
@@ -146,8 +147,8 @@ void RtcGetNowTime(uint8_t *year,uint8_t *mon,uint8_t *day, uint8_t *hour,uint8_
 
 void RtcGetDateTime(uint16_t *year, uint8_t *mon, uint8_t *day, uint8_t *hour, uint8_t *min, uint8_t *sec){//获取当前时间 常规自然输入(year完整4位数)
   // 规范：必须先读Time，再读Date
-  HAL_RTC_GetTime(&hrtc, &sTime, RTC_FORMAT_BIN);
-  HAL_RTC_GetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
+  HAL_RTC_GetTime(&CONFIG_BOARD_RTC_HANDLE, &sTime, RTC_FORMAT_BIN);
+  HAL_RTC_GetDate(&CONFIG_BOARD_RTC_HANDLE, &sDate, RTC_FORMAT_BIN);
   if(year){ *year = (uint16_t)(sDate.Year + 2000);}
   if(mon){ *mon  = sDate.Month;}
   if(day){ *day  = sDate.Date;}
@@ -177,15 +178,15 @@ uint8_t RtcSetDateTime(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, 
   __HAL_RCC_PWR_CLK_ENABLE();
   HAL_PWR_EnableBkUpAccess();
   //3.设置时间(RTC句柄防御:确保已绑定RTC外设)
-  if(hrtc.Instance == 0){
-    hrtc.Instance = RTC;
+  if(CONFIG_BOARD_RTC_HANDLE.Instance == 0){
+    CONFIG_BOARD_RTC_HANDLE.Instance = RTC;
   }
   sTime.Hours = hour;
   sTime.Minutes = min;
   sTime.Seconds = sec;
   sTime.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
   sTime.StoreOperation = RTC_STOREOPERATION_RESET;
-  if(HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BIN) != HAL_OK){
+  if(HAL_RTC_SetTime(&CONFIG_BOARD_RTC_HANDLE, &sTime, RTC_FORMAT_BIN) != HAL_OK){
     return 0;
   }
   //4.设置日期(星期自动计算)
@@ -193,7 +194,7 @@ uint8_t RtcSetDateTime(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, 
   sDate.Month = month;
   sDate.Date = day;
   sDate.WeekDay = RtcCalcWeekDay(year, month, day);
-  if(HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BIN) != HAL_OK){
+  if(HAL_RTC_SetDate(&CONFIG_BOARD_RTC_HANDLE, &sDate, RTC_FORMAT_BIN) != HAL_OK){
     return 0;
   }
   //5.写RTC有效标志,下次上电(备份域未掉电)不再重复初始化

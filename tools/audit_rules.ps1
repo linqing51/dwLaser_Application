@@ -236,6 +236,23 @@ foreach ($relPath in $delayFiles) {
   }
 }
 
+# 14) 公共区跨板可用(AI_RULES 第 20 章): sPlcPort 根目录文件不得出现裸外设句柄名
+#     板级句柄一律经 sPlcBoardCap.h 的 CONFIG_BOARD_*_HANDLE 或 presence 宏间接引用,
+#     否则"公共区里的东西一定跨板可用"这条规则就无法机械判定
+#     例外: sPlcBoardCap.h 本身就是句柄名映射表, 默认值必然写真实句柄名
+$bareHandle = '\b(hdac\w*|hadc\d*|huart\d|hspi\d|hi2c\d|htim\d+|hiwdg|hrtc|hcan\d?|hsdio)\b'
+$pubDir = Join-Path $repoRoot 'MCU_Application\sPlcPort'
+Get-ChildItem -LiteralPath $pubDir -File | Where-Object { $_.Extension -in '.c', '.h' -and $_.Name -ne 'sPlcBoardCap.h' } | ForEach-Object {
+  $relPath = $_.FullName.Substring($repoRoot.Length).TrimStart('\')
+  $lines = [System.IO.File]::ReadAllLines($_.FullName)
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $code = Get-CodePart $lines[$i]
+    if ($code -match $bareHandle) {
+      Add-Finding 'PUBLIC' $relPath ($i + 1) ('公共区出现裸外设句柄 ' + $Matches[1] + ': 改用 CONFIG_BOARD_*_HANDLE 或 presence 宏')
+    }
+  }
+}
+
 # ---------------------------- 输出 ----------------------------
 $checkNames = [ordered]@{
   'BOM'          = '编码 BOM'
@@ -251,6 +268,7 @@ $checkNames = [ordered]@{
   'K&R'          = '大括号 K&R'
   'CLI'          = 'CLI 基线命令'
   'DELAY'        = '软件延时统一'
+  'PUBLIC'       = '公共区跨板可用'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)

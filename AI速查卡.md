@@ -1,4 +1,4 @@
-# AI 速查卡（事实索引，不是规则）
+﻿# AI 速查卡（事实索引，不是规则）
 
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
@@ -67,7 +67,7 @@ tools\audit_rules.ps1 -ShowPass
 
 ## 6. CLI（`sPlcPort/sPlcCli.c` 等）
 
-- 分域：`sPlcCli.c` 产品命令（22 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关）｜`cmd_fun.c` 通用。板型目录现只剩 `sPlcAdc.c`。
+- 分域：`sPlcCli.c` 产品命令（22 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关）｜`cmd_fun.c` 通用。板型目录现只剩 `sPlcAdc.c` 与 `sPlcDac.c`（DAC 绑句柄/通道/位宽，按板一份，不当公共文件）。
 - 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
 - 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。

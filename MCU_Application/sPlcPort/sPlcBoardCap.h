@@ -5,7 +5,7 @@
 // ----------------------------------------------------------------------------
 // sPlcBoardCap.h - 板级能力开关(与板级无关的公共驱动/命令用它判断"这块板有没有这个硬件")
 //
-// 用途: 公共实现(sPlcDac.c/sPlcCliPort.c 等)不再假定某块外设一定存在。
+// 用途: 公共实现(sPlcCliPort.c 等)不再假定某块外设一定存在, 也不直接写 CubeMX 句柄名。
 //       有能力就执行, 没能力就给提示, 不是靠条件编译删掉整段逻辑。
 //
 // 用法:
@@ -46,6 +46,22 @@ extern "C" {
 // RTC(时钟源可为 LSE/LSI, 由 CubeMX 决定, 这里只判是否挂了 RTC)
 #ifndef CONFIG_BOARD_HAS_RTC
 #define CONFIG_BOARD_HAS_RTC 1
+#endif
+
+// ---- 句柄名映射: 公共实现需要引用外设句柄时不得直接写 CubeMX 生成名 ----
+// 默认值即 CubeMX 常规命名; 某块板的句柄名不同(如第二个 DAC 实例), 在 BoardConfig.h 覆盖即可。
+// 目的: 公共区文件里搜不到裸句柄名(hadc1/hdac/hrtc/htim9), 机检才能机械判定"是否跨板可用"。
+#ifndef CONFIG_BOARD_DAC_HANDLE
+#define CONFIG_BOARD_DAC_HANDLE hdac
+#endif
+#ifndef CONFIG_BOARD_ADC_HANDLE
+#define CONFIG_BOARD_ADC_HANDLE hadc1
+#endif
+#ifndef CONFIG_BOARD_RTC_HANDLE
+#define CONFIG_BOARD_RTC_HANDLE hrtc
+#endif
+#ifndef CONFIG_BOARD_TEC_TIM_HANDLE
+#define CONFIG_BOARD_TEC_TIM_HANDLE htim9
 #endif
 
 // 供命令实现统一输出"本板无此功能"的提示, 避免各命令各写一套措辞

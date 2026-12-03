@@ -2830,7 +2830,7 @@
             <File>
               <FileName>sPlcDac.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcDac.c</FilePath>
+              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcDac.c</FilePath>
             </File>
             <File>
               <FileName>sPlcIoIn.c</FileName>
