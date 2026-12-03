@@ -6,6 +6,7 @@
 
 #include "sPlc.h"
 #include "sPlcTimBase.h"
+#include "sPlcFanTim.h"//风扇 PWM/FG 定时器的程序化配置(时基/通道/引脚/向量)
 #include "usbh_core.h"
 // ***************************************************************************
 #define OFFSET_OF(type, member)  ((uint32_t)&(((type *)0)->member))
@@ -34,21 +35,23 @@ void delayMs(uint32_t delayMs){
   vTaskDelay(pdMS_TO_TICKS(delayMs));
 }
 
-// 风扇 FG 转速脉冲捕获(试验性闭环用): TIM3_CH1 每个上升沿计数, 固定窗口换算 RPM
+// 风扇 FG 转速脉冲捕获: PWM 与 FG 共用一个 TIM(实例/通道/引脚见 BoardConfig.h),
+// 每个 FG 上升沿累加一次, 固定窗口换算 RPM
 static volatile uint32_t FanPulseTotal = 0;
 static uint32_t fanTachLastTick = 0;
 static uint32_t fanTachLastPulses = 0;
 static uint16_t fanTachRpm = 0;
 
-void fanTachInit(void){//启动 FG 输入捕获与 TIM3 中断
+void fanTachInit(void){//程序化初始化风扇定时器(时基/PWM/FG 捕获/NVIC)并启动计数
   FanPulseTotal = 0;
   fanTachLastPulses = 0;
   fanTachRpm = 0;
   fanTachLastTick = HAL_GetTick();
 
-  HAL_NVIC_SetPriority(CONFIG_FAN0_TIM_IRQn, 6, 0);
-  HAL_NVIC_EnableIRQ(CONFIG_FAN0_TIM_IRQn);
-  HAL_TIM_IC_Start_IT(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_FG_CHANNEL);
+  // 时基与通道由 sPlcFanTim.c 按实际时钟反算, 不再依赖 CubeMX 的 MX_TIM3_Init
+  if(sPlcFanTimInit() == 0U){
+    printf("WARN %s:%d fan timer init failed\n", __FILE__, __LINE__);
+  }
 }
 
 void fanTachSample(void){//按时间窗口统计 FG 脉冲数并换算转速
@@ -92,19 +95,14 @@ int16_t getFanSpeed(FAN_CHANNLE_ENMU ch){//读取风扇当前输出占空比(0-1
   return FanSpeed[ch];
 }
 
-// TIM3 全局中断入口: 仅 CH1 捕获中断使能, 更新中断不使能
-void TIM3_IRQHandler(void){
-  HAL_TIM_IRQHandler(&CONFIG_FAN0_TIM_HANDLE);
-}
-
-// TIM3_CH1 输入捕获回调: FG 每个上升沿累加一次
+// FG 输入捕获回调: 该 TIM 只开了 FG 通道的捕获中断, 每个上升沿累加一次
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim){
-  if((htim->Instance == CONFIG_FAN0_TIM) && (htim->Channel == HAL_TIM_ACTIVE_CHANNEL_1)){
+  if(htim->Instance == CONFIG_FAN0_TIM){
     FanPulseTotal++;
   }
 }
 
-void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed){//设置风扇转速
+void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed){//设置风扇转速(0-100, 百分比)
     switch(ch){
       case FAN_CH0:{
         if(FanSpeed[0] != speed){
@@ -114,23 +112,13 @@ void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed){//设置风扇转速
           if(speed < CONFIG_FAN_MIN_DC){
             speed = CONFIG_FAN_MIN_DC;
           }
-          __HAL_TIM_SET_COMPARE(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL, speed);
-          if(speed != 0){
-            HAL_TIM_PWM_Start(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL);//打开TIM
+          // 占空比按百分比换算 CCR(ARR 由程序反算, 不再是固定的 100 计数)
+          SET_FAN0_TIM_PWM(speed);
+          if(speed > 0){
+            SET_FAN0_ON;
           }
           else{
-            HAL_TIM_PWM_Stop(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL);//关闭TIM
-          }
-          if(speed <= 0){
             SET_FAN0_OFF;
-          }
-          else if(speed >0 && speed < 100){
-            SET_FAN0_ON;
-            SET_FAN0_TIM_PWM(speed);
-          }
-          else if(speed >= 100){
-            SET_FAN0_ON;
-            SET_FAN0_TIM_PWM(100);
           }
           FanSpeed[0] = speed;
         }

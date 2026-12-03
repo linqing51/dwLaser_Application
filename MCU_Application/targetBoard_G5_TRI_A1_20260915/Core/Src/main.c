@@ -119,7 +119,7 @@ int main(void)
   MX_CAN2_Init();
   MX_DAC_Init();
   MX_SPI3_Init();
-  MX_TIM3_Init();
+  //MX_TIM3_Init();//风扇 PWM/FG 不再由 CubeMX 配置: 时基/通道/引脚由 sPlcPort/sPlcFanTim.c 运行时配置
   MX_TIM5_Init();
   MX_TIM8_Init();
   MX_TIM9_Init();

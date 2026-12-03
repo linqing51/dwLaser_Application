@@ -191,7 +191,7 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 ## 8. 编译与验证
 
 - AC5 完整 Rebuild：0 Error、2 Warning（`usbh_cdc.c` #225-D 固定基线，自编代码零警告）。
-- 本次新增后尺寸：Code=293736、RO=203144、RW=1724、ZI=127780（软件延时统一 + `delay_test` 后，较上一版 Code +964B、RO +160B、RW/ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_095545.log`。
+- 本次新增后尺寸：Code=295100、RO=203144、RW=1724、ZI=127856（风扇 PWM/测速定时器改为程序化配置后，较上一版 Code +1364B、RO 不变、ZI +76B 为句柄）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_100555.log`。
 - 编译级验证完成；命令实际收发、输出可读性、写操作副作用须由所有者在实机 CLI 上确认。
 - 软件延时自证（`delay_test`，板级命令）：
   - 输出首行 `DELAY TEST hclk=..Hz dwt=ON`；`dwt=OFF(approx)` 说明该内核无 CYCCNT（M0/M0+）或调试单元不可用，此时只走“宁可略长”的降级循环，不得宣称微秒精度。
@@ -201,6 +201,9 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
   - `system_info` 新增/变更三块输出：`CLK HCLK=..M PCLK1=..M PCLK2=..M`（总线时钟现场换算）、`TIM` 表的 `TLAS`（激光时基）与 `TSPL`（sPLC 时基）行（时钟/PSC/ARR/CNT/频率均按实际时钟算，实例取自 `BoardConfig.h`）、末尾 `T-BASE LASER=1000us(target 1000) SPLC=1000us(target 1000)`；`T-BASE` 应与 target 完全一致，不一致说明该 TIM 输入时钟无法整除 1ms（会同时打印 `WARN ... period ... failed` 上电日志）。
   - `irq_info` 改为 `名称 irq=中断号 prio=优先级` 三段式，`LASER TIM` / `SPLC TIM` 两行的中断号由 `sPlcTimIrqN()` 按实例反查，自动跟随换 TIM。
   - 84MHz（APB1=42MHz、定时器时钟 ×2）下运行时算出的值是 PSC=1、ARR=41999（42MHz/(2×42000)=1000Hz）；CubeMX 原来的 PSC=84/ARR=1000 实为 84e6/(85×1001)=987.2Hz，是本次修正前的 1.3% 慢速来源。
+- 风扇 PWM 核对（`fan_info`，板级命令）：
+  - 新增第二行 `PWM: freq=..Hz period=..us duty=..%`，频率/周期由寄存器回读、按实际时钟换算；4 线风扇应为 25kHz（`CONFIG_FAN0_PWM_PERIOD_US=40`，84MHz 下 PSC=0/ARR=3359）。
+  - 时基、PWM 通道、FG 捕获通道、引脚与 NVIC 全部由 `sPlcPort/sPlcFanTim.c` 在 `fanTachInit()` 里配置，`main.c` 已不再调用 `MX_TIM3_Init()`；占空比改为百分比换算 CCR，换 TIM/换 ARR 不影响 0–100 标度。
 
 ## 9. 变更记录
 
@@ -214,3 +217,4 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 | 2026-12-03 | 激光 ISR 起停加固：`STLAR()`/`EDLAR()` 清 UIF + NVIC 挂起位（`prvLaserTimerClearPending()`），ISR 首行判 `TIM_CR1.CEN`，CW 计数加 `INT16_MAX` 限幅——修掉“首个脉冲短 1mS”与“停表后迟到中断重新点火” |
 | 2026-12-03 | 两个 1ms 时基改为运行时自配置：新增 `sPlcPort/sPlcTimBase.c`（`sPlcTimClockHz` / `sPlcTimSetPeriodUs` / `sPlcTimGetPeriodUs` / `sPlcTimIrqN`），周期宏 `CONFIG_LASER_TIM_PERIOD_US`、`CONFIG_SPLC_TIM_PERIOD_US`（各 1000us）落 `BoardConfig.h`；`sPlcTimerIsr` 派生节拍改为“先自增再 `>=` 周期清零”（原 `> N` 写法使 10ms 实为约 12ms），`TD_100MS` 遍历修正为闭区间；`sPlcMisc.c` 与 `sPlcCliPort.c` 去掉 `TIM7_IRQn` / `TIM8_TRG_COM_TIM14_IRQn` 硬编码；`system_info` 增 `CLK`/`T-BASE` 行，`irq_info` 增中断号列 |
 | 2026-12-03 | 软件延时统一：`lib/libcpu.c` 的 `softDelayUs/softDelayMs` 成为唯一忙等延时实现（DWT CYCCNT + `SystemCoreClock`，带可用性探测、32 位回绕分块、无 DWT 降级）；`libdbg.c` 摩尔斯码改走 `softDelayMs`，`sPlcLib.h` 去掉不存在的 `delay.h`，`delayMs()` 改 `pdMS_TO_TICKS` 由注释明确“任务级让出”；新增 `delay_test` 命令实测偏差 |
+| 2026-12-03 | 风扇 PWM 定标 25kHz 并改为程序化配置：新增 `sPlcPort/sPlcFanTim.c` 与 `sPlcFanTim.h`（`sPlcFanTimInit` 配时基/PWM/FG 捕获/引脚/NVIC，`sPlcFanSetDutyPercent` 按百分比换算 CCR，另有频率/周期/占空比回读），周期宏 `CONFIG_FAN0_PWM_PERIOD_US=40`；`BoardConfig.h` 的实例/向量名/通道/引脚全部宏化，`main.c` 停用 `MX_TIM3_Init()`；`fan_info` 增 `PWM: freq/period/duty` 行 |

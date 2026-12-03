@@ -76,6 +76,7 @@ tools\audit_rules.ps1 -ShowPass
 - 定时器核对：`system_info` 的 `CLK` / `TIM` / `T-BASE` 行（`T-BASE` 应为 `LASER=1000us SPLC=1000us`）、`irq_info` 的中断号与优先级；换 TIM 只改 `BoardConfig.h` 两个实例宏 + 保证该 TIM 向量里调 `HAL_TIM_IRQHandler()`。
 - 软件定时器语义：PS 时基位是 `FLIP` 翻转位，`LDP` 上升沿 = 标称周期的 **2 倍**（PS10MS=20ms、PS100MS=200ms、PS1MIN=2min），标称周期要写 `LDP||LDN`；激光 `EM_LASER_TRIG_TIME` 按 **20ms/计数**，秒 = `/50`（禁改 /100）；`T10MS` 误差 −10…+1ms、`T100MS` −100…+100ms（只早不晚）；`TD_1MS` 只有计数无 `T1MS()` 输出。细则见 `AI_RULES.md` 第 21 章。
 - 软件延时只有一套：`lib/libcpu.c` 的 `softDelayUs()/softDelayMs()`（DWT CYCCNT + `SystemCoreClock`，无 DWT 自动降级）；任务里让出 CPU 用 `vTaskDelay(pdMS_TO_TICKS(ms))`；禁止 `HAL_Delay()`、禁止空循环。`delay_test` 命令现场实测偏差。细则见 `AI_RULES.md` 第 22 章。
+- 风扇 PWM/FG：`sPlcPort/sPlcFanTim.c` 程序化配置（不调 `MX_TIM3_Init`），周期 `CONFIG_FAN0_PWM_PERIOD_US=40`（25kHz，4 线风扇规范 21–28kHz），占空比用 `sPlcFanSetDutyPercent()` 百分比换算 CCR；换 TIM 改 `BoardConfig` 的实例/向量名/通道/引脚宏，`fan_info` 回读 `PWM: freq=25000Hz period=40us duty=x%`。细则见 `AI_RULES.md` 第 20 章第 10 条。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 
 ## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）

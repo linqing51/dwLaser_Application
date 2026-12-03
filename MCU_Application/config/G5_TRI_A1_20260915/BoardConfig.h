@@ -73,6 +73,7 @@ extern USBH_HandleTypeDef hUsbHostFS;
 //因此放到 0, 保证脉冲宽度不受内核临界区影响; SPLC/ADC 同样不调用 FreeRTOS。
 #define CONFIG_IRQ_PRIO_LASER_TIM   0
 #define CONFIG_IRQ_PRIO_SPLC_TIM    1
+#define CONFIG_IRQ_PRIO_FAN_TIM     6 //风扇 FG 捕获只数沿, 用低优先级即可
 #define CONFIG_IRQ_PRIO_ADC         2
 #define CONFIG_IRQ_PRIO_UART        5
 #define CONFIG_IRQ_PRIO_USB         6
@@ -89,11 +90,23 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_SPK_GPIO_AF GPIO_AF3_TIM8 // F4 复用编号; F1 固定复用无此项
 #endif
 
-#define CONFIG_FAN0_TIM_HANDLE  htim3
-#define CONFIG_FAN0_TIM         TIM3
-#define CONFIG_FAN0_TIM_IRQn    TIM3_IRQn
-#define CONFIG_FAN0_PWM_CHANNEL TIM_CHANNEL_2
-#define CONFIG_FAN0_FG_CHANNEL  TIM_CHANNEL_1
+//风扇 PWM + FG 测速: 时基/通道/引脚全部由程序配置(见 sPlcPort/sPlcFanTim.c),
+//不再依赖 CubeMX 的 MX_TIM3_Init/MSP; 换 TIM 只改这里的实例、通道、向量名与引脚宏
+#define CONFIG_FAN0_TIM_HANDLE     sPlcFanTimHandle
+#define CONFIG_FAN0_TIM            TIM3
+#define CONFIG_FAN0_TIM_IRQn       TIM3_IRQn      //参考值; NVIC 由 sPlcTimIrqN() 按实例反查
+#define CONFIG_FAN0_TIM_ISR        TIM3_IRQHandler //该 TIM 的向量入口名, 由 sPlcFanTim.c 定义
+#define CONFIG_FAN0_PWM_CHANNEL    TIM_CHANNEL_2
+#define CONFIG_FAN0_FG_CHANNEL     TIM_CHANNEL_1
+#define CONFIG_FAN0_PWM_PERIOD_US  40U           //4线风扇标准 25kHz(40us), 允许 21-28kHz
+#define CONFIG_FAN0_PWM_PORT       GPIOB
+#define CONFIG_FAN0_PWM_PIN        GPIO_PIN_5
+#define CONFIG_FAN0_PWM_AF         GPIO_AF2_TIM3
+#define CONFIG_FAN0_FG_PORT        GPIOB
+#define CONFIG_FAN0_FG_PIN         GPIO_PIN_4
+#define CONFIG_FAN0_FG_AF          GPIO_AF2_TIM3
+#define CONFIG_FAN0_FG_PULL        GPIO_PULLUP  //FG 为开集输出: 板上无外部上拉时必须内部上拉
+#define CONFIG_FAN0_GPIO_CLK_ENABLE() __HAL_RCC_GPIOB_CLK_ENABLE()
 
 #define CONFIG_RGB_LED_TIM_HANDLE htim4
 #define CONFIG_RGB_LED_TIM        TIM4
@@ -250,7 +263,7 @@ extern USBH_HandleTypeDef hUsbHostFS;
 
 #define SET_FAN0_ON  HAL_TIM_PWM_Start(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL)
 #define SET_FAN0_OFF HAL_TIM_PWM_Stop(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL)
-#define SET_FAN0_TIM_PWM(b)          __HAL_TIM_SET_COMPARE(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL, b)
+#define SET_FAN0_TIM_PWM(b)          sPlcFanSetDutyPercent((uint32_t)(b))//按百分比(0-100)换算 CCR
 
 #define SET_FAN1_ON  __nop()
 #define SET_FAN1_OFF __nop()

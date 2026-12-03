@@ -13,6 +13,7 @@
 #include "sPlcUsbLock.h"
 #include "sPlcBoot.h"//bootloader 校验/备份/擦写公共核心(与 HMI 诊断页共用)
 #include "sPlcTimBase.h"//定时器时钟/周期换算与实例->中断号映射
+#include "sPlcFanTim.h"//风扇 PWM 周期/占空比回读
 #include "libcpu.h"//softDelayUs/softDelayMs: 统一延时实现(延时自检命令用)
 #include "treatmentHmi.h"//treatmentHmiBootUpdateBlock: boot 更新写门控
 #include "FreeRTOS.h"
@@ -289,7 +290,6 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   const char *modeText = "open-loop";
 #endif
 
-  (void)xWriteBufferLen;
   (void)pcCommandString;
 
 #if CONFIG_FAN_CLOSED_LOOP
@@ -309,6 +309,17 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
           (unsigned int)CONFIG_FAN0_FG_PULSES_PER_REV,
           modeText);
 #endif
+  // 回读定时器真实配置: 频率/周期由 sPlcFanTim.c 按实际时钟反算, 占空比按百分比换算
+  {
+    size_t used = strlen(pcWriteBuffer);
+
+    if(used < xWriteBufferLen){
+      snprintf(pcWriteBuffer + used, xWriteBufferLen - used,
+               "PWM: freq=%luHz period=%luus duty=%lu%%\r\n",
+               (unsigned long)sPlcFanPwmFreqHz(), (unsigned long)sPlcFanPwmPeriodUs(),
+               (unsigned long)sPlcFanPwmDutyPercent());
+    }
+  }
   return pdFALSE;
 }
 
@@ -977,8 +988,11 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (unsigned long)(HAL_RCC_GetPCLK2Freq() / 1000000UL));
   xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "TIM name st role clk PSC ARR CNT freq\r\n");
-  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T3", "FAN/FG", TIM3,
-                              htim3.Init.Prescaler, htim3.Init.Period, sPlcTimClockHz(TIM3));
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T3", "FAN/FG",
+                              CONFIG_FAN0_TIM,
+                              CONFIG_FAN0_TIM_HANDLE.Init.Prescaler,
+                              CONFIG_FAN0_TIM_HANDLE.Init.Period,
+                              sPlcTimClockHz(CONFIG_FAN0_TIM));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T4", "RGB", TIM4,
                               htim4.Init.Prescaler, htim4.Init.Period, sPlcTimClockHz(TIM4));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T5", "AIM", TIM5,

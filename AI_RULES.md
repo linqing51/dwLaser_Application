@@ -305,6 +305,7 @@
 7. **可核对**：`system_info` 命令必须能回读实际周期（`T-BASE` 行）与各 TIM 的时钟/PSC/ARR/频率（`CLK`/`TIM` 行）；`irq_info` 必须能回读两个业务定时器的中断号与优先级。上板验收以这两条命令的输出为准，不以代码注释为准。
 8. **禁止事项**：不得在定时器 ISR 内做浮点运算、动态内存、阻塞调用或长打印；1ms ISR 的既有寄存器计数循环保持无分支外扩。
 9. **激光起振/停表清挂起（强制）**：`STLAR()` 启动前与 `EDLAR()` 停表后都必须清更新标志与 NVIC 挂起位（`prvLaserTimerClearPending()`），激光 ISR 首行必须判 `TIM_CR1.CEN` 已使能后才执行；缺任一处会出现“首个脉冲短 1mS”（起振多进一次中断）与“松开脚踏后迟到中断把激光重新点亮”（CW 模式 `TCounter==0` 重新 `laserStart()`）。CW 模式的 `LaserTimer_TCounter` 自增必须有上限保护，禁止 int16 有符号溢出。
+10. **风扇 PWM/测速定时器（强制）**：风扇 PWM 与 FG 测速共用一个 TIM，时基、通道、引脚、NVIC 全部由 `MCU_Application/sPlcPort/sPlcFanTim.c` 在运行时配置，`main.c` 不得调用 `MX_TIM3_Init()`，`.ioc` 里的 PSC/ARR 只作历史初值。PWM 周期只由 `BoardConfig.h` 的 `CONFIG_FAN0_PWM_PERIOD_US` 声明，4 线风扇取 **40us（25kHz，规范 21–28kHz）**，禁止按 2/3 线风扇思路降到百 Hz；占空比一律用百分比 API `sPlcFanSetDutyPercent()`，由它按 `ARR+1` 换算 CCR，禁止把 0–100 直接当 CCR 写（ARR 一变占空比就错）。换 TIM 只改 `CONFIG_FAN0_TIM`、`CONFIG_FAN0_TIM_ISR`（向量入口名）、通道与引脚宏，中断号由 `sPlcTimIrqN()` 反查。
 ## 第 21 章 软件定时器与时基位语义（强制）
 
 1. **PS 时基位是翻转位，不是单拍脉冲**：`SPCOIL_PS10MS`/`PS100MS`/`PS200MS`/`PS250MS`/`PS500MS`/`PS1000MS`/`PS1MINS` 由 `sPlcProcessStart()` 用 `FLIP()` 每 N 毫秒翻转一次（高 N / 低 N）。因此 `LDP()` 的上升沿周期是**标称值的 2 倍**：PS10MS 上升沿 20ms、PS100MS 200ms、PS500MS 1s、PS1000MS 2s、PS1MINS 2min。要按标称周期触发必须写 `LDP(x) || LDN(x)`（或 `LD` 判电平自行计时），只用 `LDP` 就是 2 倍周期。
