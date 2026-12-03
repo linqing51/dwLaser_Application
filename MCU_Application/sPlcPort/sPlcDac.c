@@ -44,7 +44,7 @@ void UPDAC8(void){//立即从SPREG_DAC_8中更新DAC8(TIM9 CH2 PWM -> GP8101C-SH
   temp = NVRAM0[SPREG_DAC_8] & 0x0FFF;
   __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_2, temp);
 #if CONFIG_DEBUG_DAC == 1
-  printf("%s,%d,%s:SPREG_DAC_8=%d -> TIM9 CH2 CCR=%d(0x%04X)\n",__FILE__, __LINE__, __func__, (int)NVRAM0[SPREG_DAC_8], ccr, ccr);
+  printf("%s,%d,%s:SPREG_DAC_8=%d -> TIM9 CH2 CCR=%d(0x%04X)\n",__FILE__, __LINE__, __func__, (int)NVRAM0[SPREG_DAC_8], (int)temp, (unsigned int)temp);
 #endif
 }
 void UPDAC9(void){}

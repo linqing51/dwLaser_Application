@@ -2915,7 +2915,7 @@
             <File>
               <FileName>sPlcCliPort.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcCliPort.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcCliPort.c</FilePath>
             </File>
             <File>
               <FileName>sPlcDiskPort.c</FileName>

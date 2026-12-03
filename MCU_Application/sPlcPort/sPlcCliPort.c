@@ -3,13 +3,15 @@
 // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
 // 请以 UTF-8 编码保存, 并在文件头保留本注释。
 // ----------------------------------------------------------------------------
-// sPlcCliPort.c - G5_TRI_A1_20260915 板级 CLI 端口适配
-// 职责: 只保留"直接操作本板外设"的命令(led_ctrl/dac_set/fan_info/irq_info)
-//       与 system_info 的硬件信息行; 队列/ISR 入口/通用命令(reset_mcu、
-//       reset_hmi、hmi_txstat、delay_test、boot_update)已上移 sPlcPort/sPlcCli.c
+// sPlcCliPort.c - 硬件相关 CLI 命令(板级无关, 2026-12-03 上移公共区)
+// 职责: led_ctrl/dac_set/fan_info/irq_info 四个直接操作硬件的命令, 与 system_info
+//       的硬件信息行; 每处硬件都在 sPlcBoardCap.h 的能力开关/presence 宏后面,
+//       板上有就执行, 没有就回一句 "not available on this board", 不删命令、不改语义。
+//       队列/ISR 入口/通用命令见 sPlcPort/sPlcCli.c。
 #include "cliPort.h"
 #include "cli_console.h"
 #include "sPlcCli.h"
+#include "sPlcBoardCap.h"//板级能力开关: 有没有 DAC/ADC 等
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
@@ -21,10 +23,18 @@
 #include "sPlcBoot.h"//system_info 读取 bootloader CRC/版本
 #include "version_generated.h"//构建时自动生成的Git版本信息(与bootloader共用)
 #include "myConfig.h"
-#include "dac.h"
-#include "adc.h"
-#include "rtc.h"
-#include "tim.h"
+#if CONFIG_BOARD_HAS_PHY_DAC || CONFIG_BOARD_HAS_TEC_DAC8
+#include "dac.h"//hdac / DAC 通道定义
+#endif
+#if CONFIG_BOARD_HAS_ADC_SCAN
+#include "adc.h"//hadc1
+#endif
+#if CONFIG_BOARD_HAS_RTC
+#include "rtc.h"//hrtc / RtcGetDateTime
+#endif
+#if CONFIG_BOARD_HAS_TEC_DAC8
+#include "tim.h"//htim9(TEC PWM)
+#endif
 #include "tempCtrLoop.h"
 #include "hmiDriver.h"
 #include "hmiLib.h"//HMI发送统计接口
@@ -95,7 +105,8 @@ uint32_t ulCliPortGetRunTimeCounter(void){
   return TIM2->CNT;
 }
 
-// 工具: 将非 null 结尾的参数复制并转为整数
+// 工具: 将非 null 结尾的参数复制并转为整数(仅 dac_set 用, 本板无 DAC 时不编译)
+#if CONFIG_BOARD_HAS_PHY_DAC || CONFIG_BOARD_HAS_TEC_DAC8
 static int prvParamToInt(const char *pcParam, BaseType_t xLen){
   char buf[16];
 
@@ -106,8 +117,18 @@ static int prvParamToInt(const char *pcParam, BaseType_t xLen){
   buf[xLen] = 0;
   return atoi(buf);
 }
+#endif
 
 // led_ctrl 命令实现: 解析参数并控制蓝色 LED
+#if !defined(SET_BLUE_LED_ON) || !defined(SET_BLUE_LED_OFF)
+static BaseType_t prvLedCtrlCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+  // 本板没有可控 LED: 命令保留(脚本兼容), 只回一条提示, 不报错、不改状态
+  (void)pcCommandString;
+  snprintf(pcWriteBuffer, xWriteBufferLen, "led_ctrl: " SPLC_CAP_MSG_UNAVAILABLE);
+  return pdFALSE;
+}
+#else
 static BaseType_t prvLedCtrlCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString){
   const char *pcParameter;
@@ -130,9 +151,18 @@ static BaseType_t prvLedCtrlCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
 
   return pdFALSE;
+#endif
 }
 
-// dac_set 命令实现: 直接写物理 DAC 通道
+// dac_set 命令实现: 直接写物理 DAC 通道(本板无 DAC 时只提示)
+#if !CONFIG_BOARD_HAS_PHY_DAC && !CONFIG_BOARD_HAS_TEC_DAC8
+static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                   const char *pcCommandString){
+  (void)pcCommandString;
+  snprintf(pcWriteBuffer, xWriteBufferLen, "dac_set: " SPLC_CAP_MSG_UNAVAILABLE);
+  return pdFALSE;
+}
+#else
 static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                    const char *pcCommandString){
   const char *pcCh, *pcVal;
@@ -154,25 +184,44 @@ static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
 
   switch(channel){
+#if CONFIG_BOARD_HAS_PHY_DAC
     case 1:
       HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, (uint32_t)value);
       break;
     case 2:
       HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, (uint32_t)value);
       break;
+#endif
+#if CONFIG_BOARD_HAS_TEC_DAC8
     case 8:
       __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_2, (uint32_t)value);
       break;
+#endif
     default:
+#if CONFIG_BOARD_HAS_PHY_DAC && CONFIG_BOARD_HAS_TEC_DAC8
       sprintf(pcWriteBuffer, "Unsupported channel. Physical channels: 1, 2, 8\r\n");
+#elif CONFIG_BOARD_HAS_PHY_DAC
+      sprintf(pcWriteBuffer, "Unsupported channel. Physical channels: 1, 2\r\n");
+#else
+      sprintf(pcWriteBuffer, "Unsupported channel. Physical channels: 8\r\n");
+#endif
       return pdFALSE;
   }
 
   sprintf(pcWriteBuffer, "DAC channel %d set to %d.\r\n", channel, value);
   return pdFALSE;
 }
+#endif
 
-// fan_info 命令实现: 读取 FAN0 实测转速与当前 PWM 占空比
+// fan_info 命令实现: 读取 FAN0 实测转速与当前 PWM 占空比(本板无受控风扇时只提示)
+#if !defined(CONFIG_FAN0_TIM)
+static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+  (void)pcCommandString;
+  snprintf(pcWriteBuffer, xWriteBufferLen, "fan_info: " SPLC_CAP_MSG_UNAVAILABLE);
+  return pdFALSE;
+}
+#else
 static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString){
 #if CONFIG_FAN_CLOSED_LOOP
@@ -213,6 +262,7 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
   return pdFALSE;
 }
+#endif//CONFIG_FAN0_TIM
 
 
 // irq_info: 读取 NVIC 实际优先级, 用于确认激光脉冲中断不受 FreeRTOS 临界区影响
@@ -266,19 +316,27 @@ static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed, uint8_t ucPart){
   uint8_t epId[4] = {0};
   HAL_StatusTypeDef epSt;
+#if CONFIG_BOARD_HAS_RTC
   uint16_t year;
   uint8_t mon, day, hour, min, sec;
+#endif
   uint8_t crcFail;
-  uint32_t dac1, dac2;
+#if CONFIG_BOARD_HAS_PHY_DAC || CONFIG_BOARD_HAS_TEC_DAC8
+  uint32_t dac1, dac2, dac8;//dac8 = TIM9 CH2 CCR(逻辑 DAC8)
+#endif
+#if CONFIG_BOARD_HAS_ADC_SCAN
   const char *adcStateText;
+#endif
   uint32_t ulAppStoredCrc = 0xFFFFFFFFUL;
   uint32_t ulHmiCrc = 0xFFFFFFFFUL;
   uint32_t ulBootCrc;
   uint8_t ucBootMain;
   uint8_t ucBootMinor;
   char pcBootGit[BOOTLOAD_GIT_VERSION_SIZE];
+#if CONFIG_BOARD_HAS_RTC
   uint32_t lRtcSel;//RCC_BDCR.RTCSEL 实测值
-  const char *pcRtcClk;//RTC 时钟源名(LSE/LSI/HSE-BOOT/PDB)
+  const char *pcRtcClk;//RTC 时钟源名(LSE/LSI/HSE/25/NONE)
+#endif
   const char *pcAppMatch;
   uint32_t ulHmiTxDrop;
   uint32_t ulHmiTxErr;
@@ -368,24 +426,43 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (unsigned long)(HAL_RCC_GetPCLK2Freq() / 1000000UL));
   xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "TIM name st role clk PSC ARR CNT freq\r\n");
+#if defined(CONFIG_FAN0_TIM)
   xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T3", "FAN/FG",
                               CONFIG_FAN0_TIM,
                               CONFIG_FAN0_TIM_HANDLE.Init.Prescaler,
                               CONFIG_FAN0_TIM_HANDLE.Init.Period,
                               sPlcTimClockHz(CONFIG_FAN0_TIM));
-  xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T4", "RGB", TIM4,
-                              htim4.Init.Prescaler, htim4.Init.Period, sPlcTimClockHz(TIM4));
-  xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T5", "AIM", TIM5,
-                              htim5.Init.Prescaler, htim5.Init.Period, sPlcTimClockHz(TIM5));
+#endif
+#if defined(CONFIG_RGB_LED_TIM_HANDLE)
+  xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T4", "RGB",
+                              CONFIG_RGB_LED_TIM,
+                              CONFIG_RGB_LED_TIM_HANDLE.Init.Prescaler,
+                              CONFIG_RGB_LED_TIM_HANDLE.Init.Period,
+                              sPlcTimClockHz(CONFIG_RGB_LED_TIM));
+#endif
+#if defined(CONFIG_AIM_HANDLE)
+  xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T5", "AIM",
+                              CONFIG_AIM_HANDLE.Instance,
+                              CONFIG_AIM_HANDLE.Init.Prescaler,
+                              CONFIG_AIM_HANDLE.Init.Period,
+                              sPlcTimClockHz(CONFIG_AIM_HANDLE.Instance));
+#endif
   xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "TLAS", "LASER",
                               CONFIG_LASER_TIM,
                               CONFIG_LASER_TIM_HANDLE.Init.Prescaler,
                               CONFIG_LASER_TIM_HANDLE.Init.Period,
                               sPlcTimClockHz(CONFIG_LASER_TIM));
-  xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T8", "SPK", TIM8,
-                              htim8.Init.Prescaler, htim8.Init.Period, sPlcTimClockHz(TIM8));
+#if defined(CONFIG_SPK_HANDLE)
+  xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T8", "SPK",
+                              CONFIG_SPK_TIM,
+                              CONFIG_SPK_HANDLE.Init.Prescaler,
+                              CONFIG_SPK_HANDLE.Init.Period,
+                              sPlcTimClockHz(CONFIG_SPK_TIM));
+#endif
+#if CONFIG_BOARD_HAS_TEC_DAC8
   xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T9", "DAC8/TEC", TIM9,
                               htim9.Init.Prescaler, htim9.Init.Period, sPlcTimClockHz(TIM9));
+#endif
   xUsed = CliSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "TSPL", "SPLC",
                               CONFIG_SPLC_TIM,
                               CONFIG_SPLC_TIM_HANDLE.Init.Prescaler,
@@ -402,16 +479,29 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (unsigned long)sPlcTimGetPeriodUs(&CONFIG_SPLC_TIM_HANDLE),
                            (unsigned long)CONFIG_SPLC_TIM_PERIOD_US);
 
-  // DAC: 两个真实 DAC 通道 + 逻辑 DAC8(TIM9_CH2) + 输出缓冲状态
+  // DAC: 两个真实 DAC 通道 + 逻辑 DAC8(TIM9_CH2) + 输出缓冲状态(本板无该硬件则整行省略)
+#if CONFIG_BOARD_HAS_PHY_DAC || CONFIG_BOARD_HAS_TEC_DAC8
+#if CONFIG_BOARD_HAS_PHY_DAC
   dac1 = HAL_DAC_GetValue(&hdac, DAC_CHANNEL_1);
   dac2 = HAL_DAC_GetValue(&hdac, DAC_CHANNEL_2);
+#else
+  dac1 = 0U;
+  dac2 = 0U;
+#endif
+#if CONFIG_BOARD_HAS_TEC_DAC8
+  dac8 = TIM9->CCR2;
+#else
+  dac8 = 0U;
+#endif
   xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "DAC CH1=%lu CH2=%lu DAC8=%lu(TIM9) BUF=%s TRIG=NONE\r\n",
                            (unsigned long)dac1, (unsigned long)dac2,
-                           (unsigned long)TIM9->CCR2,
+                           (unsigned long)dac8,
                            ((DAC->CR & DAC_CR_BOFF1) == 0U) ? "ON" : "OFF");
+#endif
 
-  // ADC: ADC1 扫描 10 通道 + DMA, 后一行给关键滤波后原始值
+  // ADC: ADC1 扫描 + DMA, 后一行给关键滤波后原始值(本板无 ADC 扫描则整段省略)
+#if CONFIG_BOARD_HAS_ADC_SCAN
   adcStateText = ((hadc1.State & HAL_ADC_STATE_REG_BUSY) != 0U) ? "RUN" : "IDLE";
   xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "ADC1 12B %luCH DMA=%s STATE=%s\r\n",
@@ -423,8 +513,10 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (int)NVRAM0[SPREG_ADC_40], (int)NVRAM0[SPREG_ADC_32],
                            (int)NVRAM0[SPREG_ADC_1], (int)NVRAM0[SPREG_ADC_55],
                            (int)NVRAM0[SPREG_ADC_54], (int)NVRAM0[SPREG_ADC_60]);
+#endif
 
   // RTC: 时钟源按 RCC_BDCR.RTCSEL 实测上报(2026-12-03 起 .ioc 由 LSI 改为 LSE, 不再写死)
+#if CONFIG_BOARD_HAS_RTC
   RtcGetDateTime(&year, &mon, &day, &hour, &min, &sec);
   lRtcSel = (uint32_t)((RCC->BDCR & RCC_BDCR_RTCSEL) >> RCC_BDCR_RTCSEL_Pos);
   pcRtcClk = (lRtcSel == 1U) ? "LSE" : (lRtcSel == 2U) ? "LSI" :
@@ -437,6 +529,7 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
                            (unsigned long)hrtc.Init.AsynchPrediv,
                            (unsigned long)hrtc.Init.SynchPrediv,
                            (hrtc.State == HAL_RTC_STATE_READY) ? "READY" : "BUSY");
+#endif
 
   // HMI: 串口/波特率/当前页面/操作步骤/复位与恢复状态; IMG_CRC为最近一次屏幕固件升级写入值
   ulHmiTxDrop = hmiUartGetTxDropCount();
