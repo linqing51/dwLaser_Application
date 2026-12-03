@@ -498,6 +498,12 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
 #endif
     deviceConfig.laserDiodeA_Temp = CONFIG_LASER_A_DIODE_SET_TEMP;
     deviceConfig.laserDiodeB_Temp = CONFIG_LASER_B_DIODE_SET_TEMP;
+    // 风扇转速标定: 默认无效, 闭环回退编译期 CONFIG_FAN0_RPM_MIN/MAX; fan_cal run 成功后写入
+    deviceConfig.fan0CalMagic = 0U;
+    deviceConfig.fan0StartDuty = 0U;
+    deviceConfig.fan0MinRunDuty = 0U;
+    deviceConfig.fan0RpmStart = 0U;
+    deviceConfig.fan0RpmMax = 0U;
     saveDeviceConfig();
   }
   else{

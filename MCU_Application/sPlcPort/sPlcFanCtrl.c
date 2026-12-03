@@ -7,6 +7,8 @@
 // 职责: FG 脉冲固定窗口换算 RPM、占空比限幅与 PWM 输出; 实例/通道/引脚/脉冲数全部来自 CONFIG_FAN0_* 宏, 定时器由 sPlcFanTim.c 程序化配置
 #include "sPlc.h"
 #include "sPlcFanTim.h"//风扇 PWM/FG 定时器的程序化配置(时基/通道/引脚/向量)
+#include "FreeRTOS.h"//fan_cal 测速窗口需要在任务上下文里让出 CPU
+#include "task.h"
 
 static int16_t FanSpeed[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 // 风扇 FG 转速脉冲捕获: PWM 与 FG 共用一个 TIM(实例/通道/引脚见 BoardConfig.h),
@@ -15,6 +17,49 @@ static volatile uint32_t FanPulseTotal = 0;
 static uint32_t fanTachLastTick = 0;
 static uint32_t fanTachLastPulses = 0;
 static uint16_t fanTachRpm = 0;
+// fan_cal 自动标定期间置 1: 温控环只采样测速、不改写风扇占空比, 由 CLI 命令独占 FAN0
+static volatile uint8_t s_fanCalBusy = 0;
+
+void sPlcFanCalBusySet(uint8_t busy){
+  s_fanCalBusy = (busy != 0U) ? 1U : 0U;
+}
+
+uint8_t sPlcFanCalBusyGet(void){
+  return (uint8_t)s_fanCalBusy;
+}
+
+void sPlcFanCalSetDuty(uint32_t percent){//fan_cal 扫描专用: 绕过闭环限幅直接设定 FAN0 占空比
+  if(percent > (uint32_t)CONFIG_FAN_MAX_DC){
+    percent = (uint32_t)CONFIG_FAN_MAX_DC;
+  }
+  SET_FAN0_TIM_PWM(percent);
+  // 始终让通道保持输出: 0% 用 CCR=0(引脚恒低)表达。
+  // 实测 HAL_TIM_PWM_Stop 之后引脚回到无效电平, 本机风扇反而跑满速(0% 档读到 4110 RPM)。
+  SET_FAN0_ON;
+  FanSpeed[FAN_CH0] = (int16_t)percent;
+}
+
+uint16_t sPlcFanTachRpmWindow(uint32_t windowMs){//fan_cal 专用新鲜测速: 只统计本窗口内新增的 FG 脉冲
+  uint32_t pulses0;
+  uint32_t pulses1;
+  uint64_t rpm;
+
+  if(windowMs < 200U){
+    windowMs = 200U;
+  }
+  if(CONFIG_FAN0_FG_PULSES_PER_REV == 0){
+    return 0U;
+  }
+  pulses0 = FanPulseTotal;
+  vTaskDelay(pdMS_TO_TICKS(windowMs));
+  pulses1 = FanPulseTotal;
+  rpm = ((uint64_t)(pulses1 - pulses0) * 60000ULL) /
+        ((uint64_t)windowMs * (uint64_t)CONFIG_FAN0_FG_PULSES_PER_REV);
+  if(rpm > 65535ULL){
+    rpm = 65535ULL;
+  }
+  return (uint16_t)rpm;
+}
 
 void fanTachInit(void){//程序化初始化风扇定时器(时基/PWM/FG 捕获/NVIC)并启动计数
   FanPulseTotal = 0;
@@ -79,6 +124,9 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim){
 void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed){//设置风扇转速(0-100, 百分比)
     switch(ch){
       case FAN_CH0:{
+        if(s_fanCalBusy != 0U){
+          break;//fan_cal 扫描期间 FAN0 由 CLI 独占, 温控环的占空比写入被忽略
+        }
         if(FanSpeed[0] != speed){
           if(speed > CONFIG_FAN_MAX_DC){
             speed = CONFIG_FAN_MAX_DC;
@@ -88,12 +136,9 @@ void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed){//设置风扇转速(0-100,
           }
           // 占空比按百分比换算 CCR(ARR 由程序反算, 不再是固定的 100 计数)
           SET_FAN0_TIM_PWM(speed);
-          if(speed > 0){
-            SET_FAN0_ON;
-          }
-          else{
-            SET_FAN0_OFF;
-          }
+          // 保持通道输出: 0% 用 CCR=0(引脚恒低)表达。
+          // 实测 HAL_TIM_PWM_Stop 之后引脚回到无效电平, 本机风扇反而跑满速, 故 0% 不再 Stop 通道。
+          SET_FAN0_ON;
           FanSpeed[0] = speed;
         }
         break;

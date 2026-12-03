@@ -33,6 +33,30 @@ volatile int16_t s_tecOutOverride = TEC_OUT_OVERRIDE_NONE;//CLI 台架测试: �
 #if CONFIG_FAN_CLOSED_LOOP
 static uint32_t s_fanTachLastPulseTick = 0;//最近一次收到风扇 FG 脉冲的时刻
 #endif
+#if CONFIG_FAN_CLOSED_LOOP
+// fan_cal 标定结果接入: EPROM 有效则用实测"启动占空比 + RPM 上下限", 否则回退编译期宏。
+// 曲线要求的占空比 >= min_speed 时, 目标转速在 [rpm_start, rpm_max] 上线性插值;
+// min_speed 取实测启动占空比 + 裕量, 保证闭环一旦要求转动就不会落在堵转区。
+void fanCalApply(void){
+  uint8_t  minDuty = 10U;
+  uint16_t rpmMin = CONFIG_FAN0_RPM_MIN;
+  uint16_t rpmMax = CONFIG_FAN0_RPM_MAX;
+
+  if((deviceConfig.fan0CalMagic == DEVICE_CFG_FAN_CAL_MAGIC) &&
+     (deviceConfig.fan0MinRunDuty > 0U) &&
+     (deviceConfig.fan0MinRunDuty <= 100U) &&
+     (deviceConfig.fan0RpmStart > 0U) &&
+     (deviceConfig.fan0RpmMax > deviceConfig.fan0RpmStart)){
+    minDuty = deviceConfig.fan0MinRunDuty;
+    rpmMin = deviceConfig.fan0RpmStart;
+    rpmMax = deviceConfig.fan0RpmMax;
+  }
+  AutoFan0.min_speed = minDuty;
+  AutoFan0.current_speed = minDuty;//上电/标定后从下限起步, 由温度曲线与 PI 再抬升
+  AutoFan0.target_speed = minDuty;
+  FanController_ConfigFeedback(&AutoFan0, rpmMin, rpmMax, CONFIG_FAN0_PI_KP, CONFIG_FAN0_PI_KI);
+}
+#endif
 // ***************************************************************************
 void tempControlInit(void){
   fanTachInit();
@@ -78,9 +102,9 @@ void tempControlInit(void){
   FanController_Init(&AutoFan7, fan_curve_7, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
 
 #if CONFIG_FAN_CLOSED_LOOP
-  //试验性闭环: 仅 FAN0 有 FG 测速, 其余通道保持开环
-  FanController_ConfigFeedback(&AutoFan0, CONFIG_FAN0_RPM_MIN, CONFIG_FAN0_RPM_MAX,
-                               CONFIG_FAN0_PI_KP, CONFIG_FAN0_PI_KI);
+  //试验性闭环: 仅 FAN0 有 FG 测速, 其余通道保持开环。
+  //标定值取自 EPROM(fan_cal run 写入); 未标定时内部回退 CONFIG_FAN0_RPM_MIN/MAX。
+  fanCalApply();
 #endif
 }
 

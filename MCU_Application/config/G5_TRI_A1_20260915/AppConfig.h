@@ -312,6 +312,14 @@ extern "C" {
 #define CONFIG_FAN0_RPM_DEADBAND       50
 //闭环时目标转速>0 且连续无 FG 脉冲超过该毫秒数, 判测速失效并回退开环
 #define CONFIG_FAN0_TACH_TIMEOUT_MS    5000
+//风扇转速范围自动标定(fan_cal 命令): 扫描步进/每步稳定时间/已转判据/闭环下限裕量
+//扫描从 0% 起按 10% 递增到 100%, 每步等转速稳定后读 FG 换算的 RPM, 结果写入 EPROM 配置区
+#define CONFIG_FAN0_CAL_DUTY_STEP      10U  //扫描占空比步进(%)
+#define CONFIG_FAN0_CAL_STEP_MS        2500U//每步稳定等待(ms)
+#define CONFIG_FAN0_CAL_WINDOW_MS      1200U//每步新鲜测速窗口(ms): 只统计本档设定后的 FG 脉冲
+#define CONFIG_FAN0_CAL_STOP_MS        8000U//扫描前 0% 停转等待(ms): 风扇惯性滑行可达数秒
+#define CONFIG_FAN0_CAL_RPM_START      200U //判"风扇已转"的最小转速(RPM)
+#define CONFIG_FAN0_CAL_DUTY_MARGIN    5U   //闭环占空比下限 = 启动占空比 + 该裕量(%)
 // ***************************************************************************
 //独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
 //是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值(0=默认不启动)

@@ -206,6 +206,12 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 - 风扇 PWM 核对（`fan_info`，板级命令）：
   - 新增第二行 `PWM: freq=..Hz period=..us duty=..%`，频率/周期由寄存器回读、按实际时钟换算；4 线风扇应为 25kHz（`CONFIG_FAN0_PWM_PERIOD_US=40`，84MHz 下 PSC=0/ARR=3359）。
   - 时基、PWM 通道、FG 捕获通道、引脚与 NVIC 全部由 `sPlcPort/sPlcFanTim.c` 在 `fanTachInit()` 里配置，`main.c` 已不再调用 `MX_TIM3_Init()`；占空比改为百分比换算 CCR，换 TIM/换 ARR 不影响 0–100 标度。
+- 风扇转速范围自动标定（`fan_cal`，产品命令，`sPlcPort/sPlcCli.c`）：
+  - `fan_cal`（只读）：打印 EPROM 标定有效标志、启动占空比、闭环下限占空比、两档实测 RPM 与当前 RPM/占空比；未标定时提示闭环回退 `CONFIG_FAN0_RPM_MIN/MAX`。
+  - `fan_cal run confirm`：先设 0% 并等 `CONFIG_FAN0_CAL_STOP_MS`(8000ms) 停稳（风扇惯性滑行可达数秒，读到 RPM < `CONFIG_FAN0_CAL_RPM_START` 才继续，最多再等 5×2s），再从 `CONFIG_FAN0_CAL_DUTY_STEP`(10%) 扫到 100%；每档等 `CONFIG_FAN0_CAL_STEP_MS`(2500ms) 后用 `sPlcFanTachRpmWindow()` 的 `CONFIG_FAN0_CAL_WINDOW_MS`(1200ms) **新鲜窗口**测速（只统计本档设定后新增的 FG 脉冲，不能用 `getFanRpm()` 的上一窗口累计值，否则读到上一档拖尾）。首个 RPM ≥ 200 的档为启动占空比，加 `CONFIG_FAN0_CAL_DUTY_MARGIN`(5%) 为闭环下限（该档从停转重新起转复测，读不到转速时每次再加 5% 重试），100% 实测为 `rpm_max`；结果写 EPROM 配置区 `deviceConfig.fan0*` 并刷新 CRC，随后立即重配闭环。全程约 55s，扫描期间 `sPlcFanCalBusySet(1)`，温控环只采样测速、不改写 FAN0 占空比。
+  - **0% 档必须用 CCR=0 且保持通道开启**（`SET_FAN0_TIM_PWM(0)` + `SET_FAN0_ON`）。实测 `HAL_TIM_PWM_Stop` 后引脚回无效电平，4 线风扇 PWM 输入被拉高 → 风扇满速（0% 档读到 4110 RPM），既测不出停转也不满足“0% = 停”。上板实测曲线（G5 样机）：0%→0、10%→1325、20%→1475、30%→1925、40%→2325、50%→2700、60%→3075、70%→3375、80%→3725、90%→4025、100%→4125，两次复跑一致（CRC 相同）。
+  - `fan_cal clear confirm`：清标定标志并落盘，闭环回退编译期宏。
+  - 两条写模式都要求 `confirm` 并过 `treatmentHmiDebugWriteBlock()` 门控。`deviceConfig_t` 增字段会改变配置区 CRC 口径，按“升级后全片 EPROM 清除、不做 CRC 向后兼容”的政策处理（升级机台须先 `eprom_clear dev_cfg` 或 `eprom_clear all` 再重新录入 SN/校准表）。
 
 ## 9. 变更记录
 
@@ -220,6 +226,8 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 | 2026-12-03 | 两个 1ms 时基改为运行时自配置：新增 `sPlcPort/sPlcTimBase.c`（`sPlcTimClockHz` / `sPlcTimSetPeriodUs` / `sPlcTimGetPeriodUs` / `sPlcTimIrqN`），周期宏 `CONFIG_LASER_TIM_PERIOD_US`、`CONFIG_SPLC_TIM_PERIOD_US`（各 1000us）落 `BoardConfig.h`；`sPlcTimerIsr` 派生节拍改为“先自增再 `>=` 周期清零”（原 `> N` 写法使 10ms 实为约 12ms），`TD_100MS` 遍历修正为闭区间；`sPlcMisc.c` 与 `sPlcCliPort.c` 去掉 `TIM7_IRQn` / `TIM8_TRG_COM_TIM14_IRQn` 硬编码；`system_info` 增 `CLK`/`T-BASE` 行，`irq_info` 增中断号列 |
 | 2026-12-03 | 软件延时统一：`lib/libcpu.c` 的 `softDelayUs/softDelayMs` 成为唯一忙等延时实现（DWT CYCCNT + `SystemCoreClock`，带可用性探测、32 位回绕分块、无 DWT 降级）；`libdbg.c` 摩尔斯码改走 `softDelayMs`，`sPlcLib.h` 去掉不存在的 `delay.h`，`delayMs()` 改 `pdMS_TO_TICKS` 由注释明确“任务级让出”；新增 `delay_test` 命令实测偏差 |
 | 2026-12-03 | 风扇 PWM 定标 25kHz 并改为程序化配置：新增 `sPlcPort/sPlcFanTim.c` 与 `sPlcFanTim.h`（`sPlcFanTimInit` 配时基/PWM/FG 捕获/引脚/NVIC，`sPlcFanSetDutyPercent` 按百分比换算 CCR，另有频率/周期/占空比回读），周期宏 `CONFIG_FAN0_PWM_PERIOD_US=40`；`BoardConfig.h` 的实例/向量名/通道/引脚全部宏化，`main.c` 停用 `MX_TIM3_Init()`；`fan_info` 增 `PWM: freq/period/duty` 行 |
+| 2026-12-04 | 新增 `fan_cal`：0..100% 扫描 FAN0 占空比、按 FG 实测 RPM 求启动占空比/满速 RPM，写入 EPROM 配置区 `deviceConfig.fan0*` 并刷新 CRC；闭环启动时用标定值（`DEVICE_CFG_FAN_CAL_MAGIC` 有效）重配 `min_speed` 与 `[rpm_start, rpm_max]` 映射，未标定回退 `CONFIG_FAN0_RPM_MIN/MAX`；扫描期间新增 `sPlcFanCalBusySet/Get` 与 `sPlcFanCalSetDuty`，温控环暂停改写 FAN0 占空比；`sPlcCli.c` 增 `tempCtrLoop.h` 依赖 |
+| 2026-12-04 | `fan_cal` 上板首版数据全错（0% 读到 2220~4080 RPM、10% 读数高于 20%/30%），改三处后收敛：①新增 `sPlcFanTachRpmWindow()` 新鲜测速窗口（只统计本窗口新增 FG 脉冲），不再用 `getFanRpm()` 的上一 500ms 累计值；②每档前后加 0% 停稳并确认停转（`CONFIG_FAN0_CAL_STOP_MS=8000`，风扇滑行数秒）；③0% 及生产路径 `setFanSpeed()` 的 0% 分支改用 `SET_FAN0_TIM_PWM(0)`+`SET_FAN0_ON`，不再 `SET_FAN0_OFF`——实测 `HAL_TIM_PWM_Stop` 后引脚回无效电平使 4 线风扇满速（0% 档读到 4110 RPM）。验收：`valid=1` 重启后保持，`start=10% run=15% rpm_start=1450 rpm_max=4125`，两次复跑 CRC 相同（0xD5CEAE90） |
 | 2026-12-03 | 上板实测发现激光时基仍是 CubeMX 的 987.2Hz（1.0129mS）：`sPlcLaserInit()` 全工程无人调用，运行时设周期的那段是死代码。改为在 `sPlcPortInit()`（板级 `sPlcMisc.c`）里设激光时基，实测 `TLAS P1 A41999 / T-BASE LASER=1000us` |
 | 2026-12-03 | `softDelayUs` 换算改 Q16 定点缓存（原每次都做 64 位除法）；`delay_test` 支持 `[us] [loops]` 带参、输出加 `tick=`（HAL 毫秒交叉验证）与 `req=`（请求周期数）；实测 ≥1ms 档 ≤0.2%，100us 档因预抢占偏长（`req` 仍精确），规则里据此禁止用 <1ms 软延时做时序判据 |
 | 2026-12-03 | 激光时基收口为模块自持：新增 `sPlcPort/sPlcLaserTim.c` 与 `sPlcLaserTim.h`（`sPlcLaserTimInit` 自开时钟 + 自设 1ms + 自使能 NVIC，`TIM7_IRQHandler` 由该模块用 `CONFIG_LASER_TIM_ISR` 定义），`sPlcTimBase` 增共用 `sPlcTimClockEnable()`；`main.c` 停用 `MX_TIM7_Init()` 并在调度前调用 `sPlcLaserTimInit()`，`stm32f4xx_it.c` 删除生成的 `TIM7_IRQHandler`，`sPlcLaserInit()`（死代码）删除，`sPlcPortInit()` 与 `sPlcIrqPriorityInit()` 里的激光时基/优先级重复配置一并去掉 |

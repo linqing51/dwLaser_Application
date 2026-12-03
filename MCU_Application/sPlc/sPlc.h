@@ -80,6 +80,7 @@ extern "C" {
 // ***************************************************************************
 #define LASER_MODE_CW 0x01 //连续模式
 #define LASER_MODE_MP 0x02 //多脉冲模式
+#define DEVICE_CFG_FAN_CAL_MAGIC 0xFA5CU //风扇0转速标定有效标志, 未标定时保持 0
 // ***************************************************************************
 
 
@@ -109,6 +110,11 @@ typedef struct{
   int16_t laserDiodeA_Temp;//激光器A设置温度
   int16_t laserDiodeB_Temp;//激光器B设置温度
   char normalOpenInterLock;
+  uint16_t fan0CalMagic;//风扇0转速标定有效标志: 等于 DEVICE_CFG_FAN_CAL_MAGIC 才使用
+  uint8_t fan0StartDuty;//实测最小可靠启动占空比(%, fan_cal 扫描得到)
+  uint8_t fan0MinRunDuty;//闭环占空比下限(%) = 启动占空比 + 裕量
+  uint16_t fan0RpmStart;//fan0MinRunDuty 对应的实测转速(RPM)
+  uint16_t fan0RpmMax;//100% 占空比对应的实测转速(RPM)
 }deviceConfig_t;
 
 typedef struct{
@@ -357,6 +363,10 @@ extern int16_t getFanSpeed(FAN_CHANNLE_ENMU ch);//读取风扇当前输出占空
 extern void fanTachInit(void);//启动风扇 FG 转速脉冲捕获(试验性闭环用)
 extern void fanTachSample(void);//按时间窗口统计 FG 脉冲并更新转速
 extern uint16_t getFanRpm(FAN_CHANNLE_ENMU ch);//读取风扇实测转速(RPM)
+extern void sPlcFanCalBusySet(uint8_t busy);//fan_cal 扫描期间置 1: 温控环暂停改写风扇占空比
+extern uint8_t sPlcFanCalBusyGet(void);//读取扫描忙标志(0=正常闭环控制)
+extern void sPlcFanCalSetDuty(uint32_t percent);//fan_cal 扫描专用: 直接设定 FAN0 占空比(%)
+extern uint16_t sPlcFanTachRpmWindow(uint32_t windowMs);//fan_cal 专用新鲜测速窗口(ms): 只统计窗口内新增 FG 脉冲
 extern uint8_t hdc1080_init(void);//初始化HDC1080
 extern void hdc1080_read(int16_t *temp, int16_t *humi);//读取温湿度数据
 // ***************************************************************************

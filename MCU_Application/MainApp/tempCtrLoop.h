@@ -49,6 +49,9 @@ extern PID_Controller_t TempPid_A,TempPid_B;//恒温控制器
 
 extern void tempControlInit(void);
 extern FanController AutoFan0;//FAN0 控制器(供测速/闭环诊断读取)
+#if CONFIG_FAN_CLOSED_LOOP
+extern void fanCalApply(void);//用 EPROM 里的 fan_cal 标定值重配 FAN0 闭环映射(未标定回退宏)
+#endif
 
 #if CONFIG_USING_NN_PID == 1
 // 温控 NN-PID 实例: 供 CLI(mon/pid)在线读取权值、在线改目标与学习率
