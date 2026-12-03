@@ -536,6 +536,291 @@ void LIMS16(uint16_t src, uint16_t min, uint16_t max){//有符号16位数限制�
   }
 }
 // ***************************************************************************
+//扩展运算指令(P0): 除法/取模/比较/条件选择/计数器/移位/字级位逻辑
+// 约定: 参数顺序与既有指令一致 (Sa,Sb,D); 单操作数 (Sa,D);
+//       除零与 INT_MIN/-1 溢出: 结果置 0 或饱和到最大, 并累加 SPREG_MATH_ERR;
+//       布尔结果统一 1/0, 三态比较结果 1/0/-1, 便于直接喂 SEL16/MOV。
+static void sPlcMathErr(void){//运算错误计数(除零/溢出)
+#if defined(SPREG_MATH_ERR)
+  if(NVRAM0[SPREG_MATH_ERR] < SHRT_MAX){
+    NVRAM0[SPREG_MATH_ERR] += 1;
+  }
+#endif
+}
+void DIV16(uint16_t Sa, uint16_t Sb, uint16_t D){//16位无符号除法 D = Sa / Sb
+  uint16_t div = (uint16_t)NVRAM0[Sb];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  if(div == 0U){//除零: 结果0并计数
+    NVRAM0[D] = 0;
+    sPlcMathErr();
+    return;
+  }
+  NVRAM0[D] = (int16_t)((uint16_t)NVRAM0[Sa] / div);
+}
+void DIVS16(uint16_t Sa, uint16_t Sb, uint16_t D){//16位有符号除法 D = Sa / Sb
+  int16_t a = NVRAM0[Sa];
+  int16_t b = NVRAM0[Sb];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  if(b == 0){//除零
+    NVRAM0[D] = 0;
+    sPlcMathErr();
+    return;
+  }
+  if((a == SHRT_MIN) && (b == -1)){//仅此一例溢出, 饱和到最大
+    NVRAM0[D] = SHRT_MAX;
+    sPlcMathErr();
+    return;
+  }
+  NVRAM0[D] = (int16_t)(a / b);
+}
+void DIV32(uint16_t Sa, uint16_t Sb, uint16_t D){//32位无符号除法 D = Sa / Sb
+  uint32_t a, b;
+  sPlcAssertWord32Address(Sa);
+  sPlcAssertWord32Address(Sb);
+  sPlcAssertWord32Address(D);
+  a = *((uint32_t*)(&NVRAM0[Sa]));
+  b = *((uint32_t*)(&NVRAM0[Sb]));
+  if(b == 0U){
+    *((uint32_t*)(&NVRAM0[D])) = 0U;
+    sPlcMathErr();
+    return;
+  }
+  *((uint32_t*)(&NVRAM0[D])) = a / b;
+}
+void DIVS32(uint16_t Sa, uint16_t Sb, uint16_t D){//32位有符号除法 D = Sa / Sb
+  int32_t a, b;
+  sPlcAssertWord32Address(Sa);
+  sPlcAssertWord32Address(Sb);
+  sPlcAssertWord32Address(D);
+  a = *((int32_t*)(&NVRAM0[Sa]));
+  b = *((int32_t*)(&NVRAM0[Sb]));
+  if(b == 0){
+    *((int32_t*)(&NVRAM0[D])) = 0;
+    sPlcMathErr();
+    return;
+  }
+  if((a == LONG_MIN) && (b == -1)){//仅此一例溢出, 饱和到最大
+    *((int32_t*)(&NVRAM0[D])) = LONG_MAX;
+    sPlcMathErr();
+    return;
+  }
+  *((int32_t*)(&NVRAM0[D])) = a / b;
+}
+void MOD16(uint16_t Sa, uint16_t Sb, uint16_t D){//16位无符号取余 D = Sa % Sb
+  uint16_t div = (uint16_t)NVRAM0[Sb];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  if(div == 0U){//除零: 结果0并计数
+    NVRAM0[D] = 0;
+    sPlcMathErr();
+    return;
+  }
+  NVRAM0[D] = (int16_t)((uint16_t)NVRAM0[Sa] % div);
+}
+void MODS16(uint16_t Sa, uint16_t Sb, uint16_t D){//16位有符号取余(C语义: 结果符号随被除数, 向零截断)
+  int16_t a = NVRAM0[Sa];
+  int16_t b = NVRAM0[Sb];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  if(b == 0){
+    NVRAM0[D] = 0;
+    sPlcMathErr();
+    return;
+  }
+  if((a == SHRT_MIN) && (b == -1)){//商溢出但余数为0, 结果仍可精确表示
+    NVRAM0[D] = 0;
+    return;
+  }
+  NVRAM0[D] = (int16_t)(a % b);
+}
+void CMP16(uint16_t Sa, uint16_t Sb, uint16_t D){//16位有符号比较 D = (Sa>Sb)?1:((Sa<Sb)?-1:0)
+  int16_t a = NVRAM0[Sa];
+  int16_t b = NVRAM0[Sb];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (a > b) ? 1 : ((a < b) ? -1 : 0);
+}
+void CMPU16(uint16_t Sa, uint16_t Sb, uint16_t D){//16位无符号比较
+  uint16_t a = (uint16_t)NVRAM0[Sa];
+  uint16_t b = (uint16_t)NVRAM0[Sb];
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (a > b) ? 1 : ((a < b) ? -1 : 0);
+}
+void CMP32(uint16_t Sa, uint16_t Sb, uint16_t D){//32位有符号比较
+  int32_t a, b;
+  int16_t res;
+  sPlcAssertWord32Address(Sa);
+  sPlcAssertWord32Address(Sb);
+  sPlcAssertWord32Address(D);
+  a = *((int32_t*)(&NVRAM0[Sa]));
+  b = *((int32_t*)(&NVRAM0[Sb]));
+  res = (a > b) ? 1 : ((a < b) ? -1 : 0);
+  NVRAM0[D] = res;//D 为16位结果字, 与 CMP16 保持同一约定
+}
+void SEL16(uint16_t Sel, uint16_t St, uint16_t Sf, uint16_t D){//条件选择 D = (Sel!=0)?St:Sf
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sel);
+  sPlcAssertRegisterAddress(St);
+  sPlcAssertRegisterAddress(Sf);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (NVRAM0[Sel] != 0) ? NVRAM0[St] : NVRAM0[Sf];
+}
+void CNT16(uint8_t idx, uint16_t start, uint16_t preset){//上升沿计数器: 到预置值置完成位
+#if defined(CNT_CUR)
+  uint16_t cur;
+#if CONFIG_SPLC_ASSERT == 1
+  if(idx >= CONFIG_CNT_COUNT){ while(1); }
+#endif
+  NVRAM0[CNT_PRE(idx)] = (int16_t)preset;//预置值副本, 供上位与梯形图回读
+  if(start == 0U){//复位: 计数值与完成位一起清
+    RRES(CNT_DONE_BIT(idx));
+    NVRAM0[CNT_CUR(idx)] = 0;
+    return;
+  }
+  if(preset == 0U){//预置0视为未配置, 不计数也不置位
+    return;
+  }
+  cur = (uint16_t)NVRAM0[CNT_CUR(idx)];
+  if(LDP(start) != 0U){//上升沿: 借用 NVRAM1 上次镜像, 无需额外 prev 变量
+    if(cur < preset){
+      cur ++;
+      NVRAM0[CNT_CUR(idx)] = (int16_t)cur;
+    }
+  }
+  if(cur >= preset){
+    SSET(CNT_DONE_BIT(idx));
+  }
+#else
+  (void)idx;
+  (void)start;
+  (void)preset;//板级未定义计数器区: 指令保留但不计数
+#endif
+}
+static int16_t sPlcShiftCount(uint16_t Sn){//移位数取 0..15, 超范围钳位(不做隐式取模)
+  int16_t n = NVRAM0[Sn];
+  if(n < 0){
+    n = 0;
+  }
+  if(n > 15){
+    n = 15;
+  }
+  return n;
+}
+void SHL16(uint16_t Sa, uint16_t Sn, uint16_t D){//逻辑左移
+  int16_t n = sPlcShiftCount(Sn);
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (int16_t)((uint16_t)NVRAM0[Sa] << n);
+}
+void SHR16(uint16_t Sa, uint16_t Sn, uint16_t D){//逻辑右移(高位补0)
+  int16_t n = sPlcShiftCount(Sn);
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (int16_t)((uint16_t)NVRAM0[Sa] >> n);
+}
+void SAR16(uint16_t Sa, uint16_t Sn, uint16_t D){//算术右移(高位补符号位, 不依赖编译器的有符号右移实现)
+  int16_t n = sPlcShiftCount(Sn);
+  int16_t v = NVRAM0[Sa];
+  uint16_t r;
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  if(n == 0){
+    r = (uint16_t)v;
+  }
+  else if(v >= 0){
+    r = (uint16_t)v >> n;
+  }
+  else{
+    r = (uint16_t)~((uint16_t)(~v) >> n);//负数先按位取反成"符号位已补", 右移后再取反
+  }
+  NVRAM0[D] = (int16_t)r;
+}
+void ROL16(uint16_t Sa, uint16_t Sn, uint16_t D){//16位循环左移
+  int16_t n = sPlcShiftCount(Sn);
+  uint16_t v = (uint16_t)NVRAM0[Sa];
+  uint16_t r;
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  if(n == 0){
+    r = v;
+  }
+  else{
+    r = (uint16_t)((v << n) | (v >> (16 - n)));
+  }
+  NVRAM0[D] = (int16_t)r;
+}
+void ROR16(uint16_t Sa, uint16_t Sn, uint16_t D){//16位循环右移
+  int16_t n = sPlcShiftCount(Sn);
+  uint16_t v = (uint16_t)NVRAM0[Sa];
+  uint16_t r;
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  if(n == 0){
+    r = v;
+  }
+  else{
+    r = (uint16_t)((v >> n) | (v << (16 - n)));
+  }
+  NVRAM0[D] = (int16_t)r;
+}
+void WAND16(uint16_t Sa, uint16_t Sb, uint16_t D){//字级按位与
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(Sb);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (int16_t)((uint16_t)NVRAM0[Sa] & (uint16_t)NVRAM0[Sb]);
+}
+void WOR16(uint16_t Sa, uint16_t Sb, uint16_t D){//字级按位或
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(Sb);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (int16_t)((uint16_t)NVRAM0[Sa] | (uint16_t)NVRAM0[Sb]);
+}
+void WXOR16(uint16_t Sa, uint16_t Sb, uint16_t D){//字级按位异或
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(Sb);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (int16_t)((uint16_t)NVRAM0[Sa] ^ (uint16_t)NVRAM0[Sb]);
+}
+void WNOT16(uint16_t Sa, uint16_t D){//字级按位取反
+#if CONFIG_SPLC_ASSERT == 1
+  sPlcAssertRegisterAddress(Sa);
+  sPlcAssertRegisterAddress(D);
+#endif
+  NVRAM0[D] = (int16_t)(~(uint16_t)NVRAM0[Sa]);
+}
+// ***************************************************************************
 void BCPY(uint16_t dist, uint16_t src, uint16_t length) {//块复制(memmove语义,支持区间重叠)
   uint16_t i;
   if((length == 0U) || (dist == src)){

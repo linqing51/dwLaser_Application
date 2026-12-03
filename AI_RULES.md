@@ -280,7 +280,9 @@
    - `mon [period_ms]`（100..5000，默认 500）为 btop 式定点重绘监控：行数恒定、逐行清行、不滚屏，`q`/Ctrl-C/X/Z 退出；采集 `uxTaskGetSystemState` 显示任务栈水位，带温控专段（target/actual/err、TEC out 与占比、NN-PID K/w/eta、deadband、各路温度、风扇转速与占空比）。打印浮点一律整数化（`prv_milli`/`prv_fmtTenths`），**禁止 `%f`**。
    - `mon` 必须同时给出 **sPLC 扫描周期**（`SPLC` 段：last/min/max/avg 耗时、扫描间隔、load、超 1 ms 次数）与 **CPU 占用率**（`CPU` 段）。扫描耗时用 DWT `CYCCNT` 在 `sPlcProcessStart/End` 首尾取差值（`sPlc/sPlc.c` 的 `sPlcScanStat*`，前 32 次扫描暖机不计入）；CPU 占用率用 FreeRTOS 运行时间统计（`configGENERATE_RUN_TIME_STATS`，计数源 TIM2 20 kHz）算 `1 - ΔIDLE/ΔTOTAL`。进入 `mon` 时清一次扫描统计窗口，最值只反映本次观察；两段都只读，不得引入写寄存器或新中断。
    - `pid` 为温控在线调参命令（`target`/`gain`/`weight`/`reset`/`log`），**只改 RAM 不改 EPROM**；改增益类子命令必须带 `CONFIRM`；`pid log <s>` 输出 250 ms CSV 且在每拍调用 `CliAbortCheck()`。
-   - `splc_test` 为 sPLC 指令功能自测：暂存区只用 `TMP_START+16 .. TMP_START+15`（`TMP+0..15` 已被 `TNTUC/TNTLC` 内部占用，禁止使用），位指令线圈用 `(TMP+15)*16` 段与 Y/SPCOIL 隔离；涉及真实 T/TD/ENA 区的 `timer` 组与 `all` 必须 `CONFIRM`，测前存原值、测后恢复。已知语义缺陷的用例登记为 XFAIL（计入 skip，不计 fail），不得静默删测。
+   - `splc_test` 为 sPLC 指令功能自测：暂存区只用 `TMP_START+16 .. TMP_START+15`（`TMP+0..15` 已被 `TNTUC/TNTLC` 内部占用，禁止使用），位指令线圈用 `(TMP+15)*16` 段与 Y/SPCOIL 隔离；涉及真实 T/TD/ENA 区的 `timer` 组与 `all` 必须 `CONFIRM`，测前存原值、测后恢复；`cnt` 组只动最后一组计数器槽位（`CONFIG_CNT_COUNT-1`）并同样测前存后恢复。已知语义缺陷的用例登记为 XFAIL（计入 skip，不计 fail），不得静默删测。当前组：`move bit incdec arith16 arith32 array conv divmod cmp sel shift wtlogic cnt timer all`。
+   - **新增指令的三件套（强制）**：新增任何 sPLC 指令必须同时给出 ① `sPlc/sPlcFun.c` 实现（与既有 `ADD16`/`MULT16` 同风格，参数顺序 `(Sa,Sb,D)`、单操作数 `(Sa,D)`）② `sPlc/sPlc.h` 原型与中文语义注释 ③ `sPlc/sPlcInstrTest.c` 对应用例组；缺一项不得提交。
+   - **运算类错误与计数器区（强制）**：除法/取模的除零与 `INT_MIN/-1` 溢出，结果置 0 或饱和到最大值并累加 `SPREG_MATH_ERR`（`SPREG_START+114`，不复用既有槽位，只增不清）；`CNT16` 的计数器区在 `CNT_START`（`TMP_END` 之后，非保持、不进 EPROM），完成位用 `CNT_DONE_BIT(i)` 落在 `CNT_START` 的位空间，可直接被 `LD/SSET/RRES` 消费。
 
 ## 第 19 章 发布版本与 Git Tag（强制）
 

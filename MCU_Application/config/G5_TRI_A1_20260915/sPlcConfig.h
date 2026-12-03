@@ -127,8 +127,14 @@ extern "C" {
 //临时寄存器
 #define TMP_START (SPCOIL_END + 1L)
 #define TMP_END   (TMP_START + CONFIG_TMP_SIZE - 1L)
+//计数器区 CNT16: 非保持(不写EPROM, 掉电清零), 每组2字(当前值/预置值)+1字完成位
+#define CONFIG_CNT_COUNT        8L
+#define CONFIG_CNT_DONE_SIZE    1L
+#define CONFIG_CNT_SIZE         (CONFIG_CNT_DONE_SIZE + CONFIG_CNT_COUNT * 2L)
+#define CNT_START (TMP_END + 1L)
+#define CNT_END   (CNT_START + CONFIG_CNT_SIZE - 1L)
 // ***************************************************************************
-#define CONFIG_NVRAM_SIZE (TMP_END + 1)
+#define CONFIG_NVRAM_SIZE (CNT_END + 1)
 // ***************************************************************************
 //存档寄存器
 #define FD_START 0
@@ -290,6 +296,8 @@ extern "C" {
 // ***************************************************************************
 #define SPREG_LASER_VENDOR (SPREG_START + 126) //激光器型号
 #define SPREG_BOARD_VENDOR (SPREG_START + 127) //电路板型号
+// ***************************************************************************
+#define SPREG_MATH_ERR (SPREG_START + 114) //运算错误计数: DIV/MOD 除零与 INT_MIN/-1 溢出, 只增不清(需清零由上位写0)
 // ***************************************************************************
 //需要存储的方案
 #define EM_LASER_SCHEME_NAME    (EM_START + 0) //方案名称
@@ -581,6 +589,12 @@ extern "C" {
 #define TMP_REG_13 (TMP_START + 13) //临时名称储存区
 #define TMP_REG_14 (TMP_START + 14) //临时名称储存区
 #define TMP_REG_15 (TMP_START + 15) //临时名称储存区
+// ***************************************************************************
+//计数器区 CNT16 索引: 完成位与 LD/SSET/RRES 共用位地址空间, 可直接当线圈读
+#define CNT_DONE_W          (CNT_START + 0)                              //完成位字(共16位, 用低8位)
+#define CNT_CUR(i)          (CNT_START + 1L + (i))                      //当前计数值(i=0..7)
+#define CNT_PRE(i)          ((CNT_START + 1L + CONFIG_CNT_COUNT) + (i)) //预置值副本(i=0..7)
+#define CNT_DONE_BIT(i)     (CNT_START * 16 + (i))                      //第i组完成位(LD/SSET/RRES 可用)
 // ***************************************************************************
 #define DM_SCHEME_CLASSIFY       (DM_START + 0) //选择的方案分类
 #define DM_SCHEME_INDEX          (DM_START + 1) //选择的方案索引

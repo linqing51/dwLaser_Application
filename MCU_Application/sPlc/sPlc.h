@@ -280,6 +280,26 @@ extern void TNTUC(uint16_t dist, uint16_t src, float ntc_rs, float ntc_b);//CODE
 extern void TENV(uint16_t dist, uint16_t src);//CODE转换为NTC测量温度温度
 extern void BCPY(uint16_t dist, uint16_t src, uint16_t length);//块复制
 extern void LIMS16(uint16_t src, uint16_t min, uint16_t max);//有符号16位数限制幅度指令
+extern void DIV16(uint16_t Sa, uint16_t Sb, uint16_t D);//16位无符号除法 D = Sa / Sb
+extern void DIVS16(uint16_t Sa, uint16_t Sb, uint16_t D);//16位有符号除法 D = Sa / Sb
+extern void DIV32(uint16_t Sa, uint16_t Sb, uint16_t D);//32位无符号除法 D = Sa / Sb
+extern void DIVS32(uint16_t Sa, uint16_t Sb, uint16_t D);//32位有符号除法 D = Sa / Sb
+extern void MOD16(uint16_t Sa, uint16_t Sb, uint16_t D);//16位无符号取余 D = Sa % Sb
+extern void MODS16(uint16_t Sa, uint16_t Sb, uint16_t D);//16位有符号取余(C语义, 结果符号随被除数)
+extern void CMP16(uint16_t Sa, uint16_t Sb, uint16_t D);//16位有符号比较 D = 1/0/-1
+extern void CMPU16(uint16_t Sa, uint16_t Sb, uint16_t D);//16位无符号比较 D = 1/0/-1
+extern void CMP32(uint16_t Sa, uint16_t Sb, uint16_t D);//32位有符号比较 D = 1/0/-1(结果写16位)
+extern void SEL16(uint16_t Sel, uint16_t St, uint16_t Sf, uint16_t D);//条件选择 D = (Sel!=0)?St:Sf
+extern void CNT16(uint8_t idx, uint16_t start, uint16_t preset);//上升沿计数器(0..CONFIG_CNT_COUNT-1)
+extern void SHL16(uint16_t Sa, uint16_t Sn, uint16_t D);//逻辑左移, Sn=移位量(0..15)
+extern void SHR16(uint16_t Sa, uint16_t Sn, uint16_t D);//逻辑右移, 高位补0
+extern void SAR16(uint16_t Sa, uint16_t Sn, uint16_t D);//算术右移, 高位补符号位
+extern void ROL16(uint16_t Sa, uint16_t Sn, uint16_t D);//16位循环左移
+extern void ROR16(uint16_t Sa, uint16_t Sn, uint16_t D);//16位循环右移
+extern void WAND16(uint16_t Sa, uint16_t Sb, uint16_t D);//字级按位与
+extern void WOR16(uint16_t Sa, uint16_t Sb, uint16_t D);//字级按位或
+extern void WXOR16(uint16_t Sa, uint16_t Sb, uint16_t D);//字级按位异或
+extern void WNOT16(uint16_t Sa, uint16_t D);//字级按位取反
 extern void UPDAC0(void);//立即更新LASER DAC0
 extern void UPDAC1(void);//立即更新LASER DAC1
 extern void UPDAC2(void);//立即更新LASER DAC2
