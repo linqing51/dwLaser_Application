@@ -505,7 +505,7 @@ void sPlcSpwmLoop(void){//SPWM轮询
     //SPWM2
     if(LD(SPCOIL_SPWM_RESET_2)){//复位
       NVRAM0[SPREG_SPWM_COUNTER_2] = SHRT_MAX;
-      NVRAM0[SPREG_SPWM_CYCLE_SHADOW_1] = 0;
+      NVRAM0[SPREG_SPWM_CYCLE_SHADOW_2] = 0;//原为 SHADOW_1 误写, 复位后 SPWM2 周期阴影不归零
       RRES(SPCOIL_SPWM_RESET_2);
       RRES(SPCOIL_SPWM_OUT_2);
     }
