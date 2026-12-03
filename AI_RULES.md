@@ -1,4 +1,4 @@
-# AI_RULES.md — AI 智能体改动本仓库前的强制规则（必读）
+﻿# AI_RULES.md — AI 智能体改动本仓库前的强制规则（必读）
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
@@ -294,3 +294,13 @@
    - Bootloader：`python ..\..\..\MCU_Application\config\gen_version.py --target boot`
    - `.uvprojx` 内仍只允许仓库相对路径；构建日志必须出现 `gen_version: target=... app_tag=... app_exact=... boot_tag=... boot_exact=...` 行，便于核对发布身份。
 8. **无 Git / 无 tag 兜底**：无 Git、浅克隆或无匹配 tag 时，日常开发构建仍可继续，APP 显示 `dev`、Bootloader 版本沿用最近 `boot/v*` 或默认 `2.4`；但发布门禁必须失败，不得把兜底值当作正式发布版本。
+## 第 20 章 定时器时基（强制）
+
+1. **周期只在程序里算**：激光脉冲时基（`CONFIG_LASER_TIM`）与 sPLC 扫描时基（`CONFIG_SPLC_TIM`）的周期必须由程序按该 TIM 的实际输入时钟反算 PSC/ARR，唯一入口是 `MCU_Application/sPlcPort/sPlcTimBase.c` 的 `sPlcTimSetPeriodUs()`；`Core/Src/tim.c` 里 CubeMX 生成的 `Prescaler`/`Period` 只作初值，禁止把周期语义寄托在 `.ioc` 上。
+2. **周期值集中声明**：周期只写在板级 `BoardConfig.h` 的 `CONFIG_LASER_TIM_PERIOD_US`（1000）与 `CONFIG_SPLC_TIM_PERIOD_US`（1000），单位微秒；改周期只改这两个宏，不允许在业务代码里另写常数。
+3. **时钟自动判定**：TIM 输入时钟一律用 `sPlcTimClockHz()` 计算（按实例判断 APB1/APB2，按 `RCC->CFGR` 的 PPRE 位判定，F1/F4 规则为 APB 分频≠1 时 TIMxCLK=PCLK×2）；禁止在源码中把 84MHz/72MHz 之类的时钟写成常量参与定时计算。
+4. **换 TIM 只改宏**：更换定时器实例只允许改 `CONFIG_LASER_TIM(_HANDLE)`、`CONFIG_SPLC_TIM(_HANDLE)` 与中断优先级宏；中断号由 `sPlcTimIrqN()` 按实例反查，NVIC 优先级/使能由程序设置，不得在新位置补硬编码 `TIMx_IRQn`。该 TIM 的中断向量入口必须调用 `HAL_TIM_IRQHandler()`，`HAL_TIM_PeriodElapsedCallback()` 内仍按实例宏分发。
+5. **节拍判据写法**：1ms 中断派生的 10/100/200/250/500/1000/60000ms 节拍，必须先自增计数器再与周期做 `>=` 比较并清零；禁止 `if(Counter > N)` 之后再自增（会多跑 1~2 个节拍，10ms 实际约 12ms）。
+6. **范围内循环闭区间**：`TD_*_START`/`TD_*_END` 为闭区间（`END = START + SIZE - 1`），遍历必须 `i <= END`；禁止混用 `< END` 造成最后一个寄存器不计数。
+7. **可核对**：`system_info` 命令必须能回读实际周期（`T-BASE` 行）与各 TIM 的时钟/PSC/ARR/频率（`CLK`/`TIM` 行）；`irq_info` 必须能回读两个业务定时器的中断号与优先级。上板验收以这两条命令的输出为准，不以代码注释为准。
+8. **禁止事项**：不得在定时器 ISR 内做浮点运算、动态内存、阻塞调用或长打印；1ms ISR 的既有寄存器计数循环保持无分支外扩。

@@ -12,6 +12,7 @@
 #include "sPlcDiskPort.h"
 #include "sPlcUsbLock.h"
 #include "sPlcBoot.h"//bootloader 校验/备份/擦写公共核心(与 HMI 诊断页共用)
+#include "sPlcTimBase.h"//定时器时钟/周期换算与实例->中断号映射
 #include "treatmentHmi.h"//treatmentHmiBootUpdateBlock: boot 更新写门控
 #include "FreeRTOS.h"
 #include "task.h"
@@ -692,8 +693,6 @@ typedef struct{
 }IRQ_INFO_ITEM;
 
 static const IRQ_INFO_ITEM s_irqInfoItems[] = {
-  {"TIM7 LASER", TIM7_IRQn},
-  {"TIM14 SPLC", TIM8_TRG_COM_TIM14_IRQn},
   {"ADC", ADC_IRQn},
   {"DMA2S0 ADC", DMA2_Stream0_IRQn},
   {"USART1 HMI", USART1_IRQn},
@@ -703,6 +702,18 @@ static const IRQ_INFO_ITEM s_irqInfoItems[] = {
   {"OTG_HS USB", OTG_HS_IRQn}
 };
 
+// 打印一行: 名称 + 中断号 + 优先级; 中断号按实例反查, 换 TIM 后自动跟随
+static size_t prvIrqInfoAppend(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed,
+                               const char *pcName, IRQn_Type eIrq){
+  if((int32_t)eIrq < 0){
+    return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                            "%-16s -\r\n", pcName);
+  }
+  return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "%-16s irq=%-3d prio=%lu\r\n", pcName, (int)eIrq,
+                          (unsigned long)NVIC_GetPriority(eIrq));
+}
+
 static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString){
   size_t used = 0;
@@ -711,10 +722,14 @@ static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   (void)pcCommandString;
   used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
                           "\r\nIRQ PRIORITY (0=highest, 15=lowest, FreeRTOS syscall floor=5)\r\n");
+  // 两个业务定时器: 中断号由 sPlcTimIrqN() 按 BoardConfig.h 的实例宏反查
+  used = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                          "LASER TIM", sPlcTimIrqN(CONFIG_LASER_TIM));
+  used = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                          "SPLC TIM", sPlcTimIrqN(CONFIG_SPLC_TIM));
   for(i = 0; i < (sizeof(s_irqInfoItems) / sizeof(s_irqInfoItems[0])); i ++){
-    used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
-                            "%-16s %lu\r\n", s_irqInfoItems[i].pcName,
-                            (unsigned long)NVIC_GetPriority(s_irqInfoItems[i].eIrq));
+    used = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                            s_irqInfoItems[i].pcName, s_irqInfoItems[i].eIrq);
   }
   return pdFALSE;
 }
@@ -777,8 +792,6 @@ static const char *prvSysInfoEpromIdText(epromIdStatus_t status){
 void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed, uint8_t ucPart){
   uint8_t epId[4] = {0};
   HAL_StatusTypeDef epSt;
-  uint32_t pclk1, pclk2, hclk;
-  uint32_t timClk1, timClk2;
   uint16_t year;
   uint8_t mon, day, hour, min, sec;
   uint8_t crcFail;
@@ -870,33 +883,45 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
     return;
   }
 
-  // TIM: 只列本板实际初始化/运行的定时器, 含 PSC/ARR/CNT/换算频率
-  pclk1 = HAL_RCC_GetPCLK1Freq();
-  pclk2 = HAL_RCC_GetPCLK2Freq();
-  hclk = HAL_RCC_GetHCLKFreq();
-  timClk1 = (pclk1 == hclk) ? pclk1 : (pclk1 * 2U);
-  timClk2 = (pclk2 == hclk) ? pclk2 : (pclk2 * 2U);
-
+  // TIM: 只列本板实际初始化/运行的定时器, 含 PSC/ARR/CNT/换算频率;
+  // 时钟用 sPlcTimClockHz() 按总线与 APB 分频现场换算, 不再假定 84MHz
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "CLK HCLK=%luM PCLK1=%luM PCLK2=%luM\r\n",
+                           (unsigned long)(HAL_RCC_GetHCLKFreq() / 1000000UL),
+                           (unsigned long)(HAL_RCC_GetPCLK1Freq() / 1000000UL),
+                           (unsigned long)(HAL_RCC_GetPCLK2Freq() / 1000000UL));
   xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
                            "TIM name st role clk PSC ARR CNT freq\r\n");
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T3", "FAN/FG", TIM3,
-                              htim3.Init.Prescaler, htim3.Init.Period, timClk1);
+                              htim3.Init.Prescaler, htim3.Init.Period, sPlcTimClockHz(TIM3));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T4", "RGB", TIM4,
-                              htim4.Init.Prescaler, htim4.Init.Period, timClk1);
+                              htim4.Init.Prescaler, htim4.Init.Period, sPlcTimClockHz(TIM4));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T5", "AIM", TIM5,
-                              htim5.Init.Prescaler, htim5.Init.Period, timClk1);
-  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T7", "LASER", TIM7,
-                              htim7.Init.Prescaler, htim7.Init.Period, timClk1);
+                              htim5.Init.Prescaler, htim5.Init.Period, sPlcTimClockHz(TIM5));
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "TLAS", "LASER",
+                              CONFIG_LASER_TIM,
+                              CONFIG_LASER_TIM_HANDLE.Init.Prescaler,
+                              CONFIG_LASER_TIM_HANDLE.Init.Period,
+                              sPlcTimClockHz(CONFIG_LASER_TIM));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T8", "SPK", TIM8,
-                              htim8.Init.Prescaler, htim8.Init.Period, timClk2);
+                              htim8.Init.Prescaler, htim8.Init.Period, sPlcTimClockHz(TIM8));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T9", "DAC8/TEC", TIM9,
-                              htim9.Init.Prescaler, htim9.Init.Period, timClk2);
-  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T14", "SPLC", TIM14,
-                              htim14.Init.Prescaler, htim14.Init.Period, timClk1);
+                              htim9.Init.Prescaler, htim9.Init.Period, sPlcTimClockHz(TIM9));
+  xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "TSPL", "SPLC",
+                              CONFIG_SPLC_TIM,
+                              CONFIG_SPLC_TIM_HANDLE.Init.Prescaler,
+                              CONFIG_SPLC_TIM_HANDLE.Init.Period,
+                              sPlcTimClockHz(CONFIG_SPLC_TIM));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T2", "CLI-STAT", TIM2,
-                              TIM2->PSC, 0U, timClk1);
+                              TIM2->PSC, 0U, sPlcTimClockHz(TIM2));
   xUsed = prvSysInfoAppendTim(pcWriteBuffer, xWriteBufferLen, xUsed, "T13", "HAL-1MS", TIM13,
-                              TIM13->PSC, TIM13->ARR, timClk1);
+                              TIM13->PSC, TIM13->ARR, sPlcTimClockHz(TIM13));
+  xUsed = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                           "T-BASE LASER=%luus(target %lu) SPLC=%luus(target %lu)\r\n",
+                           (unsigned long)sPlcTimGetPeriodUs(&CONFIG_LASER_TIM_HANDLE),
+                           (unsigned long)CONFIG_LASER_TIM_PERIOD_US,
+                           (unsigned long)sPlcTimGetPeriodUs(&CONFIG_SPLC_TIM_HANDLE),
+                           (unsigned long)CONFIG_SPLC_TIM_PERIOD_US);
 
   // DAC: 两个真实 DAC 通道 + 逻辑 DAC8(TIM9_CH2) + 输出缓冲状态
   dac1 = HAL_DAC_GetValue(&hdac, DAC_CHANNEL_1);

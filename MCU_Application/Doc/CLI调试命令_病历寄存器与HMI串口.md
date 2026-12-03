@@ -190,8 +190,12 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 ## 8. 编译与验证
 
 - AC5 完整 Rebuild：0 Error、2 Warning（`usbh_cdc.c` #225-D 固定基线，自编代码零警告）。
-- 本次新增后尺寸：Code=291308、RO=202956、RW=1724、ZI=127780（新增 `sPlcWatchdog.c` 与 CLI `watchdog` 后较上一版 Code +1044B、RO +528B、RW +16B、ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_091944.log`。
+- 本次新增后尺寸：Code=292668、RO=202984、RW=1724、ZI=127780（新增 `sPlcPort/sPlcTimBase.c` 与定时器运行时周期配置后较上一版 Code +1360B、RO +28B、RW/ZI 不变）。日志：`targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261203_093120.log`。
 - 编译级验证完成；命令实际收发、输出可读性、写操作副作用须由所有者在实机 CLI 上确认。
+- 定时器时基核对（`system_info` / `irq_info`，板级命令，源码在 `sPlcPort/G5_TRI_A1_20260915/sPlcCliPort.c`）：
+  - `system_info` 新增/变更三块输出：`CLK HCLK=..M PCLK1=..M PCLK2=..M`（总线时钟现场换算）、`TIM` 表的 `TLAS`（激光时基）与 `TSPL`（sPLC 时基）行（时钟/PSC/ARR/CNT/频率均按实际时钟算，实例取自 `BoardConfig.h`）、末尾 `T-BASE LASER=1000us(target 1000) SPLC=1000us(target 1000)`；`T-BASE` 应与 target 完全一致，不一致说明该 TIM 输入时钟无法整除 1ms（会同时打印 `WARN ... period ... failed` 上电日志）。
+  - `irq_info` 改为 `名称 irq=中断号 prio=优先级` 三段式，`LASER TIM` / `SPLC TIM` 两行的中断号由 `sPlcTimIrqN()` 按实例反查，自动跟随换 TIM。
+  - 84MHz（APB1=42MHz、定时器时钟 ×2）下运行时算出的值是 PSC=1、ARR=41999（42MHz/(2×42000)=1000Hz）；CubeMX 原来的 PSC=84/ARR=1000 实为 84e6/(85×1001)=987.2Hz，是本次修正前的 1.3% 慢速来源。
 
 ## 9. 变更记录
 
@@ -202,3 +206,4 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 | 2026-12-02 | 全部写类命令加固件门控 `treatmentHmiDebugWriteBlock()`：治疗/核对/删除确认流程与 USB 导入导出期间拒绝执行，仅待机与管理页放行 |
 | 2026-12-02 | boot 维护逻辑上移为 `sPlcPort/sPlcBoot.c` 公共核心，CLI 与诊断页共用；`boot_update` 三种写模式纳入 `treatmentHmiBootUpdateBlock()` 门控（含工程模式）；诊断页擦写前增加 `/bootload.bak` 备份与失败自动回滚 |
 | 2026-12-03 | 新增 `watchdog` 命令：寄存器级 IWDG（`sPlcPort/sPlcWatchdog.c`，不依赖 CubeMX 的 `MX_IWDG_Init`），使能开关落 DM `DM_WATCHDOG_ENABLE`，喂狗点为主循环 + 长操作分块补喂（`FLASH_If_EraseHook`、boot 分块点） |
+| 2026-12-03 | 两个 1ms 时基改为运行时自配置：新增 `sPlcPort/sPlcTimBase.c`（`sPlcTimClockHz` / `sPlcTimSetPeriodUs` / `sPlcTimGetPeriodUs` / `sPlcTimIrqN`），周期宏 `CONFIG_LASER_TIM_PERIOD_US`、`CONFIG_SPLC_TIM_PERIOD_US`（各 1000us）落 `BoardConfig.h`；`sPlcTimerIsr` 派生节拍改为“先自增再 `>=` 周期清零”（原 `> N` 写法使 10ms 实为约 12ms），`TD_100MS` 遍历修正为闭区间；`sPlcMisc.c` 与 `sPlcCliPort.c` 去掉 `TIM7_IRQn` / `TIM8_TRG_COM_TIM14_IRQn` 硬编码；`system_info` 增 `CLK`/`T-BASE` 行，`irq_info` 增中断号列 |

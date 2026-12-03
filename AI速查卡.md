@@ -72,6 +72,8 @@ tools\audit_rules.ps1 -ShowPass
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
 - 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
 - 调试命令文档：`MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md`。
+- 定时器时基：激光 `CONFIG_LASER_TIM = TIM7`、sPLC `CONFIG_SPLC_TIM = TIM14`；周期宏 `CONFIG_LASER_TIM_PERIOD_US` / `CONFIG_SPLC_TIM_PERIOD_US` 在 `BoardConfig.h`（各 1000us）。PSC/ARR 由 `sPlcPort/sPlcTimBase.c` 在 `sPlcLaserInit` / `sPlcTimerInit` 里按实际时钟反算（84MHz 下 PSC=1、ARR=41999，旧 CubeMX 值 84/1000 实为 987Hz），CubeMX 参数只作初值。
+- 定时器核对：`system_info` 的 `CLK` / `TIM` / `T-BASE` 行（`T-BASE` 应为 `LASER=1000us SPLC=1000us`）、`irq_info` 的中断号与优先级；换 TIM 只改 `BoardConfig.h` 两个实例宏 + 保证该 TIM 向量里调 `HAL_TIM_IRQHandler()`。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 
 ## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）

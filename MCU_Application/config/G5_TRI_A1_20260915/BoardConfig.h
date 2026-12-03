@@ -63,6 +63,11 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_SPLC_TIM_HANDLE htim14 //SPLC 计时器定义
 #define CONFIG_SPLC_TIM        TIM14
 
+//定时器周期(微秒): 由 sPlcPort/sPlcTimBase.c 在运行时按实际 TIM 输入时钟反算 PSC/ARR,
+//CubeMX 里 tim.c 的 Prescaler/Period 只作初值, 换 TIM 或改主频都不需要改这里以外的代码
+#define CONFIG_LASER_TIM_PERIOD_US 1000 //激光器脉冲时基 1mS
+#define CONFIG_SPLC_TIM_PERIOD_US  1000 //SPLC 扫描时基 1mS
+
 //中断优先级: 数值越小越高; FreeRTOS 的 configMAX_SYSCALL_INTERRUPT_PRIORITY=5,
 //调用 FromISR API 的中断必须 >=5。激光 TIM7 只做 GPIO/DAC 更新, 不调用 FreeRTOS,
 //因此放到 0, 保证脉冲宽度不受内核临界区影响; SPLC/ADC 同样不调用 FreeRTOS。

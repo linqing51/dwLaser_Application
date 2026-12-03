@@ -6,6 +6,7 @@
 
 //TIM11->计时
 #include "sPlc.h"
+#include "sPlcTimBase.h"
 // ***************************************************************************
 int8_t LaserTimer_Mode;
 int16_t LaserTimer_TCounter;
@@ -160,9 +161,23 @@ void EDLAR(void){//停止发射脉冲
   SSET(R_LASER_FLAG_EMITOVER);
 }
 void sPlcLaserInit(void){//激光脉冲功能初始化
+  IRQn_Type xIrq;
+
   SET_LASER_CH0_OFF;
   SET_LASER_CH1_OFF;
   setRedLaserPwm(0);
+  //脉冲时基在程序里按实际 TIM 输入时钟反算(CubeMX 的 PSC/ARR 只作初值),
+  //换 TIM 或改主频后仍是精确 1mS; 失败则保留原寄存器值并告警
+  if(sPlcTimSetPeriodUs(&CONFIG_LASER_TIM_HANDLE, CONFIG_LASER_TIM_PERIOD_US) == 0U){
+    printf("%s,%d,%s:WARN laser timer period(set %luus) failed, keep cube value\n",
+           __FILE__, __LINE__, __func__, (unsigned long)CONFIG_LASER_TIM_PERIOD_US);
+  }
+  //NVIC 按实例反查中断号, 换 TIM 不需要改这里
+  xIrq = sPlcTimIrqN(CONFIG_LASER_TIM);
+  if((int32_t)xIrq >= 0){
+    HAL_NVIC_SetPriority(xIrq, CONFIG_IRQ_PRIO_LASER_TIM, 0);
+    HAL_NVIC_EnableIRQ(xIrq);
+  }
   //设定计时器
   LaserTimer_Mode = 0;
   LaserTimer_TCounter = 0;
@@ -175,7 +190,9 @@ void sPlcLaserInit(void){//激光脉冲功能初始化
   LaserTimer_ReleaseCounter = 0;
   RRES(R_LASER_FALG_EMITING);//激光发射中标志
   RRES(R_LASER_FLAG_EMITOVER);
-  printf("%s,%d,%s:laser timer init......\n",__FILE__, __LINE__, __func__);
+  printf("%s,%d,%s:laser timer init %luus actual %luus......\n",__FILE__, __LINE__, __func__,
+         (unsigned long)CONFIG_LASER_TIM_PERIOD_US,
+         (unsigned long)sPlcTimGetPeriodUs(&CONFIG_LASER_TIM_HANDLE));
 }
 void laserStart(void){//按通道选择打开激光
   if(LD(R_LASER_FALG_EMITING) == false){
