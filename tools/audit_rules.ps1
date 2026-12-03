@@ -191,7 +191,7 @@ $baseline = @(
 $cliSources = @(
   'MCU_Application\sPlcPort\sPlcCli.c',
   'MCU_Application\sPlcPort\sPlcDisk.c',
-  'MCU_Application\sPlcPort\G5_TRI_A1_20260915\sPlcCliPort.c',
+  'MCU_Application\sPlcPort\sPlcCliPort.c',
   'MCU_Application\lib\cli\cmd_fun.c',
   'MCU_Application\lib\cli\FreeRTOS_CLI.c'
 )
