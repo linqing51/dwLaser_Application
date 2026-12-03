@@ -81,6 +81,7 @@ extern "C" {
 #define LASER_MODE_CW 0x01 //连续模式
 #define LASER_MODE_MP 0x02 //多脉冲模式
 #define DEVICE_CFG_FAN_CAL_MAGIC 0xFA5CU //风扇0转速标定有效标志, 未标定时保持 0
+#define DEVICE_CFG_THERM_CAL_MAGIC 0x7EA5U //激光热管理标定有效标志(最低噪音占空比等), 未标定为 0
 // ***************************************************************************
 
 
@@ -115,6 +116,13 @@ typedef struct{
   uint8_t fan0MinRunDuty;//闭环占空比下限(%) = 启动占空比 + 裕量
   uint16_t fan0RpmStart;//fan0MinRunDuty 对应的实测转速(RPM)
   uint16_t fan0RpmMax;//100% 占空比对应的实测转速(RPM)
+  uint16_t thermCalMagic;//激光热管理标定有效标志: 等于 DEVICE_CFG_THERM_CAL_MAGIC 才使用
+  uint8_t thermMinDuty;//标定得到的最低噪音占空比(%, 在该激光功率下仍能稳住管芯温度)
+  uint8_t thermCalTecPct;//标定稳态时的 TEC 制冷强度(%, 0..100)
+  uint16_t thermCalLaserDac;//标定用的激光电流 DAC 代码
+  int16_t thermCalDiodeTempK10;//标定稳态的管芯温度(0.1℃)
+  uint16_t thermCalFlags;//标定位图: bit0=激光模式标定, bit1..15 预留
+  uint16_t thermReserved0;//对齐预留(保持配置区 CRC 覆盖 4 字节整倍数)
 }deviceConfig_t;
 
 typedef struct{

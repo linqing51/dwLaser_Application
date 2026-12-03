@@ -321,6 +321,36 @@ extern "C" {
 #define CONFIG_FAN0_CAL_RPM_START      200U //判"风扇已转"的最小转速(RPM)
 #define CONFIG_FAN0_CAL_DUTY_MARGIN    5U   //闭环占空比下限 = 启动占空比 + 该裕量(%)
 // ***************************************************************************
+//激光热管理风扇控制(therm_cal 标定): 在"最低噪音"占空比下把激光器管芯温度稳在设定值
+//控制律 = 散热器曲线前馈 + 管芯超温助推 + TEC 制冷强度助推 + 慢速降噪修整
+//参数先给预设值; therm_cal laser 成功后, EPROM(deviceConfig.therm*)里的实测值优先
+#define CONFIG_THERM_CTL_ENABLE        1    //1=启用热联动(0=回退原温度曲线+转速闭环)
+#define CONFIG_THERM_MIN_DUTY          20   //未标定时的最低噪音占空比(%)
+#define CONFIG_THERM_MAX_DUTY          100  //风扇占空比上限(%)
+#define CONFIG_THERM_DIODE_TOL_K10     8    //管芯温度高于设定 +0.8K 才开始助推
+#define CONFIG_THERM_DIODE_GAIN          8  //每超 1K 增加的占空比(%), 按 0.1K 折算
+#define CONFIG_THERM_DIODE_ASSIST_MAX  40   //管芯超温助推上限(%)
+#define CONFIG_THERM_TEC_START_PCT     50   //TEC 制冷强度超过该值(%)才开始助推
+#define CONFIG_THERM_TEC_GAIN          60   //TEC 每 1% 强度折算的占空比(%), 100%->(100-50)*60/100=30%
+#define CONFIG_THERM_TEC_ASSIST_MAX    30   //TEC 强度助推上限(%)
+#define CONFIG_THERM_HOLD_K10          4    //管芯温度在设定 ±0.4K 内不修整(死区)
+#define CONFIG_THERM_TRIM_UP           2    //每个修整周期最多 +2%(降温不足)
+#define CONFIG_THERM_TRIM_DOWN         1    //每个修整周期最多 -1%(降噪, 必须比升慢)
+#define CONFIG_THERM_TRIM_PERIOD_MS    2000 //修整周期(ms)
+#define CONFIG_THERM_TRIM_MIN         (-15) //修整量下限(%)
+#define CONFIG_THERM_TRIM_MAX          25   //修整量上限(%)
+#define CONFIG_THERM_TEMP_ALPHA        3    //散热器/管芯温度一阶滤波(0..10, 3=0.3)
+// therm_cal 扫描参数(激光模式全程受 CONFIG_THERM_CAL_LASER_MAX_SEC 硬上限约束)
+#define CONFIG_THERM_CAL_DUTY_START    100  //激光模式起始占空比(%)
+#define CONFIG_THERM_CAL_DUTY_STEP     10   //每档递减(%)
+#define CONFIG_THERM_CAL_DUTY_MIN      30   //扫描到该占空比为止(%), 不再往堵转区降
+#define CONFIG_THERM_CAL_SETTLE_MS     25000//开激光后等待热平衡(ms)
+#define CONFIG_THERM_CAL_DWELL_MS      8000 //每档停留(ms)
+#define CONFIG_THERM_CAL_TEC_LIMIT_PCT 85   //TEC 强度超过该值(%)视为制冷接近饱和, 不再降风扇
+#define CONFIG_THERM_CAL_LASER_MAX_SEC 120  //单次出光硬上限(s), 与 AI_RULES 第 23 章台架 ≤120s 一致
+#define CONFIG_THERM_CAL_LASER_DAC_MAX 1500 //激光电流 DAC 代码硬上限(0..4095)
+#define CONFIG_THERM_LASER_SAFE_MARGIN_K10 10 //管芯距高温极限不足 1.0K 立即关光
+// ***************************************************************************
 //独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
 //是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值(0=默认不启动)
 #define CONFIG_WATCHDOG_DEFAULT_ENABLE 0

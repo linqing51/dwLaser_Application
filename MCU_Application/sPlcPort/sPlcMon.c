@@ -20,6 +20,8 @@
 #include "term.h"
 #include "tempCtrLoop.h"
 #include "tempCtlParam.h"//板级温控参数表(OUT_MAX/设定范围等, 数值在 config/<板>/BoardConfig.h)
+#include "treatmentHmi.h"//写门控 treatmentHmiDebugWriteBlock(治疗/核对/USB 流程中禁止破坏性写)
+#include "dcHmiRes.h"//HMI 页面编号(判断是否处于待机页)
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -612,6 +614,393 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 }
 #endif
 
+#if CONFIG_THERM_CTL_ENABLE
+// ============================================================================
+// therm_cal: 激光热管理标定(找"最低噪音占空比 + 管芯仍能稳住"的工作点)
+//   安全约定(必须保留):
+//     1) 固件任何自动流程都不会开激光; 只有本命令的 "laser ... CONFIRM" 分支会开,
+//        并要求操作者手动输入 CONFIRM, 说明人已在设备旁;
+//     2) 出光时长与电流设定都有编译期硬上限(CONFIG_THERM_CAL_LASER_MAX_SEC /
+//        CONFIG_THERM_CAL_LASER_DAC_MAX), 命令参数只能更小;
+//     3) 出光期间温度环的 laserThermalTick 每 250ms 独立复查: 到时/管芯接近高温极限/
+//        温度故障/联锁断开 -> 立即关光, 不依赖本命令是否还在跑;
+//     4) Ctrl-C/Ctrl-X/Ctrl-Z 立即关光; 扫描结束、出错、放弃先关光再退。
+// ============================================================================
+#define THERM_CAL_MAX_POINTS 8U
+
+typedef struct{
+  uint16_t duty;
+  int16_t  diode;
+  uint16_t tecPct;
+  int16_t  hs;
+}thermCalPoint_t;
+
+static uint16_t prvThermTecPct(void){
+  int16_t out = NVRAM0[EM_TPID0_OUT];
+  uint32_t pct;
+
+  if(out <= 0){
+    return 0U;
+  }
+  pct = (((uint32_t)out * 100U) + (uint32_t)(CONFIG_TEMP_CTL_OUT_MAX / 2)) /
+        (uint32_t)CONFIG_TEMP_CTL_OUT_MAX;
+  return (pct > 100U) ? 100U : (uint16_t)pct;
+}
+
+// 开光页面白名单: 只允许"还没进入治疗流程"的页面(启动/密码/待机 0..12)与
+// 信息/诊断服务页(30..33); 病历列表、核对、READY、方案页(13..29)与各种弹窗一律拒绝,
+// 避免在治疗相关流程里叠加大电流台架出光。
+static uint8_t prvThermPageAllowsLaser(void){
+  int16_t page = NVRAM0[EM_DC_PAGE];
+
+  if((page >= 0) && (page <= (int16_t)GDDC_PAGE_STANDBY_TRI_1940_1470_635)){
+    return 1U;
+  }
+  if((page >= (int16_t)GDDC_PAGE_INFORMATION) && (page <= (int16_t)GDDC_PAGE_DIAGNOSIS_CALI)){
+    return 1U;
+  }
+  return 0U;
+}
+
+// 可中断等待: 250ms 切片轮询 Ctrl-C/X/Z, 返回 1=被中断
+static uint8_t prvThermDelayAbort(uint32_t ms){
+  uint32_t elapsed = 0U;
+
+  while(elapsed < ms){
+    vTaskDelay(pdMS_TO_TICKS(250));
+    elapsed += 250U;
+    if(CliAbortRequested() != 0U){
+      return 1U;
+    }
+  }
+  return 0U;
+}
+
+static void prvThermCalPrintStatus(void){
+  char hs[16];
+  char dc[16];
+  char tg[16];
+
+  prv_fmtTenths(NVRAM0[EM_HT0_TEMP], hs, sizeof(hs));
+  prv_fmtTenths(NVRAM0[EM_LASER_A_DIODE_TEMP], dc, sizeof(dc));
+  prv_fmtTenths(deviceConfig.laserDiodeA_Temp, tg, sizeof(tg));
+  term_printf("therm_cal: hs=%sC diode=%sC target=%sC tec=%u%%\r\n",
+              hs, dc, tg, (unsigned)prvThermTecPct());
+  term_printf("therm_cal: fan duty=%u%% min_noise=%u%% trim_floor=%u%%\r\n",
+              (unsigned)laserThermalGetDuty(), (unsigned)laserThermalMinDuty(),
+              (unsigned)CONFIG_THERM_MIN_DUTY);
+  term_printf("therm_cal: eprom magic=0x%04X %s, minDuty=%u%%, calDac=%u, calTec=%u%%, flags=0x%04X\r\n",
+              (unsigned)deviceConfig.thermCalMagic,
+              (deviceConfig.thermCalMagic == DEVICE_CFG_THERM_CAL_MAGIC) ? "(valid)" : "(not calibrated)",
+              (unsigned)deviceConfig.thermMinDuty,
+              (unsigned)deviceConfig.thermCalLaserDac,
+              (unsigned)deviceConfig.thermCalTecPct,
+              (unsigned)deviceConfig.thermCalFlags);
+  term_printf("therm_cal: laser=%s remain=%lu ms, ctl=%s, page=%d, write=%u\r\n",
+              (laserThermalLaserIsOn() != 0U) ? "ON" : "off",
+              (unsigned long)laserThermalLaserRemainMs(),
+              (laserThermalCalBusy() != 0U) ? "CAL" : "auto",
+              (int)NVRAM0[EM_DC_PAGE], (unsigned)treatmentHmiDebugWriteBlock());
+}
+#endif
+
+#if CONFIG_THERM_CTL_ENABLE
+// 无激光基线: 用两个极端占空比各跑一段, 让人先看清"光不开时"风扇能带走多少热,
+// 以及 TEC 在满载/最低两档的强度差。只观察, 不写 EPROM。
+static void prvThermCalBaseline(void){
+  uint32_t dwellMs = (uint32_t)CONFIG_THERM_CAL_DWELL_MS * 2U;
+  char b0[16];
+  char b1[16];
+  int16_t hsHigh, dHigh;
+  int16_t hsLow, dLow;
+
+  laserThermalCalSetBusy(1U);
+  laserThermalCalSetDuty(100U);
+  term_printf("therm_cal: baseline 100%% duty for %lu ms (laser OFF)\r\n",
+              (unsigned long)dwellMs);
+  if(prvThermDelayAbort(dwellMs) != 0U){
+    term_printf("# aborted\r\n");
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(laserThermalMinDuty());
+    CliAbortClear();
+    return;
+  }
+  hsHigh = NVRAM0[EM_HT0_TEMP];
+  dHigh = NVRAM0[EM_LASER_A_DIODE_TEMP];
+  prv_fmtTenths(hsHigh, b0, sizeof(b0));
+  prv_fmtTenths(dHigh, b1, sizeof(b1));
+  term_printf("therm_cal: duty=100 hs=%s diode=%s tec=%u%%\r\n", b0, b1,
+              (unsigned)prvThermTecPct());
+
+  laserThermalCalSetDuty(laserThermalMinDuty());
+  term_printf("therm_cal: baseline %u%% duty for %lu ms (laser OFF)\r\n",
+              (unsigned)laserThermalMinDuty(), (unsigned long)dwellMs);
+  if(prvThermDelayAbort(dwellMs) != 0U){
+    term_printf("# aborted\r\n");
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(laserThermalMinDuty());
+    CliAbortClear();
+    return;
+  }
+  hsLow = NVRAM0[EM_HT0_TEMP];
+  dLow = NVRAM0[EM_LASER_A_DIODE_TEMP];
+  prv_fmtTenths(hsLow, b0, sizeof(b0));
+  prv_fmtTenths(dLow, b1, sizeof(b1));
+  term_printf("therm_cal: duty=%u hs=%s diode=%s tec=%u%%\r\n",
+              (unsigned)laserThermalMinDuty(), b0, b1, (unsigned)prvThermTecPct());
+  prv_fmtTenths((int16_t)(hsLow - hsHigh), b0, sizeof(b0));
+  prv_fmtTenths((int16_t)(dLow - dHigh), b1, sizeof(b1));
+  term_printf("therm_cal: rise(min-vs-100%%) hs=%sK diode=%sK\r\n", b0, b1);
+  term_printf("therm_cal: baseline done, nothing written to EPROM\r\n");
+
+  laserThermalCalSetBusy(0U);
+  laserThermalCalSetDuty(laserThermalMinDuty());
+  CliAbortClear();
+}
+
+// 激光模式扫描: 唯一会开激光的分支, 调用前必须已通过 CONFIRM 与全部前置检查
+static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
+  thermCalPoint_t pts[THERM_CAL_MAX_POINTS];
+  uint8_t cnt = 0U;
+  uint8_t i;
+  uint8_t aborted = 0U;
+  uint8_t best = 0xFFU;
+  uint8_t rc;
+  uint16_t duty;
+  uint32_t settleMs = 0U;
+  int16_t target = deviceConfig.laserDiodeA_Temp;
+  int16_t limit = (int16_t)(target + (int16_t)CONFIG_THERM_DIODE_TOL_K10);
+  char d0[16];
+  char h0[16];
+
+  laserThermalCalSetBusy(1U);
+  laserThermalCalSetDuty((uint16_t)CONFIG_THERM_CAL_DUTY_START);
+  rc = laserThermalLaserOn(dacCode, holdMs);
+  if(rc != 0U){
+    term_printf("therm_cal: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=fault)\r\n",
+                (unsigned)rc);
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(laserThermalMinDuty());
+    return;
+  }
+  term_printf("therm_cal: laser ON dac=%u, settle %lu ms at %u%% duty\r\n",
+              (unsigned)dacCode, (unsigned long)CONFIG_THERM_CAL_SETTLE_MS,
+              (unsigned)CONFIG_THERM_CAL_DUTY_START);
+
+  while((settleMs < (uint32_t)CONFIG_THERM_CAL_SETTLE_MS) && (aborted == 0U)){
+    if((prvThermDelayAbort(1000U) != 0U) || (laserThermalLaserIsOn() == 0U)){
+      aborted = 1U;
+      break;
+    }
+    settleMs += 1000U;
+  }
+
+  term_printf("# duty,diode,tec_pct,hs,remain_ms\r\n");
+  duty = (uint16_t)CONFIG_THERM_CAL_DUTY_START;
+  while((aborted == 0U) && (laserThermalLaserIsOn() != 0U) &&
+        (duty >= (uint16_t)CONFIG_THERM_CAL_DUTY_MIN) && (cnt < THERM_CAL_MAX_POINTS)){
+    if(laserThermalLaserRemainMs() < (uint32_t)(CONFIG_THERM_CAL_DWELL_MS + 4000U)){
+      term_printf("therm_cal: time budget reached at duty=%u%%\r\n", (unsigned)duty);
+      break;
+    }
+    laserThermalCalSetDuty(duty);
+    if((prvThermDelayAbort((uint32_t)CONFIG_THERM_CAL_DWELL_MS) != 0U) ||
+       (laserThermalLaserIsOn() == 0U)){
+      aborted = 1U;
+      break;
+    }
+    pts[cnt].duty = duty;
+    pts[cnt].diode = NVRAM0[EM_LASER_A_DIODE_TEMP];
+    pts[cnt].tecPct = prvThermTecPct();
+    pts[cnt].hs = NVRAM0[EM_HT0_TEMP];
+    term_printf("%u,%d,%u,%d,%lu\r\n", (unsigned)pts[cnt].duty, (int)pts[cnt].diode,
+                (unsigned)pts[cnt].tecPct, (int)pts[cnt].hs,
+                (unsigned long)laserThermalLaserRemainMs());
+    cnt++;
+    if(duty < ((uint16_t)CONFIG_THERM_CAL_DUTY_MIN + (uint16_t)CONFIG_THERM_CAL_DUTY_STEP)){
+      break;
+    }
+    duty = (uint16_t)(duty - (uint16_t)CONFIG_THERM_CAL_DUTY_STEP);
+  }
+
+  // 先关光再判读: 判据看的是"该档稳态时"的管芯温度与 TEC 强度
+  laserThermalLaserOff();
+
+  if((cnt > 0U) && (aborted == 0U)){
+    // 降序记录, 从最小占空比往上找第一个满足(管芯<=设定+容差 且 TEC<=饱和门限)的档
+    for(i = cnt; i > 0U; i--){
+      uint8_t idx = (uint8_t)(i - 1U);
+      if((pts[idx].diode <= limit) &&
+         (pts[idx].tecPct <= (uint16_t)CONFIG_THERM_CAL_TEC_LIMIT_PCT)){
+        best = idx;
+        break;
+      }
+    }
+  }
+  if(best != 0xFFU){
+    prv_fmtTenths(pts[best].diode, d0, sizeof(d0));
+    prv_fmtTenths(pts[best].hs, h0, sizeof(h0));
+    term_printf("therm_cal: best duty=%u%% diode=%sC hs=%sC tec=%u%%\r\n",
+                (unsigned)pts[best].duty, d0, h0, (unsigned)pts[best].tecPct);
+    if(treatmentHmiDebugWriteBlock() != 0U){
+      // 扫描过程中若 HMI 进了治疗/核对/USB 流程, 放弃落盘(数据仍打印在上面, 可人工录入)
+      term_printf("therm_cal: HMI busy now, EPROM NOT written\r\n");
+    }
+    else{
+      deviceConfig.thermCalMagic = (uint16_t)DEVICE_CFG_THERM_CAL_MAGIC;
+      deviceConfig.thermMinDuty = (uint8_t)pts[best].duty;
+      deviceConfig.thermCalTecPct = (uint8_t)pts[best].tecPct;
+      deviceConfig.thermCalLaserDac = dacCode;
+      deviceConfig.thermCalDiodeTempK10 = pts[best].diode;
+      deviceConfig.thermCalFlags = 0x0001U;//bit0=激光模式标定
+      saveDeviceConfig();
+      term_printf("therm_cal: saved to EPROM, magic=0x%04X\r\n",
+                  (unsigned)deviceConfig.thermCalMagic);
+    }
+  }
+  else{
+    term_printf("therm_cal: no point met diode<=%d.%dC && tec<=%u%%, EPROM unchanged\r\n",
+                (int)(limit / 10), (int)(limit % 10), (unsigned)CONFIG_THERM_CAL_TEC_LIMIT_PCT);
+    if(aborted != 0U){
+      term_printf("# aborted: laser off, EPROM unchanged\r\n");
+    }
+  }
+
+  laserThermalCalSetBusy(0U);
+  laserThermalCalSetDuty(laserThermalMinDuty());
+  CliAbortClear();
+  term_printf("therm_cal: done, laser off, fan back to auto at %u%%\r\n",
+              (unsigned)laserThermalMinDuty());
+}
+#endif
+
+#if CONFIG_THERM_CTL_ENABLE
+// therm_cal [run confirm | laser <dac> <sec 10..120> CONFIRM | clear confirm | abort]
+static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString){
+  const char *pcSub = NULL;
+  const char *p1 = NULL;
+  const char *p2 = NULL;
+  const char *pCf = NULL;
+  BaseType_t len = 0;
+  long v1, v2;
+
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+
+  pcSub = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if((pcSub == NULL) || (len == 0)){
+    prvThermCalPrintStatus();
+    term_printf("therm_cal run confirm   : no-laser baseline (100%% vs min duty)\r\n");
+    term_printf("therm_cal laser <dac 0..%d> <sec 10..%d> CONFIRM : scan with laser ON (manual, needs operator)\r\n",
+                CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
+    term_printf("therm_cal clear confirm : drop calibration, back to preset\r\n");
+    term_printf("therm_cal abort         : laser off now (no confirm)\r\n");
+    return pdFALSE;
+  }
+
+  if((len == 3) && (strncmp(pcSub, "run", 3) == 0)){
+    pCf = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    if((pCf == NULL) || (len != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
+      term_printf("therm_cal run confirm\r\n");
+      return pdFALSE;
+    }
+    prvThermCalBaseline();
+    return pdFALSE;
+  }
+
+  if((len == 5) && (strncmp(pcSub, "abort", 5) == 0)){
+    laserThermalLaserOff();
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(100U);
+    term_printf("therm_cal: aborted, laser off, fan 100%% until loop takes over\r\n");
+    CliAbortClear();
+    return pdFALSE;
+  }
+
+  if((len == 5) && (strncmp(pcSub, "clear", 5) == 0)){
+    pCf = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    if((pCf == NULL) || (len != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
+      term_printf("therm_cal clear confirm\r\n");
+      return pdFALSE;
+    }
+    if(treatmentHmiDebugWriteBlock() != 0U){
+      term_printf("therm_cal: refused, HMI busy (treatment/verify/USB)\r\n");
+      return pdFALSE;
+    }
+    deviceConfig.thermCalMagic = 0U;
+    deviceConfig.thermMinDuty = (uint8_t)CONFIG_THERM_MIN_DUTY;
+    deviceConfig.thermCalTecPct = 0U;
+    deviceConfig.thermCalLaserDac = 0U;
+    deviceConfig.thermCalDiodeTempK10 = 0;
+    deviceConfig.thermCalFlags = 0U;
+    saveDeviceConfig();
+    term_printf("therm_cal: cleared, preset min duty=%u%%\r\n",
+                (unsigned)CONFIG_THERM_MIN_DUTY);
+    return pdFALSE;
+  }
+
+  if((len == 5) && (strncmp(pcSub, "laser", 5) == 0)){
+    p1  = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    p2  = FreeRTOS_CLIGetParameter(pcCommandString, 3, &len);
+    pCf = FreeRTOS_CLIGetParameter(pcCommandString, 4, &len);
+    if((p1 == NULL) || (p2 == NULL) || (pCf == NULL) ||
+       (len != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
+      term_printf("therm_cal laser <dac 0..%d> <sec 10..%d> CONFIRM\r\n",
+                  CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
+      return pdFALSE;
+    }
+    v1 = strtol(p1, NULL, 10);
+    v2 = strtol(p2, NULL, 10);
+    if((v1 < 0L) || (v1 > (long)CONFIG_THERM_CAL_LASER_DAC_MAX)){
+      term_printf("therm_cal: dac 0..%d\r\n", CONFIG_THERM_CAL_LASER_DAC_MAX);
+      return pdFALSE;
+    }
+    if((v2 < 10L) || (v2 > (long)CONFIG_THERM_CAL_LASER_MAX_SEC)){
+      term_printf("therm_cal: sec 10..%d\r\n", CONFIG_THERM_CAL_LASER_MAX_SEC);
+      return pdFALSE;
+    }
+    // 开光前置检查: 不在治疗/核对/USB 流程、待在待机页、联锁完好、无温度故障、治疗出光未在跑
+    if(treatmentHmiDebugWriteBlock() != 0U){
+      term_printf("therm_cal: refused, HMI busy (treatment/verify/USB)\r\n");
+      return pdFALSE;
+    }
+    if(prvThermPageAllowsLaser() == 0U){
+      term_printf("therm_cal: refused, page %d is in treatment flow (need 0..12 or 30..33)\r\n",
+                  (int)NVRAM0[EM_DC_PAGE]);
+      return pdFALSE;
+    }
+    if(LD(R_INTERLOCK)){
+      term_printf("therm_cal: refused, interlock open\r\n");
+      return pdFALSE;
+    }
+    if(LD(R_TEMP_FAULT)){
+      term_printf("therm_cal: refused, temp fault active\r\n");
+      return pdFALSE;
+    }
+    if(sPlcLaserIsEmitting() != 0U){
+      term_printf("therm_cal: refused, treatment laser is running\r\n");
+      return pdFALSE;
+    }
+    term_printf("therm_cal: LASER TEST dac=%ld sec=%ld -> keep hands clear, Ctrl-C aborts\r\n", v1, v2);
+    prvThermCalLaser((uint16_t)v1, (uint32_t)(v2 * 1000L));
+    return pdFALSE;
+  }
+
+  term_printf("therm_cal: unknown subcommand (run|laser|clear|abort)\r\n");
+  return pdFALSE;
+}
+#else
+static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString){
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+  term_printf("therm_cal: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
+  return pdFALSE;
+}
+#endif
+
 // 命令表: 由 CliPortRegisterBoardCommands 统一注册
 static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
@@ -635,6 +1024,19 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     " Fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n"
     " OUT_MAX comes from the board table (CONFIG_TEMP_CTL_OUT_MAX)\r\n",
     prvTecCommand,
+    -1
+  },
+  {
+    "therm_cal",
+    "\r\ntherm_cal [run confirm | laser <dac> <sec> CONFIRM | clear confirm | abort]:\r\n"
+    " Laser thermal management calibration: find the lowest-noise FAN0 duty that still\r\n"
+    " holds the diode at the set temperature (+TEC assist headroom).\r\n"
+    " +NO auto laser: 'laser' is the only branch that turns the laser ON, it needs a\r\n"
+    "  human-entered CONFIRM, standby page, closed interlock and no temp fault.\r\n"
+    "  Hard limits: dac <= CONFIG_THERM_CAL_LASER_DAC_MAX, sec <= CONFIG_THERM_CAL_LASER_MAX_SEC,\r\n"
+    "  firmware force-off on timeout / diode near high limit / fault / interlock; Ctrl-C aborts.\r\n"
+    " 'run confirm' does a no-laser baseline and writes nothing. 'abort' kills laser at once.\r\n",
+    prvThermCalCommand,
     -1
   }
 };

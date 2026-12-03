@@ -53,6 +53,30 @@ extern FanController AutoFan0;//FAN0 控制器(供测速/闭环诊断读取)
 extern void fanCalApply(void);//用 EPROM 里的 fan_cal 标定值重配 FAN0 闭环映射(未标定回退宏)
 #endif
 
+#if CONFIG_THERM_CTL_ENABLE
+// ============================================================================
+// 激光热管理(最低噪音 + 管芯恒温): 实现见 tempCtrLoop.c
+//   输入: 散热器 HT0、管芯 A、目标温度、TEC 制冷强度(EM_TPID0_OUT)
+//   输出: FAN0 占空比(EM_FAN0_SET_SPEED)
+// ============================================================================
+extern void laserThermalInit(void);//上电初始化: 关激光(DAC/引脚), 占空比起步于标定下限
+extern void laserThermalTick(void);//250ms 节拍: 出光安全复查 + 控制律, 写 FAN0 占空比
+extern uint16_t laserThermalGetDuty(void);//当前热管理给出的 FAN0 占空比(%)
+extern uint16_t laserThermalMinDuty(void);//当前最低噪音占空比(%): EPROM 标定值与原 fan_cal 下限取大
+
+// 台架出光控制(只允许 therm_cal 命令调用, 固件任何自动流程都不得调用):
+// 返回 0=已开光, 1=已在出光, 2=时长非法, 3=DAC 超上限, 4=治疗流程正在出光, 5=故障/联锁
+extern uint8_t laserThermalLaserOn(uint16_t dacCode, uint32_t holdMs);
+extern void laserThermalLaserOff(void);
+extern uint8_t laserThermalLaserIsOn(void);
+extern uint32_t laserThermalLaserRemainMs(void);
+
+// 标定期间由 CLI 独占 FAN0(复用 fan_cal 的 busy 标志), 控制律暂停写占空比
+extern void laserThermalCalSetBusy(uint8_t busy);
+extern uint8_t laserThermalCalBusy(void);
+extern void laserThermalCalSetDuty(uint16_t duty);
+#endif
+
 #if CONFIG_USING_NN_PID == 1
 // 温控 NN-PID 实例: 供 CLI(mon/pid)在线读取权值、在线改目标与学习率
 extern NNPid_t NNPid_A;

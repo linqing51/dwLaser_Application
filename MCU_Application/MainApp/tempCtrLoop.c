@@ -30,7 +30,7 @@ int16_t LaserTecOutCounter0;//仅软件 PWM 路径使用(旧板)
 #endif
 volatile int16_t s_tempTargetOverride = TEMP_TARGET_OVERRIDE_NONE;//CLI 调参覆盖设定值(默认不覆盖)
 volatile int16_t s_tecOutOverride = TEC_OUT_OVERRIDE_NONE;//CLI 台架测试: 固定 TEC 电流设定(默认不覆盖)
-#if CONFIG_FAN_CLOSED_LOOP
+#if CONFIG_FAN_CLOSED_LOOP && !CONFIG_THERM_CTL_ENABLE
 static uint32_t s_fanTachLastPulseTick = 0;//最近一次收到风扇 FG 脉冲的时刻
 #endif
 #if CONFIG_FAN_CLOSED_LOOP
@@ -58,9 +58,312 @@ void fanCalApply(void){
 }
 #endif
 // ***************************************************************************
+#if CONFIG_THERM_CTL_ENABLE
+// ============================================================================
+// 激光热管理(最低噪音 + 管芯恒温), therm_cal 标定
+//   与"仅散热器曲线 + 转速 PI"的差别:
+//     1) 散热器曲线 fan_curve_0 只作前馈底座;
+//     2) 管芯温度高于设定 +CONFIG_THERM_DIODE_TOL_K10 时, 按每 K 增益加占空比;
+//     3) TEC 制冷强度高于 CONFIG_THERM_TEC_START_PCT 时按比例加占空比
+//        (TEC 越吃力说明热负荷越大, 风扇必须先加, 否则 TEC 饱和后管芯温度必飘);
+//     4) 慢速修整: 管芯持续低于设定就每 2s 降 1%, 持续高于就每 2s 加 2%,
+//        在"刚好稳住"的最小占空比附近收敛 = 最低噪音;
+//   出光安全: therm_cal 打开的激光由本模块独立复查(超时/管芯接近高温极限/故障/联锁)
+//             立即关断, 不依赖 CLI 是否还在跑; 固件任何自动流程都不会调用开光。
+// ============================================================================
+static uint16_t s_thermDuty = 0U;//当前输出占空比(%)
+static int16_t  s_thermTrim = 0;//慢速降噪修整量(%)
+static float32_t s_thermHsFilt = 0.0f;//散热器温度滤波(℃)
+static float32_t s_thermDiodeFilt = 0.0f;//管芯温度滤波(℃)
+static uint8_t  s_thermFiltInit = 0U;
+static uint32_t s_thermTrimTick = 0U;
+static uint8_t  s_thermCalBusy = 0U;//1=therm_cal 独占 FAN0
+static uint8_t  s_thermLaserOn = 0U;//1=台架出光中(只允许 therm_cal 置位)
+static uint32_t s_thermLaserDeadline = 0U;
+static uint16_t s_thermLaserDac = 0U;
+
+static uint16_t prvThermCurveDuty(float32_t hs){//散热器曲线前馈(与 FanController 同一张 fan_curve_0)
+  uint16_t i;
+  float32_t span;
+  float32_t ratio;
+
+  if((uint16_t)CONFIG_FAN_CURVE_POINTS < 2U){
+    return (uint16_t)CONFIG_THERM_MIN_DUTY;
+  }
+  if(hs <= fan_curve_0[0].temperature){
+    return (uint16_t)fan_curve_0[0].speed;
+  }
+  if(hs >= fan_curve_0[(uint16_t)CONFIG_FAN_CURVE_POINTS - 1U].temperature){
+    return (uint16_t)fan_curve_0[(uint16_t)CONFIG_FAN_CURVE_POINTS - 1U].speed;
+  }
+  for(i = 0U; (uint16_t)(i + 1U) < (uint16_t)CONFIG_FAN_CURVE_POINTS; i++){
+    if((hs >= fan_curve_0[i].temperature) && (hs <= fan_curve_0[i + 1U].temperature)){
+      span = fan_curve_0[i + 1U].temperature - fan_curve_0[i].temperature;
+      if(span <= 0.0f){
+        return (uint16_t)fan_curve_0[i].speed;
+      }
+      ratio = (hs - fan_curve_0[i].temperature) / span;
+      return (uint16_t)((float32_t)fan_curve_0[i].speed +
+                        ratio * ((float32_t)fan_curve_0[i + 1U].speed -
+                                 (float32_t)fan_curve_0[i].speed));
+    }
+  }
+  return (uint16_t)CONFIG_THERM_MIN_DUTY;
+}
+
+uint16_t laserThermalMinDuty(void){//最低噪音占空比: EPROM 标定值与 fan_cal 下限取大
+  uint16_t floorDuty = (uint16_t)CONFIG_THERM_MIN_DUTY;
+
+  if((deviceConfig.thermCalMagic == DEVICE_CFG_THERM_CAL_MAGIC) &&
+     (deviceConfig.thermMinDuty > 0U) && (deviceConfig.thermMinDuty <= 100U)){
+    floorDuty = (uint16_t)deviceConfig.thermMinDuty;
+  }
+  if((uint16_t)AutoFan0.min_speed > floorDuty){
+    floorDuty = (uint16_t)AutoFan0.min_speed;
+  }
+  if(floorDuty > (uint16_t)CONFIG_THERM_MAX_DUTY){
+    floorDuty = (uint16_t)CONFIG_THERM_MAX_DUTY;
+  }
+  if(floorDuty > 100U){
+    floorDuty = 100U;
+  }
+  return floorDuty;
+}
+
+void laserThermalInit(void){
+  s_thermDuty = laserThermalMinDuty();
+  s_thermTrim = 0;
+  s_thermHsFilt = 0.0f;
+  s_thermDiodeFilt = 0.0f;
+  s_thermFiltInit = 0U;
+  s_thermTrimTick = HAL_GetTick();
+  s_thermCalBusy = 0U;
+  laserThermalLaserOff();//安全优先: 上电不保留任何台架出光状态
+  NVRAM0[EM_FAN0_SET_SPEED] = (int16_t)s_thermDuty;
+  printf("%s,%d,%s:therm min duty=%u%% (magic=%s)\n", __FILE__, __LINE__, __func__,
+         (unsigned)s_thermDuty,
+         (deviceConfig.thermCalMagic == DEVICE_CFG_THERM_CAL_MAGIC) ? "calibrated" : "preset");
+}
+
+uint8_t laserThermalLaserOn(uint16_t dacCode, uint32_t holdMs){
+  if(s_thermLaserOn != 0U){
+    return 1U;//已在出光
+  }
+  if((holdMs == 0U) || (holdMs > ((uint32_t)CONFIG_THERM_CAL_LASER_MAX_SEC * 1000U))){
+    return 2U;//时长非法/超硬上限
+  }
+  if(dacCode > (uint16_t)CONFIG_THERM_CAL_LASER_DAC_MAX){
+    return 3U;//电流设定超硬上限
+  }
+  if(sPlcLaserIsEmitting() != 0U){
+    return 4U;//治疗出光流程在跑, 禁止台架叠加
+  }
+  if(LD(R_TEMP_FAULT) || LD(R_INTERLOCK)){
+    return 5U;//温度故障/安全联锁已断
+  }
+  if(NVRAM0[EM_LASER_A_DIODE_TEMP] >=
+     (int16_t)(CONFIG_LASER_A_DIODE_TEMP_HIGH - CONFIG_THERM_LASER_SAFE_MARGIN_K10)){
+    return 5U;//管芯已接近高温极限
+  }
+  NVRAM0[SPREG_DAC_0] = (int16_t)(dacCode & 0x0FFFU);
+  UPDAC0();
+  SET_LASER_CH0_ON;
+  s_thermLaserDac = (uint16_t)(dacCode & 0x0FFFU);
+  s_thermLaserDeadline = HAL_GetTick() + holdMs;
+  s_thermLaserOn = 1U;
+  printf("%s,%d,%s:therm cal laser ON dac=%u hold=%lu ms\n", __FILE__, __LINE__, __func__,
+         (unsigned)s_thermLaserDac, (unsigned long)holdMs);
+  return 0U;
+}
+
+void laserThermalLaserOff(void){
+  uint8_t wasOn = s_thermLaserOn;
+
+  SET_LASER_CH0_OFF;
+  SET_LASER_CH1_OFF;
+  NVRAM0[SPREG_DAC_0] = 0;
+  UPDAC0();
+  s_thermLaserOn = 0U;
+  s_thermLaserDeadline = 0U;
+  s_thermLaserDac = 0U;
+  if(wasOn != 0U){
+    printf("%s,%d,%s:therm cal laser OFF\n", __FILE__, __LINE__, __func__);
+  }
+}
+
+uint8_t laserThermalLaserIsOn(void){
+  return s_thermLaserOn;
+}
+
+uint32_t laserThermalLaserRemainMs(void){
+  int32_t left;
+
+  if(s_thermLaserOn == 0U){
+    return 0U;
+  }
+  left = (int32_t)(s_thermLaserDeadline - HAL_GetTick());
+  return (left > 0) ? (uint32_t)left : 0U;
+}
+
+static void prvThermLaserSafety(void){//出光安全复查(250ms, 与 CLI 解耦)
+  if(s_thermLaserOn == 0U){
+    return;
+  }
+  if((int32_t)(HAL_GetTick() - s_thermLaserDeadline) >= 0){
+    laserThermalLaserOff();
+    printf("%s,%d,%s:therm cal laser auto-off (time up)\n", __FILE__, __LINE__, __func__);
+    return;
+  }
+  if(LD(R_TEMP_FAULT) || LD(R_INTERLOCK)){
+    laserThermalLaserOff();
+    printf("%s,%d,%s:therm cal laser auto-off (fault/interlock)\n", __FILE__, __LINE__, __func__);
+    return;
+  }
+  if(NVRAM0[EM_LASER_A_DIODE_TEMP] >=
+     (int16_t)(CONFIG_LASER_A_DIODE_TEMP_HIGH - CONFIG_THERM_LASER_SAFE_MARGIN_K10)){
+    laserThermalLaserOff();
+    printf("%s,%d,%s:therm cal laser auto-off (diode near high limit)\n",
+           __FILE__, __LINE__, __func__);
+  }
+}
+
+void laserThermalCalSetBusy(uint8_t busy){
+  s_thermCalBusy = (busy != 0U) ? 1U : 0U;
+  sPlcFanCalBusySet(s_thermCalBusy);//温控环的 setFanSpeed 同步忽略 FAN0 写入
+}
+
+uint8_t laserThermalCalBusy(void){
+  return s_thermCalBusy;
+}
+
+void laserThermalCalSetDuty(uint16_t duty){
+  if(duty > 100U){
+    duty = 100U;
+  }
+  sPlcFanCalSetDuty((uint32_t)duty);
+  s_thermDuty = duty;
+  NVRAM0[EM_FAN0_SET_SPEED] = (int16_t)duty;
+}
+
+uint16_t laserThermalGetDuty(void){
+  return s_thermDuty;
+}
+
+void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
+  uint16_t floorDuty;
+  uint16_t baseDuty;
+  uint16_t assistDiode = 0U;
+  uint16_t assistTec = 0U;
+  uint16_t demand;
+  uint16_t duty;
+  uint16_t tecOut;
+  uint16_t tecPct;
+  int16_t  err010;
+  int32_t  wantDuty;
+  float32_t alpha;
+
+  prvThermLaserSafety();
+  if(s_thermCalBusy != 0U){
+    return;//标定期间由 CLI 独占 FAN0
+  }
+  if(LD(R_TEMP_FAULT)){
+    s_thermDuty = 100U;
+    NVRAM0[EM_FAN0_SET_SPEED] = 100;
+    return;
+  }
+
+  alpha = (float32_t)CONFIG_THERM_TEMP_ALPHA / 10.0f;
+  if(s_thermFiltInit == 0U){
+    s_thermHsFilt = (float32_t)NVRAM0[EM_HT0_TEMP] / 10.0f;
+    s_thermDiodeFilt = (float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0f;
+    s_thermFiltInit = 1U;
+  }
+  else{
+    s_thermHsFilt = s_thermHsFilt * (1.0f - alpha) +
+                    ((float32_t)NVRAM0[EM_HT0_TEMP] / 10.0f) * alpha;
+    s_thermDiodeFilt = s_thermDiodeFilt * (1.0f - alpha) +
+                       ((float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0f) * alpha;
+  }
+
+  floorDuty = laserThermalMinDuty();
+  baseDuty = prvThermCurveDuty(s_thermHsFilt);
+
+  // 管芯超温助推: 误差按 0.1K 计, 增益按每 K 的占空比
+  err010 = (int16_t)(NVRAM0[EM_LASER_A_DIODE_TEMP] - deviceConfig.laserDiodeA_Temp);
+  if(err010 > (int16_t)CONFIG_THERM_DIODE_TOL_K10){
+    assistDiode = (uint16_t)(((int32_t)(err010 - (int16_t)CONFIG_THERM_DIODE_TOL_K10) *
+                              (int32_t)CONFIG_THERM_DIODE_GAIN) / 10);
+    if(assistDiode > (uint16_t)CONFIG_THERM_DIODE_ASSIST_MAX){
+      assistDiode = (uint16_t)CONFIG_THERM_DIODE_ASSIST_MAX;
+    }
+  }
+
+  // TEC 制冷强度助推: 强度越高说明热负荷越大
+  tecOut = (uint16_t)NVRAM0[EM_TPID0_OUT];
+  if(tecOut > (uint16_t)CONFIG_TEMP_CTL_OUT_MAX){
+    tecOut = (uint16_t)CONFIG_TEMP_CTL_OUT_MAX;
+  }
+  tecPct = (uint16_t)(((uint32_t)tecOut * 100U + (uint32_t)(CONFIG_TEMP_CTL_OUT_MAX / 2)) /
+                      (uint32_t)CONFIG_TEMP_CTL_OUT_MAX);
+  if(tecPct > (uint16_t)CONFIG_THERM_TEC_START_PCT){
+    assistTec = (uint16_t)(((tecPct - (uint16_t)CONFIG_THERM_TEC_START_PCT) *
+                            (uint16_t)CONFIG_THERM_TEC_GAIN) / 100U);
+    if(assistTec > (uint16_t)CONFIG_THERM_TEC_ASSIST_MAX){
+      assistTec = (uint16_t)CONFIG_THERM_TEC_ASSIST_MAX;
+    }
+  }
+
+  demand = (uint16_t)(baseDuty + assistDiode + assistTec);
+  if(demand < floorDuty){
+    demand = floorDuty;
+  }
+  if(demand > (uint16_t)CONFIG_THERM_MAX_DUTY){
+    demand = (uint16_t)CONFIG_THERM_MAX_DUTY;
+  }
+
+  // 慢速降噪修整: 只在死区外动, 降比升慢, 避免风扇来回摆
+  if((HAL_GetTick() - s_thermTrimTick) >= (uint32_t)CONFIG_THERM_TRIM_PERIOD_MS){
+    s_thermTrimTick = HAL_GetTick();
+    if(err010 > (int16_t)CONFIG_THERM_HOLD_K10){
+      s_thermTrim += (int16_t)CONFIG_THERM_TRIM_UP;
+    }
+    else if(err010 < -(int16_t)CONFIG_THERM_HOLD_K10){
+      s_thermTrim -= (int16_t)CONFIG_THERM_TRIM_DOWN;
+    }
+    if(s_thermTrim > (int16_t)CONFIG_THERM_TRIM_MAX){
+      s_thermTrim = (int16_t)CONFIG_THERM_TRIM_MAX;
+    }
+    if(s_thermTrim < (int16_t)CONFIG_THERM_TRIM_MIN){
+      s_thermTrim = (int16_t)CONFIG_THERM_TRIM_MIN;
+    }
+  }
+
+  wantDuty = (int32_t)demand + (int32_t)s_thermTrim;
+  // 单拍限步: 升 5%/拍、降 5%/拍, 防止助推项跳变直接拉爆噪音
+  if(wantDuty > ((int32_t)s_thermDuty + 5)){
+    wantDuty = (int32_t)s_thermDuty + 5;
+  }
+  if(wantDuty < ((int32_t)s_thermDuty - 5)){
+    wantDuty = (int32_t)s_thermDuty - 5;
+  }
+  if(wantDuty < (int32_t)floorDuty){
+    wantDuty = (int32_t)floorDuty;
+  }
+  if(wantDuty > (int32_t)CONFIG_THERM_MAX_DUTY){
+    wantDuty = (int32_t)CONFIG_THERM_MAX_DUTY;
+  }
+  if(wantDuty < 0){
+    wantDuty = 0;
+  }
+  duty = (uint16_t)wantDuty;
+  s_thermDuty = duty;
+  NVRAM0[EM_FAN0_SET_SPEED] = (int16_t)duty;
+}
+#endif
+// ***************************************************************************
 void tempControlInit(void){
   fanTachInit();
-#if CONFIG_FAN_CLOSED_LOOP
+#if CONFIG_FAN_CLOSED_LOOP && !CONFIG_THERM_CTL_ENABLE
   s_fanTachLastPulseTick = HAL_GetTick();
 #endif
 #if (CONFIG_USING_CLASSIC_PID == 1)
@@ -106,6 +409,9 @@ void tempControlInit(void){
   //标定值取自 EPROM(fan_cal run 写入); 未标定时内部回退 CONFIG_FAN0_RPM_MIN/MAX。
   fanCalApply();
 #endif
+#if CONFIG_THERM_CTL_ENABLE
+  laserThermalInit();//激光热管理: 起步于最低噪音占空比, 并确保台架出光处于关断
+#endif
 }
 
 #if (CONFIG_TEMP_CTL_PREDICT_S10 > 0)
@@ -140,6 +446,11 @@ void tempControlLoop(void){//温度风扇控制循环
 #endif
     fanTachSample();
     NVRAM0[EM_FAN0_GET_SPEED] = (int16_t)getFanRpm(FAN_CH0);//同步诊断页实际转速
+#if CONFIG_THERM_CTL_ENABLE
+    //激光热管理接管 FAN0 占空比: 先做出光安全复查, 再按"散热器前馈+管芯助推+TEC 助推+降噪修整"
+    //算出占空比写入 EM_FAN0_SET_SPEED(R_TEMP_FAULT 分支在此直接给 100%)
+    laserThermalTick();
+#endif
     if(LD(R_TEMP_FAULT)){//温度异常无条件打开风扇
         NVRAM0[EM_FAN0_SET_SPEED] = 100;
     }
@@ -153,6 +464,9 @@ void tempControlLoop(void){//温度风扇控制循环
       AutoFan6.current_temp = ((float32_t)NVRAM0[EM_HWATER_TEMP] / 10.0F);//关联温度->热水温度
       AutoFan7.current_temp = ((float32_t)NVRAM0[EM_HDC1080_TEMP] / 10.0F);//关联温度->板载传感器温度
 
+#if CONFIG_THERM_CTL_ENABLE
+      //FAN0 占空比已由 laserThermalTick() 决定, 此处不跑散热器曲线与转速闭环
+#else
 #if CONFIG_FAN_CLOSED_LOOP
       uint16_t fanRpm0 = (uint16_t)NVRAM0[EM_FAN0_GET_SPEED];
       uint8_t fanTachValid = 1;
@@ -168,6 +482,7 @@ void tempControlLoop(void){//温度风扇控制循环
 #else
       FanController_Run(&AutoFan0);// 更新风扇控制
 #endif
+#endif
       FanController_Run(&AutoFan1);// 更新风扇控制
       FanController_Run(&AutoFan2);// 更新风扇控制
       FanController_Run(&AutoFan3);// 更新风扇控制
@@ -176,7 +491,9 @@ void tempControlLoop(void){//温度风扇控制循环
       FanController_Run(&AutoFan6);// 更新风扇控制
       FanController_Run(&AutoFan7);// 更新风扇控制
 
+#if !CONFIG_THERM_CTL_ENABLE
       NVRAM0[EM_FAN0_SET_SPEED] = AutoFan0.current_speed;
+#endif
       NVRAM0[EM_FAN1_SET_SPEED] = AutoFan1.current_speed;
       NVRAM0[EM_FAN2_SET_SPEED] = AutoFan2.current_speed;
       NVRAM0[EM_FAN3_SET_SPEED] = AutoFan3.current_speed;

@@ -26,6 +26,7 @@
 | `hmi_baud` | `[<rate>\|default] confirm` | 只读 / **写** | 查看或运行期修改 HMI 串口（USART1）波特率并落盘 NVRAM |
 | `watchdog` | `[status\|on\|off] [confirm]` | 只读 / **写** | 查看独立看门狗（IWDG）状态；`on/off` 写 DM 使能开关并落盘 |
 | `delay_test` | `[<us> <loops>]` | 只读 | 用 DWT CYCCNT 实测 `softDelayUs/softDelayMs` 的 nominal/measured/相对误差；带参跑自定义组合，另给 `tick=`（HAL 毫秒交叉验证）与 `req=`（请求周期数） |
+| `therm_cal` | 见第 8 节 | 只读 / **开激光写** | 激光热管理标定：`run confirm` 无激光基线、`laser <dac> <sec> CONFIRM` 人工开光扫描（唯一开光入口，硬上限 120s）、`clear confirm` 清标定、`abort` 立即关光 |
 
 所有写类命令都要求末位参数严格等于 `confirm`（不接受前缀缩写），缺少该令牌时只提示用法、不执行任何写入。
 
@@ -212,6 +213,14 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
   - **0% 档必须用 CCR=0 且保持通道开启**（`SET_FAN0_TIM_PWM(0)` + `SET_FAN0_ON`）。实测 `HAL_TIM_PWM_Stop` 后引脚回无效电平，4 线风扇 PWM 输入被拉高 → 风扇满速（0% 档读到 4110 RPM），既测不出停转也不满足“0% = 停”。上板实测曲线（G5 样机）：0%→0、10%→1325、20%→1475、30%→1925、40%→2325、50%→2700、60%→3075、70%→3375、80%→3725、90%→4025、100%→4125，两次复跑一致（CRC 相同）。
   - `fan_cal clear confirm`：清标定标志并落盘，闭环回退编译期宏。
   - 两条写模式都要求 `confirm` 并过 `treatmentHmiDebugWriteBlock()` 门控。`deviceConfig_t` 增字段会改变配置区 CRC 口径，按“升级后全片 EPROM 清除、不做 CRC 向后兼容”的政策处理（升级机台须先 `eprom_clear dev_cfg` 或 `eprom_clear all` 再重新录入 SN/校准表）。
+- 激光热管理标定（`therm_cal`，温控台架命令，`sPlcPort/sPlcMon.c`；控制律在 `MainApp/tempCtrLoop.c`，参数 `CONFIG_THERM_*`）：
+  - 目的：找出“风扇最低噪音占空比 + 管芯仍稳在设定温度”的工作点。热管理占空比 = 散热器曲线前馈 + 管芯超温助推 + TEC 强度助推 + 慢速降噪修整；下限取 `deviceConfig.thermMinDuty`（标定有效时）与 `AutoFan0.min_speed`（fan_cal 结果）的较大值，永不低于堵转区。
+  - `therm_cal`（只读）：打印散热器/管芯/设定温度、TEC 强度、当前占空比、最低噪音下限、EPROM 标定（`magic`/`minDuty`/`calDac`/`calTec`/`flags`）、出光状态与剩余 ms、当前页与写门控值。
+  - `therm_cal run confirm`：**无激光**基线。100% 与最低噪音档各停 `2×CONFIG_THERM_CAL_DWELL_MS`(16s)，打印两档温升与 TEC 强度，只观察不写 EPROM；结束后风扇交回控制律。
+  - `therm_cal laser <dac 0..CONFIG_THERM_CAL_LASER_DAC_MAX> <sec 10..CONFIG_THERM_CAL_LASER_MAX_SEC> CONFIRM`：**固件里唯一会开激光的分支**，必须人工执行。前置条件全满足才开光：`treatmentHmiDebugWriteBlock()==0`、页面在 0..12 或诊断三屏 30..33（13..29 治疗流程页与弹窗拒绝）、`R_INTERLOCK` 未断开、`R_TEMP_FAULT` 未置位、`sPlcLaserIsEmitting()==0`、管芯未接近 `CONFIG_LASER_A_DIODE_TEMP_HIGH`。开光后先把风扇拉满 `CONFIG_THERM_CAL_DUTY_START`(100%) 稳定 `CONFIG_THERM_CAL_SETTLE_MS`(25s)，再从 100% 按 `CONFIG_THERM_CAL_DUTY_STEP`(10%) 下扫到 `CONFIG_THERM_CAL_DUTY_MIN`(30%)，每档 `CONFIG_THERM_CAL_DWELL_MS`(8s)，打印 CSV `duty,diode,tec_pct,hs,remain_ms`；剩余出光时间不足 `DWELL+4s` 提前收尾。判据 = 管芯 ≤ 设定 + `CONFIG_THERM_DIODE_TOL_K10`(0.8K) 且 TEC ≤ `CONFIG_THERM_CAL_TEC_LIMIT_PCT`(85%)，在多个候选里取**满足判据的最小占空比**，写 EPROM `deviceConfig.therm*`（`thermCalMagic=0x7EA5`、`thermMinDuty`、`thermCalTecPct`、`thermCalLaserDac`、`thermCalDiodeTempK10`、`thermCalFlags` bit0=激光模式）并刷新 CRC。
+  - **安全（强制，不得放宽）**：固件任何自动流程都不开激光；出光时长与 DAC 有编译期硬上限（默认 120s / 1500，与 AI_RULES 第 23 章台架 ≤120s 一致）；`prvThermLaserSafety()` 每 250ms 独立复查，到期 / 温度故障 / 联锁断开 / 管芯距高温极限不足 `CONFIG_THERM_LASER_SAFE_MARGIN_K10`(1.0K) 立即关光，**与 CLI 是否还在跑无关**；Ctrl-C/X/Z 立即关光；扫描结束、拒绝、异常一律先关光；`laserThermalInit()` 上电即关光并清 DAC0。
+  - `therm_cal clear confirm`：清标定并落盘，回退 `CONFIG_THERM_MIN_DUTY` 预设值；`therm_cal abort`：无需 confirm，立即关光并把风扇拉到 100%，供现场紧急收手。
+  - 标定期间 `laserThermalCalSetBusy(1)`（内部同时置 `sPlcFanCalBusySet(1)`），温控环暂停改写 FAN0，结束复位并停在 `laserThermalMinDuty()`。
 
 ## 9. 变更记录
 
@@ -228,6 +237,7 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 | 2026-12-03 | 风扇 PWM 定标 25kHz 并改为程序化配置：新增 `sPlcPort/sPlcFanTim.c` 与 `sPlcFanTim.h`（`sPlcFanTimInit` 配时基/PWM/FG 捕获/引脚/NVIC，`sPlcFanSetDutyPercent` 按百分比换算 CCR，另有频率/周期/占空比回读），周期宏 `CONFIG_FAN0_PWM_PERIOD_US=40`；`BoardConfig.h` 的实例/向量名/通道/引脚全部宏化，`main.c` 停用 `MX_TIM3_Init()`；`fan_info` 增 `PWM: freq/period/duty` 行 |
 | 2026-12-04 | 新增 `fan_cal`：0..100% 扫描 FAN0 占空比、按 FG 实测 RPM 求启动占空比/满速 RPM，写入 EPROM 配置区 `deviceConfig.fan0*` 并刷新 CRC；闭环启动时用标定值（`DEVICE_CFG_FAN_CAL_MAGIC` 有效）重配 `min_speed` 与 `[rpm_start, rpm_max]` 映射，未标定回退 `CONFIG_FAN0_RPM_MIN/MAX`；扫描期间新增 `sPlcFanCalBusySet/Get` 与 `sPlcFanCalSetDuty`，温控环暂停改写 FAN0 占空比；`sPlcCli.c` 增 `tempCtrLoop.h` 依赖 |
 | 2026-12-04 | `fan_cal` 上板首版数据全错（0% 读到 2220~4080 RPM、10% 读数高于 20%/30%），改三处后收敛：①新增 `sPlcFanTachRpmWindow()` 新鲜测速窗口（只统计本窗口新增 FG 脉冲），不再用 `getFanRpm()` 的上一 500ms 累计值；②每档前后加 0% 停稳并确认停转（`CONFIG_FAN0_CAL_STOP_MS=8000`，风扇滑行数秒）；③0% 及生产路径 `setFanSpeed()` 的 0% 分支改用 `SET_FAN0_TIM_PWM(0)`+`SET_FAN0_ON`，不再 `SET_FAN0_OFF`——实测 `HAL_TIM_PWM_Stop` 后引脚回无效电平使 4 线风扇满速（0% 档读到 4110 RPM）。验收：`valid=1` 重启后保持，`start=10% run=15% rpm_start=1450 rpm_max=4125`，两次复跑 CRC 相同（0xD5CEAE90） |
+| 2026-12-04 | 新增 `therm_cal` 与激光热管理风扇联动：FAN0 由"只看散热器曲线"改为"散热器前馈 + 管芯超温助推 + TEC 强度助推 + 慢速降噪修整"，参数 `CONFIG_THERM_*`（`AppConfig.h`），标定值落 EPROM `deviceConfig.therm*`（`DEVICE_CFG_THERM_CAL_MAGIC=0x7EA5`，结构体 sizeof 368→380，`sPlcDeviceCfg.c` 增 4 字节对齐编译期守卫）；`therm_cal laser` 是固件唯一开光入口（人工 CONFIRM + 页面白名单 + 联锁/故障/治疗出光检查 + 120s/1500 DAC 硬上限），出光安全由 `prvThermLaserSafety()` 每 250ms 独立复查，Ctrl-C 立即关光；`CONFIG_THERM_CTL_ENABLE=0` 完整回退原曲线+转速闭环。本轮只完成软件与构建，未烧板、未开光，等现场授权后标定 |
 | 2026-12-03 | 上板实测发现激光时基仍是 CubeMX 的 987.2Hz（1.0129mS）：`sPlcLaserInit()` 全工程无人调用，运行时设周期的那段是死代码。改为在 `sPlcPortInit()`（板级 `sPlcMisc.c`）里设激光时基，实测 `TLAS P1 A41999 / T-BASE LASER=1000us` |
 | 2026-12-03 | `softDelayUs` 换算改 Q16 定点缓存（原每次都做 64 位除法）；`delay_test` 支持 `[us] [loops]` 带参、输出加 `tick=`（HAL 毫秒交叉验证）与 `req=`（请求周期数）；实测 ≥1ms 档 ≤0.2%，100us 档因预抢占偏长（`req` 仍精确），规则里据此禁止用 <1ms 软延时做时序判据 |
 | 2026-12-03 | 激光时基收口为模块自持：新增 `sPlcPort/sPlcLaserTim.c` 与 `sPlcLaserTim.h`（`sPlcLaserTimInit` 自开时钟 + 自设 1ms + 自使能 NVIC，`TIM7_IRQHandler` 由该模块用 `CONFIG_LASER_TIM_ISR` 定义），`sPlcTimBase` 增共用 `sPlcTimClockEnable()`；`main.c` 停用 `MX_TIM7_Init()` 并在调度前调用 `sPlcLaserTimInit()`，`stm32f4xx_it.c` 删除生成的 `TIM7_IRQHandler`，`sPlcLaserInit()`（死代码）删除，`sPlcPortInit()` 与 `sPlcIrqPriorityInit()` 里的激光时基/优先级重复配置一并去掉 |

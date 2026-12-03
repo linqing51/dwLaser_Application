@@ -11,6 +11,10 @@
 #define OFFSET_OF(type, member)  ((uint32_t)&(((type *)0)->member))
 extern deviceConfig_t deviceConfig;
 
+// 编译期守卫: 配置区 CRC 按 sizeof/4 个字计算, 结构体大小必须是 4 的整倍数,
+// 否则末尾不足一个字的字段不会被 CRC 覆盖(改 deviceConfig_t 时若失配, 这里直接编译报错)
+typedef char deviceCfgSizeMustBeWordAligned[(sizeof(deviceConfig_t) % 4U == 0U) ? 1 : -1];
+
 // *
  // @brief 通用结构体成员偏移量计算函数
  // @param type_size  结构体总大小（用 sizeof(结构体) 传入）
@@ -504,6 +508,14 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.fan0MinRunDuty = 0U;
     deviceConfig.fan0RpmStart = 0U;
     deviceConfig.fan0RpmMax = 0U;
+    // 激光热管理: 先给预设参数(未标定), therm_cal laser 成功后才写实测值并置 magic
+    deviceConfig.thermCalMagic = 0U;
+    deviceConfig.thermMinDuty = CONFIG_THERM_MIN_DUTY;
+    deviceConfig.thermCalTecPct = 0U;
+    deviceConfig.thermCalLaserDac = 0U;
+    deviceConfig.thermCalDiodeTempK10 = 0;
+    deviceConfig.thermCalFlags = 0U;
+    deviceConfig.thermReserved0 = 0U;
     saveDeviceConfig();
   }
   else{
