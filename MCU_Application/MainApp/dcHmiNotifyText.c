@@ -4,6 +4,7 @@
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
 #include "dcHmiNotifyText.h"
+#include "tempCtlParam.h"//板级温控参数表: HMI 可设温度范围随板走(15.0~40.0℃ 等)
 // !
 // \brief  文本控件通知
 // \details  当文本通过键盘更新(或调用GetControlValue)时，执行此函数
@@ -129,11 +130,11 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_DIODE_A_TEMP:{
           sscanf((const char*)str, "%d", &sValue);
-          if(sValue > 400){
-            sValue = 400;
+          if(sValue > CONFIG_TEMP_CTL_HMI_SET_MAX10){
+            sValue = CONFIG_TEMP_CTL_HMI_SET_MAX10;
           }
-          if(sValue < 150){
-            sValue = 150;
+          if(sValue < CONFIG_TEMP_CTL_HMI_SET_MIN10){
+            sValue = CONFIG_TEMP_CTL_HMI_SET_MIN10;
           }
           deviceConfig.laserDiodeA_Temp = sValue;
           break;

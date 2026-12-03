@@ -18,6 +18,7 @@
 #include "FreeRTOS_CLI.h"
 #include "term.h"
 #include "tempCtrLoop.h"
+#include "tempCtlParam.h"//板级温控参数表(OUT_MAX/设定范围等, 数值在 config/<板>/BoardConfig.h)
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -173,7 +174,7 @@ static void prv_drawFrame(uint32_t periodMs){
   term_printf(" THERMAL  target %sC  actual %sC  err %sC  TEC out %d (%ld%%)  TEC=%s  Y_TEC=%d"
               TERM_CLEAR_LINE_STR "\r\n",
               tgt, laser, err, (int)tecOut,
-              (long)((int32_t)tecOut * 100L / 4095L),
+              (long)((int32_t)tecOut * 100L / (long)CONFIG_TEMP_CTL_OUT_MAX),
               (tecOut > 0) ? "ON " : "OFF", (LD(Y_TEC) != 0U) ? 1 : 0);
 #if CONFIG_USING_NN_PID == 1
   term_printf(" NN-PID   K %ld  w1 %ld  w2 %ld  w3 %ld  eta %ld/%ld/%ld  deadband %ldmC"
@@ -267,16 +268,15 @@ static BaseType_t prvMonCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 
-// 把板级整定值(CONFIG_TEMP_NN_*)套到控制器上; 未定义的板保持 lib/nn_pid.c 的通用默认值
+// 把板级温控参数表(CONFIG_TEMP_CTL_*, 见 config/<板>/BoardConfig.h)套到控制器上。
+// 数值随板变化, 公共代码只做搬运, 不含任何板级常量, 也不依赖 lib/nn_pid.c 的通用默认值。
 static void prv_applyBoardTuning(void){
 #if CONFIG_USING_NN_PID == 1
-#if defined(CONFIG_TEMP_NN_K_MILLI)
-  NNPid_A.k_neuron       = (float)CONFIG_TEMP_NN_K_MILLI / 1000.0f;
-  NNPid_A.eta1           = (float)CONFIG_TEMP_NN_ETA1_MILLI / 1000.0f;
-  NNPid_A.eta2           = (float)CONFIG_TEMP_NN_ETA2_MILLI / 1000.0f;
-  NNPid_A.eta3           = (float)CONFIG_TEMP_NN_ETA3_MILLI / 1000.0f;
-  NNPid_A.learn_deadband = (float)CONFIG_TEMP_NN_DEADBAND_MILLI / 1000.0f;
-#endif
+  NNPid_A.k_neuron       = (float)CONFIG_TEMP_CTL_K_MILLI / 1000.0f;
+  NNPid_A.eta1           = (float)CONFIG_TEMP_CTL_ETA1_MILLI / 1000.0f;
+  NNPid_A.eta2           = (float)CONFIG_TEMP_CTL_ETA2_MILLI / 1000.0f;
+  NNPid_A.eta3           = (float)CONFIG_TEMP_CTL_ETA3_MILLI / 1000.0f;
+  NNPid_A.learn_deadband = (float)CONFIG_TEMP_CTL_DEADBAND_MILLI / 1000.0f;
 #endif
 }
 
@@ -300,10 +300,10 @@ static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     prv_fmtTenths(target010, tgt, sizeof(tgt));
     prv_fmtTenths(NVRAM0[EM_LASER_A_DIODE_TEMP], act, sizeof(act));
     prv_fmtTenths((int16_t)(NVRAM0[EM_LASER_A_DIODE_TEMP] - target010), err, sizeof(err));
-    term_printf("pid: target %sC (%s)  actual %sC  err %sC  out %d/4095\r\n",
+    term_printf("pid: target %sC (%s)  actual %sC  err %sC  out %d/%d\r\n",
                 tgt,
                 (s_tempTargetOverride == TEMP_TARGET_OVERRIDE_NONE) ? "EPROM cfg" : "override",
-                act, err, (int)NVRAM0[EM_TPID0_OUT]);
+                act, err, (int)NVRAM0[EM_TPID0_OUT], CONFIG_TEMP_CTL_OUT_MAX);
 #if CONFIG_USING_NN_PID == 1
     term_printf("     K %ld  w1 %ld  w2 %ld  w3 %ld  (x0.001)\r\n",
                 (long)prv_milli(NNPid_A.k_neuron),
@@ -329,8 +329,9 @@ static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     }
     else{
       long v = strtol(pcVal, NULL, 10);
-      if((v < 50L) || (v > 600L)){
-        term_printf("pid: target out of range 5.0..60.0C, value unit is 0.1C\r\n");
+      if((v < (long)CONFIG_TEMP_CTL_TARGET_MIN10) || (v > (long)CONFIG_TEMP_CTL_TARGET_MAX10)){
+        term_printf("pid: target out of range %ld..%ld (0.1C), board table limit\r\n",
+                    (long)CONFIG_TEMP_CTL_TARGET_MIN10, (long)CONFIG_TEMP_CTL_TARGET_MAX10);
         return pdFALSE;
       }
       s_tempTargetOverride = (int16_t)v;
@@ -416,7 +417,7 @@ static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     const char *pCf = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
 
     if((pCf == NULL) || (subLen != 7U) || (strncmp(pCf, "CONFIRM", subLen) != 0)){
-      term_printf("pid reset CONFIRM  (re-init to board baseline: CONFIG_TEMP_NN_* , else lib default K0.050)\r\n");
+      term_printf("pid reset CONFIRM  (re-init to board table: CONFIG_TEMP_CTL_* in BoardConfig.h)\r\n");
       return pdFALSE;
     }
 #if CONFIG_USING_NN_PID == 1
@@ -477,9 +478,9 @@ static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 
-#if !defined(CONFIG_TEC_OUT_MAX)
+#if (CONFIG_TEMP_CTL_HW_DAC == 0)
 // 无 TEC 电流 DAC 的板: 命令保留但只给提示(与"能力不足不删命令"的约定一致)
-// tec out <0..CONFIG_TEC_OUT_MAX> <sec 1..120> CONFIRM
+// tec out <0..CONFIG_TEMP_CTL_OUT_MAX> <sec 1..120> CONFIRM
 static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                 const char *pcCommandString){
   (void)pcWriteBuffer;
@@ -489,7 +490,7 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 #else
-// tec out <0..CONFIG_TEC_OUT_MAX> <sec 1..120> CONFIRM
+// tec out <0..CONFIG_TEMP_CTL_OUT_MAX> <sec 1..120> CONFIRM
 // 台架定标: 用固定 TEC 电流(开环)跑一段时间, 打印 t_ms,actual,out 曲线,
 // 用于测被控对象增益/时间常数, 结束后恢复闭环并把学习状态清零。
 static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -508,10 +509,10 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 
   pcSub = FreeRTOS_CLIGetParameter(pcCommandString, 1, &subLen);
   if((pcSub == NULL) || (subLen == 0)){
-    term_printf("tec out %d/%d%s\r\n", (int)NVRAM0[EM_TPID0_OUT], CONFIG_TEC_OUT_MAX,
+    term_printf("tec out %d/%d%s\r\n", (int)NVRAM0[EM_TPID0_OUT], CONFIG_TEMP_CTL_OUT_MAX,
                 (s_tecOutOverride >= 0) ? " (OVERRIDE)" : "");
     term_printf("tec out <0..%d> <sec 1..120> CONFIRM  : fixed TEC current bench test\r\n",
-                CONFIG_TEC_OUT_MAX);
+                CONFIG_TEMP_CTL_OUT_MAX);
     return pdFALSE;
   }
   if((subLen != 3) || (strncmp(pcSub, "out", 3) != 0)){
@@ -524,20 +525,20 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   pCf = FreeRTOS_CLIGetParameter(pcCommandString, 4, &subLen);
   if((pV == NULL) || (pS == NULL) || (pCf == NULL) ||
      (subLen != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
-    term_printf("tec out <0..%d> <sec 1..120> CONFIRM\r\n", CONFIG_TEC_OUT_MAX);
+    term_printf("tec out <0..%d> <sec 1..120> CONFIRM\r\n", CONFIG_TEMP_CTL_OUT_MAX);
     return pdFALSE;
   }
 
   v   = strtol(pV, NULL, 10);
   sec = strtol(pS, NULL, 10);
-  if((v < 0L) || (v > (long)CONFIG_TEC_OUT_MAX) || (sec < 1L) || (sec > 120L)){
-    term_printf("tec: out 0..%d, sec 1..120\r\n", CONFIG_TEC_OUT_MAX);
+  if((v < 0L) || (v > (long)CONFIG_TEMP_CTL_OUT_MAX) || (sec < 1L) || (sec > 120L)){
+    term_printf("tec: out 0..%d, sec 1..120\r\n", CONFIG_TEMP_CTL_OUT_MAX);
     return pdFALSE;
   }
 
   s_tecOutOverride = (int16_t)v;
   term_printf("tec: fixed out %ld/%d for %ld s, CSV t_ms,actual,out\r\n",
-              v, CONFIG_TEC_OUT_MAX, sec);
+              v, CONFIG_TEMP_CTL_OUT_MAX, sec);
   t0 = HAL_GetTick();
   n = (uint32_t)sec * 2U;//500ms 采样
   for(i = 0; i < n; i++){
@@ -565,8 +566,8 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
     "mon",
-    "\r\nmon [period_ms]:\r\n Live monitor (btop-like): RTOS tasks/heap plus thermal loop,\r\n"
-    " fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
+    "\r\nmon [period_ms]:\r\n Live monitor (btop-like): sPLC scan period + CPU usage, RTOS tasks/heap,\r\n"
+    " thermal loop, fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
     " Exit with q or Ctrl-C/Ctrl-X/Ctrl-Z\r\n",
     prvMonCommand,
     -1
@@ -580,8 +581,9 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
   },
   {
     "tec",
-    "\r\ntec [out <0..4095> <sec 1..120> CONFIRM]:\r\n"
-    " Fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n",
+    "\r\ntec [out <0..OUT_MAX> <sec 1..120> CONFIRM]:\r\n"
+    " Fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n"
+    " OUT_MAX comes from the board table (CONFIG_TEMP_CTL_OUT_MAX)\r\n",
     prvTecCommand,
     -1
   }

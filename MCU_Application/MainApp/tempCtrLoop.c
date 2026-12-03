@@ -5,6 +5,7 @@
  // ----------------------------------------------------------------------------
 #include "dcHmiApp.h"
 #include "tempCtrLoop.h"
+#include "tempCtlParam.h"//板级温控/PID 参数表(数值在 config/<板>/BoardConfig.h)
 // ***************************************************************************
 #if (CONFIG_USING_CLASSIC_PID == 1)
 PID_Controller_t ClassicPid_A;//恒温控制器
@@ -24,8 +25,8 @@ NNPid_t NNPid_A;
 
 FanController AutoFan0, AutoFan1, AutoFan2, AutoFan3, AutoFan4, AutoFan5, AutoFan6, AutoFan7;// 创建风扇控制器实例
 int16_t LaserTecOut0;
-#if !defined(CONFIG_TEC_OUT_MAX)
-int16_t LaserTecOutCounter0;//仅旧板软件 PWM 路径使用
+#if (CONFIG_TEMP_CTL_HW_DAC == 0)
+int16_t LaserTecOutCounter0;//仅软件 PWM 路径使用(旧板)
 #endif
 volatile int16_t s_tempTargetOverride = TEMP_TARGET_OVERRIDE_NONE;//CLI 调参覆盖设定值(默认不覆盖)
 volatile int16_t s_tecOutOverride = TEC_OUT_OVERRIDE_NONE;//CLI 台架测试: 固定 TEC 电流设定(默认不覆盖)
@@ -39,14 +40,15 @@ void tempControlInit(void){
   s_fanTachLastPulseTick = HAL_GetTick();
 #endif
 #if (CONFIG_USING_CLASSIC_PID == 1)
-  //Kp: 0.21, Ki: 0.0046, Kd: 0.57
-  PID_Init(&ClassicPid_A, 0.21f, 0.0046f, 0.57f, 250, 4095);
+  //Kp/Ki/Kd 与输出量程、控制周期全部取自板级温控表
+  PID_Init(&ClassicPid_A, CONFIG_TEMP_CTL_CLASSIC_KP, CONFIG_TEMP_CTL_CLASSIC_KI,
+           CONFIG_TEMP_CTL_CLASSIC_KD, CONFIG_TEMP_CTL_PERIOD_MS, CONFIG_TEMP_CTL_OUT_MAX);
 #endif
 
 #if CONFIG_USING_FUZZY_PID == 1
   FuzzyPID_Init(&FuzzyPid_A,
                   2.2f, 0.1f, 0.1f,  // 基础 Kp, Ki, Kd
-                  0, 4095,            // 输出限幅 0~1000
+                  0, CONFIG_TEMP_CTL_OUT_MAX,            // 输出限幅(计数)
                   500.0f,             // 积分限幅
                   1000,                // 控制周期 200ms
                   1,                 // 误差范围 ±10℃
@@ -59,14 +61,12 @@ void tempControlInit(void){
 #endif
 #if CONFIG_USING_NN_PID == 1
   NNPid_Init(&NNPid_A, (float_t)deviceConfig.laserDiodeA_Temp / 10.0F);
-#if defined(CONFIG_TEMP_NN_K_MILLI)
-  //板级整定覆盖：lib/nn_pid.c 里的默认值是跨项目通用值，本板必须用实测标定值
-  NNPid_A.k_neuron          = (float)CONFIG_TEMP_NN_K_MILLI / 1000.0F;
-  NNPid_A.eta1              = (float)CONFIG_TEMP_NN_ETA1_MILLI / 1000.0F;
-  NNPid_A.eta2              = (float)CONFIG_TEMP_NN_ETA2_MILLI / 1000.0F;
-  NNPid_A.eta3              = (float)CONFIG_TEMP_NN_ETA3_MILLI / 1000.0F;
-  NNPid_A.learn_deadband    = (float)CONFIG_TEMP_NN_DEADBAND_MILLI / 1000.0F;
-#endif
+  //板级整定覆盖: lib/nn_pid.c 的默认值是跨项目通用值, 本板必须用参数表里的实测标定值
+  NNPid_A.k_neuron          = (float)CONFIG_TEMP_CTL_K_MILLI / 1000.0F;
+  NNPid_A.eta1              = (float)CONFIG_TEMP_CTL_ETA1_MILLI / 1000.0F;
+  NNPid_A.eta2              = (float)CONFIG_TEMP_CTL_ETA2_MILLI / 1000.0F;
+  NNPid_A.eta3              = (float)CONFIG_TEMP_CTL_ETA3_MILLI / 1000.0F;
+  NNPid_A.learn_deadband    = (float)CONFIG_TEMP_CTL_DEADBAND_MILLI / 1000.0F;
 #endif
   FanController_Init(&AutoFan0, fan_curve_0, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
   FanController_Init(&AutoFan1, fan_curve_1, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
@@ -84,9 +84,9 @@ void tempControlInit(void){
 #endif
 }
 
-#if defined(CONFIG_TEC_PREDICT_S10) && (CONFIG_TEC_PREDICT_S10 > 0)
+#if (CONFIG_TEMP_CTL_PREDICT_S10 > 0)
 // 斜率预测反馈: 返回 T + τ·dT/dt, 用 2s 量级超前量抵消二极管—TEC 的热滞后。
-// 斜率按控制周期(250ms)差分后做一阶滤波, 抑制 0.1℃ 量化噪声被放大。
+// 斜率按控制周期差分后做一阶滤波, 抑制 0.1℃ 量化噪声被放大。
 static float32_t prv_predictTemp(float32_t tNow){
   static float32_t s_prevTemp = 0.0f;
   static float32_t s_rate = 0.0f;
@@ -97,10 +97,10 @@ static float32_t prv_predictTemp(float32_t tNow){
     s_prevTemp = tNow;
     s_first = 0U;
   }
-  rate = (tNow - s_prevTemp) * 4.0f;//控制周期 250ms
+  rate = (tNow - s_prevTemp) * (1000.0f / (float32_t)CONFIG_TEMP_CTL_PERIOD_MS);//按板级节拍换算成 K/s
   s_rate = 0.5f * s_rate + 0.5f * rate;
   s_prevTemp = tNow;
-  return tNow + (((float32_t)CONFIG_TEC_PREDICT_S10 / 10.0f) * s_rate);
+  return tNow + (((float32_t)CONFIG_TEMP_CTL_PREDICT_S10 / 10.0f) * s_rate);
 }
 #endif
 
@@ -109,10 +109,10 @@ void tempControlLoop(void){//温度风扇控制循环
   ftmp0 = !ftmp0;
   ftmp1 = !ftmp1;
   //温控执行 激光等待发射及错误状态启动温控
-#if defined(CONFIG_TEC_OUT_MAX)
+#if (CONFIG_TEMP_CTL_HW_DAC == 1)
   if(LDP(SPCOIL_PS250MS) || LDN(SPCOIL_PS250MS)){//PS 位是 FLIP 位, LDP/LDN 都要判才是真实 250ms 节拍(原仅 LDP 实为 500ms)
 #else
-  if(LDP(SPCOIL_PS250MS)){//旧板沿用原 500ms 实际节拍, 不改其行为
+  if(LDP(SPCOIL_PS250MS)){//软件 PWM 旧板沿用原 500ms 实际节拍, 不改其行为
 #endif
     fanTachSample();
     NVRAM0[EM_FAN0_GET_SPEED] = (int16_t)getFanRpm(FAN_CH0);//同步诊断页实际转速
@@ -176,9 +176,9 @@ void tempControlLoop(void){//温度风扇控制循环
 
     // 反馈量: 原始温度, 或按斜率外推的预测温度(抵消二极管—TEC 的热滞后, 提前收手)
     // 被控对象实测在 4.9% 电流下仍有约 0.5K/s 降温速率, 滞后约 1.5~2s, 仅靠误差过零
-    // 才收手必然反向过冲; 预测量 = T + τ·dT/dt, τ 取 CONFIG_TEC_PREDICT_S10/10 秒。
+    // 才收手必然反向过冲; 预测量 = T + τ·dT/dt, τ 取板级 CONFIG_TEMP_CTL_PREDICT_S10/10 秒。
     float32_t tempFb;
-#if defined(CONFIG_TEC_PREDICT_S10) && (CONFIG_TEC_PREDICT_S10 > 0)
+#if (CONFIG_TEMP_CTL_PREDICT_S10 > 0)
     tempFb = prv_predictTemp((float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0f);
 #else
     tempFb = (float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0f;
@@ -201,22 +201,22 @@ void tempControlLoop(void){//温度风扇控制循环
     else{//辨识完成或跳过辨识后，执行常规PID闭环控制
       ftmp0 = SmartPID_Compute(&SmartPid_A, (float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP]);
     }
-    LaserTecOut0 =(int16_t)(ftmp0 * 4095);
+    LaserTecOut0 =(int16_t)(ftmp0 * (float32_t)CONFIG_TEMP_CTL_OUT_MAX);
 #endif
 #if CONFIG_USING_NN_PID == 1
     NNPid_SetTarget(&NNPid_A, (float_t)tgt010 / 10.0F);
-    LaserTecOut0 = (int16_t)(NNPid_Compute(&NNPid_A, tempFb) * 4095.0F);
+    LaserTecOut0 = (int16_t)(NNPid_Compute(&NNPid_A, tempFb) * (float32_t)CONFIG_TEMP_CTL_OUT_MAX);
 #endif
-#if defined(CONFIG_TEC_OUT_MAX)
+#if (CONFIG_TEMP_CTL_HW_DAC == 1)
     //TEC 制冷电流由 DAC8 直接给定: TIM9 CH2 硬件 PWM -> GP8101C-SH -> 0~10V 模拟电压 -> TEC 驱动
     //(GP8101C: 0~100% 占空比线性转 0~10.05V, 输入 50Hz~50kHz, 12 位设定下占空比误差 <0.2%)
     //本板不使用软件 PWM: 旧实现把 out/20 后交给 10ms 计数器在 Y_TEC 上做占空比调制, 而本板
     //Y_TEC 的门控宏是空宏, 该调制对硬件无效, 只会把 12 位电流设定压成约 25 档, 已删除。
-    if(LaserTecOut0 < 0){
-      LaserTecOut0 = 0;
+    if(LaserTecOut0 < CONFIG_TEMP_CTL_OUT_MIN){
+      LaserTecOut0 = CONFIG_TEMP_CTL_OUT_MIN;
     }
-    else if(LaserTecOut0 > CONFIG_TEC_OUT_MAX){
-      LaserTecOut0 = CONFIG_TEC_OUT_MAX;
+    else if(LaserTecOut0 > CONFIG_TEMP_CTL_OUT_MAX){
+      LaserTecOut0 = CONFIG_TEMP_CTL_OUT_MAX;
     }
     if(s_tecOutOverride >= 0){//CLI 台架测试: 固定电流, 覆盖闭环输出
       LaserTecOut0 = s_tecOutOverride;
@@ -249,7 +249,7 @@ void tempControlLoop(void){//温度风扇控制循环
     UPDAC8();
     UPDAC9();
 #else
-    //未声明 CONFIG_TEC_OUT_MAX 的旧板(6M3S_JL_FC / LYPE_2V0_M450)沿用原软件 PWM 门控路径,
+    //软件 PWM 旧板(6M3S_JL_FC / LYPE_2V0_M450)沿用原门控路径,
     //本文件的改动不影响其执行器行为。
     NVRAM0[EM_TPID0_OUT] = LaserTecOut0;
     NVRAM0[SPREG_DAC_8] = LaserTecOut0;
@@ -279,7 +279,7 @@ void tempControlLoop(void){//温度风扇控制循环
     LaserTecOutCounter0 = 0;
 #endif
   }
-#if !defined(CONFIG_TEC_OUT_MAX)
+#if (CONFIG_TEMP_CTL_HW_DAC == 0)
   if(LaserTecOutCounter0 == 0){
     SSET(Y_TEC);
   }

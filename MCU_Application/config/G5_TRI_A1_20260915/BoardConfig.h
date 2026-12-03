@@ -390,9 +390,30 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #endif
 
 // ***************************************************************************
-//配置TEC温控(TIM9 CH2 PWM -> GP8101C-SH -> 模拟电压, 逻辑DAC8)
-#define CONFIG_TEC_OUT_MAX           4095 //TEC 电流设定满量程(TIM9 ARR=4095, 12 位, 对应 GP8101C 100% 占空比)
-#define CONFIG_TEC_PREDICT_S10       20   //反馈预测超前量 x10(0.1s): 反馈用 T+τ·dT/dt, 抵消热滞后避免反向过冲; 0=不预测
+// 板级温控/PID 参数表(G5_TRI_A1_20260915 专用, 唯一来源)
+// 换板必须整组重标定: 执行器增益、量程、传感器、节拍随硬件变化, 禁止复制本组数值。
+// 契约与完整性自检见 MainApp/tempCtlParam.h, 公共代码只引用 CONFIG_TEMP_CTL_*。
+#define CONFIG_TEMP_CTL_TUNED          1   //声明本板已给全温控参数表
+#define CONFIG_TEMP_CTL_HW_DAC         1   //1=TEC 电流由硬件 DAC8(TIM9 CH2 硬件 PWM)直驱, 0=旧板软件 PWM
+#define CONFIG_TEMP_CTL_OUT_MIN        0   //输出下限(DAC 计数)
+#define CONFIG_TEMP_CTL_OUT_MAX     4095   //输出上限 = TIM9 ARR, 12 位满量程(对应 GP8101C 100% 占空比)
+#define CONFIG_TEMP_CTL_PREDICT_S10   20   //反馈预测超前量 x10(0.1s): 反馈用 T+τ·dT/dt 抵消热滞后; 0=不预测
+#define CONFIG_TEMP_CTL_PERIOD_MS    250   //温控节拍(与 SPCOIL_PS250MS 对齐)
+#define CONFIG_TEMP_CTL_TARGET_MIN10  50   //设定温度下限 5.0℃(x0.1C, CLI 台架范围)
+#define CONFIG_TEMP_CTL_TARGET_MAX10 600   //设定温度上限 60.0℃(x0.1C, CLI 台架范围)
+#define CONFIG_TEMP_CTL_HMI_SET_MIN10 150  //HMI 操作员可设下限 15.0℃(x0.1C)
+#define CONFIG_TEMP_CTL_HMI_SET_MAX10 400  //HMI 操作员可设上限 40.0℃(x0.1C)
+// 经典 PID 整定(本板未启用, 仅 CONFIG_USING_CLASSIC_PID=1 的构建使用)
+#define CONFIG_TEMP_CTL_CLASSIC_KP     0.21f
+#define CONFIG_TEMP_CTL_CLASSIC_KI     0.0046f
+#define CONFIG_TEMP_CTL_CLASSIC_KD     0.57f
+// NN-PID 整定值(本板实测: 1.5K 阶跃, 250ms 节拍, 过冲 0.1℃)
+#define CONFIG_TEMP_CTL_K_MILLI          20 //神经元增益 K x1000
+#define CONFIG_TEMP_CTL_ETA1_MILLI        1 //w1 学习率 x1000
+#define CONFIG_TEMP_CTL_ETA2_MILLI        1 //w2 学习率 x1000
+#define CONFIG_TEMP_CTL_ETA3_MILLI        1 //w3 学习率 x1000
+#define CONFIG_TEMP_CTL_DEADBAND_MILLI  200 //学习死区 0.2℃(mC)
+// DEF-PID-003: 以下三项尚无代码消费, 保留待实现(前馈/速率限幅/反馈滤波)
 #define CONFIG_TEC_HT_FF_GAIN        20.0f //散热器温度前馈增益: 温差(×10单位)×增益=叠加计数, 散热器高设定10℃时约叠加49%满幅输出
 #define CONFIG_TEC_SLEW_STEP         200 //输出变化率限幅: 每500ms控制周期最多变化计数(0~4095), 0→满幅约需10s
 #define CONFIG_TEC_TEMP_FILTER_ALPHA 0.5f //反馈温度一阶滤波系数(0~1), 抑制NTC噪声放大
