@@ -20,6 +20,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include "cliPort.h"//CLI 端口公共核心: 队列/ISR 入口/通用命令注册
+#include "cli_console.h"//CliRegisterCommand
+#include "queue.h"
+#include "timers.h"
+#include "sPlcBoot.h"//boot_update: bootloader 校验/备份/擦写公共核心
+#include "sPlcDiskPort.h"//U 盘在位检测与挂载
+#include "sPlcUsbLock.h"//U 盘业务互斥锁
+#include "libcpu.h"//softDelayUs/softDelayMs 与 DWT 精度自检
+#include <stdarg.h>
 
 // 命令处理函数前向声明
 static BaseType_t prvEpromClearCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -1200,4 +1209,686 @@ static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen
                 " (only reset clears it)\r\n");
   }
   return prvDbgDone(pcWriteBuffer);
+}
+
+// ============================================================================
+// CLI 端口公共核心(与板级无关, 2026-12-03 由板型 sPlcCliPort.c 上移)
+// 职责: 中断->任务字符队列、调试串口 ISR 入口、通用命令(reset_mcu/reset_hmi/
+//       hmi_txstat/delay_test/boot_update)与 system_info 文本拼接工具。
+// 板级只需实现 CliPortRegisterBoardCommands() 与 CliSystemInfoExtra()。
+// ============================================================================
+
+// 中断->任务字符队列与单字节接收缓冲(由 HAL 写入)
+static QueueHandle_t s_cliRxQueue = NULL;
+static uint8_t s_cliUartRxDat;
+// MCU 复位延时定时器: 先让 CLI 把确认信息发完, 再复位
+static TimerHandle_t s_resetMcuTimer = NULL;
+
+// Bootloader 升级块缓冲(定义于 dcHmiApp.c, 位于 CCM 头部), 复用 HMI 升级的同一块内存
+extern uint8_t CcmRamBuf[BOOTLOAD_BUF_SIZE];
+
+// 通用命令处理函数前向声明
+static BaseType_t prvResetMcuCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString);
+static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString);
+static BaseType_t prvHmiTxStatCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString);
+static BaseType_t prvDelayTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString);
+static BaseType_t prvBootUpdateCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                       const char *pcCommandString);
+static void prvResetMcuTimerCallback(TimerHandle_t xTimer);
+
+// 通用命令表: 与具体外设无关, 任何板型都适用
+static const CLI_Command_Definition_t s_cliGenericCommands[] = {
+  {
+    "reset_mcu",
+    "\r\nreset_mcu:\r\n Resets the MCU after a 100 ms delay\r\n",
+    prvResetMcuCommand,
+    0
+  },
+  {
+    "reset_hmi",
+    "\r\nreset_hmi:\r\n Queues the GDDC HMI reboot request\r\n",
+    prvResetHmiCommand,
+    0
+  },
+  {
+    "hmi_txstat",
+    "\r\nhmi_txstat [clear]:\r\n Shows HMI USART1 TX ring drop and DMA error counts; clear resets both\r\n",
+    prvHmiTxStatCommand,
+    -1
+  },
+  {
+    "delay_test",
+    "\r\ndelay_test [us] [loops]:\r\n Measures softDelayUs/softDelayMs accuracy with DWT CYCCNT\r\n"
+    " and prints nominal vs measured us plus relative error\r\n"
+    " no args = built-in 100us x50 / 1000us x5 / 10ms x2 set\r\n",
+    prvDelayTestCommand,
+    -1
+  },
+  {
+    "boot_update",
+    "\r\nboot_update <status|backup|update|restore> [CONFIRM]:\r\n"
+    " Bootloader maintenance on U disk. File /bootload.bin must be exactly 64KB;\r\n"
+    " update/restore need CONFIRM. Current bootloader is backed up to /bootload.bak\r\n"
+    " and restored automatically if programming fails. No automatic reboot.\r\n",
+    prvBootUpdateCommand,
+    -1
+  }
+};
+
+// 初始化 CLI 端口: 队列、通用命令、板级命令、产品级命令、首次中断接收
+void CliPortInit(void){
+  size_t cnt = sizeof(s_cliGenericCommands) / sizeof(CLI_Command_Definition_t);
+  size_t i;
+
+  // 创建中断->任务字符队列(必须在启动中断接收前完成)
+  s_cliRxQueue = xQueueCreate(CONFIG_CLI_RX_QUEUE_LEN, sizeof(char));
+  configASSERT(s_cliRxQueue);
+
+  // MCU 复位延时定时器: 100ms 单次, 先让CLI回应发完
+  s_resetMcuTimer = xTimerCreate("mcuRst", pdMS_TO_TICKS(100), pdFALSE, NULL,
+                                 prvResetMcuTimerCallback);
+
+  // U 盘业务互斥锁供病历导出与磁盘命令共用
+  sPlcUsbLockInit();
+
+  // 注册与板级无关的通用命令
+  for(i = 0; i < cnt; i ++){
+    CliRegisterCommand(&s_cliGenericCommands[i]);
+  }
+
+  // 注册板级硬件命令(由各板 sPlcCliPort.c 实现)
+  CliPortRegisterBoardCommands();
+
+  // 注册产品级通用命令与 U 盘磁盘命令
+  CliProductInit();
+
+  // 启动首次中断接收(调试串口已在 main 阶段完成初始化)
+  s_cliUartRxDat = 0;
+  HAL_UART_Receive_IT(&CONFIG_DEBUG_UART, &s_cliUartRxDat, 1);
+}
+
+// 调试串口接收完成 ISR 入口: 由 HAL_UART_RxCpltCallback 按实例分发调用
+void CliPortRxFromISR(void){
+  BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+  // 队列满时直接丢弃该字符(人打字远慢于处理), 不阻塞中断
+  (void)xQueueSendFromISR(s_cliRxQueue, &s_cliUartRxDat, &xHigherPriorityTaskWoken);
+  // 重新挂起下一字节中断接收
+  HAL_UART_Receive_IT(&CONFIG_DEBUG_UART, &s_cliUartRxDat, 1);
+  portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+}
+
+// 调试串口错误 ISR 入口: 由 HAL_UART_ErrorCallback 按实例分发调用
+void CliPortErrorFromISR(void){
+  // 出错后重新挂起接收, 避免 RxState 停在 BUSY 导致后续中断丢失
+  HAL_UART_Receive_IT(&CONFIG_DEBUG_UART, &s_cliUartRxDat, 1);
+}
+
+// 任务上下文: 永久阻塞等待并返回一个字符
+char CliPortGetChar(void){
+  char cRxedChar = 0;
+
+  (void)xQueueReceive(s_cliRxQueue, &cRxedChar, portMAX_DELAY);
+  return cRxedChar;
+}
+
+// 复位定时器回调: 输出已经发完后执行整片 MCU 复位
+static void prvResetMcuTimerCallback(TimerHandle_t xTimer){
+  (void)xTimer;
+  NVIC_SystemReset();
+}
+
+// reset_mcu: 延时100ms复位, 避免确认信息还没从调试串口发完就掉电重启
+static BaseType_t prvResetMcuCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString){
+  (void)pcCommandString;
+
+  if(s_resetMcuTimer == NULL){
+    snprintf(pcWriteBuffer, xWriteBufferLen, "reset_mcu: timer unavailable\r\n");
+    return pdFALSE;
+  }
+  if(xTimerStart(s_resetMcuTimer, 0) != pdPASS){
+    snprintf(pcWriteBuffer, xWriteBufferLen, "reset_mcu: failed to schedule reset\r\n");
+    return pdFALSE;
+  }
+
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "MCU reset scheduled in 100 ms...\r\n");
+  return pdFALSE;
+}
+
+// reset_hmi: 只投递复位请求, 由主循环在HMI发送上下文拼帧, 避免CLI任务与主循环争抢串口
+static BaseType_t prvResetHmiCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                     const char *pcCommandString){
+  (void)pcCommandString;
+
+  hmiRequestReset();
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "HMI reboot request queued (EE 07 35 5A 53 A5).\r\n");
+  return pdFALSE;
+}
+
+// hmi_txstat: 读取HMI发送环形缓冲丢弃与DMA/HAL发送错误计数; clear 清零便于复测
+static BaseType_t prvHmiTxStatCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  const char *pcParam;
+  BaseType_t xParamLen = 0;
+  uint32_t ulDrop;
+  uint32_t ulErr;
+
+  pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xParamLen);
+  ulDrop = hmiUartGetTxDropCount();
+  ulErr = hmiUartGetTxErrorCount();
+
+  if(pcParam == NULL){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "HMI TX STAT drop=%lu err=%lu\r\n",
+             (unsigned long)ulDrop, (unsigned long)ulErr);
+    return pdFALSE;
+  }
+
+  if((xParamLen == 5) && (strncmp(pcParam, "clear", 5) == 0)){
+    hmiUartClearTxStats();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "HMI TX stats cleared (drop=%lu err=%lu before).\r\n",
+             (unsigned long)ulDrop, (unsigned long)ulErr);
+    return pdFALSE;
+  }
+
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "hmi_txstat: unknown option, use clear\r\n");
+  return pdFALSE;
+}
+
+// system_info 文本拼接: 供板级 CliSystemInfoExtra 追加硬件信息行
+// 输出受 FreeRTOS CLI 1024B 缓冲限制, 以下各段均采用紧凑单行格式
+size_t CliSysInfoAppend(char *pcWriteBuffer, size_t xWriteBufferLen,
+                               size_t xUsed, const char *pcFormat, ...){
+  va_list xArgs;
+  int iRet;
+
+  if(xUsed >= xWriteBufferLen){
+    return xUsed;
+  }
+
+  va_start(xArgs, pcFormat);
+  iRet = vsnprintf(pcWriteBuffer + xUsed, xWriteBufferLen - xUsed, pcFormat, xArgs);
+  va_end(xArgs);
+
+  if(iRet < 0){
+    return xUsed;
+  }
+  if((size_t)iRet >= (xWriteBufferLen - xUsed)){
+    return xWriteBufferLen - 1U;
+  }
+  return xUsed + (size_t)iRet;
+}
+
+// 单条延时自检: 连续调用 loops 次, 用 DWT 周期计数器折算实测微秒数与相对误差
+static size_t prvDelayTestAppend(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed,
+                                 const char *pcName, uint32_t ulArg, uint32_t ulLoops,
+                                 uint8_t ucIsMs){
+  uint32_t ulHclk = SystemCoreClock;
+  uint32_t ulStart, ulCycles, i;
+  uint32_t ulTickStart, ulTickMs;
+  uint64_t ullNominalUs, ullMeasuredUs;
+  int32_t lPpm, lErr100;
+  char cSign = '+';
+
+  if(ulHclk == 0U){
+    ulHclk = HAL_RCC_GetHCLKFreq();
+  }
+  if(ulHclk == 0U){
+    ulHclk = 1U;
+  }
+
+  ulTickStart = HAL_GetTick();//与 DWT 交叉验证: 两者一致说明确实花了这么多时间, 不是计数器偏
+  ulStart = DWT->CYCCNT;
+  for(i = 0U; i < ulLoops; i ++){
+    if(ucIsMs != 0U){
+      softDelayMs(ulArg);
+    }
+    else{
+      softDelayUs(ulArg);
+    }
+  }
+  ulCycles = DWT->CYCCNT - ulStart;//无符号差值天然处理 32 位回绕
+  ulTickMs = HAL_GetTick() - ulTickStart;
+
+  ullNominalUs = (ucIsMs != 0U) ? ((uint64_t)ulArg * 1000ULL * (uint64_t)ulLoops)
+                                : ((uint64_t)ulArg * (uint64_t)ulLoops);
+  ullMeasuredUs = ((uint64_t)ulCycles * 1000000ULL) / (uint64_t)ulHclk;
+  lPpm = (int32_t)((((int64_t)ullMeasuredUs) - ((int64_t)ullNominalUs)) * 1000000LL /
+                   ((int64_t)ullNominalUs));
+  if(lPpm < 0){
+    cSign = '-';
+    lPpm = -lPpm;
+  }
+  lErr100 = lPpm / 10000;//误差的百分之一, 用于打印 x.xx%
+
+  return CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "%s(%lu)x%lu nominal=%luus measured=%luus err=%c%ld.%02ld%% tick=%lums req=%lucyc\r\n",
+                          pcName, (unsigned long)ulArg, (unsigned long)ulLoops,
+                          (unsigned long)ullNominalUs, (unsigned long)ullMeasuredUs,
+                          cSign, (long)lErr100, (long)((lPpm % 10000) / 100),
+                          (unsigned long)ulTickMs, (unsigned long)softDelayLastCycles);
+}
+
+// delay_test [us] [n]: 证明统一延时实现的实际精度(不依赖推测), 同时给出当前走的分支。
+// 带参数时只跑一组, 便于现场用不同"延时值 x 次数"组合区分"每次固定开销"与"斜率误差"
+static BaseType_t prvDelayTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  size_t used = 0U;
+  uint32_t ulHclk = SystemCoreClock;
+  uint8_t ucDwt;
+  const char *pcParam;
+  BaseType_t xLen = 0;
+  uint32_t ulArg = 0U;
+  uint32_t ulLoops = 0U;
+
+  if(ulHclk == 0U){
+    ulHclk = HAL_RCC_GetHCLKFreq();
+  }
+  ucDwt = softDelayDwtAvailable();
+  used = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                          "\r\nDELAY TEST hclk=%luHz dwt=%s\r\n",
+                          (unsigned long)ulHclk, (ucDwt != 0U) ? "ON" : "OFF(approx)");
+  if(ucDwt == 0U){
+    // 无 DWT 时无法自证精度, 明确说明走降级分支, 不伪造数据
+    used = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                            "DWT CYCCNT unavailable: fallback NOP loop, approximate\r\n");
+    return pdFALSE;
+  }
+
+  pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 1U, &xLen);
+  if((pcParam != NULL) && (xLen > 0U)){
+    ulArg = (uint32_t)strtoul(pcParam, NULL, 10);
+    pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 2U, &xLen);
+    if((pcParam != NULL) && (xLen > 0U)){
+      ulLoops = (uint32_t)strtoul(pcParam, NULL, 10);
+    }
+    if((ulArg == 0U) || (ulLoops == 0U)){
+      used = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                              "usage: delay_test [us] [loops]\r\n");
+      return pdFALSE;
+    }
+    // 优先用毫秒实现, 只在明显不是整毫秒时走微秒实现
+    if((ulArg % 1000U) == 0U){
+      used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayMs",
+                                ulArg / 1000U, ulLoops, 1U);
+    }
+    else{
+      used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayUs",
+                                ulArg, ulLoops, 0U);
+    }
+    (void)used;
+    return pdFALSE;
+  }
+
+  used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayUs", 100U, 50U, 0U);
+  used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayUs", 1000U, 5U, 0U);
+  used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayMs", 10U, 2U, 1U);
+  (void)used;
+  return pdFALSE;
+}
+
+// ============================================================================
+// boot_update: Bootloader 维护
+// 安全策略: 只接受 U 盘根目录固定文件 /bootload.bin(64KB 完整镜像), 先校验
+// 向量表/板卡与激光器识别码/整片 CRC, 再把当前 bootloader 备份到 /bootload.bak,
+// 备份校验通过后才擦写; 擦写失败自动用备份回滚, 失败不自动复位。
+// 单区 64KB bootloader 无法抵御擦写过程中断电, 断电极端情况需 SWD/BOOT0 恢复。
+// ============================================================================
+#define BOOT_UPDATE_USAGE \
+  "boot_update usage:\r\n" \
+  " boot_update status            Show current/backup bootloader CRC\r\n" \
+  " boot_update backup            Back up current bootloader to /bootload.bak\r\n" \
+  " boot_update update CONFIRM    Program /bootload.bin (64KB, verified)\r\n" \
+  " boot_update restore CONFIRM   Restore /bootload.bak\r\n"
+
+static size_t prvBootOut(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed,
+                         const char *pcFormat, ...){
+  va_list xArgs;
+  int iRet;
+
+  if(xUsed >= xWriteBufferLen){
+    return xUsed;
+  }
+  va_start(xArgs, pcFormat);
+  iRet = vsnprintf(pcWriteBuffer + xUsed, xWriteBufferLen - xUsed, pcFormat, xArgs);
+  va_end(xArgs);
+  if(iRet < 0){
+    return xUsed;
+  }
+  if((size_t)iRet >= (xWriteBufferLen - xUsed)){
+    return xWriteBufferLen - 1U;
+  }
+  return xUsed + (size_t)iRet;
+}
+
+
+static uint8_t prvBootParamEq(const char *pcParam, BaseType_t xLen, const char *pcText){
+  size_t xTextLen = strlen(pcText);
+
+  if((pcParam == NULL) || (xLen < 0)){
+    return 0U;
+  }
+  if((size_t)xLen != xTextLen){
+    return 0U;
+  }
+  return (strncmp(pcParam, pcText, xTextLen) == 0) ? 1U : 0U;
+}
+
+static void prvBootShowStatus(char *pcWriteBuffer, size_t xWriteBufferLen){
+  size_t xUsed = 0U;
+  uint32_t ulCrc;
+  uint32_t ulBackupCrc;
+  uint8_t ucVerMain;
+  uint8_t ucVerMinor;
+  char pcGit[BOOTLOAD_GIT_VERSION_SIZE];
+  char pcError[80];
+
+  sPlcBootReadGitVersion(pcGit, sizeof(pcGit));
+  ulCrc = sPlcBootCurrentCrc();
+  ucVerMain = *((volatile uint8_t *)BOOTLOAD_MAIN_ADDRESS);
+  ucVerMinor = *((volatile uint8_t *)BOOTLOAD_MINOR_ADDRESS);
+  xUsed = prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                     "Bootloader: crc=%08lX ver=%c.%c git=%s size=%luB\r\n",
+                     (unsigned long)ulCrc, (int)ucVerMain, (int)ucVerMinor, pcGit,
+                     (unsigned long)BOOTLOADER_FLASH_SIZE);
+
+  if(sPlcDiskPortPresent() == 0U){
+    (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed, "Backup: no USB disk\r\n");
+    return;
+  }
+  if(sPlcUsbLockTake(0U) == 0U){
+    (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                     "Backup: USB busy, retry later\r\n");
+    return;
+  }
+  if(sPlcDiskPortMount() != FR_OK){
+    sPlcUsbLockGive();
+    (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                     "Backup: mount failed\r\n");
+    return;
+  }
+  if(sPlcBootValidateImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, 0U, CcmRamBuf,
+                          (uint32_t)sizeof(CcmRamBuf), &ulBackupCrc, NULL,
+                          NULL, pcError, sizeof(pcError)) != 0U){
+    xUsed = prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                       "Backup /bootload.bak: crc=%08lX\r\n",
+                       (unsigned long)ulBackupCrc);
+    if(ulBackupCrc != ulCrc){
+      (void)prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                       "Backup differs from current bootloader\r\n");
+    }
+  }
+  else{
+    xUsed = prvBootOut(pcWriteBuffer, xWriteBufferLen, xUsed,
+                       "Backup /bootload.bak: unavailable (%s)\r\n", pcError);
+  }
+  sPlcUsbLockGive();
+}
+
+// boot 更新写门控原因(与诊断页共用 treatmentHmiBootUpdateBlock 判定)
+static const char *prvBootBlockReason(uint8_t ucBlock){
+  switch(ucBlock){
+    case 1U:
+      return "only on standby/option/diagnosis page";
+    case 2U:
+      return "USB export busy";
+    case 3U:
+      return "engineer mode required";
+    default:
+      return "refused";
+  }
+}
+
+// boot_update 命令实现
+static BaseType_t prvBootUpdateCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                       const char *pcCommandString){
+  const char *pcParam1;
+  const char *pcParam2;
+  BaseType_t xParam1Len = 0;
+  BaseType_t xParam2Len = 0;
+  uint8_t ucMode = 0U; // 1=status 2=backup 3=update 4=restore
+  uint32_t ulCurrentCrc;
+  uint32_t ulImageCrc;
+  uint8_t ucFlashTouched = 0U;
+  uint8_t ucBlock;
+  char pcError[96];
+  FRESULT xMount;
+
+  pcParam1 = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xParam1Len);
+  pcParam2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xParam2Len);
+  if(pcParam1 == NULL){
+    snprintf(pcWriteBuffer, xWriteBufferLen, "%s", BOOT_UPDATE_USAGE);
+    return pdFALSE;
+  }
+
+  if(prvBootParamEq(pcParam1, xParam1Len, "status") != 0U){
+    ucMode = 1U;
+  }
+  else if(prvBootParamEq(pcParam1, xParam1Len, "backup") != 0U){
+    ucMode = 2U;
+  }
+  else if((prvBootParamEq(pcParam1, xParam1Len, "CONFIRM") != 0U) &&
+          (pcParam2 == NULL)){
+    ucMode = 3U;
+  }
+  else if((prvBootParamEq(pcParam1, xParam1Len, "update") != 0U) &&
+          (prvBootParamEq(pcParam2, xParam2Len, "CONFIRM") != 0U)){
+    ucMode = 3U;
+  }
+  else if((prvBootParamEq(pcParam1, xParam1Len, "restore") != 0U) &&
+          (prvBootParamEq(pcParam2, xParam2Len, "CONFIRM") != 0U)){
+    ucMode = 4U;
+  }
+  else{
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: CONFIRM required for update/restore.\r\n%s",
+             BOOT_UPDATE_USAGE);
+    return pdFALSE;
+  }
+
+  if(ucMode == 1U){
+    prvBootShowStatus(pcWriteBuffer, xWriteBufferLen);
+    return pdFALSE;
+  }
+
+  // 写门控: 仅待机/选项/诊断页、无治疗与无 U 盘导出、且工程模式可写
+  ucBlock = treatmentHmiBootUpdateBlock();
+  if(ucBlock != 0U){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: refused (%s), nothing changed.\r\n",
+             prvBootBlockReason(ucBlock));
+    return pdFALSE;
+  }
+
+  if(sPlcDiskPortPresent() == 0U){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: no USB disk, nothing changed.\r\n");
+    return pdFALSE;
+  }
+  if(sPlcUsbLockTake(0U) == 0U){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: USB busy (export/disk command), nothing changed.\r\n");
+    return pdFALSE;
+  }
+  xMount = sPlcDiskPortMount();
+  if(xMount != FR_OK){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: mount failed (%d), nothing changed.\r\n", (int)xMount);
+    return pdFALSE;
+  }
+
+  ulCurrentCrc = sPlcBootCurrentCrc();
+
+  if(ucMode == 2U){
+    if(sPlcBootBackupCurrent(ulCurrentCrc, CcmRamBuf, (uint32_t)sizeof(CcmRamBuf), pcError, sizeof(pcError)) == 0U){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: backup FAILED (%s), nothing changed.\r\n", pcError);
+      return pdFALSE;
+    }
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: backup saved to /bootload.bak, crc=%08lX.\r\n",
+             (unsigned long)ulCurrentCrc);
+    return pdFALSE;
+  }
+
+  if(ucMode == 3U){
+    if(sPlcBootValidateImage(BOOTLOAD_FILENAME, 1U, CcmRamBuf,
+                             (uint32_t)sizeof(CcmRamBuf), &ulImageCrc, NULL,
+                             NULL, pcError, sizeof(pcError)) == 0U){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: /bootload.bin rejected (%s), nothing changed.\r\n",
+               pcError);
+      return pdFALSE;
+    }
+    if(ulImageCrc == ulCurrentCrc){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: image equals current (crc=%08lX), skipped.\r\n",
+               (unsigned long)ulCurrentCrc);
+      return pdFALSE;
+    }
+    if(sPlcBootBackupCurrent(ulCurrentCrc, CcmRamBuf, (uint32_t)sizeof(CcmRamBuf), pcError, sizeof(pcError)) == 0U){
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: backup FAILED (%s), nothing changed.\r\n", pcError);
+      return pdFALSE;
+    }
+    if(sPlcBootProgramImage(BOOTLOAD_FILENAME, ulImageCrc, CcmRamBuf,
+                           (uint32_t)sizeof(CcmRamBuf), &ucFlashTouched,
+                           pcError, sizeof(pcError)) == 0U){
+      if(ucFlashTouched != 0U){
+        printf("boot_update: update failed (%s), restoring /bootload.bak...\r\n",
+               pcError);
+        if(sPlcBootProgramImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, ulCurrentCrc,
+                               CcmRamBuf, (uint32_t)sizeof(CcmRamBuf),
+                               &ucFlashTouched, pcError, sizeof(pcError)) != 0U){
+          sPlcUsbLockGive();
+          snprintf(pcWriteBuffer, xWriteBufferLen,
+                   "boot_update: update FAILED, old bootloader restored. "
+                   "Do not reset; check /bootload.bin and retry.\r\n");
+          return pdFALSE;
+        }
+      }
+      sPlcUsbLockGive();
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "boot_update: CRITICAL update failed (%s) and rollback failed. "
+               "Do not power off; use SWD to restore.\r\n", pcError);
+      return pdFALSE;
+    }
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: update verified, crc=%08lX. Run reset_mcu to activate.\r\n",
+             (unsigned long)ulImageCrc);
+    return pdFALSE;
+  }
+
+  // restore: 从 /bootload.bak 恢复
+  if(sPlcBootValidateImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, 0U, CcmRamBuf,
+                          (uint32_t)sizeof(CcmRamBuf), &ulImageCrc, NULL, NULL,
+                          pcError, sizeof(pcError)) == 0U){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: /bootload.bak rejected (%s), nothing changed.\r\n",
+             pcError);
+    return pdFALSE;
+  }
+  if(ulImageCrc == ulCurrentCrc){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: backup equals current (crc=%08lX), skipped.\r\n",
+             (unsigned long)ulCurrentCrc);
+    return pdFALSE;
+  }
+  if(sPlcBootProgramImage(CONFIG_BOOTLOAD_BACKUP_FILENAME, ulImageCrc, CcmRamBuf,
+                         (uint32_t)sizeof(CcmRamBuf), &ucFlashTouched,
+                         pcError, sizeof(pcError)) == 0U){
+    sPlcUsbLockGive();
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "boot_update: CRITICAL restore failed (%s). Do not power off; "
+             "use SWD to restore.\r\n", pcError);
+    return pdFALSE;
+  }
+  sPlcUsbLockGive();
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "boot_update: restore verified, crc=%08lX. Run reset_mcu to activate.\r\n",
+           (unsigned long)ulImageCrc);
+  return pdFALSE;
+}
+
+// 单个定时器信息: name 运行状态 用途 时钟 PSC ARR CNT 计数频率
+size_t CliSysInfoAppendTim(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                  size_t xUsed, const char *pcName, const char *pcRole,
+                                  void *pTim, uint32_t psc, uint32_t arr,
+                                  uint32_t timClkHz){
+  TIM_TypeDef *pTimReg = (TIM_TypeDef *)pTim;
+  uint32_t freq;
+  const char *pcOn = ((pTimReg->CR1 & TIM_CR1_CEN) != 0U) ? "ON" : "OFF";
+
+  if(arr == 0U){
+    freq = timClkHz / (psc + 1U);
+  }
+  else{
+    freq = timClkHz / ((psc + 1U) * (arr + 1U));
+  }
+
+  if(arr == 0U){
+    if(freq >= 1000U){
+      return CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                              "%s %s %s %luM P%lu A- C%lu %luk\r\n",
+                              pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                              (unsigned long)psc, (unsigned long)pTimReg->CNT,
+                              (unsigned long)(freq / 1000U));
+    }
+    return CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                            "%s %s %s %luM P%lu A- C%lu %luHz\r\n",
+                            pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                            (unsigned long)psc, (unsigned long)pTimReg->CNT,
+                            (unsigned long)freq);
+  }
+
+  if(freq >= 1000U){
+    return CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                            "%s %s %s %luM P%lu A%lu C%lu %luk\r\n",
+                            pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                            (unsigned long)psc, (unsigned long)arr,
+                            (unsigned long)pTimReg->CNT, (unsigned long)(freq / 1000U));
+  }
+  return CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "%s %s %s %luM P%lu A%lu C%lu %luHz\r\n",
+                          pcName, pcOn, pcRole, (unsigned long)(timClkHz / 1000000UL),
+                          (unsigned long)psc, (unsigned long)arr,
+                          (unsigned long)pTimReg->CNT, (unsigned long)freq);
+}
+
+// EPROM 设备 ID 核对结果转文本
+const char *CliSysInfoEpromIdText(int status){
+  switch(status){
+    case EPROM_ID_OK:          return "OK";
+    case EPROM_ID_ERR_READ:    return "READ_ERR";
+    case EPROM_ID_ERR_UNKNOWN: return "UNKNOWN";
+    case EPROM_ID_ERR_MISMATCH:return "SIZE_MISMATCH";
+    default:                   return "?";
+  }
+}
+
+// trace 符号(Percepio 未集成, 命令流程可运行; start 时明确提示未真正录制)
+void vTraceStart(void){
+  printf("Percepio trace recorder not integrated, no data is recorded.\r\n");
+}
+void vTraceStop(void){
+}
+void vTraceClear(void){
 }

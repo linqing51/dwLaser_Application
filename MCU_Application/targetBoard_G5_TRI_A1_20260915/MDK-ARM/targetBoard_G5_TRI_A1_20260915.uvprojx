@@ -2798,9 +2798,19 @@
               <FilePath>..\..\sPlcPort\sPlcEprom.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcMisc.c</FileName>
+              <FileName>sPlcFanCtrl.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\G5_TRI_A1_20260915\sPlcMisc.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcFanCtrl.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcDeviceCfg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcDeviceCfg.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcPortInit.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcPortInit.c</FilePath>
             </File>
             <File>
               <FileName>sPlcSpeaker.c</FileName>

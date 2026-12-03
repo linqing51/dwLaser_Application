@@ -14,6 +14,9 @@ char CliPortGetChar(void);
 void CliPortRxFromISR(void);    // 接收完成: 字符入队并重启中断接收
 void CliPortErrorFromISR(void); // 出错: 重启中断接收, 防止 RxState 卡在 BUSY
 
+// 板级命令注册(由公共 CliPortInit 调用): 各板只提供直接操作本板外设的命令表
+void CliPortRegisterBoardCommands(void);
+
 #ifdef __cplusplus
 }
 #endif
