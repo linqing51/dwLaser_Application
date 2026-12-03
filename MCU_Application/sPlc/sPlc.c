@@ -595,7 +595,116 @@ void sPlcInit(void){//软逻辑初始化
   NVRAM0[SPREG_LASER_VENDOR] = *((char*)(BOOTLOAD_LASER_VENDOR));//读取LASER VENDOR
   sPlcWatchdogInit();//独立看门狗: 按DM配置决定是否启动(寄存器级, 不依赖CubeMX); 必须在NVRAM载入之后
 }
+// ***************************************************************************
+// 扫描周期统计(mon 用): 用 DWT 周期计数测 sPLC 主循环的耗时与扫描间隔。
+// 纯观测代码, 不参与控制逻辑; 无 CYCCNT 的内核 valid=0, mon 显示 n/a。
+#define SPLC_SCAN_STAT_NOMINAL_US 1000U//名义扫描周期: MainApp 每轮 vTaskDelay(1), 1 tick = 1ms
+#define SPLC_SCAN_STAT_WARMUP     32U  //前 32 次扫描不计入统计: 首轮含 HMI/USB 初始化, 耗时可到数百 ms
+
+static sPlcScanStat_t s_scanStat;
+static uint32_t s_scanBeginCyc = 0U;//本次扫描起始周期
+static uint32_t s_scanPrevStartCyc = 0U;//上一次扫描起始周期
+static uint32_t s_scanCycPerUs = 0U;//每微秒周期数 = SystemCoreClock/1e6
+static uint8_t  s_scanStatTried = 0U;//0=尚未探测 DWT
+
+static void prv_scanStatLazyInit(void){
+  uint32_t hclk;
+
+  if(s_scanStatTried != 0U){
+    return;
+  }
+  s_scanStatTried = 1U;
+  if(softDelayDwtAvailable() == 0U){//该内核无 DWT 周期计数
+    s_scanStat.valid = 0U;
+    return;
+  }
+  hclk = SystemCoreClock;
+  if(hclk < 1000000U){//时钟尚未配置等异常: 不做统计
+    s_scanStat.valid = 0U;
+    return;
+  }
+  s_scanCycPerUs = hclk / 1000000U;
+  s_scanStat.valid = 1U;
+  s_scanStat.scanMinUs = 0xFFFFFFFFU;
+  s_scanStat.periodMinUs = 0xFFFFFFFFU;
+}
+
+void sPlcScanStatClear(void){//清零窗口统计(累计扫描次数保留, 便于判断是否真在跑)
+  s_scanStat.scanLastUs = 0U;
+  s_scanStat.scanMinUs = 0xFFFFFFFFU;
+  s_scanStat.scanMaxUs = 0U;
+  s_scanStat.scanAvgUs = 0U;
+  s_scanStat.periodLastUs = 0U;
+  s_scanStat.periodMinUs = 0xFFFFFFFFU;
+  s_scanStat.periodMaxUs = 0U;
+  s_scanStat.periodAvgUs = 0U;
+  s_scanStat.overrunCount = 0U;
+}
+
+const sPlcScanStat_t *sPlcScanStatGet(void){
+  return &s_scanStat;
+}
+
+void sPlcScanStatBegin(void){//扫描起点: 结算上一次间隔, 记录本次起点
+  uint32_t now, period;
+
+  prv_scanStatLazyInit();
+  if(s_scanStat.valid == 0U){
+    return;
+  }
+  now = DWT->CYCCNT;
+  if(s_scanStat.scanTotal > SPLC_SCAN_STAT_WARMUP){//跳过启动暖机段, 避免首轮初始化拉坏最值
+    period = (now - s_scanPrevStartCyc) / s_scanCycPerUs;
+    s_scanStat.periodLastUs = period;
+    if(period < s_scanStat.periodMinUs){
+      s_scanStat.periodMinUs = period;
+    }
+    if(period > s_scanStat.periodMaxUs){
+      s_scanStat.periodMaxUs = period;
+    }
+    if(s_scanStat.scanTotal > (SPLC_SCAN_STAT_WARMUP + 1U)){
+      s_scanStat.periodAvgUs = (s_scanStat.periodAvgUs * 7U + period) / 8U;
+    }
+    else{
+      s_scanStat.periodAvgUs = period;
+    }
+  }
+  s_scanPrevStartCyc = now;
+  s_scanBeginCyc = now;
+}
+
+void sPlcScanStatEnd(void){//扫描终点: 结算本次耗时
+  uint32_t now, dur;
+
+  if(s_scanStat.valid == 0U){
+    return;
+  }
+  now = DWT->CYCCNT;
+  dur = (now - s_scanBeginCyc) / s_scanCycPerUs;
+  s_scanStat.scanTotal ++;
+  if(s_scanStat.scanTotal <= SPLC_SCAN_STAT_WARMUP){//暖机段只计数, 不进统计
+    s_scanStat.scanLastUs = dur;
+    return;
+  }
+  s_scanStat.scanLastUs = dur;
+  if(dur < s_scanStat.scanMinUs){
+    s_scanStat.scanMinUs = dur;
+  }
+  if(dur > s_scanStat.scanMaxUs){
+    s_scanStat.scanMaxUs = dur;
+  }
+  if(s_scanStat.scanTotal > (SPLC_SCAN_STAT_WARMUP + 1U)){//首帧直接作为平均值种子, 避免从 0 爬升
+    s_scanStat.scanAvgUs = (s_scanStat.scanAvgUs * 7U + dur) / 8U;
+  }
+  else{
+    s_scanStat.scanAvgUs = dur;
+  }  if(dur > SPLC_SCAN_STAT_NOMINAL_US){//扫描本身超过 1 tick: 主循环已经吃满整个周期
+    s_scanStat.overrunCount ++;
+  }
+}
+
 void sPlcProcessStart(void){//sPLC轮询起始
+  sPlcScanStatBegin();//扫描周期统计起点(必须先于一切业务)
   if(TD_10MS_SP >= 1){
     FLIP(SPCOIL_PS10MS);
     TD_10MS_SP = 0;
@@ -644,6 +753,7 @@ void sPlcProcessEnd(void){//sPLC轮询结束
   sPlcOutputRefresh();//更新Y口输出
   sPlcNvramUpdate();//更新NVRAM
   RRES(SPCOIL_START_UP);
+  sPlcScanStatEnd();//扫描周期统计终点(必须在业务全部结束之后)
 }
 
 

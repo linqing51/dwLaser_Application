@@ -53,6 +53,52 @@ static void prv_sampleTasks(void){
   s_monTaskCount = (uint8_t)uxTaskGetSystemState(s_monTaskStatus, MON_SAMPLE_TASKS, &s_monTotalRunTime);
 }
 
+// ---- CPU 占用率 ------------------------------------------------------------
+// 数据源: FreeRTOS 运行时间统计(configGENERATE_RUN_TIME_STATS=1, 板级 CliConfig.h 已开),
+// 计数源是 TIM2 自由计数 20kHz(50us 一跳, 32 位约 59.6 小时回绕) —— 与 run-time-stats 命令同源。
+// 算法: 忙 = (总时间差 - IDLE 任务时间差) / 总时间差。第一次采样只建立基准。
+static uint32_t s_monPrevTotal = 0U;
+static uint32_t s_monPrevIdle  = 0U;
+static uint8_t  s_monCpuPrimed = 0U;
+static uint8_t  s_monCpuValid  = 0U;
+static uint32_t s_monCpuBusyPermille = 0U;
+
+static void prv_cpuUsage(void){//依赖 prv_sampleTasks() 刚填好的任务表
+#if (configGENERATE_RUN_TIME_STATS == 1)
+  uint32_t i, idleCnt = 0U, dTotal, dIdle, busy;
+
+  for(i = 0U; i < s_monTaskCount; i ++){
+    if(strncmp(s_monTaskStatus[i].pcTaskName, "IDLE", 4) == 0){
+      idleCnt = (uint32_t)s_monTaskStatus[i].ulRunTimeCounter;
+      break;
+    }
+  }
+  if(s_monCpuPrimed == 0U){//第一帧: 只记基准, 显示 n/a
+    s_monPrevTotal = s_monTotalRunTime;
+    s_monPrevIdle  = idleCnt;
+    s_monCpuPrimed = 1U;
+    s_monCpuValid  = 0U;
+    return;
+  }
+  dTotal = s_monTotalRunTime - s_monPrevTotal;
+  dIdle  = idleCnt - s_monPrevIdle;
+  s_monPrevTotal = s_monTotalRunTime;
+  s_monPrevIdle  = idleCnt;
+  if(dTotal == 0U){//计数源没动(DWT 未开或无 CYCCNT)
+    s_monCpuValid = 0U;
+    return;
+  }
+  if(dIdle > dTotal){//采样竞争导致的理论越界: 钳位
+    dIdle = dTotal;
+  }
+  busy = (uint32_t)(((uint64_t)(dTotal - dIdle) * 1000ULL) / (uint64_t)dTotal);
+  s_monCpuBusyPermille = busy;
+  s_monCpuValid = 1U;
+#else
+  s_monCpuValid = 0U;//该板未开运行时间统计
+#endif
+}
+
 // 绘制一帧: 光标归位 + 逐行清行尾, 不滚屏; 行数恒定
 static void prv_drawFrame(uint32_t periodMs){
   char laser[14], ht0[14], ht1[14], ht2[14], ht3[14], amb[14], wat[14], hdc[14], tgt[14], err[14];
@@ -62,7 +108,13 @@ static void prv_drawFrame(uint32_t periodMs){
   int16_t tecOut = NVRAM0[EM_TPID0_OUT];
   uint32_t upMs = HAL_GetTick();
   uint32_t dutySum = 0;
+  uint32_t scanMin, scanMax, periodMin, periodMax, loadPct;
+  const sPlcScanStat_t *scan;
   uint8_t i;
+
+  prv_sampleTasks();//任务表只采一次: 栈水位与 CPU 占比共用
+  prv_cpuUsage();
+  scan = sPlcScanStatGet();
 
   prv_fmtTenths(t010, laser, sizeof(laser));
   prv_fmtTenths(NVRAM0[EM_HT0_TEMP], ht0, sizeof(ht0));
@@ -85,6 +137,38 @@ static void prv_drawFrame(uint32_t periodMs){
   term_printf("---------------------------------------------------------------------------"
               TERM_CLEAR_LINE_STR "\r\n");
 
+  // ---- 扫描周期与 CPU 占用率 -----------------------------------------------
+  scanMin = (scan->scanMinUs == 0xFFFFFFFFU) ? 0UL : (unsigned long)scan->scanMinUs;
+  scanMax = (scan->scanMaxUs == 0xFFFFFFFFU) ? 0UL : (unsigned long)scan->scanMaxUs;
+  periodMin = (scan->periodMinUs == 0xFFFFFFFFU) ? 0UL : (unsigned long)scan->periodMinUs;
+  periodMax = (scan->periodMaxUs == 0xFFFFFFFFU) ? 0UL : (unsigned long)scan->periodMaxUs;
+  loadPct = (scan->periodAvgUs > 0UL) ? ((unsigned long)scan->scanAvgUs * 100UL / (unsigned long)scan->periodAvgUs) : 0UL;
+  if(scan->valid != 0U){
+    term_printf(" SPLC     scan last %luus  min %lu  max %lu  avg %lu" TERM_CLEAR_LINE_STR "\r\n",
+                (unsigned long)scan->scanLastUs, scanMin, scanMax,
+                (unsigned long)scan->scanAvgUs);
+    term_printf("          period %luus (%lu..%lu)  load %lu%%  over(>1ms) %lu/%lu"
+                TERM_CLEAR_LINE_STR "\r\n",
+                (unsigned long)scan->periodLastUs, periodMin, periodMax, loadPct,
+                (unsigned long)scan->overrunCount, (unsigned long)scan->scanTotal);
+  }
+  else{
+    term_printf(" SPLC     scan n/a (No DWT CYCCNT on this core)" TERM_CLEAR_LINE_STR "\r\n");
+    term_printf(" " TERM_CLEAR_LINE_STR "\r\n");
+  }
+  if(s_monCpuValid != 0U){
+    term_printf(" CPU      busy %lu.%lu%%  idle %lu.%lu%%  (FreeRTOS run-time, TIM2 20kHz)"
+                TERM_CLEAR_LINE_STR "\r\n",
+                (unsigned long)(s_monCpuBusyPermille / 10UL), (unsigned long)(s_monCpuBusyPermille % 10UL),
+                (unsigned long)((1000UL - s_monCpuBusyPermille) / 10UL),
+                (unsigned long)((1000UL - s_monCpuBusyPermille) % 10UL));
+  }
+  else{
+    term_printf(" CPU      n/a (run-time stats off or DWT unavailable)" TERM_CLEAR_LINE_STR "\r\n");
+  }
+
+  term_printf("---------------------------------------------------------------------------"
+              TERM_CLEAR_LINE_STR "\r\n");
   // ---- 温控系统专段 --------------------------------------------------------
   term_printf(" THERMAL  target %sC  actual %sC  err %sC  TEC out %d (%ld%%)  TEC=%s  Y_TEC=%d"
               TERM_CLEAR_LINE_STR "\r\n",
@@ -120,7 +204,6 @@ static void prv_drawFrame(uint32_t periodMs){
   term_printf("---------------------------------------------------------------------------"
               TERM_CLEAR_LINE_STR "\r\n");
   term_printf(" TASK            stack free(word)" TERM_CLEAR_LINE_STR "\r\n");
-  prv_sampleTasks();
   for(i = 0; i < MON_SHOW_TASKS; i++){
     if(i < s_monTaskCount){
       term_printf("  %-14s %5u" TERM_CLEAR_LINE_STR "\r\n",
@@ -157,6 +240,7 @@ static BaseType_t prvMonCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 
   term_cursor_hide();
   term_clear_screen();
+  sPlcScanStatClear();//每次进入 mon 重开统计窗口: 最值与超时次数只反映本次观察
   while(quit == 0U){
     uint32_t remain = periodMs;
 

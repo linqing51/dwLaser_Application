@@ -157,6 +157,23 @@ extern int16_t LaserTimer_ReleaseCounter;
 extern void sPlcInit(void);//软逻辑初始化
 extern void sPlcProcessStart(void);//sPLC轮询起始
 extern void sPlcProcessEnd(void);//sPLC轮询结束
+// ***************************************************************************
+// 扫描周期统计: 由 sPlcProcessStart/End 自动更新, 只读, 供 mon 显示
+typedef struct{
+  uint32_t scanLastUs;//最近一次扫描耗时(us), 含 dcHmiLoop 等主循环内全部业务
+  uint32_t scanMinUs;//最小值(自上次清零起)
+  uint32_t scanMaxUs;//最大值
+  uint32_t scanAvgUs;//指数平均(新值权重 1/8)
+  uint32_t periodLastUs;//相邻两次扫描起始的间隔(us), 名义 1000us(vTaskDelay(1))
+  uint32_t periodMinUs;
+  uint32_t periodMaxUs;
+  uint32_t periodAvgUs;
+  uint32_t overrunCount;//扫描耗时 > 1000us 的次数
+  uint32_t scanTotal;//累计扫描次数
+  uint8_t  valid;//1=DWT 可用, 统计有效; 0=该内核无 CYCCNT
+}sPlcScanStat_t;
+extern const sPlcScanStat_t *sPlcScanStatGet(void);//取统计快照(只读指针)
+extern void sPlcScanStatClear(void);//清零最小/最大/均值/超时计数(累计扫描次数保留)
 extern void sPlcPortProcess(void);//sPLC平台程序
 extern void sPlcAssertCoilAddress(uint16_t adr);
 extern void sPlcAssertRegisterAddress(uint16_t adr);

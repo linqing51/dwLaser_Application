@@ -122,6 +122,8 @@ tools\audit_rules.ps1 -ShowPass
 | `MCU_Application/Doc/病历规格变更日志归档.md` | 原 79 条变更日志逐字归档 + 落点索引（79 条 → 现行章节，含 16 条已废止），改规格后须在此追加条目 |
 | `MCU_Application/Doc/工程质量门检查清单.md` | 构建/内存/FRAM/HMI/证据/提交各质量门 |
 | `MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md` | CLI 调试命令用法与地址模型 |
+| `MCU_Application/Doc/软件缺陷列表.md` | 已知缺陷台账（DEF-SPLC-* / DEF-PID-*），带状态与落点 |
+| `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集补齐建议：P0/P1/P2 清单与"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
 工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U）、`tools/audit_rules.ps1`（自编源码 12 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。
