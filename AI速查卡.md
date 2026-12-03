@@ -27,6 +27,8 @@ tools\build.ps1 -Mode Inc
 tools\build.ps1 -Mode Full
 # 编码与风格机检（12 项，0 违规才算过门）
 tools\audit_rules.ps1 -ShowPass
+# RTOS 栈/堆守卫（CubeMX 重新生成后先跑；build.ps1 已自动执行 -Fix）
+tools\rtos_guard.ps1
 ```
 
 ## 2. HMI 页面 ID（`MainApp/dcHmiRes.h`）
@@ -126,4 +128,4 @@ tools\audit_rules.ps1 -ShowPass
 | `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U）、`tools/audit_rules.ps1`（自编源码 12 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（自编源码 12 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。

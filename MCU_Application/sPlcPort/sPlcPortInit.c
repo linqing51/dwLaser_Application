@@ -6,6 +6,8 @@
 // sPlcPortInit.c - 端口层初始化与中断优先级收口(板级无关)
 // 职责: 任务级毫秒延时、NVIC 优先级统一覆盖、sPlcPort 各驱动(输入/输出/ADC/DAC)初始化; 优先级数值来自 CONFIG_IRQ_PRIO_* 宏
 #include "sPlc.h"
+#include "FreeRTOS.h"
+#include "sPlcRtosGuard.h"//RTOS 栈/堆交付值: CubeMX 重新生成冲掉时在编译期 #error 拦下
 #include <stdio.h>
 
 // ---------------------------------------------------------------------------

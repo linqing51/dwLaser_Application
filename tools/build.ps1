@@ -8,13 +8,17 @@
 #   - UV4 路径按 环境变量 KEIL_UV4 -> PATH -> 注册表 -> 常见安装目录 探测, 不写死机器路径;
 #   - 必须用 -WorkingDirectory 指向 MDK-ARM, 否则 AC5 会报 C3904U(找不到 .i 临时文件);
 #   - 偶发 C3904U 自动重试(默认 2 次), 重试仍失败才算失败;
+#   - 构建前自动跑 tools\rtos_guard.ps1 -Fix: CubeMX 重新生成会把 FreeRTOSConfig.h/
+#     freertos.c/usbh_conf.h/.ioc 里按实测水位调过的栈/堆冲回默认, 这里先复核并按
+#     sPlcRtosGuard.h 的交付值恢复(有改动会打印 FIX 行), 避免"缩栈上线";
 #   - 退出码: 0=0 Error, 1=有 Error 或构建失败。
 # ----------------------------------------------------------------------------
 param(
   [ValidateSet('Inc', 'Full')][string]$Mode = 'Inc',
   [string]$Project,
   [int]$Retry = 2,
-  [string]$Uv4
+  [string]$Uv4,
+  [switch]$NoGuard   # 跳过 CubeMX 栈/堆守卫(仅排障用; 正常构建不要用)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,6 +62,20 @@ function Find-Uv4 {
 
 $uv4Exe = Find-Uv4 -Hint $Uv4
 $logDir = Join-Path $mdkDir 'build_logs'
+
+# ---- CubeMX 栈/堆守卫: 先复核并恢复交付值, 再交给 UV4 ----------------------
+if (-not $NoGuard) {
+  $guardScript = Join-Path $repoRoot 'tools\rtos_guard.ps1'
+  if (Test-Path -LiteralPath $guardScript) {
+    & $guardScript -Fix
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host 'build: RTOS 栈/堆守卫失败(生成文件与 sPlcRtosGuard.h 不符), 已中止构建' -ForegroundColor Red
+      exit 1
+    }
+  } else {
+    Write-Host ("build: 未找到 {0}, 跳过 RTOS 守卫" -f $guardScript) -ForegroundColor Yellow
+  }
+}
 if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
 
 # -r=全量 Rebuild, -b=增量 Build
