@@ -126,6 +126,17 @@ void sPlcLaserTimerTestBench(uint8_t st){//LASER激光发射测试
 }
 
 #endif
+//清除激光定时器的更新标志与 NVIC 挂起位: 起振前与停表后都必须做,
+//否则残留的 UIF 会让中断多进一次(起振时首脉冲短 1mS / 停表后重新点火)
+static void prvLaserTimerClearPending(void){
+  IRQn_Type xIrq;
+
+  __HAL_TIM_CLEAR_FLAG(&CONFIG_LASER_TIM_HANDLE, TIM_FLAG_UPDATE);
+  xIrq = sPlcTimIrqN(CONFIG_LASER_TIM);
+  if((int32_t)xIrq >= 0){
+    NVIC_ClearPendingIRQ(xIrq);
+  }
+}
 void STLAR(void){//开始发射脉冲
   printf("%s,%d,%s:laser start!\n",__FILE__, __LINE__, __func__);
   if((NVRAM0[DM_SCHEME_CLASSIFY] == SCHEME_PROCTOLOGY) && (NVRAM0[DM_SCHEME_INDEX] <= 2)){
@@ -147,13 +158,19 @@ void STLAR(void){//开始发射脉冲
   LaserTimer_ReleaseCounter = 0x0;
   RRES(R_LASER_FALG_EMITING);
   RRES(R_LASER_FLAG_EMITOVER);
+  //起振前清掉残留的更新标志与 NVIC 挂起位: 否则上一轮停止瞬间置起的 UIF 会让
+  //本次立刻多进一次中断, 首个脉冲短 1mS
+  prvLaserTimerClearPending();
   __HAL_TIM_SET_COUNTER(&CONFIG_LASER_TIM_HANDLE, 0x0);//清零计数值
   HAL_TIM_Base_Start_IT(&CONFIG_LASER_TIM_HANDLE);//打开计时器
 }
 void EDLAR(void){//停止发射脉冲
   printf("%s,%d,%s:laser stop!\n",__FILE__, __LINE__, __func__);
-  __HAL_TIM_SET_COUNTER(&CONFIG_LASER_TIM_HANDLE, 0x0);//清零计数值
   HAL_TIM_Base_Stop_IT(&CONFIG_LASER_TIM_HANDLE);//停止计时器
+  //停表只关 UIE, 不清 UIF/NVIC 挂起位: 不清的话中断仍会补进一次,
+  //CW 模式里 TCounter==0 会把激光重新点亮(松开脚踏后仍有出光), 必须一并清掉
+  prvLaserTimerClearPending();
+  __HAL_TIM_SET_COUNTER(&CONFIG_LASER_TIM_HANDLE, 0x0);//清零计数值
   laserStop();//关闭DAC输出
   LaserTimer_TCounter = 0X0;
   LaserTimer_PCounter = 0X0;
@@ -227,11 +244,17 @@ void laserStop(void){//按通道选择关闭激光
   }
 }
 void sPlcLaserTimerIsr(void){//TIM 中断回调 激光发射
+  //计时器已停(停表后迟到的更新中断): 直接丢弃, 不得再点亮激光
+  if((CONFIG_LASER_TIM->CR1 & TIM_CR1_CEN) == 0U){
+    return;
+  }
   switch(LaserTimer_Mode){
     case LASER_MODE_CW:{//CW连续模式
       if(LaserTimer_TCounter == 0){
-          laserStart();
-          LaserTimer_TCounter ++;
+        laserStart();
+      }
+      if(LaserTimer_TCounter < INT16_MAX){//限幅: 原写法在 32767 上自增属有符号溢出(未定义行为)
+        LaserTimer_TCounter ++;
       }
       break;
     }
