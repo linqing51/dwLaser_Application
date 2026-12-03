@@ -324,6 +324,8 @@
    - 任务里纯粹要让出 CPU 的毫秒级等待 → `vTaskDelay(pdMS_TO_TICKS(ms))`，禁止直接写裸 tick 数字（tick 频率一变就错）；只表达“至少让出 1 个 tick”的场合才用 `vTaskDelay(1)`；
    - `HAL_Delay()` 只允许出现在 `libcpu.c` 的 `tickCheckTask()` 里作为被测对象，其他位置一律禁止。
 5. **单位与溢出**：`softDelayUs` 参数单位微秒、`softDelayMs` 单位毫秒，内部用 64 位换算并按块等待（兼容 CYCCNT 32 位回绕与超长延时）；调用方不得自行 `ms * 1000` 再传微秒接口。
-6. **自证而非推测**：`delay_test` 命令必须存在，用 DWT 实测 `softDelayUs(100)×50`、`softDelayUs(1000)×5`、`softDelayMs(10)×2`，打印 nominal / measured / 相对误差；无 DWT 时明示降级，禁止输出伪造的实测值。上板验收以该命令输出为准。
+6. **自证而非推测**：`delay_test [us] [loops]` 命令必须存在：无参跑 `softDelayUs(100)×50` / `softDelayUs(1000)×5` / `softDelayMs(10)×2` 三组基线，带参只跑一组自定义组合；输出包含 nominal / measured / 相对误差 / `tick=`（HAL 毫秒计数交叉验证）与 `req=`（本次请求的目标周期数，由 `softDelayLastCycles` 给出）。无 DWT 时明示降级，禁止输出伪造的实测值。上板验收以该命令输出为准。
+   - 判定口径：`req` 应与 `us × HCLK / 1e6` 完全相等，不等说明换算错；`measured` 与 `tick` 必须互相印证（都偏大 = 真的多花了时间，只有 `measured` 偏大 = 计数器问题）。
+   - **已知边界**：本机 168MHz + 1kHz 高优先级 sPLC 负载下，`us ≤ 数百` 的短延时实测会偏长（100us 约 +11%，req 仍精确等于 16800cyc），属预抢占开销而非换算误差；≥1ms 的延时不明显（≤0.2%）。因此**禁止用 <1ms 的 `softDelayUs` 做时序判据**（外设时序一律留 ≥ 数倍裕量或改用硬件定时器/中断计时）。
 7. **厂家驱动**：`dcHmi/hmiDriver.c` 的 `DelayMS()` 只是厂家签名兼容的转发壳，内部必须调 `softDelayMs()`；新接入的厂家驱动若自带空循环延时，一律替换为 `softDelay*`，不得保留第二套标定。
 8. **机检**：`tools/audit_rules.ps1` 的 `DELAY` 项负责拦截 `HAL_Delay()` 与空循环延时（`for(...);`、`while(cnt--);`）；`while(1);`（故障停机/死等）与比较型 `while(ready == 0);`（外设就绪等待）不属于延时，不在拦截范围。

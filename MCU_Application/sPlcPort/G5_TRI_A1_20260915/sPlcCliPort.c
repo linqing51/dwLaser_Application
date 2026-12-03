@@ -91,10 +91,11 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
   },
   {
     "delay_test",
-    "\r\ndelay_test:\r\n Measures softDelayUs/softDelayMs accuracy with DWT CYCCNT\r\n"
-    " and prints nominal vs measured us plus relative error\r\n",
+    "\r\ndelay_test [us] [loops]:\r\n Measures softDelayUs/softDelayMs accuracy with DWT CYCCNT\r\n"
+    " and prints nominal vs measured us plus relative error\r\n"
+    " no args = built-in 100us x50 / 1000us x5 / 10ms x2 set\r\n",
     prvDelayTestCommand,
-    0
+    -1
   },
   {
     "reset_mcu",
@@ -761,6 +762,7 @@ static size_t prvDelayTestAppend(char *pcWriteBuffer, size_t xWriteBufferLen, si
                                  uint8_t ucIsMs){
   uint32_t ulHclk = SystemCoreClock;
   uint32_t ulStart, ulCycles, i;
+  uint32_t ulTickStart, ulTickMs;
   uint64_t ullNominalUs, ullMeasuredUs;
   int32_t lPpm, lErr100;
   char cSign = '+';
@@ -772,6 +774,7 @@ static size_t prvDelayTestAppend(char *pcWriteBuffer, size_t xWriteBufferLen, si
     ulHclk = 1U;
   }
 
+  ulTickStart = HAL_GetTick();//与 DWT 交叉验证: 两者一致说明确实花了这么多时间, 不是计数器偏
   ulStart = DWT->CYCCNT;
   for(i = 0U; i < ulLoops; i ++){
     if(ucIsMs != 0U){
@@ -782,6 +785,7 @@ static size_t prvDelayTestAppend(char *pcWriteBuffer, size_t xWriteBufferLen, si
     }
   }
   ulCycles = DWT->CYCCNT - ulStart;//无符号差值天然处理 32 位回绕
+  ulTickMs = HAL_GetTick() - ulTickStart;
 
   ullNominalUs = (ucIsMs != 0U) ? ((uint64_t)ulArg * 1000ULL * (uint64_t)ulLoops)
                                 : ((uint64_t)ulArg * (uint64_t)ulLoops);
@@ -795,20 +799,25 @@ static size_t prvDelayTestAppend(char *pcWriteBuffer, size_t xWriteBufferLen, si
   lErr100 = lPpm / 10000;//误差的百分之一, 用于打印 x.xx%
 
   return prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                          "%s(%lu)x%lu nominal=%luus measured=%luus err=%c%ld.%02ld%%\r\n",
+                          "%s(%lu)x%lu nominal=%luus measured=%luus err=%c%ld.%02ld%% tick=%lums req=%lucyc\r\n",
                           pcName, (unsigned long)ulArg, (unsigned long)ulLoops,
                           (unsigned long)ullNominalUs, (unsigned long)ullMeasuredUs,
-                          cSign, (long)lErr100, (long)((lPpm % 10000) / 100));
+                          cSign, (long)lErr100, (long)((lPpm % 10000) / 100),
+                          (unsigned long)ulTickMs, (unsigned long)softDelayLastCycles);
 }
 
-// delay_test: 证明统一延时实现的实际精度(不依赖推测), 同时给出当前走的分支
+// delay_test [us] [n]: 证明统一延时实现的实际精度(不依赖推测), 同时给出当前走的分支。
+// 带参数时只跑一组, 便于现场用不同"延时值 x 次数"组合区分"每次固定开销"与"斜率误差"
 static BaseType_t prvDelayTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                       const char *pcCommandString){
   size_t used = 0U;
   uint32_t ulHclk = SystemCoreClock;
   uint8_t ucDwt;
+  const char *pcParam;
+  BaseType_t xLen = 0;
+  uint32_t ulArg = 0U;
+  uint32_t ulLoops = 0U;
 
-  (void)pcCommandString;
   if(ulHclk == 0U){
     ulHclk = HAL_RCC_GetHCLKFreq();
   }
@@ -820,6 +829,31 @@ static BaseType_t prvDelayTestCommand(char *pcWriteBuffer, size_t xWriteBufferLe
     // 无 DWT 时无法自证精度, 明确说明走降级分支, 不伪造数据
     used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
                             "DWT CYCCNT unavailable: fallback NOP loop, approximate\r\n");
+    return pdFALSE;
+  }
+
+  pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 1U, &xLen);
+  if((pcParam != NULL) && (xLen > 0U)){
+    ulArg = (uint32_t)strtoul(pcParam, NULL, 10);
+    pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 2U, &xLen);
+    if((pcParam != NULL) && (xLen > 0U)){
+      ulLoops = (uint32_t)strtoul(pcParam, NULL, 10);
+    }
+    if((ulArg == 0U) || (ulLoops == 0U)){
+      used = prvSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
+                              "usage: delay_test [us] [loops]\r\n");
+      return pdFALSE;
+    }
+    // 优先用毫秒实现, 只在明显不是整毫秒时走微秒实现
+    if((ulArg % 1000U) == 0U){
+      used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayMs",
+                                ulArg / 1000U, ulLoops, 1U);
+    }
+    else{
+      used = prvDelayTestAppend(pcWriteBuffer, xWriteBufferLen, used, "softDelayUs",
+                                ulArg, ulLoops, 0U);
+    }
+    (void)used;
     return pdFALSE;
   }
 

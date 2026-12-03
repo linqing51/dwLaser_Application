@@ -47,6 +47,7 @@ extern void readStm32UniqueID(void);
 extern void softDelayMs(uint32_t ms);//软件延时(毫秒)
 extern void softDelayUs(uint32_t us);//软件延时(微秒)
 extern uint8_t softDelayDwtAvailable(void);//1=DWT 周期计数可用(精确分支)
+extern volatile uint32_t softDelayLastCycles;//最近一次 softDelayUs 的目标周期数, 供 CLI 的 delay_test 对照
 extern void tickCheckTask(void);//TICK 检测程序
 extern void morseCodeDiag(uint8_t diag);//蜂鸣器诊断声音 摩尔斯电码
 // ***************************************************************************

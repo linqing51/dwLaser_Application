@@ -721,6 +721,12 @@ void sPlcIrqPriorityInit(void){
 }
 
 void sPlcPortInit(void){//sPlcPort端口驱动初始化(ADC/IO/DAC)
+  //激光脉冲时基: 与风扇同类, 在程序里按实际 TIM 输入时钟反算(CubeMX 的 PSC/ARR 只作初值),
+  //不在这里配的话实际是 84e6/(85x1001)=987.2Hz(1.0129mS), 激光脉宽会整体偏长 1.3%
+  if(sPlcTimSetPeriodUs(&CONFIG_LASER_TIM_HANDLE, CONFIG_LASER_TIM_PERIOD_US) == 0U){
+    printf("%s,%d,%s:WARN laser timer period(set %luus) failed, keep cube value\n",
+           __FILE__, __LINE__, __func__, (unsigned long)CONFIG_LASER_TIM_PERIOD_US);
+  }
   sPlcInputInit();
   sPlcOutputInit();
   sPlcAdcInit();
