@@ -136,4 +136,4 @@ KV Nano 按官方手册分八大类，关键项如下（只列与本工程有交
 
 ## 6. 与缺陷台账的关系
 
-本分析原为补齐建议；P0 与 P1 已于 2026-12-03 实施，条目登记为缺陷台账 `DEF-SPLC-005`（P0）与 `DEF-SPLC-006`（P1），`splc_test` 已同步加用例。`DEF-SPLC-001`（`SWAP` 语义）与 `DEF-SPLC-003`（`sPlcTest.c` 死代码）仍按 `MCU_Application/Doc/软件缺陷列表.md` 跟踪，本轮未动。
+本分析原为补齐建议；P0 与 P1 已于 2026-12-03 实施，条目登记为缺陷台账 `DEF-SPLC-005`（P0）与 `DEF-SPLC-006`（P1），`splc_test` 已同步加用例。`DEF-SPLC-001`（`SWAP` 语义）已于同日修复（确认全仓与全部分支 tip 无程序调用后改为真正的字节交换，自测 XFAIL 转为正式断言）；`DEF-SPLC-003`（`sPlcTest.c` 死代码）仍按 `MCU_Application/Doc/软件缺陷列表.md` 跟踪，本轮未动。

@@ -521,11 +521,8 @@ void ABS32(uint16_t dist, uint16_t src){//32位数求绝对值
   *((int32_t*)(&NVRAM0[dist])) = v;
 }
 void SWAP(uint16_t dist, uint16_t src){//交换A的高低字节
-  uint16_t tmpL = 0, tmpH = 0;
-  tmpL = (NVRAM0[src] & 0x00FF);
-  tmpH = (NVRAM0[src] >> 8) & 0x00FF;
-  tmpH |= tmpL;
-  NVRAM0[dist] = tmpH;
+  uint16_t v = (uint16_t)NVRAM0[src];
+  NVRAM0[dist] = (int16_t)(((v & 0x00FFU) << 8) | ((v >> 8) & 0x00FFU));
 }
 void LIMS16(uint16_t src, uint16_t min, uint16_t max){//有符号16位数限制幅度指令
   if(NVRAM0[src] >= NVRAM0[max]){

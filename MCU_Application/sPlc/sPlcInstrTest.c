@@ -225,17 +225,16 @@ static void prv_testArith16(void){
   LIMS16(IT_W(0), IT_W(1), IT_W(2));
   IT_CHECK(NVRAM0[IT_W(0)] == 123);
 
-  // SWAP: 文档语义是交换高低字节(0x12,0x34 -> 0x3412)
+  // SWAP: 交换高低字节(0x12,0x34 -> 0x3412)
   NVRAM0[IT_W(0)] = 0x1234;
   SWAP(IT_W(1), IT_W(0));
-  if((uint16_t)NVRAM0[IT_W(1)] != 0x3412U){
-    s_itSkip++;
-    term_printf("  XFAIL SWAP   got 0x%04X, expect 0x3412 (known defect: high byte not shifted)\r\n",
-                (unsigned)(uint16_t)NVRAM0[IT_W(1)]);
-  }
-  else{
-    s_itPass++;
-  }
+  IT_CHECK((uint16_t)NVRAM0[IT_W(1)] == 0x3412U);
+  NVRAM0[IT_W(0)] = 0x00AB;
+  SWAP(IT_W(1), IT_W(0));
+  IT_CHECK((uint16_t)NVRAM0[IT_W(1)] == 0xAB00U);
+  NVRAM0[IT_W(0)] = 0xABCD;
+  SWAP(IT_W(1), IT_W(0));
+  IT_CHECK((uint16_t)NVRAM0[IT_W(1)] == 0xCDABU);
 }
 
 // ---------------------------------------------------------------------------
