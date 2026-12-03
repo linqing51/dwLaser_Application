@@ -507,6 +507,42 @@ void CliRegisterCommand(const CLI_Command_Definition_t *const pxCommandToRegiste
   (void)FreeRTOS_CLIRegisterCommand(pxCommandToRegister);
 }
 
+// ---- 长命令协作式中断 ------------------------------------------------------
+// 命令是同步函数, 在 cliTask 内执行期间控制台不读串口; 因此取消键由命令自己
+// 在循环里轮询(本文件的 3 个函数)。这与 bash 的 SIGINT 语义等价, 只是协作式:
+// 命令不轮询就中断不了, 所以只有监控/测试/长遍历类命令提供取消点,
+// 写 Flash/EPROM 的破坏性命令(boot_update/eprom_*)故意不提供取消点。
+static volatile uint8_t s_cliAbortFlag = 0U;
+
+void CliAbortClear(void){
+  s_cliAbortFlag = 0U;
+}
+
+uint8_t CliAbortRequested(void){
+  return s_cliAbortFlag;
+}
+
+int CliKeyPoll(void){
+  char cRx = 0;
+
+  if(CliPortReadChar(&cRx) == 0){
+    return -1;
+  }
+  return (int)(uint8_t)cRx;
+}
+
+uint8_t CliAbortCheck(void){
+  int key;
+
+  while((key = CliKeyPoll()) >= 0){
+    if((key == 0x03) || (key == 0x18) || (key == 0x1A)){
+      s_cliAbortFlag = 1U;
+    }
+    // 其余按键在长命令执行期间丢弃: 队列是 FIFO, 不能只看取消键而保留type-ahead
+  }
+  return s_cliAbortFlag;
+}
+
 void StartCliTask(void *argument){
   char cRxedChar;
   escState_t eEscState = ESC_STATE_NONE;
@@ -588,6 +624,7 @@ void StartCliTask(void *argument){
 
         pcInputString[uxInputStringLength] = 0;
         prv_pushHistory(pcInputString, uxInputStringLength);
+        CliAbortClear();// 每条命令执行前清中断标志
         do{
           // 解释命令, 输出写入 CLI 共享输出缓冲
           const char *pcOut = FreeRTOS_CLIGetOutputBuffer();

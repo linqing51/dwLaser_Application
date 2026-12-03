@@ -345,7 +345,7 @@ void ADDS32(uint16_t Sa, uint16_t Sb, uint16_t D){//32位饱和加法 D = Sa + S
   sPlcAssertWord32Address(D);
   tmpSa = *((int32_t*)(&NVRAM0[Sa]));
   tmpSb = *((int32_t*)(&NVRAM0[Sb]));
-  tmpD = tmpSa + tmpSb;
+  tmpD = (int64_t)tmpSa + (int64_t)tmpSb;//必须在64位里相加: 32位相加会先溢出, 饱和判定永远不成立
   if(tmpD >= LONG_MAX){
     tmpD = LONG_MAX;
   }

@@ -2787,6 +2787,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\sPlc\sPlcFun.c</FilePath>
             </File>
+            <File>
+              <FileName>sPlcInstrTest.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlc\sPlcInstrTest.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -2916,6 +2921,11 @@
               <FileName>sPlcCliPort.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\sPlcCliPort.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcMon.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcMon.c</FilePath>
             </File>
             <File>
               <FileName>sPlcDiskPort.c</FileName>

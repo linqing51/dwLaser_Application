@@ -80,6 +80,9 @@ tools\audit_rules.ps1 -ShowPass
 - sPLC 1ms 扫描时基：`sPlcPort/sPlcScanTim.c` 的 `sPlcScanTimInit()` 同口径（`main.c` 调度前调用；`MX_TIM14_Init()` 已停用；向量 `TIM8_TRG_COM_TIM14_IRQHandler` 由该模块定义），`sPlcTimerInit()` 只负责起表与节拍复位。TIM7/TIM14/TIM3 三个业务定时器都不在 CubeMX 里配置。
 - 风扇 PWM/FG：`sPlcPort/sPlcFanTim.c` 程序化配置（不调 `MX_TIM3_Init`），周期 `CONFIG_FAN0_PWM_PERIOD_US=40`（25kHz，4 线风扇规范 21–28kHz），占空比用 `sPlcFanSetDutyPercent()` 百分比换算 CCR；换 TIM 改 `BoardConfig` 的实例/向量名/通道/引脚宏，`fan_info` 回读 `PWM: freq=25000Hz period=40us duty=x%`。细则见 `AI_RULES.md` 第 20 章第 10 条。
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
+- 长命令中断：`cli_console.h` 的 `CliAbortCheck()`/`CliKeyPoll()`/`CliAbortClear()`；Ctrl+C/X/Z 置标志，长循环每轮必须查一次才可被打断，写 Flash/EPROM 路径不给取消点。
+- 常驻监控 `mon [100..5000ms]`（`sPlcPort/sPlcMon.c`，btop 式定点重绘 + 温控专段）、在线调参 `pid target|gain|weight|reset|log`（只改 RAM，改增益带 `CONFIRM`）、指令自测 `splc_test [group]|all CONFIRM|timer CONFIRM`（`sPlc/sPlcInstrTest.c`，TMP 暂存只用 `TMP_START+16..`, 位指令线圈 `(TMP+15)*16`）。
+- 温控是 **NN-PID**（`lib/nn_pid.c`，`CONFIG_USING_NN_PID 1`），板级整定值在 `config/<board>/sPlcConfig.h` 的 `CONFIG_TEMP_NN_*` 宏（G5 现值：K=0.006、eta=1/1/1、deadband=0.2℃）；`out>500` 即 TEC 整窗全开（有效档位约 25 档）。细则见 `AI_RULES.md` 第 23 章。
 
 ## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）
 

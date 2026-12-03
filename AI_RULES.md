@@ -272,6 +272,14 @@
 6. **主机端要求（强制）**：连接工具必须使用支持 VT100/ANSI 的终端（如 PuTTY、Tera Term、MobaXterm、minicom、picocom、VSCode 终端），按 115200 8N1 配置；不支持 ANSI 的工具（如 Arduino Serial Monitor）会显示裸序列，不在兼容范围。
 7. **移植恢复（强制）**：移植到其他 board 或 MCU 时，按第 17 章一并恢复 VT100 终端与彩色能力，重新对接串口输出 port 与配置，颜色语义保持一致；平台资源受限时可提供 DUMB 纯文本降级，但默认目标为 VT100 彩色，且降级不得删除 CLI 功能。
 8. **验证口径**：按第 12 章 AC5 完整 Rebuild 0 Error、自编代码零警告、出 hex；颜色、光标定位与实际显示属终端视觉行为，按第 0 章 0.4 由所有者在兼容终端上实测，AI 仅可称编译级验证。
+9. **长时命令的协作式中断（强制）**：CLI 命令是同步函数，**只能协作式取消**，不做抢占/恢复现场。
+   - 统一入口 `cli_console.h` 的 `CliAbortCheck()`/`CliKeyPoll()`/`CliAbortClear()`/`CliAbortRequested()`；轮询取字符走 `cliPort.h` 的 `CliPortRxPending()`/`CliPortReadChar()`（返回 `int`，**禁止用 `BaseType_t` 命名**，避免与 portmacro 的 typedef 冲突）。
+   - 语义：`Ctrl+C`(0x03)、`Ctrl+X`(0x18)、`Ctrl+Z`(0x1A) 均置中断标志；长循环每轮必须调 `CliAbortCheck()`，否则中断无效；每条命令执行前 `CliAbortClear()` 复位。
+   - **破坏性路径不得设取消点**：写 Flash/EPROM 的命令（`boot_update`、`eprom_*`）中途不可取消，只能在命令边界响应。
+10. **常驻监控与指令自测（强制）**：
+   - `mon [period_ms]`（100..5000，默认 500）为 btop 式定点重绘监控：行数恒定、逐行清行、不滚屏，`q`/Ctrl-C/X/Z 退出；采集 `uxTaskGetSystemState` 显示任务栈水位，带温控专段（target/actual/err、TEC out 与占比、NN-PID K/w/eta、deadband、各路温度、风扇转速与占空比）。打印浮点一律整数化（`prv_milli`/`prv_fmtTenths`），**禁止 `%f`**。
+   - `pid` 为温控在线调参命令（`target`/`gain`/`weight`/`reset`/`log`），**只改 RAM 不改 EPROM**；改增益类子命令必须带 `CONFIRM`；`pid log <s>` 输出 250 ms CSV 且在每拍调用 `CliAbortCheck()`。
+   - `splc_test` 为 sPLC 指令功能自测：暂存区只用 `TMP_START+16 .. TMP_START+15`（`TMP+0..15` 已被 `TNTUC/TNTLC` 内部占用，禁止使用），位指令线圈用 `(TMP+15)*16` 段与 Y/SPCOIL 隔离；涉及真实 T/TD/ENA 区的 `timer` 组与 `all` 必须 `CONFIRM`，测前存原值、测后恢复。已知语义缺陷的用例登记为 XFAIL（计入 skip，不计 fail），不得静默删测。
 
 ## 第 19 章 发布版本与 Git Tag（强制）
 
@@ -335,3 +343,14 @@
    - **已知边界**：本机 168MHz + 1kHz 高优先级 sPLC 负载下，`us ≤ 数百` 的短延时实测会偏长（100us 约 +11%，req 仍精确等于 16800cyc），属预抢占开销而非换算误差；≥1ms 的延时不明显（≤0.2%）。因此**禁止用 <1ms 的 `softDelayUs` 做时序判据**（外设时序一律留 ≥ 数倍裕量或改用硬件定时器/中断计时）。
 7. **厂家驱动**：`dcHmi/hmiDriver.c` 的 `DelayMS()` 只是厂家签名兼容的转发壳，内部必须调 `softDelayMs()`；新接入的厂家驱动若自带空循环延时，一律替换为 `softDelay*`，不得保留第二套标定。
 8. **机检**：`tools/audit_rules.ps1` 的 `DELAY` 项负责拦截 `HAL_Delay()` 与空循环延时（`for(...);`、`while(cnt--);`）；`while(1);`（故障停机/死等）与比较型 `while(ready == 0);`（外设就绪等待）不属于延时，不在拦截范围。
+
+## 第 23 章 温控 NN-PID 板级整定（强制）
+
+1. **算法事实**：本机温控**不是**经典 PID，`AppConfig.h` 中 `CONFIG_USING_CLASSIC_PID 0` / `FUZZY 0` / `SMART 0` / `NN_PID 1`，`tempCtrLoop.c` 调 `lib/nn_pid.c` 的单神经元自适应 PID。改温控参数前必须先确认这一点，禁止按 Kp/Ki/Kd 的思路解释现场现象。
+2. **算法文件与默认值分离**：`lib/nn_pid.c` 内的 `k_neuron=0.050`、`eta=4/1/1`、`learn_deadband=0.1℃`、`w_max=1.0` 是**跨项目通用默认值，禁止改动**；本板标定值一律用 `config/<board>/sPlcConfig.h` 的 `CONFIG_TEMP_NN_K_MILLI` / `CONFIG_TEMP_NN_ETA1..3_MILLI` / `CONFIG_TEMP_NN_DEADBAND_MILLI` 宏，在 `tempControlInit()` 里 `NNPid_Init()` 之后覆盖（`#if defined` 保护，未定义的板沿用通用默认值）。
+3. **本板（G5_TRI_A1）实测标定值**：`K=0.006`、`eta=1/1/1`、`deadband=0.2℃`、`w1=0.5 / w2=w3=0`。依据：1.5 K 单冷降温阶跃，`K=0.050` 峰值占空比 862(21%)、反向超调 1.9℃；`K=0.006` 峰值 239(5.8%)、超调 1.5℃；`K=0.050` 时 w1 在 60 s 内由 500 涨到 579（等效增益翻倍，属发散风险）；`deadband=0.1℃` 与 0.1℃ 量化同量级，稳态出现极限环式小脉冲。
+4. **可调范围与实测口径**：目标温度只允许 5.0..60.0℃，且必须高于露点（当前环境露点约 13℃），禁止为取数据把目标设到结露风险区；单冷系统只能"降温激励"，回温靠自然散热，两轮试验之间必须留足够回温时间。
+5. **两个未解决的结构性问题（已知边界，禁止当作已调好）**：
+   - **执行器分辨率/饱和**：`tempCtrLoop.c` 把 0..4095 的 PID 输出除以 20 后交给 10 ms 步进的软 PWM，而一拍只有 250 ms → 有效档位仅约 25 档，`out > 500`（12%）即整窗全开，PID 的大半个量程是死区。这是"降 K 只是缩短饱和时间、超调压不下去"的直接原因。
+   - **单冷 + 约 4 s 热滞后**：1.5 K 阶跃必然过冲约 1.5 K，任何只在误差过零时才收手的结构都压不住；要压下去必须做"预测提前关断"或修 PWM 档位，属结构改动，需所有者决策，不得自行改执行器时序。
+6. **在线调参只走 RAM**：`pid target/gain/weight/reset/log` 只改运行值，不动 EPROM；`gain`/`weight` 必须带 `CONFIRM`；确认收敛后再写回第 2 条的板级宏并重新构建。

@@ -850,6 +850,19 @@ typedef enum{//风扇通道
 #define T10MS_ACOUSTIC_TIME_ADD_KEYDOWN_DELAY   10
 #define T10MS_ACOUSTIC_TIME_DEC_KEYDOWN_DELAY   11
 // ***************************************************************************
+// 温控 NN-PID 板级整定参数（本板实测标定值，见 AI_RULES 第 18 章）
+// 说明：lib/nn_pid.c 中的默认值（K=0.050、eta=4/1/1、deadband=0.1℃）是跨项目通用值，
+//       本板被测对象时间常数约 10~25 s，沿用通用值会打出 21% 峰值占空比与 1.9℃ 反向超调。
+//       实测（1.5 K 单冷降温阶跃，250 ms 节拍）：K=0.050 → 峰值 862(21%)/超调 1.9℃；
+//       K=0.006 → 峰值 239(5.8%)/超调 1.5℃。故取 K=0.006，并把学习率降到 1/1/1，
+//       避免持续误差下 w1 从 0.5 涨到 0.58 使等效增益翻倍（发散风险）。
+//       死区取 0.2℃：原 0.1℃ 与 0.1℃ 量化同量级，稳态会持续出小脉冲（极限环）。
+#define CONFIG_TEMP_NN_K_MILLI        6   // 神经元增益 K ×1000
+#define CONFIG_TEMP_NN_ETA1_MILLI     1   // w1 学习率 ×1000
+#define CONFIG_TEMP_NN_ETA2_MILLI     1   // w2 学习率 ×1000
+#define CONFIG_TEMP_NN_ETA3_MILLI     1   // w3 学习率 ×1000
+#define CONFIG_TEMP_NN_DEADBAND_MILLI 200 // 学习死区 0.2℃
+// ***************************************************************************
 #ifdef __cplusplus
 }
 #endif

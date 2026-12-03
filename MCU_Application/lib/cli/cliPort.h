@@ -10,6 +10,13 @@ void CliPortInit(void);
 // 任务上下文: 永久阻塞等待, 返回一个接收到的字符
 char CliPortGetChar(void);
 
+// 任务上下文: 查询是否还有未取走的字符, 返回队列中字符数(0 = 无)
+int CliPortRxPending(void);
+
+// 任务上下文: 非阻塞取一个字符, 取到返回 1, 队列空返回 0
+// 用途: 长命令(监控/测试)执行期间轮询取消键, 不经控制台主循环也能读到串口输入
+int CliPortReadChar(char *pcChar);
+
 // 调试串口 HAL 回调入口(在 hmiUserUart.c 中按 UART 实例分发调用)
 void CliPortRxFromISR(void);    // 接收完成: 字符入队并重启中断接收
 void CliPortErrorFromISR(void); // 出错: 重启中断接收, 防止 RxState 卡在 BUSY

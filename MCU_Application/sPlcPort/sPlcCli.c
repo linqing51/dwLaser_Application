@@ -12,6 +12,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "sPlc.h"
+#include "sPlcInstrTest.h"//splc_test: sPLC 指令功能测试命令
 #include "treatment.h"    //病历区调试命令(患者/记录读写与校验)依赖
 #include "treatmentHmi.h" //写命令固件门控(treatmentHmiDebugWriteBlock: 治疗/核对/USB流程中禁止写)
 #include "hmiLib.h"       //HMI串口运行期波特率(hmiUartGetBaud/hmiUartSetBaud)
@@ -241,6 +242,8 @@ void CliProductInit(void){
     CliRegisterCommand(&s_cliCommands[i]);
   }
   CliDiskInit();
+  // sPLC 指令功能测试命令(splc_test): 产品级自检入口
+  sPlcInstrTestRegisterCommands();
 }
 
 // eprom_clear 命令实现: 区域名映射 clearEprom 各分区
@@ -1334,6 +1337,19 @@ char CliPortGetChar(void){
 
   (void)xQueueReceive(s_cliRxQueue, &cRxedChar, portMAX_DELAY);
   return cRxedChar;
+}
+
+// 任务上下文: 队列中待处理字符数(供长命令判断是否有输入)
+int CliPortRxPending(void){
+  return (int)uxQueueMessagesWaiting(s_cliRxQueue);
+}
+
+// 任务上下文: 非阻塞取字符, 队列空立即返回 0
+int CliPortReadChar(char *pcChar){
+  if(pcChar == NULL){
+    return 0;
+  }
+  return (xQueueReceive(s_cliRxQueue, pcChar, 0) == pdTRUE) ? 1 : 0;
 }
 
 // 复位定时器回调: 输出已经发完后执行整片 MCU 复位

@@ -24,6 +24,7 @@ NNPid_t NNPid_A;
 
 FanController AutoFan0, AutoFan1, AutoFan2, AutoFan3, AutoFan4, AutoFan5, AutoFan6, AutoFan7;// 创建风扇控制器实例
 int16_t LaserTecOutCounter0, LaserTecOut0;
+volatile int16_t s_tempTargetOverride = TEMP_TARGET_OVERRIDE_NONE;//CLI 调参覆盖设定值(默认不覆盖)
 #if CONFIG_FAN_CLOSED_LOOP
 static uint32_t s_fanTachLastPulseTick = 0;//最近一次收到风扇 FG 脉冲的时刻
 #endif
@@ -54,6 +55,14 @@ void tempControlInit(void){
 #endif
 #if CONFIG_USING_NN_PID == 1
   NNPid_Init(&NNPid_A, (float_t)deviceConfig.laserDiodeA_Temp / 10.0F);
+#if defined(CONFIG_TEMP_NN_K_MILLI)
+  //板级整定覆盖：lib/nn_pid.c 里的默认值是跨项目通用值，本板必须用实测标定值
+  NNPid_A.k_neuron          = (float)CONFIG_TEMP_NN_K_MILLI / 1000.0F;
+  NNPid_A.eta1              = (float)CONFIG_TEMP_NN_ETA1_MILLI / 1000.0F;
+  NNPid_A.eta2              = (float)CONFIG_TEMP_NN_ETA2_MILLI / 1000.0F;
+  NNPid_A.eta3              = (float)CONFIG_TEMP_NN_ETA3_MILLI / 1000.0F;
+  NNPid_A.learn_deadband    = (float)CONFIG_TEMP_NN_DEADBAND_MILLI / 1000.0F;
+#endif
 #endif
   FanController_Init(&AutoFan0, fan_curve_0, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
   FanController_Init(&AutoFan1, fan_curve_1, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
@@ -133,13 +142,17 @@ void tempControlLoop(void){//温度风扇控制循环
     setFanSpeed(FAN_CH6, NVRAM0[EM_FAN6_SET_SPEED]);
     setFanSpeed(FAN_CH7, NVRAM0[EM_FAN7_SET_SPEED]);
 
+    // 目标温度(0.1℃): 默认取 EPROM 配置, CLI 调参时可用运行期覆盖值
+    int16_t tgt010 = (s_tempTargetOverride == TEMP_TARGET_OVERRIDE_NONE)
+                     ? (int16_t)deviceConfig.laserDiodeA_Temp : s_tempTargetOverride;
+
 #if CONFIG_USING_CLASSIC_PID == 1
-    ClassicPid_A.setpoint = deviceConfig.laserDiodeA_Temp;
+    ClassicPid_A.setpoint = tgt010;
     LaserTecOut0 = PID_Compute(&ClassicPid_A, NVRAM0[EM_LASER_A_DIODE_TEMP]);
 #endif
 
 #if CONFIG_USING_FUZZY_PID == 1
-    FuzzyPID_SetSetpoint(&FuzzyPid_A, deviceConfig.laserDiodeA_Temp); // 设定目标温度为 25℃
+    FuzzyPID_SetSetpoint(&FuzzyPid_A, tgt010); // 设定目标温度
     LaserTecOut0 = FuzzyPID_Compute(&FuzzyPid_A, NVRAM0[EM_LASER_A_DIODE_TEMP]);
 #endif
 
@@ -153,7 +166,7 @@ void tempControlLoop(void){//温度风扇控制循环
     LaserTecOut0 =(int16_t)(ftmp0 * 4095);
 #endif
 #if CONFIG_USING_NN_PID == 1
-    NNPid_SetTarget(&NNPid_A, (float_t)deviceConfig.laserDiodeA_Temp / 10.0F);
+    NNPid_SetTarget(&NNPid_A, (float_t)tgt010 / 10.0F);
     LaserTecOut0 = (int16_t)(NNPid_Compute(&NNPid_A, (float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0F) * 4095.0F);
 #endif
     NVRAM0[EM_TPID0_OUT] = LaserTecOut0;

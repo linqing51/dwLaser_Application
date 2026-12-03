@@ -1,0 +1,405 @@
+﻿// ----------------------------------------------------------------------------
+ // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+ // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
+ // 请以 UTF-8 编码保存, 并在文件头保留本注释。
+ // ----------------------------------------------------------------------------
+// sPlcMon.c - CLI 常驻监控(mon)与温控调参(pid)命令
+// 职责: 提供类 btop 的定点重绘监控界面(系统资源 + 温控系统专段), 以及运行期
+//       读取/调整 NN-PID 参数与设定值的入口。监控全程只读 NVRAM0 与 RTOS 状态,
+//       不写寄存器、不碰 Flash/EPROM。
+// 中断: 两命令都在循环里轮询 CliKeyPoll(), 支持 q 退出与 Ctrl+C/X/Z 强制退出。
+#include "cliPort.h"
+#include "cli_console.h"
+#include "sPlcMon.h"
+#include "sPlc.h"
+#include "sPlcBoardCap.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "FreeRTOS_CLI.h"
+#include "term.h"
+#include "tempCtrLoop.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+// 监控默认刷新周期(ms): 温控环周期 250ms, 500ms 一帧可看到两拍变化
+#define MON_DEFAULT_PERIOD_MS 500U
+// 任务状态采样上限 与 固定显示行数(显示行固定才能定点重绘不残留)
+#define MON_SAMPLE_TASKS 12U
+#define MON_SHOW_TASKS   8U
+
+static TaskStatus_t s_monTaskStatus[MON_SAMPLE_TASKS];
+static uint32_t s_monTotalRunTime = 0;//uxTaskGetSystemState 输出的累计运行时间基数
+static uint8_t s_monTaskCount = 0;
+
+// 把 0.1℃ 定点值打印成 "25.3" / "-0.4"
+static void prv_fmtTenths(int16_t v, char *buf, size_t len){
+  int32_t t = (int32_t)v;
+  const char *sign = "";
+
+  if(t < 0){
+    sign = "-";
+    t = -t;
+  }
+  (void)snprintf(buf, len, "%s%ld.%ld", sign, (long)(t / 10), (long)(t % 10));
+}
+
+// 浮点权值转千分之一整数(避免 %f: 本工程 printf 不带浮点格式化)
+static int32_t prv_milli(float v){
+  return (int32_t)(v * 1000.0f);
+}
+
+static void prv_sampleTasks(void){
+  s_monTaskCount = (uint8_t)uxTaskGetSystemState(s_monTaskStatus, MON_SAMPLE_TASKS, &s_monTotalRunTime);
+}
+
+// 绘制一帧: 光标归位 + 逐行清行尾, 不滚屏; 行数恒定
+static void prv_drawFrame(uint32_t periodMs){
+  char laser[14], ht0[14], ht1[14], ht2[14], ht3[14], amb[14], wat[14], hdc[14], tgt[14], err[14];
+  int16_t t010 = NVRAM0[EM_LASER_A_DIODE_TEMP];
+  int16_t target010 = (s_tempTargetOverride == TEMP_TARGET_OVERRIDE_NONE)
+                      ? (int16_t)deviceConfig.laserDiodeA_Temp : s_tempTargetOverride;
+  int16_t tecOut = NVRAM0[EM_TPID0_OUT];
+  uint32_t upMs = HAL_GetTick();
+  uint32_t dutySum = 0;
+  uint8_t i;
+
+  prv_fmtTenths(t010, laser, sizeof(laser));
+  prv_fmtTenths(NVRAM0[EM_HT0_TEMP], ht0, sizeof(ht0));
+  prv_fmtTenths(NVRAM0[EM_HT1_TEMP], ht1, sizeof(ht1));
+  prv_fmtTenths(NVRAM0[EM_HT2_TEMP], ht2, sizeof(ht2));
+  prv_fmtTenths(NVRAM0[EM_HT3_TEMP], ht3, sizeof(ht3));
+  prv_fmtTenths(NVRAM0[EM_AMBIENT0_TEMP], amb, sizeof(amb));
+  prv_fmtTenths(NVRAM0[EM_HWATER_TEMP], wat, sizeof(wat));
+  prv_fmtTenths(NVRAM0[EM_HDC1080_TEMP], hdc, sizeof(hdc));
+  prv_fmtTenths(target010, tgt, sizeof(tgt));
+  prv_fmtTenths((int16_t)(t010 - target010), err, sizeof(err));
+
+  term_printf(TERM_CURSOR_HOME_STR TERM_CLEAR_LINE_STR);
+  term_printf(" dwLaser MON  up %lu.%lus  heap free %lu (min %lu)  period %lums  [q]/Ctrl-C/X/Z quit"
+              TERM_CLEAR_LINE_STR "\r\n",
+              (unsigned long)(upMs / 1000UL), (unsigned long)((upMs % 1000UL) / 100UL),
+              (unsigned long)xPortGetFreeHeapSize(),
+              (unsigned long)xPortGetMinimumEverFreeHeapSize(),
+              (unsigned long)periodMs);
+  term_printf("---------------------------------------------------------------------------"
+              TERM_CLEAR_LINE_STR "\r\n");
+
+  // ---- 温控系统专段 --------------------------------------------------------
+  term_printf(" THERMAL  target %sC  actual %sC  err %sC  TEC out %d (%ld%%)  TEC=%s  Y_TEC=%d"
+              TERM_CLEAR_LINE_STR "\r\n",
+              tgt, laser, err, (int)tecOut,
+              (long)((int32_t)tecOut * 100L / 4095L),
+              (tecOut > 0) ? "ON " : "OFF", (LD(Y_TEC) != 0U) ? 1 : 0);
+#if CONFIG_USING_NN_PID == 1
+  term_printf(" NN-PID   K %ld  w1 %ld  w2 %ld  w3 %ld  eta %ld/%ld/%ld  deadband %ldmC"
+              TERM_CLEAR_LINE_STR "\r\n",
+              (long)prv_milli(NNPid_A.k_neuron),
+              (long)prv_milli(NNPid_A.w1), (long)prv_milli(NNPid_A.w2), (long)prv_milli(NNPid_A.w3),
+              (long)prv_milli(NNPid_A.eta1), (long)prv_milli(NNPid_A.eta2), (long)prv_milli(NNPid_A.eta3),
+              (long)(int32_t)(NNPid_A.learn_deadband * 1000.0f));
+#else
+  term_printf(" NN-PID   not compiled in this build" TERM_CLEAR_LINE_STR "\r\n");
+#endif
+  term_printf(" TEMP     LASER %s  HT0 %s  HT1 %s  HT2 %s  HT3 %s" TERM_CLEAR_LINE_STR "\r\n",
+              laser, ht0, ht1, ht2, ht3);
+  term_printf("          AMB %s  WATER %s  HDC1080 %s" TERM_CLEAR_LINE_STR "\r\n", amb, wat, hdc);
+  for(i = 0; i < 8U; i++){
+    dutySum += (uint32_t)((NVRAM0[EM_FAN0_SET_SPEED + i] > 0) ? NVRAM0[EM_FAN0_SET_SPEED + i] : 0);
+  }
+  term_printf(" FAN      RPM0 %d  duty %d %d %d %d %d %d %d %d  (sum %lu%%)"
+              TERM_CLEAR_LINE_STR "\r\n",
+              (int)NVRAM0[EM_FAN0_GET_SPEED],
+              (int)NVRAM0[EM_FAN0_SET_SPEED], (int)NVRAM0[EM_FAN0_SET_SPEED + 1],
+              (int)NVRAM0[EM_FAN0_SET_SPEED + 2], (int)NVRAM0[EM_FAN0_SET_SPEED + 3],
+              (int)NVRAM0[EM_FAN0_SET_SPEED + 4], (int)NVRAM0[EM_FAN0_SET_SPEED + 5],
+              (int)NVRAM0[EM_FAN0_SET_SPEED + 6], (int)NVRAM0[EM_FAN0_SET_SPEED + 7],
+              (unsigned long)dutySum);
+
+  // ---- 系统段 --------------------------------------------------------------
+  term_printf("---------------------------------------------------------------------------"
+              TERM_CLEAR_LINE_STR "\r\n");
+  term_printf(" TASK            stack free(word)" TERM_CLEAR_LINE_STR "\r\n");
+  prv_sampleTasks();
+  for(i = 0; i < MON_SHOW_TASKS; i++){
+    if(i < s_monTaskCount){
+      term_printf("  %-14s %5u" TERM_CLEAR_LINE_STR "\r\n",
+                  s_monTaskStatus[i].pcTaskName,
+                  (unsigned)s_monTaskStatus[i].usStackHighWaterMark);
+    }
+    else{
+      term_printf(" " TERM_CLEAR_LINE_STR "\r\n");// 固定行高: 任务数变化时不残留旧行
+    }
+  }
+}
+
+// mon: 常驻监控, 直到 q / Ctrl+C/X/Z
+static BaseType_t prvMonCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  const char *pcPar = NULL;
+  BaseType_t parLen = 0;
+  uint32_t periodMs = MON_DEFAULT_PERIOD_MS;
+  uint8_t quit = 0;
+
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+
+  pcPar = FreeRTOS_CLIGetParameter(pcCommandString, 1, &parLen);
+  if((pcPar != NULL) && (parLen > 0)){
+    long v = strtol(pcPar, NULL, 10);
+    if((v >= 100L) && (v <= 5000L)){
+      periodMs = (uint32_t)v;
+    }
+    else{
+      term_printf("mon: period %ld out of 100..5000ms, using 500ms\r\n", v);
+    }
+  }
+
+  term_cursor_hide();
+  term_clear_screen();
+  while(quit == 0U){
+    uint32_t remain = periodMs;
+
+    prv_drawFrame(periodMs);
+    // 分片等待: 每 100ms 轮询一次按键, 退出键响应快且不长期占用 CLI 任务
+    while((quit == 0U) && (remain > 0U)){
+      uint32_t slice = (remain > 100U) ? 100U : remain;
+      int key;
+
+      vTaskDelay(pdMS_TO_TICKS(slice));
+      remain -= slice;
+      while((key = CliKeyPoll()) >= 0){
+        if((key == 'q') || (key == 'Q') ||
+           (key == 0x03) || (key == 0x18) || (key == 0x1A)){
+          quit = 1U;
+        }
+      }
+    }
+  }
+  term_cursor_show();
+  term_clear_screen();
+  term_printf(TERM_CURSOR_HOME_STR "mon: exit\r\n");
+  CliAbortClear();
+  return pdFALSE;
+}
+
+// pid: 查看/调整温控 NN-PID
+static BaseType_t prvPidCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  const char *pcSub = NULL;
+  BaseType_t subLen = 0;
+  int16_t target010;
+
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+
+  target010 = (s_tempTargetOverride == TEMP_TARGET_OVERRIDE_NONE)
+              ? (int16_t)deviceConfig.laserDiodeA_Temp : s_tempTargetOverride;
+
+  pcSub = FreeRTOS_CLIGetParameter(pcCommandString, 1, &subLen);
+  if((pcSub == NULL) || (subLen == 0)){
+    char tgt[14], act[14], err[14];
+
+    prv_fmtTenths(target010, tgt, sizeof(tgt));
+    prv_fmtTenths(NVRAM0[EM_LASER_A_DIODE_TEMP], act, sizeof(act));
+    prv_fmtTenths((int16_t)(NVRAM0[EM_LASER_A_DIODE_TEMP] - target010), err, sizeof(err));
+    term_printf("pid: target %sC (%s)  actual %sC  err %sC  out %d/4095\r\n",
+                tgt,
+                (s_tempTargetOverride == TEMP_TARGET_OVERRIDE_NONE) ? "EPROM cfg" : "override",
+                act, err, (int)NVRAM0[EM_TPID0_OUT]);
+#if CONFIG_USING_NN_PID == 1
+    term_printf("     K %ld  w1 %ld  w2 %ld  w3 %ld  (x0.001)\r\n",
+                (long)prv_milli(NNPid_A.k_neuron),
+                (long)prv_milli(NNPid_A.w1), (long)prv_milli(NNPid_A.w2), (long)prv_milli(NNPid_A.w3));
+    term_printf("     eta %ld/%ld/%ld  w_max %ld  deadband %ld mC\r\n",
+                (long)prv_milli(NNPid_A.eta1), (long)prv_milli(NNPid_A.eta2), (long)prv_milli(NNPid_A.eta3),
+                (long)prv_milli(NNPid_A.w_max),
+                (long)(int32_t)(NNPid_A.learn_deadband * 1000.0f));
+#endif
+    return pdFALSE;
+  }
+
+  if((subLen == 6U) && (strncmp(pcSub, "target", subLen) == 0)){
+    const char *pcVal = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
+
+    if((pcVal == NULL) || (subLen == 0)){
+      term_printf("pid target <0.1C|auto>\r\n");
+      return pdFALSE;
+    }
+    if((subLen == 4U) && (strncmp(pcVal, "auto", subLen) == 0)){
+      s_tempTargetOverride = TEMP_TARGET_OVERRIDE_NONE;
+      term_printf("pid: target override cleared (back to EPROM config)\r\n");
+    }
+    else{
+      long v = strtol(pcVal, NULL, 10);
+      if((v < 50L) || (v > 600L)){
+        term_printf("pid: target out of range 5.0..60.0C, value unit is 0.1C\r\n");
+        return pdFALSE;
+      }
+      s_tempTargetOverride = (int16_t)v;
+      term_printf("pid: target override = %ld (0.1C), RAM only, cleared by reboot\r\n", v);
+    }
+    return pdFALSE;
+  }
+
+  if((subLen == 4U) && (strncmp(pcSub, "gain", subLen) == 0)){
+    const char *pK = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
+    const char *pE1 = FreeRTOS_CLIGetParameter(pcCommandString, 3, &subLen);
+    const char *pE2 = FreeRTOS_CLIGetParameter(pcCommandString, 4, &subLen);
+    const char *pE3 = FreeRTOS_CLIGetParameter(pcCommandString, 5, &subLen);
+    const char *pCf = FreeRTOS_CLIGetParameter(pcCommandString, 6, &subLen);
+
+    if((pK == NULL) || (pE1 == NULL) || (pE2 == NULL) || (pE3 == NULL) ||
+       (pCf == NULL) || (subLen != 7U) || (strncmp(pCf, "CONFIRM", subLen) != 0)){
+      term_printf("pid gain <Km> <eta1m> <eta2m> <eta3m> CONFIRM\r\n"
+                  "  values x0.001, e.g. 'pid gain 50 4 1 1 CONFIRM' = K0.050 eta 0.004/0.001/0.001\r\n"
+                  "  WARNING: changes the live thermal loop; RAM only, revert on reboot\r\n");
+      return pdFALSE;
+    }
+#if CONFIG_USING_NN_PID == 1
+    {
+      long vK = strtol(pK, NULL, 10);
+      long vE1 = strtol(pE1, NULL, 10);
+      long vE2 = strtol(pE2, NULL, 10);
+      long vE3 = strtol(pE3, NULL, 10);
+
+      if((vK < 1L) || (vK > 500L) || (vE1 < 0L) || (vE1 > 100L) ||
+         (vE2 < 0L) || (vE2 > 100L) || (vE3 < 0L) || (vE3 > 100L)){
+        term_printf("pid gain: K 1..500, eta 0..100 (x0.001) required; rejected\r\n");
+        return pdFALSE;
+      }
+      NNPid_A.k_neuron = (float)vK / 1000.0f;
+      NNPid_A.eta1 = (float)vE1 / 1000.0f;
+      NNPid_A.eta2 = (float)vE2 / 1000.0f;
+      NNPid_A.eta3 = (float)vE3 / 1000.0f;
+      term_printf("pid: gain applied K %ld eta %ld/%ld/%ld (x0.001)\r\n", vK, vE1, vE2, vE3);
+    }
+#else
+    term_printf("pid gain: NN-PID not compiled in this build\r\n");
+#endif
+    return pdFALSE;
+  }
+
+  if((subLen == 6U) && (strncmp(pcSub, "weight", subLen) == 0)){
+    const char *pW1 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
+    const char *pW2 = FreeRTOS_CLIGetParameter(pcCommandString, 3, &subLen);
+    const char *pW3 = FreeRTOS_CLIGetParameter(pcCommandString, 4, &subLen);
+    const char *pCf = FreeRTOS_CLIGetParameter(pcCommandString, 5, &subLen);
+
+    if((pW1 == NULL) || (pW2 == NULL) || (pW3 == NULL) ||
+       (pCf == NULL) || (subLen != 7U) || (strncmp(pCf, "CONFIRM", subLen) != 0)){
+      term_printf("pid weight <w1m> <w2m> <w3m> CONFIRM   (values x0.001)\r\n"
+                  "  w1=P channel, w2=rate(D) channel, w3=acceleration channel\r\n"
+                  "  WARNING: live thermal loop; RAM only, revert on reboot\r\n");
+      return pdFALSE;
+    }
+#if CONFIG_USING_NN_PID == 1
+    {
+      long v1 = strtol(pW1, NULL, 10);
+      long v2 = strtol(pW2, NULL, 10);
+      long v3 = strtol(pW3, NULL, 10);
+
+      if((v1 < -1000L) || (v1 > 1000L) || (v2 < -1000L) || (v2 > 1000L) ||
+         (v3 < -1000L) || (v3 > 1000L)){
+        term_printf("pid weight: each weight -1.000..1.000 (x0.001) required; rejected\r\n");
+        return pdFALSE;
+      }
+      NNPid_A.w1 = (float)v1 / 1000.0f;
+      NNPid_A.w2 = (float)v2 / 1000.0f;
+      NNPid_A.w3 = (float)v3 / 1000.0f;
+      term_printf("pid: weights applied w1 %ld w2 %ld w3 %ld (x0.001)\r\n", v1, v2, v3);
+    }
+#else
+    term_printf("pid weight: NN-PID not compiled in this build\r\n");
+#endif
+    return pdFALSE;
+  }
+
+  if((subLen == 5U) && (strncmp(pcSub, "reset", subLen) == 0)){
+    const char *pCf = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
+
+    if((pCf == NULL) || (subLen != 7U) || (strncmp(pCf, "CONFIRM", subLen) != 0)){
+      term_printf("pid reset CONFIRM  (re-init weights to K0.050 / w 0.5,0,0)\r\n");
+      return pdFALSE;
+    }
+#if CONFIG_USING_NN_PID == 1
+    NNPid_Init(&NNPid_A, (float)target010 / 10.0f);
+    term_printf("pid: NN-PID re-initialized\r\n");
+#else
+    term_printf("pid reset: NN-PID not compiled in this build\r\n");
+#endif
+    return pdFALSE;
+  }
+
+  if((subLen == 3U) && (strncmp(pcSub, "log", subLen) == 0)){
+    const char *pcSec = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
+    long secs = 10;
+    uint32_t t0, dur;
+
+    if((pcSec != NULL) && (subLen > 0)){
+      secs = strtol(pcSec, NULL, 10);
+    }
+    if((secs < 1L) || (secs > 60L)){
+      term_printf("pid log <1..60 seconds>\r\n");
+      return pdFALSE;
+    }
+    term_printf("t_ms,target_t,actual_t,out,w1,w2,w3\r\n");
+    t0 = HAL_GetTick();
+    dur = (uint32_t)secs * 1000UL;
+    while((HAL_GetTick() - t0) < dur){
+      int16_t curTarget = (s_tempTargetOverride == TEMP_TARGET_OVERRIDE_NONE)
+                          ? (int16_t)deviceConfig.laserDiodeA_Temp : s_tempTargetOverride;
+
+      term_printf("%lu,%d,%d,%d",
+                  (unsigned long)(HAL_GetTick() - t0),
+                  (int)curTarget, (int)NVRAM0[EM_LASER_A_DIODE_TEMP],
+                  (int)NVRAM0[EM_TPID0_OUT]);
+#if CONFIG_USING_NN_PID == 1
+      term_printf(",%ld,%ld,%ld\r\n",
+                  (long)prv_milli(NNPid_A.w1), (long)prv_milli(NNPid_A.w2), (long)prv_milli(NNPid_A.w3));
+#else
+      term_printf("\r\n");
+#endif
+      // 采样周期锁定 250ms(与温控环同拍), 每拍轮询取消键
+      vTaskDelay(pdMS_TO_TICKS(250));
+      (void)CliAbortCheck();
+      if(CliAbortRequested() != 0U){
+        term_printf("# aborted at %lu ms\r\n", (unsigned long)(HAL_GetTick() - t0));
+        break;
+      }
+    }
+    CliAbortClear();
+    return pdFALSE;
+  }
+
+  term_printf("pid: unknown subcommand (target|gain|reset|log)\r\n");
+  return pdFALSE;
+}
+
+// 命令表: 由 CliPortRegisterBoardCommands 统一注册
+static const CLI_Command_Definition_t s_cliMonCommands[] = {
+  {
+    "mon",
+    "\r\nmon [period_ms]:\r\n Live monitor (btop-like): RTOS tasks/heap plus thermal loop,\r\n"
+    " fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
+    " Exit with q or Ctrl-C/Ctrl-X/Ctrl-Z\r\n",
+    prvMonCommand,
+    -1
+  },
+  {
+    "pid",
+    "\r\npid [target <0.1C|auto> | gain <Km> <e1m> <e2m> <e3m> CONFIRM | reset CONFIRM | log <sec>]:\r\n"
+    " Thermal NN-PID inspect and live tuning (RAM only, revert on reboot)\r\n",
+    prvPidCommand,
+    -1
+  }
+};
+
+void sPlcMonRegisterCommands(void){
+  size_t cnt = sizeof(s_cliMonCommands) / sizeof(CLI_Command_Definition_t);
+  size_t i;
+
+  for(i = 0; i < cnt; i++){
+    CliRegisterCommand(&s_cliMonCommands[i]);
+  }
+}

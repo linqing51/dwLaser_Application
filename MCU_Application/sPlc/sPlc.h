@@ -213,7 +213,9 @@ extern void RtcSetMinutes(uint8_t tmp);
 extern void RtcSetSeconds(uint8_t tmp);
 // ***************************************************************************
 extern void REBOOT(void) ;//复位
+extern void ORG(uint16_t A) ;//程序起点(母线标记, 无内部状态)
 //位指令
+extern void OUT(uint16_t A) ;//线圈输出(能流为真时置位)
 extern void SSET(uint16_t A);//线圈置位
 extern void RRES(uint16_t A);//线圈复位
 extern void FLIP(uint16_t A) ;//翻转
@@ -245,6 +247,7 @@ extern void SUBS16(uint16_t Sa, uint16_t Sb, uint16_t D) ;//16位饱和减法 D 
 extern void SUB16(uint16_t Sa, uint16_t Sb, uint16_t D) ;//16位非饱和减法 D = Sa - Sb
 extern void ADD32(uint16_t Sa, uint16_t Sb, uint16_t D) ;//32位非饱加法 D = Sa + Sb
 extern void ADDS32(uint16_t Sa, uint16_t Sb, uint16_t D) ;//32位饱和加法 D = Sa + Sb
+extern void ADDS32D(uint16_t Sa, uint16_t Sb, uint16_t D) ;//32位饱和加法 D(32) = Sa(32) + Sb(16)
 extern void ADDS16(uint16_t Sa, uint16_t Sb, uint16_t D) ;//16位饱和加法 D = Sa + Sb
 extern void ADD16(uint16_t Sa, uint16_t Sb, uint16_t D) ;//16位非饱和加法 D = Sa + Sb
 extern void ADD1(uint16_t Sa) ;//16位非饱和自加

@@ -49,6 +49,16 @@ extern PID_Controller_t TempPid_A,TempPid_B;//恒温控制器
 
 extern void tempControlInit(void);
 extern FanController AutoFan0;//FAN0 控制器(供测速/闭环诊断读取)
+
+#if CONFIG_USING_NN_PID == 1
+// 温控 NN-PID 实例: 供 CLI(mon/pid)在线读取权值、在线改目标与学习率
+extern NNPid_t NNPid_A;
+#endif
+
+// 温控设定值运行期覆盖(CLI 调参用, 不改 EPROM 里的 deviceConfig):
+// 值 = 目标温度 x 10 (0.1℃), 等于 TEMP_TARGET_OVERRIDE_NONE 时用 deviceConfig.laserDiodeA_Temp
+#define TEMP_TARGET_OVERRIDE_NONE ((int16_t)-32768)
+extern volatile int16_t s_tempTargetOverride;
 // ***************************************************************************
 #ifdef __cplusplus
 }

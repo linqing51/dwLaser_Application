@@ -36,6 +36,7 @@
 #include "tim.h"//CONFIG_BOARD_TEC_TIM_HANDLE(TEC PWM)
 #endif
 #include "tempCtrLoop.h"
+#include "sPlcMon.h"//mon/pid 命令注册
 #include "hmiDriver.h"
 #include "hmiLib.h"//HMI发送统计接口
 #include <stdio.h>
@@ -88,6 +89,8 @@ void CliPortRegisterBoardCommands(void){
   for(i = 0; i < cnt; i ++){
     CliRegisterCommand(&s_cliCommands[i]);
   }
+  // 监控/调参命令(mon/pid): 与板级外设读取强相关, 一并在此注册
+  sPlcMonRegisterCommands();
 }
 // run-time-stats 统计时钟初始化: TIM2 32位自由计数, 20kHz(为 tick 1kHz 的 20 倍)
 void vCliPortInitRunTimeStatsTimer(void){
