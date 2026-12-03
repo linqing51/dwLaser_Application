@@ -230,12 +230,13 @@
 2. **目录与改动边界**：
    - 官方源文件 `lib/cli/FreeRTOS_CLI.c`、`lib/cli/FreeRTOS_CLI.h` 保持官方版本原样（**允许随官方版本升级**，升级时须核对为上游原版、不得掺入自研改动），**禁止在官方文件内加入自研 API / 结构**；board 无关的控制台引擎、通用命令与端口接口在 `lib/cli`（`cli_console.c`、`cmd_fun.c`、`cliPort.h`）。
    - 产品级公共命令在 `sPlcPort` 根：`sPlcCli.c`（EPROM/RTC/BKRAM 等产品能力命令与注册入口）、`sPlcDisk.c`（全部磁盘命令语义）、`sPlcUsbLock.c`（导出与磁盘命令业务互斥）；这些文件不得直接依赖具体板级 HAL 或全局外设对象。
-   - 板级只保留端口适配：`sPlcPort/<board>/sPlcCliPort.c`（调试串口中断接收、字符队列、本板硬件命令、运行时间统计时钟）、`sPlcPort/<board>/sPlcDiskPort.c`（U 盘在位、共享卷挂载、卷根路径）。当前 G5 为 `sPlcPort/G5_TRI_A1_20260915/`。
+   - 板级只保留端口适配：`sPlcPort/<board>/sPlcCliPort.c`（**仅**本板硬件命令 `led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliPortRegisterBoardCommands()` 命令表注册、`system_info` 的硬件信息行 `CliSystemInfoExtra`、运行时间统计时钟）。字符队列、调试串口 ISR 入口、通用命令（`reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`）与 `CliSysInfoAppend`/`CliSysInfoAppendTim`/`CliSysInfoEpromIdText` 文本拼接工具在 `sPlcPort/sPlcCli.c`，**不得再回沉到板级**；U 盘在位/挂载/卷根端口 `sPlcDiskPort.c` 亦已在公共区。当前 G5 为 `sPlcPort/G5_TRI_A1_20260915/`，目录内只允许 `sPlcCliPort.c` 与 `sPlcAdc.c`。
+   - 端口驱动按职责分文件、全部板级无关并放在 `sPlcPort/` 根：`sPlcFanCtrl.c`（FG 测速与占空比）、`sPlcDeviceCfg.c`（设备配置与功率校准表 EPROM 存取）、`sPlcPortInit.c`（毫秒延时、NVIC 优先级收口、端口驱动初始化）、`sPlcIoIn.c`/`sPlcIoOut.c`/`sPlcDac.c`/`sPlcLaser.c`/`sPlcTimer.c`/`sPlcTerm.c`/`sPlcDiskPort.c`。新增/搬迁代码先判断能否只用 `CONFIG_*` 宏表达板级差异，能写成公共实现就不许留在板型目录。历史公共文件 `sPlcPort/sPlcMisc.c` 仅为冻结板工程保留，**禁止**再用于本板，也不要删除。
    - CLI 全局配置集中在 `config/<board>/CliConfig.h`（当前为 `config/G5_TRI_A1_20260915/CliConfig.h`），经 `FreeRTOSConfig.h` 的 USER CODE 区 `#include` 引入，不得散落在库文件或 `FreeRTOSConfig.h` 内直接定义。
 3. **移植恢复（强制）**：移植到其他 board 或 MCU（含新建板级工程、更换芯片/串口/定时器）时，必须恢复**完整且可工作**的 CLI 功能，不得因换平台而丢弃或仅留空壳：
    - 重新实现板级串口接收（中断 + 字符队列）、控制台任务与命令注册，保证 cliTask 能被调度（任务须有 FreeRTOS 阻塞点，避免高优先级任务饥饿）；
    - 恢复运行时间统计时钟与 trace 等条件命令所需的 port 接入；平台不具备 Percepio 时按现状明确提示，不得假装录制；
-   - 产品级命令（EPROM 清空、RTC、BKRAM 等）沿用 `sPlcPort/sPlcCli.c`，只按新平台底层接口恢复其调用的产品 API；板级硬件命令（DAC、LED 等）在 `sPlcCliPort.c` 重新对接，语义保持一致。
+   - 产品级命令（EPROM 清空、RTC、BKRAM 等）沿用 `sPlcPort/sPlcCli.c`，只按新平台底层接口恢复其调用的产品 API；板级硬件命令（DAC、LED 等）在 `sPlcCliPort.c` 重新对接并挂到 `CliPortRegisterBoardCommands()`，语义保持一致；通用命令默认已在公共层，不必逐板重写。
 4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及 `led_ctrl`、`eprom_clear`、`eprom_test`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset`、`watchdog` 和磁盘 `dir`、`cd`、`pwd`、`type`、`copy`、`del`、`ren`、`mkdir`、`rmdir`、`disk`；新增命令不得减少既有命令。
 5. **U 盘并发与介质口径（强制）**：
    - 病历导出整段持有 `sPlcUsbLock`，CLI 磁盘命令每次执行前取同一把锁；流式 `dir`/`type` 跨多次回调保持锁、命令结束释放。禁止导出与磁盘命令同时改写同一卷。

@@ -67,7 +67,7 @@ tools\audit_rules.ps1 -ShowPass
 
 ## 6. CLI（`sPlcPort/sPlcCli.c` 等）
 
-- 分域：`sPlcCli.c` 产品命令（22 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 板级硬件命令｜`cmd_fun.c` 通用。
+- 分域：`sPlcCli.c` 产品命令（22 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 仅板级硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliPortRegisterBoardCommands`、`CliSystemInfoExtra`）｜`cmd_fun.c` 通用。
 - 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
 - 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
