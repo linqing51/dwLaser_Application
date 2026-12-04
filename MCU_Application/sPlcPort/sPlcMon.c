@@ -626,7 +626,7 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 //        温度故障/联锁断开 -> 立即关光, 不依赖本命令是否还在跑;
 //     4) Ctrl-C/Ctrl-X/Ctrl-Z 立即关光; 扫描结束、出错、放弃先关光再退。
 // ============================================================================
-#define THERM_CAL_MAX_POINTS 8U
+#define THERM_CAL_MAX_POINTS 12U
 
 typedef struct{
   uint16_t duty;

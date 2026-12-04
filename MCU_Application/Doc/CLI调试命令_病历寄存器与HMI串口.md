@@ -233,6 +233,7 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 
 | 日期 | 内容 |
 | --- | --- |
+| 2026-12-05 | `therm_cal` 台架首标后参数收紧：扫描下限 `CONFIG_THERM_CAL_DUTY_MIN` 30→20（与 `fan_cal` 闭环下限对齐），单次扫描点数上限 8→12（够 100→20 九档）；实测落盘 `minDuty=20% calDac=1500 calTec=3%` |
 | 2026-12-04 | `help` 输出字段分色：命令名青色、参数摘要黄色、说明默认色（`cli_console.c` 的 `prv_helpWriteColored()`，官方 `FreeRTOS_CLI.c` 不动）；DUMB 模式自动退化为纯文本 |
 | 2026-12-02 | 新增 `rec_*` 8 条病历区调试命令、`reg_*` 6 条 sPLC 寄存器调试命令；CLI Tab 补全表容量 32→64 |
 | 2026-12-02 | 新增 `hmi_baud`：HMI 串口（USART1）波特率运行期可配并落盘 `DM_HMI_BAUD_100`，不再由 CubeMX 生成的 `usart.c` 固定值锁死 |

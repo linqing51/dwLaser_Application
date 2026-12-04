@@ -393,5 +393,12 @@
    - **多重独立关光**：`prvThermLaserSafety()` 在温控环每 250 ms 复查（到期 / 温度故障 / 联锁断开 / 管芯距 `CONFIG_LASER_A_DIODE_TEMP_HIGH` 不足 `CONFIG_THERM_LASER_SAFE_MARGIN_K10` 立即关光），与 CLI 是否还在跑无关；CLI 每 250 ms 切片轮询 `CliAbortRequested()`，Ctrl-C/X/Z 立即关光；扫描结束、拒绝、异常一律先 `laserThermalLaserOff()` 再退出；`laserThermalInit()` 上电即关光并把 DAC0 清 0。
 6. **therm_cal 子命令**：`therm_cal` 只读状态；`therm_cal run confirm` 无激光基线（100% 与最低噪音档各停 `2×CONFIG_THERM_CAL_DWELL_MS`，只打印温升与 TEC，**不写 EPROM**）；`therm_cal laser <dac> <sec> CONFIRM` 唯一开光入口（稳定 `CONFIG_THERM_CAL_SETTLE_MS` 后从 `CONFIG_THERM_CAL_DUTY_START` 按 `CONFIG_THERM_CAL_DUTY_STEP` 下扫到 `CONFIG_THERM_CAL_DUTY_MIN`，每档 `CONFIG_THERM_CAL_DWELL_MS`，打印 CSV `duty,diode,tec_pct,hs,remain_ms`，剩余时间不足 `DWELL+4 s` 提前收尾）；判据 = 管芯 ≤ 设定+`DIODE_TOL_K10` 且 `tecPct ≤ CONFIG_THERM_CAL_TEC_LIMIT_PCT`，在多档里取**满足判据的最小占空比**写 EPROM；`therm_cal clear confirm` 清标定回预设；`therm_cal abort` 不需 confirm，立即关光并把风扇拉到 100%。
    - 标定期间必须 `laserThermalCalSetBusy(1)`（内部同时置 `sPlcFanCalBusySet(1)`）让温控环停止改写 FAN0，结束必须复位并停在 `laserThermalMinDuty()`。
-7. **人不在一律不许跑**：`therm_cal laser` 由所有者手动执行，AI 不得在无人值守时远程触发；软件改动一律先构建验证、等所有者能物理接触设备后再现场标定，禁止"先跑一次看看"。
+7. **人在现场才允许开光（授权口径，2026-12-04 更新）**：`therm_cal laser` 的最终决定权在所有者，**任何无人值守/远程场景一律禁止**。
+   - 所有者明确授权且人在台架旁（可立即断电、可碰硬件）时，AI 可以经调试串口代为下发含 `CONFIRM` 的 `therm_cal laser` 并连续跑多档扫描、按数据迭代标定；该授权仅对当次台架有效，换设备、换光路或重新上电后需重新确认。
+   - 授权只解除"必须由人手打 CONFIRM"这一条，其余一律不放宽：DAC/时长硬上限、写门控、页面白名单、联锁/温度故障/治疗出光互斥、`prvThermLaserSafety()` 每 250 ms 独立复查、Ctrl-C 立即关光，全部保持。禁止为自动化去改这些保护。
+   - 台架记录必须回写：每次开光扫描的 DAC、sec、各档 `duty/diode/tec/hs` 与选定档，记入 `Doc/激光热管理风扇测试手册.md` 第 8 节记录表，便于复跑比对。
+8. **烧录口径（强制，2026-12-04 事故后新增）**：G5 的 APP hex 起始地址是 **0x08010000**，0x08000000–0x0800FFFF 是 Bootloader，其后是 EPROM 区（病历/配置/日志）。
+   - 平时升级只写 APP：`STM32_Programmer_CLI -c port=SWD mode=UR sn=<SN> -w <APP.hex> -v -rst`，**禁止**带 `-e all`；`-e all` 会同时擦掉 Bootloader 与 EPROM（表现为烧完串口全静默、机器不启动）。
+   - 只有刻意做全片清除（发布前/换板）才允许 `-e all`，且必须紧接着先烧 **Bootloader hex**（`MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/.../targetBoard_G5_TRI_A1_20260915.hex`，基址 0x08000000）再烧 APP，否则机器停在无 boot 状态。
+   - 全片清除会连带清空 `fan_cal`/`therm_cal` 标定与病历区，属预期；必须按"`fan_cal` → `therm_cal run` → `therm_cal laser`"顺序重新标定，并在记录表补记。
 

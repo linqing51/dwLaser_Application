@@ -343,7 +343,7 @@ extern "C" {
 // therm_cal 扫描参数(激光模式全程受 CONFIG_THERM_CAL_LASER_MAX_SEC 硬上限约束)
 #define CONFIG_THERM_CAL_DUTY_START    100  //激光模式起始占空比(%)
 #define CONFIG_THERM_CAL_DUTY_STEP     10   //每档递减(%)
-#define CONFIG_THERM_CAL_DUTY_MIN      30   //扫描到该占空比为止(%), 不再往堵转区降
+#define CONFIG_THERM_CAL_DUTY_MIN      20   //扫描到该占空比为止(%), 与 fan_cal 闭环下限(启动+裕量)对齐, 不往堵转区降
 #define CONFIG_THERM_CAL_SETTLE_MS     25000//开激光后等待热平衡(ms)
 #define CONFIG_THERM_CAL_DWELL_MS      8000 //每档停留(ms)
 #define CONFIG_THERM_CAL_TEC_LIMIT_PCT 85   //TEC 强度超过该值(%)视为制冷接近饱和, 不再降风扇
