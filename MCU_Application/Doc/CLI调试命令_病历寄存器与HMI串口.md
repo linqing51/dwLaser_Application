@@ -213,7 +213,7 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
   - **0% 档必须用 CCR=0 且保持通道开启**（`SET_FAN0_TIM_PWM(0)` + `SET_FAN0_ON`）。实测 `HAL_TIM_PWM_Stop` 后引脚回无效电平，4 线风扇 PWM 输入被拉高 → 风扇满速（0% 档读到 4110 RPM），既测不出停转也不满足“0% = 停”。上板实测曲线（G5 样机）：0%→0、10%→1325、20%→1475、30%→1925、40%→2325、50%→2700、60%→3075、70%→3375、80%→3725、90%→4025、100%→4125，两次复跑一致（CRC 相同）。
   - `fan_cal clear confirm`：清标定标志并落盘，闭环回退编译期宏。
   - 两条写模式都要求 `confirm` 并过 `treatmentHmiDebugWriteBlock()` 门控。`deviceConfig_t` 增字段会改变配置区 CRC 口径，按“升级后全片 EPROM 清除、不做 CRC 向后兼容”的政策处理（升级机台须先 `eprom_clear dev_cfg` 或 `eprom_clear all` 再重新录入 SN/校准表）。
-- 激光热管理标定（`therm_cal`，温控台架命令，`sPlcPort/sPlcMon.c`；控制律在 `MainApp/tempCtrLoop.c`，参数 `CONFIG_THERM_*`）：
+- 激光热管理标定（`therm_cal`，温控台架命令，`sPlcPort/sPlcMon.c`；控制律在 `MainApp/tempCtrLoop.c`，参数 `CONFIG_THERM_*`）。现场分级测试步骤、判定与记录表见 `MCU_Application/Doc/激光热管理风扇测试手册.md`：
   - 目的：找出“风扇最低噪音占空比 + 管芯仍稳在设定温度”的工作点。热管理占空比 = 散热器曲线前馈 + 管芯超温助推 + TEC 强度助推 + 慢速降噪修整；下限取 `deviceConfig.thermMinDuty`（标定有效时）与 `AutoFan0.min_speed`（fan_cal 结果）的较大值，永不低于堵转区。
   - `therm_cal`（只读）：打印散热器/管芯/设定温度、TEC 强度、当前占空比、最低噪音下限、EPROM 标定（`magic`/`minDuty`/`calDac`/`calTec`/`flags`）、出光状态与剩余 ms、当前页与写门控值。
   - `therm_cal run confirm`：**无激光**基线。100% 与最低噪音档各停 `2×CONFIG_THERM_CAL_DWELL_MS`(16s)，打印两档温升与 TEC 强度，只观察不写 EPROM；结束后风扇交回控制律。
