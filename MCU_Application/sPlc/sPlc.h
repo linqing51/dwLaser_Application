@@ -82,6 +82,7 @@ extern "C" {
 #define LASER_MODE_MP 0x02 //多脉冲模式
 #define DEVICE_CFG_FAN_CAL_MAGIC 0xFA5CU //风扇0转速标定有效标志, 未标定时保持 0
 #define DEVICE_CFG_THERM_CAL_MAGIC 0x7EA5U //激光热管理标定有效标志(最低噪音占空比等), 未标定为 0
+#define DEVICE_CFG_THERM_PID_MAGIC 0x7EA6U //激光温控 NN-PID 自动整定有效标志, 未整定为 0
 // ***************************************************************************
 
 
@@ -121,7 +122,13 @@ typedef struct{
   uint8_t thermCalTecPct;//标定稳态时的 TEC 制冷强度(%, 0..100)
   uint16_t thermCalLaserDac;//标定用的激光电流 DAC 代码
   int16_t thermCalDiodeTempK10;//标定稳态的管芯温度(0.1℃)
-  uint16_t thermCalFlags;//标定位图: bit0=激光模式标定, bit1..15 预留
+  uint16_t thermCalFlags;//标定位图: bit0=激光模式标定, bit1=NN-PID 自动整定
+  uint16_t thermPidMagic;//NN-PID 整定有效标志: 等于 DEVICE_CFG_THERM_PID_MAGIC 才使用
+  uint16_t thermPidKMilli;//整定后的神经元增益 K(千分之一)
+  uint16_t thermPidEta1Milli;//整定后的 e->u 学习率 eta1(千分之一)
+  uint16_t thermPidEta2Milli;//整定后的 de->u 学习率 eta2(千分之一)
+  uint16_t thermPidEta3Milli;//整定后的 Σe->u 学习率 eta3(千分之一)
+  uint16_t thermPidDeadbandMilli;//整定后的学习死区(千分之一 K)
   uint16_t thermReserved0;//对齐预留(保持配置区 CRC 覆盖 4 字节整倍数)
 }deviceConfig_t;
 

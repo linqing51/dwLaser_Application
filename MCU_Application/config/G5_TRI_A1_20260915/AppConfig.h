@@ -350,6 +350,17 @@ extern "C" {
 #define CONFIG_THERM_CAL_LASER_MAX_SEC 120  //单次出光硬上限(s), 与 AI_RULES 第 23 章台架 ≤120s 一致
 #define CONFIG_THERM_CAL_LASER_DAC_MAX 1500 //激光电流 DAC 代码硬上限(0..4095)
 #define CONFIG_THERM_LASER_SAFE_MARGIN_K10 10 //管芯距高温极限不足 1.0K 立即关光
+// therm_cal tune 自动整定参数: 一次跑完"选最低噪音占空比 + NN-PID 阶跃整定"
+#define CONFIG_THERM_CAL_TEC_TARGET_PCT 50  //选档判据: TEC 需求不超过该值(%), 给闭环留一半调节余量
+#define CONFIG_THERM_CAL_TUNE_HOLD_MS   15000 //整定前稳态观察窗口(ms), 用来算均值与波动
+#define CONFIG_THERM_CAL_TUNE_STEP_K10  5   //阶跃幅度(0.1K): 目标下切 0.5K
+#define CONFIG_THERM_CAL_TUNE_STEP_MS   18000 //阶跃后观察窗口(ms), 覆盖建立时间与过冲
+#define CONFIG_THERM_CAL_TUNE_K_MIN     10  //整定后 K 下限(千分之一)
+#define CONFIG_THERM_CAL_TUNE_K_MAX     60  //整定后 K 上限(千分之一), 台架验证过的安全上界
+#define CONFIG_THERM_CAL_TUNE_K_UP_PCT  120 //判"响应迟缓"时的放大比例(%)
+#define CONFIG_THERM_CAL_TUNE_K_DN_PCT  80  //判"明显过冲"时的收缩比例(%)
+#define CONFIG_THERM_CAL_TUNE_RIPPLE_K10 2  //稳态波动超过 0.2K 视为数据不可信, 不动 K
+#define CONFIG_THERM_CAL_TUNE_COOLDOWN_MS 60000 //两段开光之间的冷却等待上限(ms)
 // ***************************************************************************
 //独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
 //是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值(0=默认不启动)

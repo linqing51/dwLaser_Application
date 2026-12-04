@@ -26,7 +26,7 @@
 | `hmi_baud` | `[<rate>\|default] confirm` | 只读 / **写** | 查看或运行期修改 HMI 串口（USART1）波特率并落盘 NVRAM |
 | `watchdog` | `[status\|on\|off] [confirm]` | 只读 / **写** | 查看独立看门狗（IWDG）状态；`on/off` 写 DM 使能开关并落盘 |
 | `delay_test` | `[<us> <loops>]` | 只读 | 用 DWT CYCCNT 实测 `softDelayUs/softDelayMs` 的 nominal/measured/相对误差；带参跑自定义组合，另给 `tick=`（HAL 毫秒交叉验证）与 `req=`（请求周期数） |
-| `therm_cal` | 见第 8 节 | 只读 / **开激光写** | 激光热管理标定：`run confirm` 无激光基线、`laser <dac> <sec> CONFIRM` 人工开光扫描（唯一开光入口，硬上限 120s）、`clear confirm` 清标定、`abort` 立即关光 |
+| `therm_cal` | 见第 8 节 | 只读 / **开激光写** | 激光热管理标定：`run confirm` 无激光基线、`laser <dac> <sec> CONFIRM` 人工开光扫描、`tune <dac> <sec> CONFIRM` 一次同时整定最低噪音风扇档与 NN-PID（开两次光，硬上限 120s/次）、`clear confirm` 清标定、`abort` 立即关光 |
 
 所有写类命令都要求末位参数严格等于 `confirm`（不接受前缀缩写），缺少该令牌时只提示用法、不执行任何写入。
 
@@ -224,15 +224,17 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
   - 目的：找出“风扇最低噪音占空比 + 管芯仍稳在设定温度”的工作点。热管理占空比 = 散热器曲线前馈 + 管芯超温助推 + TEC 强度助推 + 慢速降噪修整；下限取 `deviceConfig.thermMinDuty`（标定有效时）与 `AutoFan0.min_speed`（fan_cal 结果）的较大值，永不低于堵转区。
   - `therm_cal`（只读）：打印散热器/管芯/设定温度、TEC 强度、当前占空比、最低噪音下限、EPROM 标定（`magic`/`minDuty`/`calDac`/`calTec`/`flags`）、出光状态与剩余 ms、当前页与写门控值。
   - `therm_cal run confirm`：**无激光**基线。100% 与最低噪音档各停 `2×CONFIG_THERM_CAL_DWELL_MS`(16s)，打印两档温升与 TEC 强度，只观察不写 EPROM；结束后风扇交回控制律。
-  - `therm_cal laser <dac 0..CONFIG_THERM_CAL_LASER_DAC_MAX> <sec 10..CONFIG_THERM_CAL_LASER_MAX_SEC> CONFIRM`：**固件里唯一会开激光的分支**，必须人工执行。前置条件全满足才开光：`treatmentHmiDebugWriteBlock()==0`、页面在 0..12 或诊断三屏 30..33（13..29 治疗流程页与弹窗拒绝）、`R_INTERLOCK` 未断开、`R_TEMP_FAULT` 未置位、`sPlcLaserIsEmitting()==0`、管芯未接近 `CONFIG_LASER_A_DIODE_TEMP_HIGH`。开光后先把风扇拉满 `CONFIG_THERM_CAL_DUTY_START`(100%) 稳定 `CONFIG_THERM_CAL_SETTLE_MS`(25s)，再从 100% 按 `CONFIG_THERM_CAL_DUTY_STEP`(10%) 下扫到 `CONFIG_THERM_CAL_DUTY_MIN`(30%)，每档 `CONFIG_THERM_CAL_DWELL_MS`(8s)，打印 CSV `duty,diode,tec_pct,hs,remain_ms`；剩余出光时间不足 `DWELL+4s` 提前收尾。判据 = 管芯 ≤ 设定 + `CONFIG_THERM_DIODE_TOL_K10`(0.8K) 且 TEC ≤ `CONFIG_THERM_CAL_TEC_LIMIT_PCT`(85%)，在多个候选里取**满足判据的最小占空比**，写 EPROM `deviceConfig.therm*`（`thermCalMagic=0x7EA5`、`thermMinDuty`、`thermCalTecPct`、`thermCalLaserDac`、`thermCalDiodeTempK10`、`thermCalFlags` bit0=激光模式）并刷新 CRC。
+  - `therm_cal laser <dac 0..CONFIG_THERM_CAL_LASER_DAC_MAX> <sec 10..CONFIG_THERM_CAL_LASER_MAX_SEC> CONFIRM`：人工开光扫描分支。前置条件全满足才开光（`prvThermCalPrecheck()`，与 `tune` 共用）：`treatmentHmiDebugWriteBlock()==0`、页面在 0..12 或诊断三屏 30..33（13..29 治疗流程页与弹窗拒绝）、`R_INTERLOCK` 未断开、`R_TEMP_FAULT` 未置位、`sPlcLaserIsEmitting()==0`、管芯未接近 `CONFIG_LASER_A_DIODE_TEMP_HIGH`。开光后先把风扇拉满 `CONFIG_THERM_CAL_DUTY_START`(100%) 稳定 `CONFIG_THERM_CAL_SETTLE_MS`(25s)，再从 100% 按 `CONFIG_THERM_CAL_DUTY_STEP`(10%) 下扫到 `CONFIG_THERM_CAL_DUTY_MIN`(20%)，每档 `CONFIG_THERM_CAL_DWELL_MS`(8s)，打印 CSV `duty,diode,tec_pct,hs,remain_ms`；剩余出光时间不足 `DWELL+4s` 提前收尾。判据 = 管芯 ≤ 设定 + `CONFIG_THERM_DIODE_TOL_K10`(0.8K) 且 TEC ≤ `CONFIG_THERM_CAL_TEC_LIMIT_PCT`(85%)，在多个候选里取**满足判据的最小占空比**，写 EPROM `deviceConfig.therm*`（`thermCalMagic=0x7EA5`、`thermMinDuty`、`thermCalTecPct`、`thermCalLaserDac`、`thermCalDiodeTempK10`、`thermCalFlags` bit0=激光模式）并刷新 CRC。
+  - `therm_cal tune <dac 1..CONFIG_THERM_CAL_LASER_DAC_MAX> <sec 40..CONFIG_THERM_CAL_LASER_MAX_SEC> CONFIRM`：**一次同时整定风扇最低噪音档与温控 NN-PID**，需人工执行，开两次光、全程约 3~4 min。A 段与 `laser` 同一套阶梯扫描，但选档判据多一条 `tec_pct ≤ CONFIG_THERM_CAL_TEC_TARGET_PCT`(50%)，保证降噪后 TEC 仍留一半余量（找不到则退回"只看管芯"的旧判据并打印 warning）。B 段在选定档第二次开光（hold 由 `TUNE_HOLD_MS`+3×`TUNE_STEP_MS`+8s 预算）：先保持 15s 记管芯均值与 `ripple`，再把设定值在 RAM 里下切 0.5K 观察 `t90` 与过冲；`ripple>0.2K` 不动 K，过冲≥0.3K 收 `CONFIG_THERM_CAL_TUNE_K_DN_PCT`(80%)、18s 未到 90% 放 `K_UP_PCT`(120%)，K 限幅 `K_MIN..K_MAX`(10..60 千分之一)，eta 按同比例缩放；只要 K 有改动就复测同一阶跃（`score x vs y`），变差立即回滚。收尾把 `minDuty/calTec/calDac/calDiode` 与 `thermPidK/Eta1..3/Deadband`（`DEVICE_CFG_THERM_PID_MAGIC=0x7EA6`）一起落 EPROM、`thermCalFlags` 置 `0x0003`。开机时 `laserThermalInit()` 在 magic 有效且各值落在合理区间时才用 EPROM 值覆盖 `CONFIG_TEMP_CTL_*`。整定值读取/写入接口为 `laserThermalPidGet/Set`（单位千分之一）。
   - **安全（强制，不得放宽）**：固件任何自动流程都不开激光；出光时长与 DAC 有编译期硬上限（默认 120s / 1500，与 AI_RULES 第 23 章台架 ≤120s 一致）；`prvThermLaserSafety()` 每 250ms 独立复查，到期 / 温度故障 / 联锁断开 / 管芯距高温极限不足 `CONFIG_THERM_LASER_SAFE_MARGIN_K10`(1.0K) 立即关光，**与 CLI 是否还在跑无关**；Ctrl-C/X/Z 立即关光；扫描结束、拒绝、异常一律先关光；`laserThermalInit()` 上电即关光并清 DAC0。
-  - `therm_cal clear confirm`：清标定并落盘，回退 `CONFIG_THERM_MIN_DUTY` 预设值；`therm_cal abort`：无需 confirm，立即关光并把风扇拉到 100%，供现场紧急收手。
+  - `therm_cal clear confirm`：清标定并落盘，回退 `CONFIG_THERM_MIN_DUTY` 预设值，同时清 PID 整定 magic（`thermPid*` 回 `CONFIG_TEMP_CTL_*` 板级默认，并即时用 `laserThermalPidSet` 恢复 RAM）；`therm_cal abort`：无需 confirm，立即关光并把风扇拉到 100%，供现场紧急收手。
   - 标定期间 `laserThermalCalSetBusy(1)`（内部同时置 `sPlcFanCalBusySet(1)`），温控环暂停改写 FAN0，结束复位并停在 `laserThermalMinDuty()`。
 
 ## 9. 变更记录
 
 | 日期 | 内容 |
 | --- | --- |
+| 2026-12-05 | `therm_cal tune`：新增一键整定，一次同时定"最低噪音风扇档"与温控 NN-PID。A 段复用阶梯扫描并加 `CONFIG_THERM_CAL_TEC_TARGET_PCT`(50%) 的 TEC 余量判据；B 段第二次开光做 hold + 设定值 −0.5K 阶跃，按 `t90`/过冲缩放 K（eta 同比例），改 K 后复测同一阶跃，变差回滚；结果落 EPROM 新字段 `thermPidMagic/Eta1..3/K/Deadband`（`deviceConfig_t` 380→392，`DEVICE_CFG_THERM_PID_MAGIC=0x7EA6`，`thermCalFlags` bit1=PID 已验证），`laserThermalInit()` 开机按 magic 应用，`therm_cal clear confirm` 一并清；新增 `laserThermalPidGet/Set` 与 `prvThermCalPrecheck()`（`laser`/`tune` 共用开光前置检查）。台架实跑 `tune 1500 110`：A 段 best=20%，B 段 `t90=3s`/过冲 0.1K → K 保持 20；另做 K=30 落盘+`reset_mcu` 复核，确认开机读的是 EPROM 值 |
 | 2026-12-05 | `therm_cal` 台架首标后参数收紧：扫描下限 `CONFIG_THERM_CAL_DUTY_MIN` 30→20（与 `fan_cal` 闭环下限对齐），单次扫描点数上限 8→12（够 100→20 九档）；实测落盘 `minDuty=20% calDac=1500 calTec=3%` |
 | 2026-12-04 | `help` 输出字段分色：命令名青色、参数摘要黄色、说明默认色（`cli_console.c` 的 `prv_helpWriteColored()`，官方 `FreeRTOS_CLI.c` 不动）；DUMB 模式自动退化为纯文本 |
 | 2026-12-02 | 新增 `rec_*` 8 条病历区调试命令、`reg_*` 6 条 sPLC 寄存器调试命令；CLI Tab 补全表容量 32→64 |

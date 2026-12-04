@@ -386,12 +386,13 @@
    - TEC 助推：`tecPct = EM_TPID0_OUT/OUT_MAX×100`，超过 `CONFIG_THERM_TEC_START_PCT` 后按 `CONFIG_THERM_TEC_GAIN` 折算，上限 `CONFIG_THERM_TEC_ASSIST_MAX`。理由：TEC 越接近饱和，说明热负荷已被制冷吃满，风扇必须先加，否则 TEC 饱和后管芯必飘。
    - 降噪修整：每 `CONFIG_THERM_TRIM_PERIOD_MS` 按 ±`CONFIG_THERM_HOLD_K10` 死区外动一次，升 `CONFIG_THERM_TRIM_UP`、降 `CONFIG_THERM_TRIM_DOWN`（**降必须比升慢**，否则风扇来回摆），钳在 `CONFIG_THERM_TRIM_MIN/MAX`。最终占空比钳在 `[laserThermalMinDuty(), CONFIG_THERM_MAX_DUTY]`，且单拍限步 5%，防止助推项跳变直接拉爆噪音。
 3. **最低噪音下限**：`laserThermalMinDuty()` = `deviceConfig.thermMinDuty`（仅 `DEVICE_CFG_THERM_CAL_MAGIC` 有效且 1..100 时使用）与 `AutoFan0.min_speed`（= `fan_cal` 的"启动占空比 + 裕量"）取大。含义：**热管理可以更响，但绝不允许把风扇压到 fan_cal 认定的堵转/启停区**。
-4. **参数与存储分离**：所有整定值在 `config/<板>/AppConfig.h` 的 `CONFIG_THERM_*`（预设值，供无标定/全清后使用）；实测标定值在 EPROM 配置区 `deviceConfig.therm*`（`thermCalMagic`/`thermMinDuty`/`thermCalTecPct`/`thermCalLaserDac`/`thermCalDiodeTempK10`/`thermCalFlags`）。`deviceConfig_t` 大小必须是 4 的整倍数（CRC 按 `sizeof/4` 个字计算，`sPlcDeviceCfg.c` 有编译期守卫），新增字段不得破坏该约束。
+4. **参数与存储分离**：所有整定值在 `config/<板>/AppConfig.h` 的 `CONFIG_THERM_*`（预设值，供无标定/全清后使用）；实测标定值在 EPROM 配置区 `deviceConfig.therm*`（`thermCalMagic`/`thermMinDuty`/`thermCalTecPct`/`thermCalLaserDac`/`thermCalDiodeTempK10`/`thermCalFlags`）与 `thermPid*`（`thermPidMagic`/`thermPidKMilli`/`thermPidEta1..3Milli`/`thermPidDeadbandMilli`）。`deviceConfig_t` 大小必须是 4 的整倍数（CRC 按 `sizeof/4` 个字计算，`sPlcDeviceCfg.c` 有编译期守卫），新增字段不得破坏该约束。
 5. **开激光的授权链（最高优先级，不得为任何便利放宽）**：
-   - 固件**任何**自动流程（上电、温控环、HMI、自动标定）都**不得**打开激光；`laserThermalLaserOn()` 只允许 `therm_cal laser ... CONFIRM` 分支调用。
+   - 固件**任何**自动流程（上电、温控环、HMI、自动标定）都**不得**打开激光；`laserThermalLaserOn()` 只允许 `therm_cal laser ... CONFIRM` 与 `therm_cal tune ... CONFIRM` 两个分支调用。
    - `therm_cal laser` 必须同时满足：`treatmentHmiDebugWriteBlock()==0`、页面不在治疗流程（放行 0..12 与诊断三屏 30..33，拒绝 13..29 及弹窗）、`R_INTERLOCK` 未断开、`R_TEMP_FAULT` 未置位、`sPlcLaserIsEmitting()==0`、管芯温度未接近高温极限；参数必须人工输入 `CONFIRM`，DAC ≤ `CONFIG_THERM_CAL_LASER_DAC_MAX`，时长 ≤ `CONFIG_THERM_CAL_LASER_MAX_SEC`（默认 120 s，与第 23 章第 7 条台架 ≤120 s 一致）。
    - **多重独立关光**：`prvThermLaserSafety()` 在温控环每 250 ms 复查（到期 / 温度故障 / 联锁断开 / 管芯距 `CONFIG_LASER_A_DIODE_TEMP_HIGH` 不足 `CONFIG_THERM_LASER_SAFE_MARGIN_K10` 立即关光），与 CLI 是否还在跑无关；CLI 每 250 ms 切片轮询 `CliAbortRequested()`，Ctrl-C/X/Z 立即关光；扫描结束、拒绝、异常一律先 `laserThermalLaserOff()` 再退出；`laserThermalInit()` 上电即关光并把 DAC0 清 0。
 6. **therm_cal 子命令**：`therm_cal` 只读状态；`therm_cal run confirm` 无激光基线（100% 与最低噪音档各停 `2×CONFIG_THERM_CAL_DWELL_MS`，只打印温升与 TEC，**不写 EPROM**）；`therm_cal laser <dac> <sec> CONFIRM` 唯一开光入口（稳定 `CONFIG_THERM_CAL_SETTLE_MS` 后从 `CONFIG_THERM_CAL_DUTY_START` 按 `CONFIG_THERM_CAL_DUTY_STEP` 下扫到 `CONFIG_THERM_CAL_DUTY_MIN`，每档 `CONFIG_THERM_CAL_DWELL_MS`，打印 CSV `duty,diode,tec_pct,hs,remain_ms`，剩余时间不足 `DWELL+4 s` 提前收尾）；判据 = 管芯 ≤ 设定+`DIODE_TOL_K10` 且 `tecPct ≤ CONFIG_THERM_CAL_TEC_LIMIT_PCT`，在多档里取**满足判据的最小占空比**写 EPROM；`therm_cal clear confirm` 清标定回预设；`therm_cal abort` 不需 confirm，立即关光并把风扇拉到 100%。
+   - `therm_cal tune <dac 1..DAC_MAX> <sec 40..MAX_SEC> CONFIRM`：一次同时整定"最低噪音风扇档 + 温控 NN-PID"，需人工执行、开两次光（A 段扫描 ≤`sec`，B 段 hold+阶跃约 77 s），两段各自受 120 s 硬上限与 250 ms 独立复查保护。A 段选档判据额外要求 `tecPct ≤ CONFIG_THERM_CAL_TEC_TARGET_PCT`（默认 50%，**降噪不得吃掉 TEC 调节余量**），不满足才退回"只看管芯"的旧判据并打印 warning。B 段按 `t90`/过冲对 K 做 ±20% 缩放（非均匀缩放 eta 会破坏 K/eta 比，禁止），改 K 后必须复测同一阶跃，变差立即回滚。
    - 标定期间必须 `laserThermalCalSetBusy(1)`（内部同时置 `sPlcFanCalBusySet(1)`）让温控环停止改写 FAN0，结束必须复位并停在 `laserThermalMinDuty()`。
 7. **人在现场才允许开光（授权口径，2026-12-04 更新）**：`therm_cal laser` 的最终决定权在所有者，**任何无人值守/远程场景一律禁止**。
    - 所有者明确授权且人在台架旁（可立即断电、可碰硬件）时，AI 可以经调试串口代为下发含 `CONFIRM` 的 `therm_cal laser` 并连续跑多档扫描、按数据迭代标定；该授权仅对当次台架有效，换设备、换光路或重新上电后需重新确认。
@@ -401,4 +402,9 @@
    - 平时升级只写 APP：`STM32_Programmer_CLI -c port=SWD mode=UR sn=<SN> -w <APP.hex> -v -rst`，**禁止**带 `-e all`；`-e all` 会同时擦掉 Bootloader 与 EPROM（表现为烧完串口全静默、机器不启动）。
    - 只有刻意做全片清除（发布前/换板）才允许 `-e all`，且必须紧接着先烧 **Bootloader hex**（`MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/.../targetBoard_G5_TRI_A1_20260915.hex`，基址 0x08000000）再烧 APP，否则机器停在无 boot 状态。
    - 全片清除会连带清空 `fan_cal`/`therm_cal` 标定与病历区，属预期；必须按"`fan_cal` → `therm_cal run` → `therm_cal laser`"顺序重新标定，并在记录表补记。
+9. **NN-PID 整定值的边界（强制）**：`therm_cal tune` 的 PID 结果存 EPROM `thermPidMagic/Eta1..3/K/Deadband`（`DEVICE_CFG_THERM_PID_MAGIC=0x7EA6`），`thermCalFlags` bit1 表示"PID 已验证"。
+   - 开机 `laserThermalInit()` 只有在 magic 有效**且** K 在 `CONFIG_THERM_CAL_TUNE_K_MIN..K_MAX`、eta ≥1、deadband 在 50..400 mC 时才用 EPROM 覆盖 `CONFIG_TEMP_CTL_*`；任一越界就整组丢弃回板级默认，禁止"部分字段生效"。
+   - 单次整定 K 只允许 10..60（千分之一）、幅度 ±20%（由 `K_UP_PCT`/`K_DN_PCT` 决定），且必须经"改后复测同一阶跃不劣于改前"才允许落盘；`ripple > 0.2 K` 视为数据不可信，一律不动 K。
+   - 整定对象是**最低噪音工作点**，不是 `fan_curve_0` 前馈表；要动前馈表必须先拿到多个真实功率点的数据（台架 DAC 到顶仅 2~3 K 温升，数据不足时不得拟合）。
+   - `therm_cal clear confirm` 必须同时清 PID magic 并把 RAM 恢复板级默认；整定结果与 `t90`/过冲/`score` 必须回写测试手册第 8 节。
 

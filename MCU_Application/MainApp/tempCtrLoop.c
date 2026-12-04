@@ -249,6 +249,27 @@ uint16_t laserThermalGetDuty(void){
   return s_thermDuty;
 }
 
+#if CONFIG_USING_NN_PID == 1
+// NN-PID 参数读写(千分之一单位): 只给 therm_cal tune / pid 命令与开机应用使用
+void laserThermalPidGet(uint16_t *kMilli, uint16_t *eta1Milli, uint16_t *eta2Milli,
+                        uint16_t *eta3Milli, uint16_t *deadbandMilli){
+  if(kMilli != NULL){ *kMilli = (uint16_t)(NNPid_A.k_neuron * 1000.0F + 0.5F); }
+  if(eta1Milli != NULL){ *eta1Milli = (uint16_t)(NNPid_A.eta1 * 1000.0F + 0.5F); }
+  if(eta2Milli != NULL){ *eta2Milli = (uint16_t)(NNPid_A.eta2 * 1000.0F + 0.5F); }
+  if(eta3Milli != NULL){ *eta3Milli = (uint16_t)(NNPid_A.eta3 * 1000.0F + 0.5F); }
+  if(deadbandMilli != NULL){ *deadbandMilli = (uint16_t)(NNPid_A.learn_deadband * 1000.0F + 0.5F); }
+}
+
+void laserThermalPidSet(uint16_t kMilli, uint16_t eta1Milli, uint16_t eta2Milli,
+                        uint16_t eta3Milli, uint16_t deadbandMilli){
+  NNPid_A.k_neuron       = (float)kMilli / 1000.0F;
+  NNPid_A.eta1           = (float)eta1Milli / 1000.0F;
+  NNPid_A.eta2           = (float)eta2Milli / 1000.0F;
+  NNPid_A.eta3           = (float)eta3Milli / 1000.0F;
+  NNPid_A.learn_deadband = (float)deadbandMilli / 1000.0F;
+}
+#endif
+
 void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   uint16_t floorDuty;
   uint16_t baseDuty;
@@ -394,6 +415,19 @@ void tempControlInit(void){
   NNPid_A.eta2              = (float)CONFIG_TEMP_CTL_ETA2_MILLI / 1000.0F;
   NNPid_A.eta3              = (float)CONFIG_TEMP_CTL_ETA3_MILLI / 1000.0F;
   NNPid_A.learn_deadband    = (float)CONFIG_TEMP_CTL_DEADBAND_MILLI / 1000.0F;
+  // EPROM 自动整定值优先(therm_cal tune 落盘): magic 有效且数值在合理区间才覆盖板级默认
+  if((deviceConfig.thermPidMagic == (uint16_t)DEVICE_CFG_THERM_PID_MAGIC) &&
+     (deviceConfig.thermPidKMilli >= (uint16_t)CONFIG_THERM_CAL_TUNE_K_MIN) &&
+     (deviceConfig.thermPidKMilli <= (uint16_t)CONFIG_THERM_CAL_TUNE_K_MAX) &&
+     (deviceConfig.thermPidEta1Milli >= 1U) && (deviceConfig.thermPidEta2Milli >= 1U) &&
+     (deviceConfig.thermPidEta3Milli >= 1U) &&
+     (deviceConfig.thermPidDeadbandMilli >= 50U) && (deviceConfig.thermPidDeadbandMilli <= 400U)){
+    NNPid_A.k_neuron       = (float)deviceConfig.thermPidKMilli / 1000.0F;
+    NNPid_A.eta1           = (float)deviceConfig.thermPidEta1Milli / 1000.0F;
+    NNPid_A.eta2           = (float)deviceConfig.thermPidEta2Milli / 1000.0F;
+    NNPid_A.eta3           = (float)deviceConfig.thermPidEta3Milli / 1000.0F;
+    NNPid_A.learn_deadband = (float)deviceConfig.thermPidDeadbandMilli / 1000.0F;
+  }
 #endif
   FanController_Init(&AutoFan0, fan_curve_0, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）
   FanController_Init(&AutoFan1, fan_curve_1, CONFIG_FAN_CURVE_POINTS, 3, 0.3f, 10, 100);//初始化风扇控制器（核心算法与硬件接口绑定）

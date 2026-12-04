@@ -75,6 +75,13 @@ extern uint32_t laserThermalLaserRemainMs(void);
 extern void laserThermalCalSetBusy(uint8_t busy);
 extern uint8_t laserThermalCalBusy(void);
 extern void laserThermalCalSetDuty(uint16_t duty);
+#if CONFIG_USING_NN_PID == 1
+// NN-PID 参数读写(单位千分之一): therm_cal tune 整定后立即生效并落 EPROM, 开机按 magic 应用
+extern void laserThermalPidGet(uint16_t *kMilli, uint16_t *eta1Milli, uint16_t *eta2Milli,
+                               uint16_t *eta3Milli, uint16_t *deadbandMilli);
+extern void laserThermalPidSet(uint16_t kMilli, uint16_t eta1Milli, uint16_t eta2Milli,
+                               uint16_t eta3Milli, uint16_t deadbandMilli);
+#endif
 #endif
 
 #if CONFIG_USING_NN_PID == 1

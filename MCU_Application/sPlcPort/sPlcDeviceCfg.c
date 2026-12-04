@@ -515,6 +515,13 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.thermCalLaserDac = 0U;
     deviceConfig.thermCalDiodeTempK10 = 0;
     deviceConfig.thermCalFlags = 0U;
+    // NN-PID 自动整定(therm_cal tune 成功后才置 magic): 未整定时按板级默认值生效
+    deviceConfig.thermPidMagic = 0U;
+    deviceConfig.thermPidKMilli = CONFIG_TEMP_CTL_K_MILLI;
+    deviceConfig.thermPidEta1Milli = CONFIG_TEMP_CTL_ETA1_MILLI;
+    deviceConfig.thermPidEta2Milli = CONFIG_TEMP_CTL_ETA2_MILLI;
+    deviceConfig.thermPidEta3Milli = CONFIG_TEMP_CTL_ETA3_MILLI;
+    deviceConfig.thermPidDeadbandMilli = CONFIG_TEMP_CTL_DEADBAND_MILLI;
     deviceConfig.thermReserved0 = 0U;
     saveDeviceConfig();
   }
