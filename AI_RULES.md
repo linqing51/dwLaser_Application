@@ -284,6 +284,10 @@
    - **新增指令的三件套（强制）**：新增任何 sPLC 指令必须同时给出 ① `sPlc/sPlcFun.c` 实现（与既有 `ADD16`/`MULT16` 同风格，参数顺序 `(Sa,Sb,D)`、单操作数 `(Sa,D)`）② `sPlc/sPlc.h` 原型与中文语义注释 ③ `sPlc/sPlcInstrTest.c` 对应用例组；缺一项不得提交。
    - **运算类错误与计数器区（强制）**：除法/取模的除零与 `INT_MIN/-1` 溢出，结果置 0 或饱和到最大值并累加 `SPREG_MATH_ERR`（`SPREG_START+114`，不复用既有槽位，只增不清）；`CNT16` 的计数器区在 `CNT_START`（`TMP_END` 之后，非保持、不进 EPROM），完成位用 `CNT_DONE_BIT(i)` 落在 `CNT_START` 的位空间，可直接被 `LD/SSET/RRES` 消费。
    - **间接寻址与 Q12 定标（强制）**：`LDIND/STIND/LDIDX/STIDX` 越界（目标地址 ≥ `CONFIG_NVRAM_SIZE`，或负索引）一律跳过本次读写、保持目标原值并累加 `SPREG_ADDR_ERR`（`SPREG_START+115`），禁止 `while(1)` 停扫描；定点换算唯一口径为 Q12，只准走 `TOQ12/FROMQ12/Q12MUL/Q12DIV`，舍入统一四舍五入（半数远离零），乘除必须用 32/64 位中间量并饱和，禁止手写 `×4096`/`>>12`。
+11. **`help` 输出的字段分色（强制）**：`help` 打印全部命令帮助串时，必须用不同颜色区分字段——首行**命令名青色**（`TERM_COLOR_CYAN`）、同一行**参数摘要（含冒号）黄色**（`TERM_COLOR_YELLOW`）、**说明正文恢复默认色**（`term_reset()`），避免满屏单色难以辨认。
+   - 着色只在**自研控制台层** `lib/cli/cli_console.c` 的输出路径实现（按 `"\r\n<cmd> [参数]:\r\n <说明>"` 这一帮助串既有格式解析），**不得**在官方 `lib/cli/FreeRTOS_CLI.c` 内加入着色/自研结构（见第 17 章第 2 条）。
+   - 只用 `term.h` 的颜色 API/宏（`term_color_set`/`term_reset`），禁止直接写 `\033[..m` 字面量；DUMB 模式（`TERM_VT100_ENABLE=0` 或 `TERM_COLOR_ENABLE=0`）必须自动退化为无色纯文本，不得报错或输出裸序列。
+   - 帮助串本身仍需保持 7 位 ASCII 与现有格式（首行命令名 + 方括号参数 + 冒号，说明行以空格开头），不得为美化而在帮助串里塞入转义序列或非 ASCII 字符。
 
 ## 第 19 章 发布版本与 Git Tag（强制）
 

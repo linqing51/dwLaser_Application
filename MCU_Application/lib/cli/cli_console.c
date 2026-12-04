@@ -127,6 +127,66 @@ static const char *prv_cmdNameAt(size_t index){
   return NULL;
 }
 
+// help 输出着色: 首行命令名青色, 同一行的参数摘要黄色, 说明正文恢复默认色.
+// 帮助串格式为 "\r\n<cmd> [参数]:\r\n <说明>\r\n..."(见各命令定义表), 按此逐行着色;
+// 不符合该格式(空串或首行以空格开头)时原样输出, 不影响其它命令输出.
+static void prv_helpWriteColored(const char *pcIn, size_t xLen){
+  size_t i = 0;
+  size_t nameBegin;
+  size_t headEnd;
+
+  // 前导空行原样输出, 保留命令块之间的分隔
+  while((i < xLen) && ((pcIn[i] == '\r') || (pcIn[i] == '\n'))){
+    i++;
+  }
+
+  if(i > 0U){
+    term_write(pcIn, i);
+  }
+  if((i >= xLen) || (pcIn[i] == ' ')){
+    term_write(pcIn + i, xLen - i);
+    return;
+  }
+
+  // 命令名: 到空格、冒号或行尾为止
+  nameBegin = i;
+  while((i < xLen) && (pcIn[i] != ' ') && (pcIn[i] != ':') &&
+        (pcIn[i] != '\r') && (pcIn[i] != '\n')){
+    i++;
+  }
+  term_color_set(TERM_COLOR_CYAN);
+  term_write(pcIn + nameBegin, i - nameBegin);
+
+  // 同一行余下内容(参数摘要与冒号)用黄色, 行尾复位
+  headEnd = i;
+  while((headEnd < xLen) && (pcIn[headEnd] != '\r') && (pcIn[headEnd] != '\n')){
+    headEnd++;
+  }
+  term_color_set(TERM_COLOR_YELLOW);
+  term_write(pcIn + i, headEnd - i);
+  term_reset();
+
+  // 说明正文保持默认色
+  term_write(pcIn + headEnd, xLen - headEnd);
+}
+
+// 判断本行输入是否为不带参数的 help(只有 help 的输出是全部命令的帮助串)
+static uint8_t prv_isHelpCommand(const char *pcLine){
+  size_t i = 0;
+
+  while(pcLine[i] == ' '){
+    i++;
+  }
+  if(strncmp(pcLine + i, "help", 4) != 0){
+    return 0U;
+  }
+  i += 4;
+  while((pcLine[i] == ' ') || (pcLine[i] == '\t')){
+    i++;
+  }
+  return (pcLine[i] == 0) ? 1U : 0U;
+}
+
 // 列出与已输入前缀匹配的全部命令(黄字着色后复位), 输出结束回到下一行行首
 static void prv_listCommands(const char *prefix, size_t prefixLen){
   size_t total = prv_cmdTotal();
@@ -621,10 +681,13 @@ void StartCliTask(void *argument){
       term_printf("\r\n");
       if(uxInputStringLength > 0){
         uint8_t ucFirstChunk = 1U;
+        uint8_t ucHelpOutput;
 
         pcInputString[uxInputStringLength] = 0;
         prv_pushHistory(pcInputString, uxInputStringLength);
         CliAbortClear();// 每条命令执行前清中断标志
+        // help 的输出是全部命令的帮助串, 按"命令名/参数摘要/说明"分色输出
+        ucHelpOutput = prv_isHelpCommand(pcInputString);
         do{
           // 解释命令, 输出写入 CLI 共享输出缓冲
           const char *pcOut = FreeRTOS_CLIGetOutputBuffer();
@@ -649,7 +712,12 @@ void StartCliTask(void *argument){
           }
           ucFirstChunk = 0U;
           if(outLen > 0U){
-            term_write(pcOut, outLen);
+            if(ucHelpOutput != 0U){
+              prv_helpWriteColored(pcOut, outLen);
+            }
+            else{
+              term_write(pcOut, outLen);
+            }
             ucLastOutputChar = (uint8_t)pcOut[outLen - 1U];
           }
         }while(xMoreDataToFollow != pdFALSE);
