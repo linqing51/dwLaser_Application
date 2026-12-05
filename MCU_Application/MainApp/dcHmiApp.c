@@ -3890,6 +3890,7 @@ void dcHmiLoop(void){//HMI轮训程序
         RRES(R_STANDBY_KEY_STNADBY_UP);
         return;
       }
+      listTreatmentClearSelection();//治疗结束(含故障/无发射退出): 回待机即未选择任何患者(规格5.4第4条)
       returnStandbyDisplay();//统一返回待机页面:状态机+页面+SetScreen+刷新
       standbyKeyValue(false);
       if(LD(R_STANDBY_KEY_STNADBY_UP)){
@@ -3950,6 +3951,7 @@ void dcHmiLoop(void){//HMI轮训程序
         RRES(R_STANDBY_KEY_STNADBY_UP);
         return;
       }
+      listTreatmentClearSelection();//治疗结束(含急停/故障退出): 回待机即未选择任何患者(规格5.4第4条)
       returnStandbyDisplay();//统一返回待机页面:状态机+页面+SetScreen+刷新
       standbyKeyValue(0);
       if(LD(R_STANDBY_KEY_STNADBY_UP)){

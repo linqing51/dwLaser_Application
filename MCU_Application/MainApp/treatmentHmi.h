@@ -98,6 +98,8 @@ void listTreatmentRecordEnumerate(void);
 void listTreatmentRecordUpdatePageKeys(void);
 //病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面38)非阻塞轮询: 主循环每拍调用, 满1秒后执行被延后的导航
 void listTreatmentSavePopupLoop(void);
+//治疗会话结束清空"当前选中患者"(回待机即未选择任何患者): 退出READY、保存成功、放弃记录三条路径调用
+void listTreatmentClearSelection(void);
 
 #ifdef __cplusplus
 }
