@@ -75,6 +75,11 @@ void updateListTreatmentDisplay(void){//病历储存页面:显示当前治疗记
 #define LIST_TREATMENT_WINDOW_SIZE 5
 //患者历史记录页单页可显示的记录数量(对应GDDC_PAGE_LIST_RECORD各5行控件)
 #define LIST_RECORD_WINDOW_SIZE 5
+//病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面38)满1秒后要执行的导航目标(规格5.8)
+#define LIST_SAVE_POPUP_NAV_NONE    0U//无待执行导航(弹出页未在显示)
+#define LIST_SAVE_POPUP_NAV_EDIT    1U//回保存前记录的返回页(editReturnPage, 通常为记录页15)
+#define LIST_SAVE_POPUP_NAV_LIST    2U//回病历列表页13(手动新建患者)
+#define LIST_SAVE_POPUP_NAV_STANDBY 3U//回待机页(激光流程核对页保存)
 //病历相关运行状态集中管理: 列表页窗口/选中 + U盘提示页状态机 + 待存病历快照
 typedef struct{
   uint16_t topIndex;//列表窗口第一个患者在"过滤后患者视图"中的位置(整页翻页, 恒为窗口大小的整数倍)
@@ -82,6 +87,10 @@ typedef struct{
   uint16_t usbState;//U盘流程状态: 0空闲 6确认页等待 7执行中 8完成态(100%后等1秒再切页)
   uint16_t usbCount;//本次保存/载入的病历条数
   uint32_t usbDoneTick;//状态7完成时刻(HAL_GetTick毫秒), 供状态8判定1秒停留
+  //病历储存弹出页(38): 写盘成功后先显示1秒再执行原导航, 非阻塞轮询(规格5.8)
+  uint8_t  savePopupNav;//待执行导航目标(LIST_SAVE_POPUP_NAV_*), 0=空闲
+  uint16_t savePopupBackPage;//savePopupNav=NAV_EDIT时的目标页(保存前的editReturnPage快照)
+  uint32_t savePopupTick;//弹出页起显时刻(HAL_GetTick毫秒), 满CONFIG_SAVE_POPUP_HOLD_MS后导航
   char usbText[64];//USB操作页SUMMARY_USB当前应显示的内容(默认U盘在位状态, 导出/导入后为本次结果, 取消后为空)
   uint8_t  usbOp;//1=导出(save) 2=导入(load), 决定确认页文案与轮询执行分支
   uint8_t  usbErr;//U盘操作结果(0=成功)
@@ -837,6 +846,67 @@ void listTreatmentRegisterNewPatient(void){
   listTreatmentEnterRegisterPage();
 }
 
+// ===== 病历储存弹出提示页(38, GDDC_PAGE_POPUP_RECORD_SAVE): 写盘成功后先显示1秒再执行原导航 =====
+// 设计要点(规格5.8): 写盘先行(新患者ID只有落盘成功后才知道), 成功才弹窗; 校验失败/写盘失败不弹窗,
+// 留在原页立即报错(规格5.5第5条)。弹出页无按键, 且不改EM_DC_PAGE(不打断各流程的页面守卫);
+// 1秒停留由listTreatmentSavePopupLoop非阻塞轮询判定(与U盘完成态同一范式, 禁止阻塞延时)
+static void listTreatmentSavePopupFinish(uint8_t nav, uint16_t backPage){
+  switch(nav){
+    case LIST_SAVE_POPUP_NAV_EDIT://编辑患者保存: 冻结切回保存前的目标页(防闪烁, 与KEY_CANCEL同口径)
+      NVRAM0[EM_DC_PAGE] = backPage;
+      SetScreenUpdateEnable(0U);
+      SetScreen(backPage);
+      SetScreenUpdateEnable(1U);
+      break;
+    case LIST_SAVE_POPUP_NAV_LIST://手动新建患者: 回列表页(内部按选中患者重渲染)
+      listTreatmentGoListPage();
+      break;
+    case LIST_SAVE_POPUP_NAV_STANDBY://激光流程核对页保存: 记录已落盘, 回待机页
+    default:
+      returnStandbyDisplay();
+      break;
+  }
+}
+
+// 写盘成功后调用: 下发"姓名  AR 编号"到TEXT_NAME(1)并切到弹出页38, 记录导航目标与起显时刻
+static void listTreatmentSavePopupShow(uint8_t nav, uint16_t backPage, const char *name, uint16_t id){
+  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
+  if(nav == LIST_SAVE_POPUP_NAV_NONE){//防御: 无导航目标时按激光流程口径回待机, 避免弹出页永久停留
+    nav = LIST_SAVE_POPUP_NAV_STANDBY;
+  }
+  memset(dispBuf, 0x0, sizeof(dispBuf));
+  if(name != NULL){
+    sprintf(dispBuf, "%s  AR %04u", name, (unsigned int)id);
+  }
+  else{
+    sprintf(dispBuf, "AR %04u", (unsigned int)id);
+  }
+  SetTextValue(GDDC_PAGE_POPUP_RECORD_SAVE, GDDC_PAGE_POPUP_RECORD_SAVE_TEXT_NAME, (uint8_t*)dispBuf);
+  //冻结切页: 预刷新文本与切页过程不可见, 解冻后一次性重绘弹出页
+  SetScreenUpdateEnable(0U);
+  SetScreen(GDDC_PAGE_POPUP_RECORD_SAVE);
+  SetScreenUpdateEnable(1U);
+  listTreatmentCtx.savePopupNav = nav;
+  listTreatmentCtx.savePopupBackPage = backPage;
+  listTreatmentCtx.savePopupTick = HAL_GetTick();
+}
+
+// 弹出页轮询(主循环每拍调用, 非阻塞): 满CONFIG_SAVE_POPUP_HOLD_MS后执行被延后的导航
+void listTreatmentSavePopupLoop(void){
+  uint8_t nav;
+  uint16_t backPage;
+  if(listTreatmentCtx.savePopupNav == LIST_SAVE_POPUP_NAV_NONE){
+    return;
+  }
+  if((HAL_GetTick() - listTreatmentCtx.savePopupTick) < CONFIG_SAVE_POPUP_HOLD_MS){
+    return;//停留未满, 保持弹出页(期间屏幕上无按键, 触摸不会触发任何流程)
+  }
+  nav = listTreatmentCtx.savePopupNav;
+  backPage = listTreatmentCtx.savePopupBackPage;
+  listTreatmentCtx.savePopupNav = LIST_SAVE_POPUP_NAV_NONE;
+  listTreatmentSavePopupFinish(nav, backPage);
+}
+
 // 注册页OK: 校验姓名/年龄(1-150)/性别, 通过则新建患者(仅建患者);
 // 若本次有激光待存记录则一并把治疗记录归属到新患者
 void listTreatmentRegisterConfirm(void){
@@ -873,9 +943,12 @@ void listTreatmentRegisterConfirm(void){
       return;
     }
     listTreatmentCtx.pendingValid = 0U;
-    returnStandbyDisplay();//记录已落盘, 回待机页
+    //记录已落盘: 先弹储存提示页1秒(显示姓名+新患者编号), 结束后回待机页(规格5.8)
+    listTreatmentSavePopupShow(LIST_SAVE_POPUP_NAV_STANDBY, 0U, treatmentLog.name, newId);
+    return;
   }
-  listTreatmentGoListPage();//手动新建: 回列表页
+  //手动新建: 先弹储存提示页1秒(显示姓名+新患者编号), 结束后回列表页(规格5.8)
+  listTreatmentSavePopupShow(LIST_SAVE_POPUP_NAV_LIST, 0U, treatmentLog.name, newId);
 }
 
 // 注册页CANCEL: 不写入, 按来源页返回(核对NEW页22/核对USER页23/列表页13), 激光待存记录保留
@@ -1181,7 +1254,8 @@ void listTreatmentVerifySaveRecord(void){
       return;
     }
     listTreatmentCtx.pendingValid = 0U;
-    returnStandbyDisplay();
+    //记录已落盘: 先弹储存提示页1秒(显示姓名+患者编号), 结束后回待机页(规格5.8)
+    listTreatmentSavePopupShow(LIST_SAVE_POPUP_NAV_STANDBY, 0U, treatmentLog.name, treatmentLog.id);
     return;
   }
   // NEW页且患者已建(上次落盘失败, 处于锁定态): 只重试追加记录, 不重复建患者、不改患者资料
@@ -1198,7 +1272,8 @@ void listTreatmentVerifySaveRecord(void){
             sizeof(listTreatmentCtx.selectedPatientName) - 1U);
     listTreatmentCtx.pendingValid = 0U;
     listTreatmentVerifyEnableNewInputs(1U);//离开前恢复使能, 锁定态不带入下一次进入
-    returnStandbyDisplay();
+    //记录已落盘: 先弹储存提示页1秒(显示姓名+患者编号), 结束后回待机页(规格5.8)
+    listTreatmentSavePopupShow(LIST_SAVE_POPUP_NAV_STANDBY, 0U, treatmentLog.name, treatmentLog.id);
     return;
   }
   // 新患者: 逐字段校验, 每个失败在本页给出具体原因(不切页不写盘), 直接定位是哪个字段未回写
@@ -1247,7 +1322,8 @@ void listTreatmentVerifySaveRecord(void){
           sizeof(listTreatmentCtx.selectedPatientName) - 1U);
   listTreatmentCtx.pendingValid = 0U;
   listTreatmentVerifyEnableNewInputs(1U);//离开前恢复使能, 锁定态不带入下一次进入
-  returnStandbyDisplay();
+  //患者与记录均已落盘: 先弹储存提示页1秒(显示姓名+新患者编号), 结束后回待机页(规格5.8)
+  listTreatmentSavePopupShow(LIST_SAVE_POPUP_NAV_STANDBY, 0U, treatmentLog.name, newId);
 }
 
 // 核对页SELECT_TREATMENT: 列表页进入"选择已有患者"模式; 选中后进USER页(23)
@@ -2161,12 +2237,10 @@ void listTreatmentEditPatientConfirm(void){
   memcpy(row.name, treatmentLog.name, TREATMENT_NAME_SIZE);
   treatmentPatientUpdate(listTreatmentCtx.recordPatientId, &row);
   listTreatmentCtx.editPatientMode = 0U;
-  NVRAM0[EM_DC_PAGE] = listTreatmentCtx.editReturnPage;
-  //冻结画面: 切页过程不可见, 解冻后一次性重绘记录页(防闪烁, 与按钮自锁无关)
-  SetScreenUpdateEnable(0U);
   //KEY_OK互锁已由 NotifyButton 无条件释放(规格16.2.4), 故非编辑模式/姓名为空提前 return 也不会遗留锁
-  SetScreen(listTreatmentCtx.editReturnPage);
-  SetScreenUpdateEnable(1U);
+  //更新已落盘: 先弹储存提示页1秒(显示姓名+患者编号), 结束后冻结切回保存前的目标页(规格5.8)
+  listTreatmentSavePopupShow(LIST_SAVE_POPUP_NAV_EDIT, listTreatmentCtx.editReturnPage,
+                             treatmentLog.name, listTreatmentCtx.recordPatientId);
 }
 
 //患者信息编辑页GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL: 不更新, 按来源页返回

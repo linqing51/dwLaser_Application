@@ -3142,7 +3142,7 @@ static void powerManagementLoop(void){//电源管理轮询程序
       NVRAM0[SPREG_DAC_16] = 0;NVRAM0[SPREG_DAC_17] = 0;
       UPDAC16();UPDAC17();
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_POWEROFF_CONFIRM;//进入关机确认状态
-      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POWEROFF_CONFIRM;
+      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POPUP_POWEROFF_CONFIRM;
       SetScreen(NVRAM0[EM_DC_PAGE]);
     }
     return;
@@ -3167,6 +3167,7 @@ void dcHmiLoop(void){//HMI轮训程序
   tempControlLoop();
   gddcHmiLoop();
   listTreatmentUsbLoop();//U盘提示页面轮询(非阻塞)
+  listTreatmentSavePopupLoop();//病历储存提示页(38)轮询(非阻塞), 满1秒执行被延后的页面导航
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_HIBERNATE){//休眠软关机
     return;
   }
@@ -3759,8 +3760,8 @@ void dcHmiLoop(void){//HMI轮训程序
           printf("%s,%d,%s:set Beem mode:%d\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_BEEM_MODE]);
           printf("%s,%d,%s:set Beem freq:%d\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_BEEM_FREQ]);
           printf("%s,%d,%s:set Beem on\n", __FILE__, __LINE__, __func__);
-          if(NVRAM0[EM_DC_PAGE] != GDDC_PAGE_WEAR_SAFETY){
-            NVRAM0[EM_DC_PAGE] = GDDC_PAGE_WEAR_SAFETY;//切换待机页面
+          if(NVRAM0[EM_DC_PAGE] != GDDC_PAGE_POPUP_WEAR_SAFETY){
+            NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POPUP_WEAR_SAFETY;//切换待机页面
             SetScreen(NVRAM0[EM_DC_PAGE]);
           }
         }
@@ -4257,9 +4258,9 @@ void dcHmiLoop(void){//HMI轮训程序
     }
     if(LD(R_SCHEME_KEY_RENAME_DOWN)){//改名
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_RENAME;
-      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_RENAME;
+      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POPUP_RENAME;
       //将EM_SCHEME_NUM_TMP指向的名称更新RENAME输入框
-      SetTextValue(GDDC_PAGE_RENAME, GDDC_PAGE_RENAME_TEXT_NEWNAME, (uint8_t*)(FDRAM1 + (NVRAM0[EM_SCHEME_NUM_TMP] * 64)));
+      SetTextValue(GDDC_PAGE_POPUP_RENAME, GDDC_PAGE_RENAME_TEXT_NEWNAME, (uint8_t*)(FDRAM1 + (NVRAM0[EM_SCHEME_NUM_TMP] * 64)));
       SetScreen(NVRAM0[EM_DC_PAGE]);
       RRES(R_SCHEME_KEY_RENAME_DOWN);
     }

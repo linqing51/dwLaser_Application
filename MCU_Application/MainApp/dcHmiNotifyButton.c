@@ -1471,7 +1471,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_RESTORE:{
+    case GDDC_PAGE_POPUP_RESTORE:{
       switch(control_id){
         case GDDC_PAGE_RESTORE_KEY_YES:{
           if(state){
@@ -2076,7 +2076,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_RENAME:{
+    case GDDC_PAGE_POPUP_RENAME:{
         switch(control_id){
         case GDDC_PAGE_RENAME_KEY_EXIT:{
           if(state){
@@ -2315,7 +2315,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_POWEROFF_CONFIRM:{
+    case GDDC_PAGE_POPUP_POWEROFF_CONFIRM:{
       switch(control_id){
         case GDDC_PAGE_POWEROFF_CONFIRM_KEY_YES:{
           if(state){

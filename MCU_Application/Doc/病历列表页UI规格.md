@@ -22,7 +22,7 @@
   - `MainApp/treatmentCsv.c/.h`：病历 U 盘 CSV 数据层，经 `treatmentReportProgress` 进度回调上报，**不直接调 HMI**。
   - `MainApp/treatmentHmi.c/.h`：病历全部 HMI 交互（过滤/排序/刷新/各页面与弹窗），含进度回调适配；按键通知仍在 `dcHmiNotifyButton.c`、文本输入在 `dcHmiNotifyText.c`，经本头调用。
 - 控件 ID 定义：`MainApp/dcHmiRes.h`
-- 列表页病历容量只用进度条 `GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY`（控件 50）表达，口径见第十八节；原容量文本控件 `TEXT_CAPACITY`（16）已删除，不得恢复。
+- 列表页病历容量只用进度条 `GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY`（控件 50）表达，口径见第十八节；原容量文本控件 `TEXT_CAPACITY`（16）已删除，不得恢复。**控件编号已随屏幕工程顺移（2026-12-05）**：删掉 16 号容量文本后，搜索框 `GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME` 由 17 变 16、页码文本框 `GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM` 由 18 变 17；固件一律引用宏，不得写死数字。
 - 每页固定显示 `LIST_TREATMENT_WINDOW_SIZE = 5` 个患者；患者数与记录数**无任何业务硬上限**，两表按剩余空间（`FreeBytesPR`）动态致密增长，总量上限即病历区块物理容量。RAM 侧不恢复按业务上限定尺寸的整行大数组，仅保留：
   - **紧凑排序索引** `sortedIndex`（`uint16`，2 字节/患者，按物理容量 `TREATMENT_PHYSICAL_PATIENT_CAP` 定尺寸，最坏 4642 字节 = 2321 位 × 2），只存全局索引、不存整行；翻页/选择经该索引 O(1) 定位。
   - **RAM 排序键 + 患者表批量读**：重建时用 `treatmentPatientReadRows()` 分块连续批量读患者表（每块 16 行、1 次 FRAM 事务，地址自增），把命中患者的“全局索引 + 姓名”写入固定大小的 `ramKeys`（256 个），随后在 RAM 内纯 CPU 堆排序、排序过程零 FRAM 回读，再生成 `sortedIndex`。命中数超过 256 时自动回退到 FRAM 堆排序（正确、仅更慢）——这是 RAM 策略阈值，不是业务上限，不限制写入。
@@ -30,7 +30,7 @@
 
 ---
 
-## 一、页码文本框 GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM（控件 ID 18）
+## 一、页码文本框 GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM（控件 ID 17）
 
 1. 显示当前窗口在“过滤后患者视图”中的页码，**格式固定为 `PAGE 当前页/总页数`**，例如 `PAGE 2/3`。
 2. 总页数 = `ceil(filteredCount / 5)`（整数向上取整）；**空视图（0 个患者）强制按 1 页显示，输出 `PAGE 1/1`，严禁出现 `0/0`**。
@@ -219,8 +219,8 @@
    - 两页摘要字段口径一致：时间 `YYYY-MM-DD HH:MM`（退出 ready 瞬间盖章，完整 4 位年）；能量 `x.x J`（0.1 J 精度）；时长 `MM:SS`；功率 `x W`；方案固定三种英文格式——自定义显 `Custom`；连续模式显 `<方案名> <序号> - CW`；脉冲模式显 `<方案名> <序号> - Pulse - ON <正脉宽> / OFF <负脉宽> ms`，与历史记录页 13.2 完全一致。
    - 患者资料完整性由 NEW 页录入保证（5.6 第 2 条三项必填），USER 页不设“资料不完整→禁保存”分支，SAVE 永不禁用；仅渲染层对 `age = 0`/`gender = 0` 做防御显示 `--`（见 5.7 第 3 条）。
 5. **SAVE 确认储存**：
-   - `GDDC_PAGE_VERIFY_TREATMENT_USER`：`treatmentLog.id != 0`，调 `treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog)` 只追加 28 字节治疗记录，患者主表 24 字节不变；成功后清待存并经 `returnStandbyDisplay()` 回待机页，`selectedPatientId` 保持不变。
-   - `GDDC_PAGE_VERIFY_TREATMENT_NEW`：`treatmentLog.id == 0`，先在本页校验姓名/年龄/性别（见 5.6 第 2 条），通过后 `treatmentPatientCreate` 建 24 字节患者（最小空缺 ID）、再 `treatmentEpromAddToPatient` 追加 28 字节记录；成功后设为当前选中患者（`selectedPatientId = newId`、`selectedPatientName`，**仅 RAM、掉电不保持**，见 5.4 第 1 条），清待存、回待机页；**全程不跳注册页 `GDDC_PAGE_REGISTER_PATIENT`**。
+   - `GDDC_PAGE_VERIFY_TREATMENT_USER`：`treatmentLog.id != 0`，调 `treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog)` 只追加 28 字节治疗记录，患者主表 24 字节不变；成功后清待存、先经 5.9 的储存提示页（页面 38）停留 1 秒，再 `returnStandbyDisplay()` 回待机页，`selectedPatientId` 保持不变。
+   - `GDDC_PAGE_VERIFY_TREATMENT_NEW`：`treatmentLog.id == 0`，先在本页校验姓名/年龄/性别（见 5.6 第 2 条），通过后 `treatmentPatientCreate` 建 24 字节患者（最小空缺 ID）、再 `treatmentEpromAddToPatient` 追加 28 字节记录；成功后设为当前选中患者（`selectedPatientId = newId`、`selectedPatientName`，**仅 RAM、掉电不保持**，见 5.4 第 1 条），清待存、先经 5.9 的储存提示页（页面 38）停留 1 秒，再回待机页；**全程不跳注册页 `GDDC_PAGE_REGISTER_PATIENT`**。
    - 落盘失败（强制）：`treatmentPatientCreate` 或 `treatmentEpromAddToPatient` 返回非 `TREATMENT_EPROM_OK` 时，在所属页的 `TEXT_MSG` 显示 `Save failed, please retry!`，**保留 `pendingValid`、待存数据与当前页**，不回待机；`GDDC_PAGE_VERIFY_TREATMENT_NEW` 若患者已建（`treatmentLog.id` 已非 0），重试自动走“已有患者”分支，不重复建患者。
    - 患者已建但记录未存的锁定态（强制，2026-12-02 所有者口径）：`GDDC_PAGE_VERIFY_TREATMENT_NEW` 上 `treatmentPatientCreate` 成功、`treatmentEpromAddToPatient` 失败时，该患者已真实落盘且本页显示的三项资料就是它的最终资料，故本页对 `GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_NAME`（2）/`GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_AGE`（3）/`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE`（23）/`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE`（24）四项下发 `SetControlEnable(...,0)` 锁死输入，**不切页、不改写患者**；`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD`（20）保持可用，重试只追加记录；重试成功、离开本页或重新进入本页时，必须对这四项恢复 `SetControlEnable(...,1)`，不得把锁定态带到下一次进入。`treatmentPatientCreate` 本身失败（`treatmentLog.id` 仍为 0）时不锁输入，用户可就地改资料后重试。
    - 锁定态下的放弃与改选（强制，2026-12-02 所有者口径）：`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_DISCARD_RECORD`（21）与 `GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT`（22）**保持可用**，不得禁用；两者都等于放弃本次新建的患者，故在离开本页（切列表页或回待机）之前，若 `treatmentLog.id != 0` 且 `treatmentGetRecordCountForPatient(treatmentLog.id) == 0`，必须先调 `treatmentPatientDelete(treatmentLog.id)` 级联删除该患者（此时其名下无记录，等价于只空白 24 字节患者行），杜绝“0 条记录的患者”残留；删除失败不得阻断导航，残留留给 `GDDC_PAGE_LIST_RECORD` 的管理流程手工删除。该清理只针对本页本次新建的患者，USER 页与既有患者不受影响。
@@ -255,7 +255,7 @@
    - **性别**：必须为 `MALE`/`FEMALE`，由 `GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE`（23）/`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE`（24）两键互斥选择，任一时刻最多一键按下；`gender = 0` 判非法。医学上只有男、女两种性别，不提供第三选项，不设性别菜单、不设性别文本输入。
    - **三项均为必填**；屏幕工程底图上的 `Optional` 字样必须改为必填提示，本页不得出现“可选”语义。
 3. **摘要字段（控件 4–8）**：时间/能量/时长/功率/方案格式同 5.5 第 4 条。
-4. **`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD`（控件 20）**：点击后按第 2 条逐项校验；校验失败在 `GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG`（10）显示对应英文错误并停留本页；校验通过后 `treatmentPatientCreate` 建患者 + `treatmentEpromAddToPatient` 追加记录，成功后把新患者持久设为当前选中患者、清待存、回待机。落盘失败按 5.5 第 5 条处理。
+4. **`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD`（控件 20）**：点击后按第 2 条逐项校验；校验失败在 `GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG`（10）显示对应英文错误并停留本页；校验通过后 `treatmentPatientCreate` 建患者 + `treatmentEpromAddToPatient` 追加记录，成功后把新患者持久设为当前选中患者、清待存、先经 5.9 的储存提示页（页面 38）停留 1 秒，再回待机。落盘失败按 5.5 第 5 条处理。
 5. **`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT`（控件 22）**：置 `verifySelectMode = 1`，进 `GDDC_PAGE_LIST_TREATMENT`（页面 13）。锁定态（`treatmentLog.id != 0` 且该患者 0 条记录）进列表前先按 5.5 第 5 条删除该患者并把 `treatmentLog.id` 置 0，清理失败不阻断切页：
    - 选中患者：`listTreatmentSelect` 回填 `id`/`name`/`age`/`gender`，更新 `selectedPatientId`/`selectedPatientName`，清 `verifySelectMode`，进入 `GDDC_PAGE_VERIFY_TREATMENT_USER`（页面 23）保存，**不再回本页**。
    - `GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE`（不选择）：`listTreatmentVerifySelectCancel` 清 `verifySelectMode`，回本页 22，待存数据保留；因进入列表前已把 `treatmentLog.id` 置 0，回页时必须恢复 `TEXT_NAME`（2）/`TEXT_AGE`（3）/`KEY_MALE`（23）/`KEY_FEMALE`（24）四项使能，回到可编辑态。
@@ -291,7 +291,7 @@
    三段之间统一用“空格-空格”分隔，**全 ASCII**，禁止使用 `·` 等非 ASCII 符号。
    - 患者资料视为**必然完整**：姓名/年龄/性别由 NEW 页（5.6 第 2 条）强制必填后才建患者，且固件升级执行全片 EPROM 清除、不存在存量旧数据，故本页不设“资料不完整”状态——`GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD` **永不禁用、不置灰、不隐藏**（2026-12-02 所有者口径）。
    - 渲染层仅保留纯防御：`age = 0` 时年龄段显示 `-- years`；`gender` 非 `MALE`/`FEMALE` 时性别段显示 `--`（例：`AR 0002 - -- years - --`）；该防御显示不改变 SAVE 可用性，也不产生额外提示文案。
-4. **`GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD`（控件 20）**：`treatmentLog.id != 0`，直接调 `treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog)` 追加一条 28 字节治疗记录；成功后清待存、`returnStandbyDisplay()` 回待机，`selectedPatientId` 不变；失败在 `TEXT_MSG`（8）显示 `Save failed, please retry!`，保留当前页与待存。**本页不新建患者、不修改患者主表。**
+4. **`GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD`（控件 20）**：`treatmentLog.id != 0`，直接调 `treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog)` 追加一条 28 字节治疗记录；成功后清待存、先经 5.9 的储存提示页（页面 38）停留 1 秒，再 `returnStandbyDisplay()` 回待机，`selectedPatientId` 不变；失败在 `TEXT_MSG`（8）显示 `Save failed, please retry!`，保留当前页与待存。**本页不新建患者、不修改患者主表。**
 5. **`GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SELECT_TREATMENT`（控件 22）**：置 `verifySelectMode = 1`，进列表页 13；选中患者后回填并仍进入本页 23（只更换归属患者）；`GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE` 取消回本页 23；核对模式下列表页 `GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW` 禁用，不提供新建患者入口（同 5.6 第 5 条）。
 6. **`GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_MANAGE_RECORD`（控件 23）**：进入该患者历史记录页 `GDDC_PAGE_LIST_RECORD`（页面 15），只列 `treatmentLog.id` 名下记录，可查看、删除单条记录、编辑患者资料；`GDDC_PAGE_LIST_RECORD_KEY_CLOSE` 回本页 23。返回前必须按 EPROM 重读该患者行，刷新 `treatmentLog.name`/`age`/`gender` 与本页显示；若患者已不存在，回退 `GDDC_PAGE_VERIFY_TREATMENT_NEW`（22）并保留待存治疗参数。
 7. **`GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_DISCARD_RECORD`（控件 21）**：进放弃页 24；RETURN 回本页 23，CANCEL 清待存回待机。
@@ -308,6 +308,29 @@
    - 冻结期间依次 `readyPageTouchEnable(0)`、`readyKeyValue(1)`、`updateReadyDisplay()` 完成后台 READY 页控件预填，再 `SetScreen(GDDC_PAGE_READY)` 切页——屏幕内部完成加载渲染但不输出；
    - 最后 `SetScreenUpdateEnable(1)` 立即更新，把完整 READY 页（背景图＋已预填控件）一次性重绘，无中间清屏/逐元素过程，故不闪烁。
 3. **配对纪律**：冻结期间屏幕仍正常接收并缓存指令，仅暂停视觉输出；`SetScreenUpdateEnable(0)` 与 `(1)` 必须严格成对，中间不得有提前 `return`/`continue` 分支，防止屏幕被永久冻结。
+
+### 5.9 病历储存弹出提示页 GDDC_PAGE_POPUP_RECORD_SAVE（页面 38，强制规格，2026-12-05 新增）
+
+四个“储存病历”按键在**写盘成功后**必须先把画面切到 `GDDC_PAGE_POPUP_RECORD_SAVE`（页面 38），在该页 `GDDC_PAGE_POPUP_RECORD_SAVE_TEXT_NAME`（控件 1）上显示本次储存的患者姓名与编号，停留 `CONFIG_SAVE_POPUP_HOLD_MS`（默认 1000 毫秒）后自动关闭，再继续该按键原本的导航（回记录页 / 回列表页 / 回待机页）。目的：储存瞬间让操作者看到“存的是谁”，避免误存到上一位患者名下。
+
+1. **触发按键（仅这四个，不得外扩）**：
+   - `GDDC_PAGE_EDIT_PATIENT_KEY_OK`（编辑患者保存，`listTreatmentEditPatientConfirm`）
+   - `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`（注册页保存，`listTreatmentRegisterConfirm`）
+   - `GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD`（核对页 NEW 保存，`listTreatmentVerifySaveRecord`）
+   - `GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD`（核对页 USER 保存，同一函数）
+2. **执行顺序：写盘先行、成功才弹（强制）**：新建患者的编号只有 `treatmentPatientCreate` 成功后才知道，故弹窗必须在写盘之后：
+   - 校验失败 / `treatmentPatientCreate` 失败 / `treatmentEpromAddToPatient` 失败：**不弹窗**，按 5.5/5.6/5.7 在原页 `TEXT_MSG` 显示错误并停留原页（弹出页无按键、无错误栏，错误写到那里等于不可见）。
+   - 写盘成功：调 `listTreatmentSavePopupShow(nav, backPage, name, id)`，下发文本并切到页面 38，记录导航目标与起显时刻，当次按键处理立即返回；原导航改由 5.9 第 5 条的轮询在满时后执行。
+3. **显示内容（强制格式）**：`<姓名>  AR %04u`（姓名与编号之间两个空格，编号 4 位补零，全 ASCII），例 `linqing  AR 0007`。姓名上限 18 字符（`CONFIG_TREATMENT_NAME_LEN`），最长为 18+2+3+4=27 个字符；控件宽度与字号必须容纳 27 个 ASCII 字符，宽度不足按 5.3 第 4 条处置（改短文案或经所有者授权改宽控件），不得靠固件截断姓名。
+4. **弹出页要求（屏幕工程侧）**：本页**无任何按键、无输入控件、无错误栏**，只允许一个文本控件 `TEXT_NAME`（控件 1）加背景/提示底图；必须是可见底图（不透明或半透明遮罩），**不得是 0 控件的空壳页**——空壳页上 `SetTextValue` 无控件可写，屏上等于没有任何提示。
+5. **非阻塞实现（强制）**：禁止 `HAL_Delay`/`softDelayMs`/空循环延时。`listTreatmentSavePopupShow()` 只置 `savePopupNav`/`savePopupBackPage`/`savePopupTick = HAL_GetTick()`；主循环 `dcHmiLoop` 每拍调用 `listTreatmentSavePopupLoop()`，满 `CONFIG_SAVE_POPUP_HOLD_MS` 后执行导航并清 `savePopupNav`——与 4.5 的 U 盘 100% 完成态同一范式。
+6. **不改 `EM_DC_PAGE`（强制）**：页面 38 是纯提示页，弹出期间不写 `NVRAM0[EM_DC_PAGE]`，避免误触发各流程的“页面被切走”守卫（如 `listTreatmentUsbLoop` 头部的中止分支）；导航目标由 `savePopupNav` 显式记录，不依赖 `EM_DC_PAGE`。
+7. **导航目标（必须逐一还原原流程）**：
+   - `NAV_EDIT`：`GDDC_PAGE_EDIT_PATIENT_KEY_OK` → 冻结后 `SetScreen(editReturnPage)`（通常为记录页 15），与 `KEY_CANCEL` 同口径防闪。
+   - `NAV_LIST`：`GDDC_PAGE_REGISTER_PATIENT_KEY_OK` 且无待存快照 → `listTreatmentGoListPage()`（列表页 13）。
+   - `NAV_STANDBY`：注册页有待存快照、以及两个核对页保存 → `returnStandbyDisplay()`（待机页）。
+8. **故障/急停不额外插页**：1 秒停留期间的安全处置（`EDLAR()`、`prvSpeakerStop()` 等）照常生效；故障文案仍由 `updateWarnMsgDisplay` 写待机页，停留结束后按第 7 条继续导航，不在中间另插故障页。
+9. **按钮互锁**：页面 38 无按键，不参与第十六节的 12 页按键互锁；停留期间触摸无效属正常现象。
 
 ---
 
@@ -468,7 +491,7 @@
 > **命名口径（避免歧义）**：本页页面 ID 宏为 `GDDC_PAGE_EDIT_PATIENT`（`SetScreen` 跳转目标）；本页控件统一以 `GDDC_PAGE_EDIT_PATIENT_*` 为前缀（如 `GDDC_PAGE_EDIT_PATIENT_TEXT_ID`、`GDDC_PAGE_EDIT_PATIENT_KEY_OK`）。即现场所称“EDIT_TREATMENT 页面”即 `GDDC_PAGE_EDIT_PATIENT`，二者指同一页面，固件不混用。
 
 1. 点 `GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT` 由 `listTreatmentRecordEditPatient()` 预填该患者姓名/年龄/性别，ID 行显示 `AR 编号`，并置 `editPatientMode = 1`，`SetScreen(GDDC_PAGE_EDIT_PATIENT)`。
-2. `GDDC_PAGE_EDIT_PATIENT_KEY_OK` 在该模式下改走 `listTreatmentEditPatientConfirm()`：调用 `treatmentPatientUpdate()` 原地更新患者信息（id 不变、不追加治疗记录），完成后回记录页 `GDDC_PAGE_LIST_RECORD` 并清 `editPatientMode = 0`。
+2. `GDDC_PAGE_EDIT_PATIENT_KEY_OK` 在该模式下改走 `listTreatmentEditPatientConfirm()`：调用 `treatmentPatientUpdate()` 原地更新患者信息（id 不变、不追加治疗记录），完成后先经 5.9 的储存提示页（页面 38）停留 1 秒（显示新姓名与 `AR 编号`），再冻结切回记录页 `GDDC_PAGE_LIST_RECORD` 并清 `editPatientMode = 0`。
 3. `GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL` 在该模式下走 `listTreatmentEditPatientCancel()`：不更新，回记录页 `GDDC_PAGE_LIST_RECORD`。本页只服务“更新既有患者”，**不存在新建/追加分支**（`listTreatmentCreateStart/Cancel`、`listTreatmentCreateConfirm`、`listTreatmentIsEditPatientMode` 已删除，见归档第 79 条）；`editPatientMode = 0` 仅作防御守卫保留，不承载其他流程。
 4. 性别在本页由 `GDDC_PAGE_EDIT_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`（23）两键互斥选择，规则同 17.4：进入页面按预填的患者性别刷新两键按下态（男性男键置 1、女性女键置 1、未选择两键均 0），点另一键即改选并回写 `treatmentLog.gender`，`GDDC_PAGE_EDIT_PATIENT_KEY_OK` 落盘时随姓名/年龄一起写入患者主表（`editPatientMode = 1` 走 `treatmentPatientUpdate`）。本页不设性别菜单、不设性别文本控件。
 
@@ -522,6 +545,7 @@
 
 2. 目标：任一按键按下（置 1）后，到该按键被单片机重新清零（置 0）的这段“在途”时间内，**同页及跨页的其他所有按键都必须锁定、无法按下**，防止在途动作（FRAM 读写、切页、删除、U 盘读写等）未完成时误触其他按键。
 3. 非上述 12 页的页面（待机、方案、诊断、校准、选项、READY 等）不参与本互锁，其按键行为保持原样，互锁门对这些页面直接放行。
+4. **`GDDC_PAGE_POPUP_RECORD_SAVE`（页面 38）不参与本互锁**：该页只做 1 秒储存提示、无任何按键控件（见 5.9），触摸无效属正常；其进出不影响在途按键的锁定与释放。
 
 ### 16.2 触发、锁定与放行语义
 
@@ -598,8 +622,8 @@
 
 - `GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL`（控件 21；编辑页对应 `GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL`）：**不写入任何数据**，按 `listTreatmentCtx.registerReturnPage` 返回来源页：列表页 `GDDC_PAGE_LIST_TREATMENT`（唯一来源，当前恒为 13）。
 - `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`（控件 20）：校验通过后按“有无待存快照”分两种出口——
-  - 列表页手动新建（`pendingValid == 0`）：`treatmentPatientCreate` 只建 24 字节患者行，不追加治疗记录，随后回列表页 13，新建患者出现在过滤视图首屏。
-  - 存在待存快照（`pendingValid != 0`，编辑器/漏抓兜底路径）：`treatmentPatientCreate` 建患者后，同一次点击内以新 id 调 `treatmentEpromAddToPatient` 追加 28 字节记录，成功回待机页；追加失败保留待存、留本页提示重试（与 5.5 第 5 条锁定态同理，锁死姓名/年龄/性别四项输入）。
+  - 列表页手动新建（`pendingValid == 0`）：`treatmentPatientCreate` 只建 24 字节患者行，不追加治疗记录，随后先经 5.9 的储存提示页（页面 38）停留 1 秒，再回列表页 13，新建患者出现在过滤视图首屏。
+  - 存在待存快照（`pendingValid != 0`，编辑器/漏抓兜底路径）：`treatmentPatientCreate` 建患者后，同一次点击内以新 id 调 `treatmentEpromAddToPatient` 追加 28 字节记录，成功先经 5.9 的储存提示页停留 1 秒再回待机页；追加失败保留待存、留本页提示重试（与 5.5 第 5 条锁定态同理，锁死姓名/年龄/性别四项输入）。
   - 该键**不再**经 `treatmentEpromAdd` 隐式建患者，也不存在“只建患者再回核对页”的分支（核对流程不走注册页，见 17.1 注）。
 - `registerReturnPage` 为 RAM 态字段（`listTreatmentCtx`），不落盘；当前注册页唯一入口是列表页 `CREATE_NEW`，故取值恒为 `GDDC_PAGE_LIST_TREATMENT`。
 

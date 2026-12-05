@@ -62,10 +62,11 @@ extern "C" {
 #define GDDC_PAGE_DIAGNOSIS                 31 //诊断页面
 #define GDDC_PAGE_DIAGNOSIS_RAW             32 //诊断页面-原始寄存器
 #define GDDC_PAGE_DIAGNOSIS_CALI            33 //诊断页面-功率校准
-#define GDDC_PAGE_RENAME                    34 //SCHEME更名
-#define GDDC_PAGE_RESTORE                   35 //弹出菜单 确认恢复默认值
-#define GDDC_PAGE_WEAR_SAFETY               36 //脚踏安全警告
-#define GDDC_PAGE_POWEROFF_CONFIRM          37 //弹出菜单 确认关机
+#define GDDC_PAGE_POPUP_RENAME                    34 //SCHEME更名
+#define GDDC_PAGE_POPUP_RESTORE                   35 //弹出菜单 确认恢复默认值
+#define GDDC_PAGE_POPUP_WEAR_SAFETY               36 //弹出菜单 脚踏安全警告
+#define GDDC_PAGE_POPUP_POWEROFF_CONFIRM          37 //弹出菜单 确认关机
+#define GDDC_PAGE_POPUP_RECORD_SAVE            38 //弹出菜单 病历储存
 //GDDC页面控件编号
 #define GDDC_PAGE_PASSCODE_KEY_NUM1           1
 #define GDDC_PAGE_PASSCODE_KEY_NUM2           2
@@ -162,10 +163,8 @@ extern "C" {
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_2 13 //治疗记录数量
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_3 14 //治疗记录数量
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_4 15 //治疗记录数量
-//#define GDDC_PAGE_LIST_TREATMENT_TEXT_CAPACITY       16 //病历容量
-#define GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME    17 //按姓名或患者编号搜索
-#define GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM       18 //病历页数
-
+#define GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME    16 //按姓名或患者编号搜索
+#define GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM       17 //病历页数
 #define GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_0 20 //选择患者
 #define GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_1 21 //选择患者
 #define GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_2 22 //选择患者
@@ -186,10 +185,7 @@ extern "C" {
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE            38 //关闭
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW       39 //新建患者
 #define GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB     40 //操作USB
-
 #define GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY    50 //病历存储池容量条
-
-
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG           99 //显示调试信息
 //***************************************************************************
 #define GDDC_PAGE_DELETE_TREATMENT_KEY_OK             1 //确认删除
@@ -703,6 +699,8 @@ extern "C" {
 #define GDDC_PAGE_POWEROFF_CONFIRM_KEY_YES    10
 #define GDDC_PAGE_POWEROFF_CONFIRM_KEY_CANCEL 11
 // ***************************************************************************
+#define GDDC_PAGE_POPUP_RECORD_SAVE_TEXT_NAME         1 //姓名+ID显示
+//****************************************************************************
 #ifdef __cplusplus
 }
 #endif

@@ -18,7 +18,7 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
   //文本控件回写分派
   uint16_t tmp;int32_t sValue;float fValue;
   switch(screen_id){
-    case GDDC_PAGE_RENAME:{
+    case GDDC_PAGE_POPUP_RENAME:{
       switch(control_id){
         case GDDC_PAGE_RENAME_TEXT_NEWNAME:{
           tmp = NVRAM0[EM_SCHEME_NUM_TMP];

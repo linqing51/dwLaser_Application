@@ -96,6 +96,8 @@ void listTreatmentReleaseVerifyKeys(void);
 void listTreatmentVerifyEnableNewInputs(uint8_t enable);
 void listTreatmentRecordEnumerate(void);
 void listTreatmentRecordUpdatePageKeys(void);
+//病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面38)非阻塞轮询: 主循环每拍调用, 满1秒后执行被延后的导航
+void listTreatmentSavePopupLoop(void);
 
 #ifdef __cplusplus
 }
