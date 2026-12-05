@@ -158,7 +158,6 @@ static void prv_drawFrame(uint32_t periodMs){
                       ? (int16_t)deviceConfig.laserDiodeA_Temp : s_tempTargetOverride;
   int16_t tecOut = NVRAM0[EM_TPID0_OUT];
   uint32_t upMs = HAL_GetTick();
-  uint32_t dutySum = 0;
   uint32_t scanMin, scanMax, periodMin, periodMax, loadPct;
   const sPlcScanStat_t *scan;
   uint8_t i;
@@ -239,17 +238,17 @@ static void prv_drawFrame(uint32_t periodMs){
   term_printf(" TEMP     LASER %s  HT0 %s  HT1 %s  HT2 %s  HT3 %s" TERM_CLEAR_LINE_STR "\r\n",
               laser, ht0, ht1, ht2, ht3);
   term_printf("          AMB %s  WATER %s  HDC1080 %s" TERM_CLEAR_LINE_STR "\r\n", amb, wat, hdc);
-  for(i = 0; i < 8U; i++){
-    dutySum += (uint32_t)((NVRAM0[EM_FAN0_SET_SPEED + i] > 0) ? NVRAM0[EM_FAN0_SET_SPEED + i] : 0);
-  }
-  term_printf(" FAN      RPM0 %d  duty %d %d %d %d %d %d %d %d  (sum %lu%%)"
+  // 每一路风扇各自给出占空比(%), 不做求和: 求和会把"某一路被卡在 0"平均掉, 掩盖单路异常
+  // 拆两行输出, 保证不超过 80 列, 避免折行破坏 mon 的定行重绘
+  term_printf(" FAN      RPM0 %d  CH0 %d%%  CH1 %d%%  CH2 %d%%  CH3 %d%%"
               TERM_CLEAR_LINE_STR "\r\n",
               (int)NVRAM0[EM_FAN0_GET_SPEED],
               (int)NVRAM0[EM_FAN0_SET_SPEED], (int)NVRAM0[EM_FAN0_SET_SPEED + 1],
-              (int)NVRAM0[EM_FAN0_SET_SPEED + 2], (int)NVRAM0[EM_FAN0_SET_SPEED + 3],
+              (int)NVRAM0[EM_FAN0_SET_SPEED + 2], (int)NVRAM0[EM_FAN0_SET_SPEED + 3]);
+  term_printf("          CH4 %d%%  CH5 %d%%  CH6 %d%%  CH7 %d%%"
+              TERM_CLEAR_LINE_STR "\r\n",
               (int)NVRAM0[EM_FAN0_SET_SPEED + 4], (int)NVRAM0[EM_FAN0_SET_SPEED + 5],
-              (int)NVRAM0[EM_FAN0_SET_SPEED + 6], (int)NVRAM0[EM_FAN0_SET_SPEED + 7],
-              (unsigned long)dutySum);
+              (int)NVRAM0[EM_FAN0_SET_SPEED + 6], (int)NVRAM0[EM_FAN0_SET_SPEED + 7]);
 
   // ---- 系统段 --------------------------------------------------------------
   term_printf("---------------------------------------------------------------------------"
