@@ -647,6 +647,21 @@ static uint16_t prvThermTecPct(void){
   return (pct > 100U) ? 100U : (uint16_t)pct;
 }
 
+// 台架覆盖态(TEC 输出或设定值被 CLI 强制)时, 稳态不代表真实工况:
+// 允许继续跑用于"看现象", 但一律禁止落 EPROM。
+// 2026-12-05 实测事故: tec 覆盖为 0 时扫描把 minDuty=100% 写进 EPROM。
+static uint8_t prvThermCalWritesAllowed(void){
+  if(s_tecOutOverride != TEC_OUT_OVERRIDE_NONE){
+    term_printf("therm_cal: TEC output override active, skip EPROM (let 'tec out' finish)\r\n");
+    return 0U;
+  }
+  if(s_tempTargetOverride != TEMP_TARGET_OVERRIDE_NONE){
+    term_printf("therm_cal: target override active, skip EPROM ('pid target auto' first)\r\n");
+    return 0U;
+  }
+  return 1U;
+}
+
 // 开光页面白名单: 只允许"还没进入治疗流程"的页面(启动/密码/待机 0..12)与
 // 信息/诊断服务页(30..33); 病历列表、核对、READY、方案页(13..29)与各种弹窗一律拒绝,
 // 避免在治疗相关流程里叠加大电流台架出光。
@@ -842,9 +857,9 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
     prv_fmtTenths(pts[best].hs, h0, sizeof(h0));
     term_printf("therm_cal: best duty=%u%% diode=%sC hs=%sC tec=%u%%\r\n",
                 (unsigned)pts[best].duty, d0, h0, (unsigned)pts[best].tecPct);
-    if(treatmentHmiDebugWriteBlock() != 0U){
-      // 扫描过程中若 HMI 进了治疗/核对/USB 流程, 放弃落盘(数据仍打印在上面, 可人工录入)
-      term_printf("therm_cal: HMI busy now, EPROM NOT written\r\n");
+    if((treatmentHmiDebugWriteBlock() != 0U) || (prvThermCalWritesAllowed() == 0U)){
+      // 扫描过程中若 HMI 进了治疗/核对/USB 流程, 或台架覆盖态, 放弃落盘(数据仍打印在上面, 可人工录入)
+      term_printf("therm_cal: EPROM NOT written (HMI busy or override active)\r\n");
     }
     else{
       deviceConfig.thermCalMagic = (uint16_t)DEVICE_CFG_THERM_CAL_MAGIC;
@@ -1241,8 +1256,8 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
   laserThermalCalSetDuty(100U);
   CliAbortClear();
 
-  if(treatmentHmiDebugWriteBlock() != 0U){
-    term_printf("therm_cal: HMI busy now, EPROM NOT written\r\n");
+  if((treatmentHmiDebugWriteBlock() != 0U) || (prvThermCalWritesAllowed() == 0U)){
+    term_printf("therm_cal: EPROM NOT written (HMI busy or override active)\r\n");
   }
   else{
     deviceConfig.thermCalMagic = (uint16_t)DEVICE_CFG_THERM_CAL_MAGIC;
