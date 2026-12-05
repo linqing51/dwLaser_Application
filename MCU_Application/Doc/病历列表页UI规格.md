@@ -209,6 +209,7 @@
    - 整个 ready 确有发射（`EM_LASER_TRIG_TIME > 0`，`pendingValid = 1`）：调 `listTreatmentVerifyAfterLaser()`，由 `listTreatmentPrefillSelectedPatient()` 的返回值决定入口——返回 1 进 `GDDC_PAGE_VERIFY_TREATMENT_USER`（页面 23）；返回 0 先清空姓名/年龄/性别，再进 `GDDC_PAGE_VERIFY_TREATMENT_NEW`（页面 22）。整个 ready 只弹这一次。
    - 整个 ready 没有发射（`EM_LASER_TRIG_TIME = 0`，`pendingValid = 0`）：**不进入任何一个核对页、不进行患者新建或选择后储存**，直接经 `returnStandbyDisplay()` 回待机页。
    - 急停（`X_ESTOP_NC`）、故障（`R_FAULT`）、`FSMSTEP_READY_ERROR` 等异常退出路径不弹核对页，按原导航立即回待机，不打断安全处置。
+   - **停光与停提示音必须同拍（强制，2026-12-05，缺陷 DEF-HMI-001）**：退出 ready 的每条路径（发射中弹核对页的早退分支、`FSMSTEP_LASER_WAIT_TRIGGER` 退出分支、急停/故障分支、无发射直接回待机分支）在 `EDLAR()` 之后必须调用 `prvSpeakerStop()` 清 `SPCOIL_BEEM_ENABLE`。该位是提示音的唯一总开关：`speakerLoop()` 的 else 分支负责 `sPlcSpeakerDisable()`、清 `SPCOIL_BEEM_BUSY`、把 `SPREG_BEEM_COUNTER` 归 0；`BEEM_MODE_2/4/5` 的节奏只认该位、不看激光状态，一旦漏清就是“功率表确认已停光、发射提示音继续循环”。**禁止只停激光不停提示音**，也禁止新增“提前 return”分支时不带这一步。
 3. **自动预填与分页判定**：`listTreatmentVerifyAfterLaser` 先把 `treatmentLog.id` 置 0，再调 `listTreatmentPrefillSelectedPatient()`：
    - **返回 1（已选患者且仍存在）**：经 `treatmentPatientFind` + `treatmentPatientGetByIndex` 取出该患者，把 `treatmentLog` 的 `id`/`name`/`age`/`gender` 覆盖为该患者，进入 `GDDC_PAGE_VERIFY_TREATMENT_USER`（页面 23）；本页只读展示，本次 ready 的累计治疗默认归其名下，无需再手动选患者。
    - **返回 0（未选择或选中患者已被删除）**：保持 `id = 0`，并把 `age = 0`、`gender = 0`、`name` 清空，进入 `GDDC_PAGE_VERIFY_TREATMENT_NEW`（页面 22）现场录入，避免外键悬空与上一位患者的字段残留。

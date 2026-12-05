@@ -2991,6 +2991,19 @@ static void speakerLoop(void){//蜂鸣器轮询
   }
 }
 
+//停止提示音/蜂鸣器(单一入口): 只清软件总开关SPCOIL_BEEM_ENABLE,
+//硬件关断由speakerLoop的else分支在下一拍统一完成
+//(sPlcSpeakerDisable + RRES(SPCOIL_BEEM_BUSY) + BEEM_COUNTER置0)
+//凡是"激光已停"的退出路径都必须调用: BEEM_MODE_2/4/5的节奏只认本开关、不看激光状态,
+//漏清就会表现为"功率表确认已停光, 但发射提示音持续不停"(缺陷DEF-HMI-001)
+static void prvSpeakerStop(void){
+  if(LD(SPCOIL_BEEM_ENABLE)){
+    RRES(SPCOIL_BEEM_ENABLE);
+    printf("%s,%d,%s:speaker stop, mode=%d counter=%d\n", __FILE__, __LINE__, __func__,
+           (int)NVRAM0[SPREG_BEEM_MODE], (int)NVRAM0[SPREG_BEEM_COUNTER]);
+  }
+}
+
 uint8_t isLegalUsbDev(USBH_HandleTypeDef *phost){//判断是否是允许的无线脚踏适配器
   uint8_t i;
   for(i = 0;i < 5;i ++){
@@ -3863,6 +3876,7 @@ void dcHmiLoop(void){//HMI轮训程序
     }
     if(LD(R_STANDBY_KEY_STNADBY_UP) || LD(R_FAULT)){//回到等待状态
       EDLAR();//停止发射
+      prvSpeakerStop();//停提示音: 光停与音停必须同拍(含弹核对页的早退分支)
       NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
       UPDAC0();UPDAC1();UPDAC2();UPDAC3();
@@ -3924,6 +3938,7 @@ void dcHmiLoop(void){//HMI轮训程序
     }
     if(LDB(X_ESTOP_NC) || LD(R_STANDBY_KEY_STNADBY_UP) || LD(R_FAULT)){//回到等待状态
       EDLAR();//停止发射
+      prvSpeakerStop();//停提示音: 光停与音停必须同拍(含弹核对页的早退分支)
       NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
       UPDAC0();UPDAC1();UPDAC2();UPDAC3();UPDAC4();UPDAC5();UPDAC6();UPDAC7();
