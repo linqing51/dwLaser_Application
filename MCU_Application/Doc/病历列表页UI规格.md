@@ -197,11 +197,13 @@
 2. **手动新建旁路（仅列表页入口；激光记录一律走 5.5）**：点 `GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW`（控件 39）直接进入注册页 `GDDC_PAGE_REGISTER_PATIENT`（18），链路为 `GDDC_PAGE_REGISTER_PATIENT_KEY_OK` → `treatmentPatientCreate` 建 24 字节患者行；若存在待存快照（`pendingValid != 0`），同一次点击内再 `treatmentEpromAddToPatient` 追加 28 字节记录并回待机页，否则只建患者并回列表页 13。该旁路**不经** `GDDC_PAGE_EDIT_PATIENT`，也不再使用 `treatmentEpromAdd` 自动建患者的旧机制（现行模型已由 `treatmentPatientCreate` 取代）。
    - 已选患者的后续治疗由 5.5/5.7 的核对页自动归属，不在本条重复；本条只描述“无本次治疗记录时手动补建患者”的场景。
 3. 本闭环为强制规格：选中患者后任何保存路径都不得再为该次治疗新建重复患者；同一患者的多次治疗只在其名下追加记录，患者主表中该患者仍只出现一次。
-4. **治疗完成即清空选中患者（强制，2026-12-05 新增）**：一次治疗（一次 ready 会话）结束后，**无论本次是否储存病历**，回到 `GDDC_PAGE_STANDBY` 时都必须是“未选择任何患者”的状态，即 `selectedPatientId = 0`、`selectedPatientName` 清空、待机页 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 显示 `no patient selected`（见 5.3 第 1 条）。目的：杜绝下一位患者沿用上一位的归属，把记录误存到上一位名下。
-   - 实现为单一入口 `listTreatmentClearSelection()`（只清 RAM 态、不写 EPROM、并立即刷新待机页姓名栏），必须在这三类路径各调用一次：① 退出 ready 的两条分支（`FSMSTEP_LASER_WAIT_TRIGGER` / `FSMSTEP_LASER_EMITING` 里 `returnStandbyDisplay()` 之前，含急停、故障、无发射）；② 核对页/注册页保存成功经 5.9 弹窗回待机（`LIST_SAVE_POPUP_NAV_STANDBY` 分支）；③ 放弃页 CANCEL 确认放弃后回待机。
-   - 清空时机在 `listTreatmentExitReadyVerify()` 内：先由 `listTreatmentVerifyAfterLaser()` 把本次患者字段固化进 `treatmentLog`，**再**清 `selectedPatientId`——核对页渲染与落盘只依赖 `treatmentLog`，不依赖 `selectedPatientId`，顺序不得颠倒。
-   - 例外（不得据此保留选择）：`GDDC_PAGE_LIST_TREATMENT` 选中患者后自动回待机（`listTreatmentSelect`）属于“选择患者”而非“治疗完成”，选择必须保留；`GDDC_PAGE_EDIT_PATIENT` 保存回记录页、`GDDC_PAGE_REGISTER_PATIENT` 手动新建回列表页同样不属于治疗完成，不触发清空。
-   - 后果（已确认口径）：储存完成后下一次治疗必须重新选择患者；核对页 USER 路径的归属只对本次会话有效，不得依赖上一疗程的残留选择。
+4. **治疗完成即清空选中患者（强制，2026-12-05 新增，当日修正口径）**：一次 ready 会话**确实完成了一次治疗**（即有实际发射、并已有核对页结论["保存成功"或"放弃记录"]）后，**无论本次是否储存病历**，回到 `GDDC_PAGE_STANDBY` 时都必须是"未选择任何患者"的状态，即 `selectedPatientId = 0`、`selectedPatientName` 清空、待机页 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 显示 `no patient selected`（见 5.3 第 1 条）。目的：杜绝下一位患者沿用上一位的归属，把记录误存到上一位名下。
+   - **不计为治疗完成、必须保留原选中患者的两类退出（强制）**：① 进入过 READY 但**整场无发射**直接按 READY 键退出（`pendingValid == 0`，不弹核对页，直接回待机）；② 发射中**急停 `X_ESTOP_NC` 或故障 `R_FAULT`** 退出（这两类事件不弹核对页，直接回待机）。两者都不产生本次病历，且操作者并未换患者，故回待机页必须仍是原患者姓名，**不得显示 `no patient selected`**。
+   - 实现为单一入口 `listTreatmentClearSelection()`（只清 RAM 态、不写 EPROM、并立即刷新待机页姓名栏），只在这两条路径各调用一次：① 核对页保存成功经 5.9 弹窗回待机（`listTreatmentSavePopupFinish()` 的 `LIST_SAVE_POPUP_NAV_STANDBY` 分支）；② 放弃页 CANCEL 确认放弃后回待机（`listTreatmentDiscardCancel()`）。
+   - **禁止在以下位置清空**：`listTreatmentExitReadyVerify()` 任一返回分支（该函数只做"是否弹核对页"判定与 `treatmentLog` 固化，不清会话态）；`dcHmiApp.c` 两条 ready 退出分支的 `returnStandbyDisplay()` 之前；`returnStandbyDisplay()`/`updateStandbyDisplay()` 内部（被 10 余处非治疗场景共用）。
+   - 清空与归属的数据关系：核对页渲染与落盘只依赖 `listTreatmentVerifyAfterLaser()` 固化好的 `treatmentLog`，不依赖 `selectedPatientId`，故清空只发生在核对流程收尾，不影响本次记录归属。
+   - 例外（不得据此清空）：`GDDC_PAGE_LIST_TREATMENT` 选中患者后自动回待机（`listTreatmentSelect`）属于"选择患者"；`GDDC_PAGE_EDIT_PATIENT` 保存回记录页、`GDDC_PAGE_REGISTER_PATIENT` 手动新建回列表页、`GDDC_PAGE_DISCARD_TREATMENT_KEY_RETURN` 取消放弃回到核对页，均不属于治疗完成，不触发清空。
+   - 后果（已确认口径）：完成一次治疗并保存完成后，下一次治疗必须重新选择患者；核对页 USER 路径的归属只对本次会话有效，不得依赖上一疗程的残留选择。
 
 ### 5.5 以一次 ready 会话为单位的病历保存与核对页自动归属（强制规格，2026-12-02 修订）
 

@@ -151,10 +151,11 @@ void listTreatmentWriteStandbyPatientName(void){
   }
 }
 
-//治疗会话结束回待机前清空"当前选中患者": 每次治疗完成(无论是否储存病历)回到STANDBY都必须变成
-//未选择任何患者的状态(规格5.4第4条), 杜绝下一位患者被误归到上一位名下;
+//治疗完成(本次ready有实际发射且核对页已有结论: 保存成功或放弃)回待机前清空"当前选中患者":
+//回到STANDBY必须变成未选择任何患者(规格5.4第4条), 杜绝下一位患者被误归到上一位名下;
+//未发射退出ready(含急停/故障直接回待机)不算治疗完成, 不得调用本函数, 原选中患者必须保留
 //只清RAM态(selectedPatientId/selectedPatientName), 不写EPROM, 待机页姓名栏立即改为未选择占位串
-//非static: 由dcHmiApp.c的READY退出分支跨文件调用, 声明见treatmentHmi.h
+//非static: 声明见treatmentHmi.h
 void listTreatmentClearSelection(void){
   listTreatmentCtx.selectedPatientId = 0U;
   memset(listTreatmentCtx.selectedPatientName, 0x0, sizeof(listTreatmentCtx.selectedPatientName));
@@ -765,14 +766,12 @@ static void listTreatmentPendingCapture(void){//退出ready时调用: 补齐累�
 uint8_t listTreatmentExitReadyVerify(void){
   listTreatmentPendingCapture();//内部按EM_LASER_TRIG_TIME判断, 无发射直接返回且不置pendingValid
   if(listTreatmentCtx.pendingValid == 0U){
-    //整个ready没有发射, 本次治疗结束: 回待机前先清空选中患者(规格5.4第4条)
-    listTreatmentClearSelection();
+    //整个ready没有发射: 本次不算治疗完成, 回待机必须保留原选中患者(规格5.4第4条)
     return 0U;
   }
-  listTreatmentVerifyAfterLaser();//先按选中患者把本次治疗的患者字段固化进treatmentLog, 再清会话选择
-  //treatmentLog已带上本次病历的患者id/姓名/年龄/性别, 核对页渲染与落盘只依赖它, 不依赖selectedPatientId;
-  //故此处即可清空: 随后无论保存还是放弃, 回到STANDBY都是"未选择任何患者"(规格5.4第4条)
-  listTreatmentClearSelection();
+  listTreatmentVerifyAfterLaser();//按选中患者把本次治疗的患者字段固化进treatmentLog
+  //此处不清选中患者: 治疗是否算"完成"由核对页的结果决定(保存成功或放弃),
+  //清除动作统一放在listTreatmentSavePopupFinish()的NAV_STANDBY分支与listTreatmentDiscardCancel()(规格5.4第4条)
   return 1U;
 }
 
