@@ -7,6 +7,8 @@
 // 职责: 上电载入配置与 CRC 校验/缺省填充、写回配置、按通道保存功率校准表; 配置区地址与 CRC 位置来自 CONFIG_EPROM_*
 #include "sPlc.h"
 #include "usbh_core.h"
+// 出厂标定默认值 BOARD_CAL_*(config/<板>/AppConfig.h 引入 BoardCalib.h);
+// 其它板型没有 BoardCalib.h 时不定义 BOARD_CAL_PRESENT, 空片播种逻辑不参与编译。
 
 #define OFFSET_OF(type, member)  ((uint32_t)&(((type *)0)->member))
 extern deviceConfig_t deviceConfig;
@@ -523,6 +525,27 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.thermPidEta3Milli = CONFIG_TEMP_CTL_ETA3_MILLI;
     deviceConfig.thermPidDeadbandMilli = CONFIG_TEMP_CTL_DEADBAND_MILLI;
     deviceConfig.thermReserved0 = 0U;
+#if defined(BOARD_CAL_PRESENT) && (BOARD_CAL_PRESENT == 1)
+    // 出厂标定(BoardCalib.h, 由 CLI cal 的宏块烘焙): 空片/整片清除时按此播种并置 magic,
+    // 让"烧完即已标定"; 逐台 EPROM 标定仍优先, 现场 cal clear 后回落到下面的板级预设。
+    deviceConfig.fan0CalMagic = (BOARD_CAL_FAN_VALID != 0) ? (uint16_t)DEVICE_CFG_FAN_CAL_MAGIC : 0U;
+    deviceConfig.fan0StartDuty = (uint8_t)BOARD_CAL_FAN_START;
+    deviceConfig.fan0MinRunDuty = (uint8_t)BOARD_CAL_FAN_RUN;
+    deviceConfig.fan0RpmStart = (uint16_t)BOARD_CAL_FAN_RPM_START;
+    deviceConfig.fan0RpmMax = (uint16_t)BOARD_CAL_FAN_RPM_MAX;
+    deviceConfig.thermCalMagic = (BOARD_CAL_THERM_VALID != 0) ? (uint16_t)DEVICE_CFG_THERM_CAL_MAGIC : 0U;
+    deviceConfig.thermMinDuty = (uint8_t)BOARD_CAL_THERM_MIN_DUTY;
+    deviceConfig.thermCalTecPct = (uint8_t)BOARD_CAL_THERM_TEC_PCT;
+    deviceConfig.thermCalLaserDac = (uint16_t)BOARD_CAL_THERM_DAC;
+    deviceConfig.thermCalDiodeTempK10 = (int16_t)BOARD_CAL_THERM_DIODE_K10;
+    deviceConfig.thermCalFlags = (uint16_t)BOARD_CAL_THERM_FLAGS;
+    deviceConfig.thermPidMagic = (BOARD_CAL_PID_VALID != 0) ? (uint16_t)DEVICE_CFG_THERM_PID_MAGIC : 0U;
+    deviceConfig.thermPidKMilli = (uint16_t)BOARD_CAL_PID_K;
+    deviceConfig.thermPidEta1Milli = (uint16_t)BOARD_CAL_PID_ETA1;
+    deviceConfig.thermPidEta2Milli = (uint16_t)BOARD_CAL_PID_ETA2;
+    deviceConfig.thermPidEta3Milli = (uint16_t)BOARD_CAL_PID_ETA3;
+    deviceConfig.thermPidDeadbandMilli = (uint16_t)BOARD_CAL_PID_DEADBAND;
+#endif
     saveDeviceConfig();
   }
   else{

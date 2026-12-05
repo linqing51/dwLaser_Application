@@ -5,6 +5,9 @@
  // ----------------------------------------------------------------------------
 #ifndef __APPCONFIG_H__
 #define __APPCONFIG_H__
+// 出厂标定默认值: 由台架 cal CONFIRM 打印的宏块经 tools/bake_cal.ps1 烘焙;
+// 未烘焙时文件里 BOARD_CAL_PRESENT=0, 空片播种逻辑不参与编译。
+#include "BoardCalib.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -361,6 +364,9 @@ extern "C" {
 #define CONFIG_THERM_CAL_TUNE_K_DN_PCT  80  //判"明显过冲"时的收缩比例(%)
 #define CONFIG_THERM_CAL_TUNE_RIPPLE_K10 2  //稳态波动超过 0.2K 视为数据不可信, 不动 K
 #define CONFIG_THERM_CAL_TUNE_COOLDOWN_MS 60000 //两段开光之间的冷却等待上限(ms)
+// cal: 一键出厂标定(风扇扫描 + 热管理/PID 整定)的默认开光参数; 命令行可覆盖, 硬上限不变
+#define CONFIG_CAL_DEFAULT_DAC CONFIG_THERM_CAL_LASER_DAC_MAX //默认开光码(1..上限)
+#define CONFIG_CAL_DEFAULT_SEC 110  //默认扫描窗口(s), 40..CONFIG_THERM_CAL_LASER_MAX_SEC
 // ***************************************************************************
 //独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
 //是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值(0=默认不启动)

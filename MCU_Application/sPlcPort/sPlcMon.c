@@ -12,6 +12,7 @@
 #include "cli_console.h"
 #include "sPlcMon.h"
 #include "sPlc.h"
+#include "sPlcCal.h"//cal: 一键出厂标定(风扇 + 热管理一次提交)
 #include "sPlcBoardCap.h"
 #include "BoardConfig.h"//板级能力宏(CONFIG_BOARD_HAS_USB_HOST 等)与 USB Host 句柄声明
 #include "FreeRTOS.h"
@@ -1035,7 +1036,9 @@ static int16_t prvThermStepScore(const thermStepRes_t *r, int16_t stepTarget){
   return score;
 }
 
-static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
+// out != NULL: 只测量并把结果填进 out, 不写 EPROM(cal 用, 由 cal 统一提交);
+// out == NULL: 兼容原 therm_cal tune, 测量完直接落盘。
+static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *out){
   thermCalPoint_t pts[THERM_CAL_MAX_POINTS];
   uint8_t cnt = 0U;
   uint8_t i;
@@ -1065,6 +1068,10 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
   char d0[16];
   char h0[16];
 
+  if(out != NULL){
+    out->ok = 0U;
+    out->pidDone = 0U;
+  }
   laserThermalCalSetBusy(1U);
   laserThermalCalSetDuty((uint16_t)CONFIG_THERM_CAL_DUTY_START);
   rc = laserThermalLaserOn(dacCode, scanMs);
@@ -1318,7 +1325,21 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
   laserThermalCalSetDuty(100U);
   CliAbortClear();
 
-  if((treatmentHmiDebugWriteBlock() != 0U) || (prvThermCalWritesAllowed() == 0U)){
+  if(out != NULL){
+    // cal 路径: 只交结果, 落盘由 cal 在两段都成功后一次性完成
+    out->ok = 1U;
+    out->pidDone = pidDone;
+    out->minDuty = (uint8_t)floorDuty;
+    out->tecPct = (uint8_t)pts[best].tecPct;
+    out->dac = dacCode;
+    out->diodeK10 = pts[best].diode;
+    out->k = kTry;
+    out->eta1 = e1Try;
+    out->eta2 = e2Try;
+    out->eta3 = e3Try;
+    out->deadband = dbTry;
+  }
+  else if((treatmentHmiDebugWriteBlock() != 0U) || (prvThermCalWritesAllowed() == 0U)){
     term_printf("therm_cal: EPROM NOT written (HMI busy or override active)\r\n");
   }
   else{
@@ -1512,7 +1533,7 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
     }
     term_printf("therm_cal: TUNE dac=%ld sec=%ld -> laser twice, keep hands clear, Ctrl-C aborts\r\n",
                 v1, v2);
-    prvThermCalTune((uint16_t)v1, (uint32_t)(v2 * 1000L));
+    prvThermCalTune((uint16_t)v1, (uint32_t)(v2 * 1000L), NULL);
     return pdFALSE;
   }
 
@@ -1526,6 +1547,253 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   (void)xWriteBufferLen;
   (void)pcCommandString;
   term_printf("therm_cal: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
+  return pdFALSE;
+}
+#endif
+
+#if CONFIG_THERM_CTL_ENABLE
+// ----------------------------------------------------------------------------
+// cal: 一键出厂标定 = fan_cal(风扇转速范围) + therm_cal tune(热管理占空比 + NN-PID)
+//   设计要点:
+//     1) 两段都只"测量", 全部成功才写一次 EPROM: 中途失败/中断 -> EPROM 不变,
+//        不会留下"风扇标好了、热管理还是旧值"的半标定状态;
+//     2) 开光安全与 therm_cal 一致: 只有 CONFIRM 才开光, 需待机页/联锁闭合/无温度故障/
+//        治疗未出光, 受 CONFIG_THERM_CAL_LASER_MAX_SEC 硬上限约束, 到时或异常自动关光;
+//     3) 跑完打印 BOARD_CAL_* 宏块, 原样粘进 config/<板>/BoardCalib.h 后重编,
+//        这批设备的固件就带"出厂标定默认值": 空片首次上电按此播种 EPROM。
+// ----------------------------------------------------------------------------
+static void prvCalPrintStatus(void){//比 therm_cal 多打一行风扇标定与"当前是否带出厂默认"
+  uint8_t fanValid = (deviceConfig.fan0CalMagic == DEVICE_CFG_FAN_CAL_MAGIC) ? 1U : 0U;
+
+  term_printf("cal: fan valid=%u start=%u%% run=%u%% rpm_start=%u rpm_max=%u\r\n",
+              (unsigned)fanValid, (unsigned)deviceConfig.fan0StartDuty,
+              (unsigned)deviceConfig.fan0MinRunDuty,
+              (unsigned)deviceConfig.fan0RpmStart, (unsigned)deviceConfig.fan0RpmMax);
+#if defined(BOARD_CAL_PRESENT) && (BOARD_CAL_PRESENT == 1)
+  term_printf("cal: board default = factory calibrated (BoardCalib.h baked, %s)\r\n",
+              BOARD_CAL_SRC);
+#else
+  term_printf("cal: board default = preset (BoardCalib.h not baked)\r\n");
+#endif
+}
+
+void sPlcCalPrintMacroBlock(void){//把当前 EPROM 标定输出成可直接粘贴的 BoardCalib.h 宏块
+  uint8_t fanValid = (deviceConfig.fan0CalMagic == DEVICE_CFG_FAN_CAL_MAGIC) ? 1U : 0U;
+  uint8_t thermValid = (deviceConfig.thermCalMagic == DEVICE_CFG_THERM_CAL_MAGIC) ? 1U : 0U;
+  uint8_t pidValid = (deviceConfig.thermPidMagic == DEVICE_CFG_THERM_PID_MAGIC) ? 1U : 0U;
+
+  term_printf("cal: ---- BoardCalib.h BEGIN ----\r\n");
+  term_printf("#define BOARD_CAL_PRESENT          1\r\n");
+  term_printf("#define BOARD_CAL_SRC              \"%s %s\"\r\n", __DATE__, __TIME__);
+  term_printf("#define BOARD_CAL_FAN_VALID        %u\r\n", (unsigned)fanValid);
+  term_printf("#define BOARD_CAL_FAN_START        %u\r\n", (unsigned)deviceConfig.fan0StartDuty);
+  term_printf("#define BOARD_CAL_FAN_RUN          %u\r\n", (unsigned)deviceConfig.fan0MinRunDuty);
+  term_printf("#define BOARD_CAL_FAN_RPM_START    %u\r\n", (unsigned)deviceConfig.fan0RpmStart);
+  term_printf("#define BOARD_CAL_FAN_RPM_MAX      %u\r\n", (unsigned)deviceConfig.fan0RpmMax);
+  term_printf("#define BOARD_CAL_THERM_VALID      %u\r\n", (unsigned)thermValid);
+  term_printf("#define BOARD_CAL_THERM_MIN_DUTY   %u\r\n", (unsigned)deviceConfig.thermMinDuty);
+  term_printf("#define BOARD_CAL_THERM_TEC_PCT    %u\r\n", (unsigned)deviceConfig.thermCalTecPct);
+  term_printf("#define BOARD_CAL_THERM_DAC        %u\r\n", (unsigned)deviceConfig.thermCalLaserDac);
+  term_printf("#define BOARD_CAL_THERM_DIODE_K10  %d\r\n", (int)deviceConfig.thermCalDiodeTempK10);
+  term_printf("#define BOARD_CAL_THERM_FLAGS      0x%04X\r\n", (unsigned)deviceConfig.thermCalFlags);
+  term_printf("#define BOARD_CAL_PID_VALID        %u\r\n", (unsigned)pidValid);
+  term_printf("#define BOARD_CAL_PID_K            %u\r\n", (unsigned)deviceConfig.thermPidKMilli);
+  term_printf("#define BOARD_CAL_PID_ETA1         %u\r\n", (unsigned)deviceConfig.thermPidEta1Milli);
+  term_printf("#define BOARD_CAL_PID_ETA2         %u\r\n", (unsigned)deviceConfig.thermPidEta2Milli);
+  term_printf("#define BOARD_CAL_PID_ETA3         %u\r\n", (unsigned)deviceConfig.thermPidEta3Milli);
+  term_printf("#define BOARD_CAL_PID_DEADBAND     %u\r\n", (unsigned)deviceConfig.thermPidDeadbandMilli);
+  term_printf("cal: ---- BoardCalib.h END ----\r\n");
+}
+
+static void prvCalClearConfig(void){//撤销两块标定: 内存回板级预设并落盘
+  deviceConfig.fan0CalMagic = 0U;
+  deviceConfig.fan0StartDuty = 0U;
+  deviceConfig.fan0MinRunDuty = 0U;
+  deviceConfig.fan0RpmStart = 0U;
+  deviceConfig.fan0RpmMax = 0U;
+  deviceConfig.thermCalMagic = 0U;
+  deviceConfig.thermMinDuty = (uint8_t)CONFIG_THERM_MIN_DUTY;
+  deviceConfig.thermCalTecPct = 0U;
+  deviceConfig.thermCalLaserDac = 0U;
+  deviceConfig.thermCalDiodeTempK10 = 0;
+  deviceConfig.thermCalFlags = 0U;
+  deviceConfig.thermPidMagic = 0U;
+  deviceConfig.thermPidKMilli = CONFIG_TEMP_CTL_K_MILLI;
+  deviceConfig.thermPidEta1Milli = CONFIG_TEMP_CTL_ETA1_MILLI;
+  deviceConfig.thermPidEta2Milli = CONFIG_TEMP_CTL_ETA2_MILLI;
+  deviceConfig.thermPidEta3Milli = CONFIG_TEMP_CTL_ETA3_MILLI;
+  deviceConfig.thermPidDeadbandMilli = CONFIG_TEMP_CTL_DEADBAND_MILLI;
+  saveDeviceConfig();
+  fanCalApply();
+  laserThermalPidSet(CONFIG_TEMP_CTL_K_MILLI, CONFIG_TEMP_CTL_ETA1_MILLI,
+                     CONFIG_TEMP_CTL_ETA2_MILLI, CONFIG_TEMP_CTL_ETA3_MILLI,
+                     CONFIG_TEMP_CTL_DEADBAND_MILLI);
+  term_printf("cal: cleared, preset fan rpm=%u/%u, preset min duty=%u%%, PID K=%u\r\n",
+              (unsigned)CONFIG_FAN0_RPM_MIN, (unsigned)CONFIG_FAN0_RPM_MAX,
+              (unsigned)CONFIG_THERM_MIN_DUTY, (unsigned)CONFIG_TEMP_CTL_K_MILLI);
+}
+
+static void prvCalRunOneShot(uint16_t dacCode, uint32_t scanMs){
+  fanCalRes_t fan;
+  thermCalRes_t th;
+
+  // 覆盖态一开始就拒: 跑 3 分钟最后才说"不落盘"没有意义
+  if((s_tecOutOverride != TEC_OUT_OVERRIDE_NONE) || (s_tempTargetOverride != TEMP_TARGET_OVERRIDE_NONE)){
+    term_printf("cal: refused, 'tec out' or 'pid target' override active -> finish them first\r\n");
+    return;
+  }
+  if(prvThermCalPrecheck() == 0U){
+    term_printf("cal: refused, precheck failed\r\n");
+    return;
+  }
+
+  term_printf("cal: 1/2 fan sweep (laser OFF, ~60s, Ctrl-C aborts)\r\n");
+  if(sPlcFanCalMeasure(&fan) == 0U){
+    term_printf("cal: EPROM unchanged (fan stage failed/aborted)\r\n");
+    return;
+  }
+  if(CliAbortRequested() != 0U){
+    CliAbortClear();
+    term_printf("cal: aborted after fan stage, EPROM unchanged\r\n");
+    return;
+  }
+
+  term_printf("cal: 2/2 thermal tune dac=%u sec=%lu (laser TWICE, ~3min, hands clear, Ctrl-C aborts)\r\n",
+              (unsigned)dacCode, (unsigned long)(scanMs / 1000U));
+  prvThermCalTune(dacCode, scanMs, &th);
+  if(th.ok == 0U){
+    term_printf("cal: EPROM unchanged (thermal stage failed/aborted)\r\n");
+    return;
+  }
+
+  if((treatmentHmiDebugWriteBlock() != 0U) || (prvThermCalWritesAllowed() == 0U)){
+    term_printf("cal: EPROM NOT written (HMI busy or override active)\r\n");
+    return;
+  }
+
+  // 两段都成功: 一次性提交(单次 CRC 写入, 掉电也不会只落一半)
+  sPlcFanCalCommit(&fan);
+  deviceConfig.thermCalMagic = (uint16_t)DEVICE_CFG_THERM_CAL_MAGIC;
+  deviceConfig.thermMinDuty = th.minDuty;
+  deviceConfig.thermCalTecPct = th.tecPct;
+  deviceConfig.thermCalLaserDac = th.dac;
+  deviceConfig.thermCalDiodeTempK10 = th.diodeK10;
+  deviceConfig.thermCalFlags = 0x0001U;
+  if(th.pidDone != 0U){
+    deviceConfig.thermPidMagic = (uint16_t)DEVICE_CFG_THERM_PID_MAGIC;
+    deviceConfig.thermPidKMilli = (uint16_t)((th.k < 0) ? 0 : th.k);
+    deviceConfig.thermPidEta1Milli = th.eta1;
+    deviceConfig.thermPidEta2Milli = th.eta2;
+    deviceConfig.thermPidEta3Milli = th.eta3;
+    deviceConfig.thermPidDeadbandMilli = th.deadband;
+    deviceConfig.thermCalFlags |= 0x0002U;
+  }
+  saveDeviceConfig();
+  fanCalApply();
+  laserThermalPidSet((uint16_t)((th.k < 0) ? 0 : th.k), th.eta1, th.eta2, th.eta3, th.deadband);
+
+  term_printf("cal: saved fan(start=%u%% run=%u%% rpm %u/%u) therm(minDuty=%u%% dac=%u K=%d pid=%u flags=0x%04X)\r\n",
+              (unsigned)fan.startDuty, (unsigned)fan.runDuty,
+              (unsigned)fan.rpmStart, (unsigned)fan.rpmMax,
+              (unsigned)deviceConfig.thermMinDuty, (unsigned)deviceConfig.thermCalLaserDac,
+              (int)th.k, (unsigned)deviceConfig.thermPidMagic,
+              (unsigned)deviceConfig.thermCalFlags);
+  sPlcCalPrintMacroBlock();
+  term_printf("cal: done, laser off, fan back to auto at %u%%\r\n", (unsigned)laserThermalMinDuty());
+}
+
+// cal [CONFIRM | <dac> <sec> CONFIRM | print | clear CONFIRM | abort]
+static BaseType_t prvCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  const char *p1 = NULL;
+  const char *p2 = NULL;
+  const char *p3 = NULL;
+  BaseType_t len = 0;
+  long v1, v2;
+  uint16_t dac;
+  uint32_t scanMs;
+
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+
+  p1 = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if((p1 == NULL) || (len == 0)){
+    prvCalPrintStatus();
+    sPlcCalPrintMacroBlock();
+    term_printf("cal CONFIRM : one-key factory calibration (fan sweep + thermal tune, laser twice)\r\n");
+    term_printf("cal <dac 1..%d> <sec 40..%d> CONFIRM : same, custom laser code/window\r\n",
+                CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
+    term_printf("cal print : re-print the BoardCalib.h block (RAM only, no EPROM write)\r\n");
+    term_printf("cal clear CONFIRM / cal abort\r\n");
+    return pdFALSE;
+  }
+
+  if((len == 5) && (strncmp(p1, "print", 5) == 0)){
+    sPlcCalPrintMacroBlock();
+    return pdFALSE;
+  }
+  if((len == 5) && (strncmp(p1, "abort", 5) == 0)){
+    laserThermalLaserOff();
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(100U);
+    sPlcFanCalBusySet(0U);
+    CliAbortClear();
+    term_printf("cal: aborted, laser off, fan 100%% until loop takes over\r\n");
+    return pdFALSE;
+  }
+  if((len == 5) && (strncmp(p1, "clear", 5) == 0)){
+    p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    if((p2 == NULL) || (len != 7) || (strncmp(p2, "CONFIRM", 7) != 0)){
+      term_printf("cal clear CONFIRM\r\n");
+      return pdFALSE;
+    }
+    if(treatmentHmiDebugWriteBlock() != 0U){
+      term_printf("cal: refused, HMI busy (treatment/verify/USB)\r\n");
+      return pdFALSE;
+    }
+    prvCalClearConfig();
+    return pdFALSE;
+  }
+
+  dac = (uint16_t)CONFIG_CAL_DEFAULT_DAC;
+  scanMs = (uint32_t)CONFIG_CAL_DEFAULT_SEC * 1000U;
+  if((len == 7) && (strncmp(p1, "CONFIRM", 7) == 0)){
+    // 裸 cal CONFIRM: 用板级默认开光码与扫描窗口
+  }
+  else{
+    p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    p3 = FreeRTOS_CLIGetParameter(pcCommandString, 3, &len);
+    if((p2 == NULL) || (p3 == NULL) || (len != 7) || (strncmp(p3, "CONFIRM", 7) != 0)){
+      term_printf("cal CONFIRM  |  cal <dac 1..%d> <sec 40..%d> CONFIRM\r\n",
+                  CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
+      return pdFALSE;
+    }
+    v1 = strtol(p1, NULL, 10);
+    v2 = strtol(p2, NULL, 10);
+    if((v1 < 1L) || (v1 > (long)CONFIG_THERM_CAL_LASER_DAC_MAX)){
+      term_printf("cal: dac 1..%d\r\n", CONFIG_THERM_CAL_LASER_DAC_MAX);
+      return pdFALSE;
+    }
+    if((v2 < 40L) || (v2 > (long)CONFIG_THERM_CAL_LASER_MAX_SEC)){
+      term_printf("cal: sec 40..%d\r\n", CONFIG_THERM_CAL_LASER_MAX_SEC);
+      return pdFALSE;
+    }
+    dac = (uint16_t)v1;
+    scanMs = (uint32_t)(v2 * 1000L);
+  }
+
+  term_printf("cal: LASER TEST dac=%u sec=%lu -> keep hands clear, Ctrl-C aborts\r\n",
+              (unsigned)dac, (unsigned long)(scanMs / 1000U));
+  prvCalRunOneShot(dac, scanMs);
+  return pdFALSE;
+}
+#else
+static BaseType_t prvCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+  term_printf("cal: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
   return pdFALSE;
 }
 #endif
@@ -1553,6 +1821,18 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     " Fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n"
     " OUT_MAX comes from the board table (CONFIG_TEMP_CTL_OUT_MAX)\r\n",
     prvTecCommand,
+    -1
+  },
+  {
+    "cal",
+    "\r\ncal [CONFIRM | <dac> <sec> CONFIRM | print | clear CONFIRM | abort]:\r\n"
+    " One-key factory calibration: fan sweep (laser OFF) + thermal tune (laser twice),\r\n"
+    " then ONE EPROM write so a power cut cannot leave a half-calibrated unit.\r\n"
+    " Prints the BOARD_CAL_* block: paste it into config/<board>/BoardCalib.h and rebuild\r\n"
+    " to ship firmware whose blank-EPROM default is this calibration.\r\n"
+    " 'cal print' re-prints the block without touching EPROM. 'abort' kills laser at once.\r\n"
+    " Needs the same human CONFIRM and laser safety precheck as 'therm_cal'.\r\n",
+    prvCalCommand,
     -1
   },
   {

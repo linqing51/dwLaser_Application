@@ -6,6 +6,7 @@
 // sPlcCli.c - 与板级无关的产品级 CLI 命令
 // 职责: EPROM/RTC/BKRAM 等产品能力命令; 串口端口与板级硬件命令由 sPlcCliPort.c 提供
 #include "sPlcCli.h"
+#include "sPlcCal.h"
 #include "sPlcDisk.h"
 #include "cli_console.h"
 #include "FreeRTOS_CLI.h"
@@ -1258,25 +1259,13 @@ static void prvFanCalStore(uint8_t startDuty, uint8_t runDuty, uint16_t rpmStart
   deviceConfig.fan0MinRunDuty = runDuty;
   deviceConfig.fan0RpmStart = rpmStart;
   deviceConfig.fan0RpmMax = rpmMax;
-  saveDeviceConfig();//写入 EPROM 配置区并刷新 CRC
-  fanCalApply();//立即按新标定值重配闭环映射
 }
 
-static void prvFanCalStopFan(void){//把 FAN0 拉到 0% 并等到 FG 真正停转(风扇惯性滑行可达数秒)
-  uint8_t i;
-  uint16_t rpm;
+static void prvFanCalStopFan(void);//先停稳再扫描: 定义在后面, 这里前置声明
 
-  sPlcFanCalSetDuty(0U);
-  vTaskDelay(pdMS_TO_TICKS(CONFIG_FAN0_CAL_STOP_MS));
-  rpm = sPlcFanTachRpmWindow(CONFIG_FAN0_CAL_WINDOW_MS);
-  for(i = 0U; (i < 5U) && (rpm >= CONFIG_FAN0_CAL_RPM_START); i++){
-    vTaskDelay(pdMS_TO_TICKS(2000U));
-    rpm = sPlcFanTachRpmWindow(CONFIG_FAN0_CAL_WINDOW_MS);
-  }
-  term_printf("  duty=  0%% rpm=%u\r\n", (unsigned)rpm);
-}
-
-static void prvFanCalRun(void){
+// 只测量不落盘: cal 要把风扇与热管理合成一次提交, 所以测量与写 EPROM 分开.
+// 返回 1=有效结果已填进 res, 0=失败; 失败时同样已停扇并把 FAN0 交回温控环。
+static uint8_t prvFanCalMeasure(fanCalRes_t *res){
   uint16_t duty;
   uint16_t rpm;
   uint8_t startDuty = 0U;
@@ -1284,6 +1273,12 @@ static void prvFanCalRun(void){
   uint16_t rpmStart = 0U;
   uint16_t rpmMax = 0U;
   uint8_t retry;
+
+  res->ok = 0U;
+  res->startDuty = 0U;
+  res->runDuty = 0U;
+  res->rpmStart = 0U;
+  res->rpmMax = 0U;
 
   sPlcFanCalBusySet(1U);//暂停温控环对 FAN0 的占空比写入, 由本命令独占
   term_printf("fan_cal: sweep FAN0 duty 0..100%% step %u%%, %u ms settle + %u ms window\r\n",
@@ -1303,13 +1298,20 @@ static void prvFanCalRun(void){
     if(duty >= 100U){
       rpmMax = rpm;
     }
+    if(CliAbortRequested() != 0U){
+      sPlcFanCalSetDuty(0U);
+      sPlcFanCalBusySet(0U);
+      CliAbortClear();
+      term_printf("fan_cal: aborted, no result\r\n");
+      return 0U;
+    }
   }
   if((startDuty == 0U) || (rpmMax < CONFIG_FAN0_CAL_RPM_START)){
     sPlcFanCalSetDuty(0U);
     sPlcFanCalBusySet(0U);
     term_printf("fan_cal: FAIL, no tach response (check FG wiring/pull-up, pulses_per_rev=%u)\r\n",
                 (unsigned)CONFIG_FAN0_FG_PULSES_PER_REV);
-    return;
+    return 0U;
   }
 
   // 闭环下限: 启动点 + 裕量。从 0% 停稳后再起转测一次, 避免 100% 档的拖尾污染;
@@ -1340,15 +1342,48 @@ static void prvFanCalRun(void){
     sPlcFanCalBusySet(0U);
     term_printf("fan_cal: FAIL, no stable rpm at run duty (start=%u%%)\r\n",
                 (unsigned)startDuty);
-    return;
+    return 0U;
   }
 
-  prvFanCalStore(startDuty, runDuty, rpmStart, rpmMax);
-  sPlcFanCalSetDuty((uint32_t)runDuty);//标定结束时停在下限, 下一拍交回温控环
+  res->ok = 1U;
+  res->startDuty = startDuty;
+  res->runDuty = runDuty;
+  res->rpmStart = rpmStart;
+  res->rpmMax = rpmMax;
+  sPlcFanCalSetDuty((uint32_t)runDuty);//测完停在下限, 下一拍交回温控环
   sPlcFanCalBusySet(0U);
-  term_printf("fan_cal: saved start=%u%% run=%u%% rpm_start=%u rpm_max=%u\r\n",
+  term_printf("fan_cal: measured start=%u%% run=%u%% rpm_start=%u rpm_max=%u\r\n",
               (unsigned)startDuty, (unsigned)runDuty,
               (unsigned)rpmStart, (unsigned)rpmMax);
+  return 1U;
+}
+
+uint8_t sPlcFanCalMeasure(fanCalRes_t *res){//cal 用: 只测量
+  if(res == NULL){
+    return 0U;
+  }
+  return prvFanCalMeasure(res);
+}
+
+void sPlcFanCalCommit(const fanCalRes_t *res){//cal 用: 只写内存配置, 由调用者统一落盘
+  if((res == NULL) || (res->ok == 0U)){
+    return;
+  }
+  prvFanCalStore(res->startDuty, res->runDuty, res->rpmStart, res->rpmMax);
+}
+
+static void prvFanCalStopFan(void){//把 FAN0 拉到 0% 并等到 FG 真正停转(风扇惯性滑行可达数秒)
+  uint8_t i;
+  uint16_t rpm;
+
+  sPlcFanCalSetDuty(0U);
+  vTaskDelay(pdMS_TO_TICKS(CONFIG_FAN0_CAL_STOP_MS));
+  rpm = sPlcFanTachRpmWindow(CONFIG_FAN0_CAL_WINDOW_MS);
+  for(i = 0U; (i < 5U) && (rpm >= CONFIG_FAN0_CAL_RPM_START); i++){
+    vTaskDelay(pdMS_TO_TICKS(2000U));
+    rpm = sPlcFanTachRpmWindow(CONFIG_FAN0_CAL_WINDOW_MS);
+  }
+  term_printf("  duty=  0%% rpm=%u\r\n", (unsigned)rpm);
 }
 
 static BaseType_t prvFanCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -1379,7 +1414,16 @@ static BaseType_t prvFanCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     return prvDbgDone(pcWriteBuffer);
   }
   if(prvParamIs(p, len, "run") != 0U){
-    prvFanCalRun();
+    fanCalRes_t r;
+
+    if(prvFanCalMeasure(&r) != 0U){
+      sPlcFanCalCommit(&r);
+      saveDeviceConfig();//写入 EPROM 配置区并刷新 CRC
+      fanCalApply();//立即按新标定值重配闭环映射
+      term_printf("fan_cal: saved start=%u%% run=%u%% rpm_start=%u rpm_max=%u\r\n",
+                  (unsigned)r.startDuty, (unsigned)r.runDuty,
+                  (unsigned)r.rpmStart, (unsigned)r.rpmMax);
+    }
   }
   else{
     deviceConfig.fan0CalMagic = 0U;
@@ -1393,6 +1437,17 @@ static BaseType_t prvFanCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                 (unsigned)CONFIG_FAN0_RPM_MIN, (unsigned)CONFIG_FAN0_RPM_MAX);
   }
   return prvDbgDone(pcWriteBuffer);
+}
+#else
+// 板级未启用风扇闭环/测速时: 保持 cal 可链接, 但明确告知不可用
+uint8_t sPlcFanCalMeasure(fanCalRes_t *res){
+  (void)res;
+  term_printf("fan_cal: disabled (need CONFIG_FAN0_TIM + CONFIG_FAN_CLOSED_LOOP=1)\r\n");
+  return 0U;
+}
+
+void sPlcFanCalCommit(const fanCalRes_t *res){
+  (void)res;
 }
 #endif
 

@@ -229,11 +229,18 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
   - **安全（强制，不得放宽）**：固件任何自动流程都不开激光；出光时长与 DAC 有编译期硬上限（默认 120s / 1500，与 AI_RULES 第 23 章台架 ≤120s 一致）；`prvThermLaserSafety()` 每 250ms 独立复查，到期 / 温度故障 / 联锁断开 / 管芯距高温极限不足 `CONFIG_THERM_LASER_SAFE_MARGIN_K10`(1.0K) 立即关光，**与 CLI 是否还在跑无关**；Ctrl-C/X/Z 立即关光；扫描结束、拒绝、异常一律先关光；`laserThermalInit()` 上电即关光并清 DAC0。
   - `therm_cal clear confirm`：清标定并落盘，回退 `CONFIG_THERM_MIN_DUTY` 预设值，同时清 PID 整定 magic（`thermPid*` 回 `CONFIG_TEMP_CTL_*` 板级默认，并即时用 `laserThermalPidSet` 恢复 RAM）；`therm_cal abort`：无需 confirm，立即关光并把风扇拉到 100%，供现场紧急收手。
   - 标定期间 `laserThermalCalSetBusy(1)`（内部同时置 `sPlcFanCalBusySet(1)`），温控环暂停改写 FAN0，结束复位并停在 `laserThermalMinDuty()`。
+- 一键出厂标定（`cal`，产品命令，`sPlcPort/sPlcMon.c` + 风扇测量在 `sPlcPort/sPlcCli.c`，只跑一条命令出成品参数）：
+  - `cal`（只读）：打印风扇标定一行 + `BoardCalib.h` 是否已烘焙 + 当前 EPROM 标定的 `BOARD_CAL_*` 宏块 + 用法。
+  - `cal CONFIRM`：等价于"`fan_cal run` + `therm_cal tune`"串起来，默认 `dac=CONFIG_CAL_DEFAULT_DAC`(1500)、`sec=CONFIG_CAL_DEFAULT_SEC`(110)；`cal <dac 1..1500> <sec 40..120> CONFIRM` 可自定义。第 1 段扫风扇（不开光，约 60s），第 2 段两次开光整热管理与 NN-PID（约 3~4min），**两段都成功才写一次 EPROM**（单次 `saveDeviceConfig()` 与 CRC，掉电不会只落一半），随后打印 `BoardCalib.h` 宏块。
+  - 失败/中断语义：风扇段失败 → 不开光、EPROM 不变；热段失败或被 Ctrl-C → EPROM 不变；跑之前就拒掉 `tec out` / `pid target` 覆盖态（跑到最后才说"不落盘"没意义）。开光安全与 `therm_cal` 完全一致（`prvThermCalPrecheck()` + 250ms 独立复查 + 120s 硬上限）。
+  - `cal print`：只重打宏块，不碰 EPROM；`cal clear CONFIRM`：一次清风扇与热管理/PID 两块标定并落盘（回退板级预设）；`cal abort`：立即关光、风扇交回控制环，无需 confirm。
+  - **把参数变成"这批设备的出厂默认"**：宏块落到 `MCU_Application/config/G5_TRI_A1_20260915/BoardCalib.h`（`tools/bake_cal.ps1` 可从串口日志自动生成，带 BOM 与文件头注释），重编后 `sPlcDeviceCfg.c` 在 EPROM 配置 CRC 失效（空片 / `eprom_clear dev_cfg` / 整片清除）时用这批值播种 `deviceConfig` 并置 `fan0CalMagic`/`thermCalMagic`/`thermPidMagic`，于是**新板烧完上电即已标定，不必逐台再跑 cal**。逐台 EPROM 标定仍优先；`cal clear` 之后回到板级预设（不是回到出厂标定值）。
 
 ## 9. 变更记录
 
 | 日期 | 内容 |
 | --- | --- |
+| 2026-12-05 | 新增 `cal` 一键出厂标定：风扇扫描 + 热管理/PID 整定两段测量合并、全部成功才单次写 EPROM（`sPlcCal.h` 引入 `fanCalRes_t`/`thermCalRes_t`，`prvFanCalRun` 拆成 `prvFanCalMeasure`+`sPlcFanCalCommit`，`prvThermCalTune` 增加 `out` 参数），跑完打印 `BOARD_CAL_*` 宏块；新增 `config/G5_TRI_A1_20260915/BoardCalib.h` 与 `tools/bake_cal.ps1`，空片/整片清除时按出厂标定播种 EPROM。台架 `cal CONFIRM` 实跑通过：`fan 10/15% 1350/4175`、`therm minDuty=20% dac=1500 K=20 flags=0x0003`，`eprom_clear dev_cfg` + 重启后 `cal` 仍报 `valid=1`（播种生效） |
 | 2026-12-05 | `therm_cal tune`：新增一键整定，一次同时定"最低噪音风扇档"与温控 NN-PID。A 段复用阶梯扫描并加 `CONFIG_THERM_CAL_TEC_TARGET_PCT`(50%) 的 TEC 余量判据；B 段第二次开光做 hold + 设定值 −0.5K 阶跃，按 `t90`/过冲缩放 K（eta 同比例），改 K 后复测同一阶跃，变差回滚；结果落 EPROM 新字段 `thermPidMagic/Eta1..3/K/Deadband`（`deviceConfig_t` 380→392，`DEVICE_CFG_THERM_PID_MAGIC=0x7EA6`，`thermCalFlags` bit1=PID 已验证），`laserThermalInit()` 开机按 magic 应用，`therm_cal clear confirm` 一并清；新增 `laserThermalPidGet/Set` 与 `prvThermCalPrecheck()`（`laser`/`tune` 共用开光前置检查）。台架实跑 `tune 1500 110`：A 段 best=20%，B 段 `t90=3s`/过冲 0.1K → K 保持 20；另做 K=30 落盘+`reset_mcu` 复核，确认开机读的是 EPROM 值 |
 | 2026-12-05 | `therm_cal` 台架首标后参数收紧：扫描下限 `CONFIG_THERM_CAL_DUTY_MIN` 30→20（与 `fan_cal` 闭环下限对齐），单次扫描点数上限 8→12（够 100→20 九档）；实测落盘 `minDuty=20% calDac=1500 calTec=3%` |
 | 2026-12-05 | `help` 输出配色定案：命令名绿色 `ESC[32m`、参数摘要黄色 `ESC[33m`、说明正文白色 `ESC[37m`，复位码放在说明行尾（`cli_console.c` 的 `prv_helpWriteColored()`，官方 `FreeRTOS_CLI.c` 不动）；以空格开头的续块也统一白色，避免长帮助串跨 `TERM_PRINTF_BUF_SIZE`(256) 截断后掉色；DUMB 模式自动退化为纯文本 |

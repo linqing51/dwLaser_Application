@@ -415,4 +415,9 @@
     - **出光有回读，可自证**：`SPREG_ADC_0`=LD0 驱动电流（LT3763 `ISMON`，V=20×Vsense，Rsense=3 mΩ，满码 1 V≈16.7 A）、`SPREG_ADC_55`=`LAS_LPD`（激光功率监测）、`SPREG_ADC_54`=`LAS_FPD`（光纤检测，`sPlcIoIn.c` 用 `deviceConfig.fiberDetect` 判纤）。2026-12-05 实测 `dac=1500` 时 `cur≈368 码≈4.9 A`、`lpd≈498 码≈0.40 V`，证明 DAC+GPIO 两路都生效；`therm_cal laser/tune` 的 CSV 已加 `cur,lpd` 两列并打印 `emission ok / WARNING no drive current / WARNING current flows but no LPD light`。
     - **仍然缺**的是"电流↔光功率(W)"与"光功率↔管芯热负荷"两跳（LPD 只有原始码，无 W 标定），所以"台架 TEC 只用到 1~4%、无整定余量"只能表述为**现象**，不得表述为"台架光功率低"这一**物理结论**；真实功率下的最优档必须重标。
     - 台架覆盖态（`tec out` 在跑或 `pid target <x>` 生效）下 `therm_cal laser/tune` **允许执行但禁止落 EPROM**（`prvThermCalWritesAllowed()`）：覆盖态稳态不代表真实工况，落盘会把误导出的占空比永久钉死（2026-12-05 曾把 `minDuty` 写进 100%）。
+11. **一键出厂标定 `cal` 与出厂默认烘焙（强制，2026-12-05）**：量产/台架统一走一条命令 `cal CONFIRM`（默认 `dac=CONFIG_CAL_DEFAULT_DAC`=1500、`sec=CONFIG_CAL_DEFAULT_SEC`=110），它 = 风扇扫描（不开光）+ 热管理/PID 整定（两次开光），**两段都成功才写一次 EPROM**。
+    - **一次提交**：`fan_cal` 与 `therm_cal tune` 的测量与落盘必须分离——`sPlcCal.h` 的 `fanCalRes_t`/`thermCalRes_t` 只承载结果，`sPlcFanCalCommit()` 只改内存配置，`cal` 在两段都成功后调一次 `saveDeviceConfig()`。禁止在 `cal` 流程里让各段自行落盘（会出现"风扇标好、热管理还是旧值"的半标定机）。
+    - **安全口径不放宽**：`cal` 开光走同一个 `prvThermCalPrecheck()`、同样要求人工 `CONFIRM`、同样受 `CONFIG_THERM_CAL_LASER_MAX_SEC`(120 s) 与 DAC 上限、同样被 `prvThermLaserSafety()` 每 250 ms 复查，`cal abort` 立即关光。跑之前就要拒掉 `tec out` / `pid target` 覆盖态，不允许"跑完才说没落盘"。
+    - **出厂默认固化**：`cal` 必须打印 `BOARD_CAL_*` 宏块；该宏块由 `tools/bake_cal.ps1` 写入 `config/<板>/BoardCalib.h`，重编后 `sPlcDeviceCfg.c` 在配置区 CRC 失效（空片/`eprom_clear dev_cfg`）时按此播种 `deviceConfig` 并置 `fan0CalMagic`/`thermCalMagic`/`thermPidMagic`。`BoardCalib.h` 未烘焙（`BOARD_CAL_PRESENT=0`）时播种逻辑必须完全不参与编译，其它板型没有该文件也不得编译失败。
+    - **优先级**：逐台 EPROM 标定 > `BoardCalib.h` 出厂默认 > `CONFIG_*` 板级预设。`cal clear CONFIRM` 回到板级预设（不是回到出厂默认），量产机上不要随意 clear；要恢复出厂默认用 `eprom_clear dev_cfg` + 重启（会重播种）。
 
