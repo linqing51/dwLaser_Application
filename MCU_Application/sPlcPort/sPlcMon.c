@@ -647,6 +647,38 @@ static uint16_t prvThermTecPct(void){
   return (pct > 100U) ? 100U : (uint16_t)pct;
 }
 
+// 激光驱动电流回读(LT3763 ISMON -> LD0_CUR/PA1 -> ADC1_IN1), 单位 = ADC 原始码(0..4095)
+static uint16_t prvThermAdcLaserCur(void){
+  return (uint16_t)NVRAM0[SPREG_ADC_0];
+}
+
+// 激光功率监测二极管回读(LAS_LPD -> PC4 -> ADC1_IN14), 单位 = ADC 原始码
+static uint16_t prvThermAdcLaserLpd(void){
+  return (uint16_t)NVRAM0[SPREG_ADC_55];
+}
+
+// 开光结果自检: 用 ISMON/LPD 两路回读判断"命令了但没出光"的三种情形
+//   1) 无驱动电流: LD0_PWM(PC3) 或 CTRL1(LD0_SET) 未真正生效
+//   2) 有电流无 LPD: 激光模块/光纤/监测二极管侧问题
+//   3) 正常: 两路都随占空比/码值响应
+#define THERM_ADC_CUR_PRESENT  10U//ISMON 噪声约 3 码, 10 码以上认为确有驱动电流
+#define THERM_ADC_LPD_PRESENT  5U //LPD 噪声约 2 码
+
+static void prvThermCalEmissionCheck(uint16_t curMax, uint16_t lpdMax){
+  if(curMax < THERM_ADC_CUR_PRESENT){
+    term_printf("therm_cal: WARNING no drive current (cur_max=%u) -> DAC/LD0_PWM(PC3) not effective\r\n",
+                (unsigned)curMax);
+    return;
+  }
+  if(lpdMax < THERM_ADC_LPD_PRESENT){
+    term_printf("therm_cal: WARNING current flows (cur_max=%u) but no LPD light (lpd_max=%u)\r\n",
+                (unsigned)curMax, (unsigned)lpdMax);
+    return;
+  }
+  term_printf("therm_cal: emission ok (cur_max=%u lpd_max=%u)\r\n",
+              (unsigned)curMax, (unsigned)lpdMax);
+}
+
 // 台架覆盖态(TEC 输出或设定值被 CLI 强制)时, 稳态不代表真实工况:
 // 允许继续跑用于"看现象", 但一律禁止落 EPROM。
 // 2026-12-05 实测事故: tec 覆盖为 0 时扫描把 minDuty=100% 写进 EPROM。
@@ -782,6 +814,10 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
   uint8_t best = 0xFFU;
   uint8_t rc;
   uint16_t duty;
+  uint16_t cur;
+  uint16_t lpd;
+  uint16_t curMax;
+  uint16_t lpdMax;
   uint32_t settleMs = 0U;
   int16_t target = deviceConfig.laserDiodeA_Temp;
   int16_t limit = (int16_t)(target + (int16_t)CONFIG_THERM_DIODE_TOL_K10);
@@ -810,8 +846,10 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
     settleMs += 1000U;
   }
 
-  term_printf("# duty,diode,tec_pct,hs,remain_ms\r\n");
+  term_printf("# duty,diode,tec_pct,hs,cur,lpd,remain_ms\r\n");
   duty = (uint16_t)CONFIG_THERM_CAL_DUTY_START;
+  curMax = 0U;
+  lpdMax = 0U;
   while((aborted == 0U) && (laserThermalLaserIsOn() != 0U) &&
         (duty >= (uint16_t)CONFIG_THERM_CAL_DUTY_MIN) && (cnt < THERM_CAL_MAX_POINTS)){
     if(laserThermalLaserRemainMs() < (uint32_t)(CONFIG_THERM_CAL_DWELL_MS + 4000U)){
@@ -828,8 +866,13 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
     pts[cnt].diode = NVRAM0[EM_LASER_A_DIODE_TEMP];
     pts[cnt].tecPct = prvThermTecPct();
     pts[cnt].hs = NVRAM0[EM_HT0_TEMP];
-    term_printf("%u,%d,%u,%d,%lu\r\n", (unsigned)pts[cnt].duty, (int)pts[cnt].diode,
+    cur = prvThermAdcLaserCur();
+    lpd = prvThermAdcLaserLpd();
+    if(cur > curMax){ curMax = cur; }
+    if(lpd > lpdMax){ lpdMax = lpd; }
+    term_printf("%u,%d,%u,%d,%u,%u,%lu\r\n", (unsigned)pts[cnt].duty, (int)pts[cnt].diode,
                 (unsigned)pts[cnt].tecPct, (int)pts[cnt].hs,
+                (unsigned)cur, (unsigned)lpd,
                 (unsigned long)laserThermalLaserRemainMs());
     cnt++;
     if(duty < ((uint16_t)CONFIG_THERM_CAL_DUTY_MIN + (uint16_t)CONFIG_THERM_CAL_DUTY_STEP)){
@@ -840,6 +883,9 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
 
   // 先关光再判读: 判据看的是"该档稳态时"的管芯温度与 TEC 强度
   laserThermalLaserOff();
+  if(cnt > 0U){
+    prvThermCalEmissionCheck(curMax, lpdMax);
+  }
 
   if((cnt > 0U) && (aborted == 0U)){
     // 降序记录, 从最小占空比往上找第一个满足(管芯<=设定+容差 且 TEC<=饱和门限)的档
@@ -998,6 +1044,10 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
   uint8_t best = 0xFFU;
   uint8_t pidDone = 0U;
   uint16_t duty = (uint16_t)CONFIG_THERM_CAL_DUTY_START;
+  uint16_t cur = 0U;
+  uint16_t lpd = 0U;
+  uint16_t curMax = 0U;
+  uint16_t lpdMax = 0U;
   uint32_t settleMs = 0U;
   uint16_t floorDuty;
   uint16_t tecMean = 0U;
@@ -1037,7 +1087,9 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
   }
 
   if(aborted == 0U){
-    term_printf("# duty,diode,tec_pct,hs,remain_ms\r\n");
+    term_printf("# duty,diode,tec_pct,hs,cur,lpd,remain_ms\r\n");
+    curMax = 0U;
+    lpdMax = 0U;
     while((laserThermalLaserIsOn() != 0U) &&
           (duty >= (uint16_t)CONFIG_THERM_CAL_DUTY_MIN) && (cnt < THERM_CAL_MAX_POINTS)){
       if(laserThermalLaserRemainMs() < (uint32_t)(CONFIG_THERM_CAL_DWELL_MS + 4000U)){
@@ -1054,8 +1106,13 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
       pts[cnt].diode = NVRAM0[EM_LASER_A_DIODE_TEMP];
       pts[cnt].tecPct = prvThermTecPct();
       pts[cnt].hs = NVRAM0[EM_HT0_TEMP];
-      term_printf("%u,%d,%u,%d,%lu\r\n", (unsigned)pts[cnt].duty, (int)pts[cnt].diode,
+      cur = prvThermAdcLaserCur();
+      lpd = prvThermAdcLaserLpd();
+      if(cur > curMax){ curMax = cur; }
+      if(lpd > lpdMax){ lpdMax = lpd; }
+      term_printf("%u,%d,%u,%d,%u,%u,%lu\r\n", (unsigned)pts[cnt].duty, (int)pts[cnt].diode,
                   (unsigned)pts[cnt].tecPct, (int)pts[cnt].hs,
+                  (unsigned)cur, (unsigned)lpd,
                   (unsigned long)laserThermalLaserRemainMs());
       cnt++;
       if(duty < ((uint16_t)CONFIG_THERM_CAL_DUTY_MIN + (uint16_t)CONFIG_THERM_CAL_DUTY_STEP)){
@@ -1065,6 +1122,11 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs){
     }
   }
   laserThermalLaserOff();
+
+  // A 段出光有效性自检: 命令了满码但 ISMON/LPD 都不响应, 说明后面所有温升数据都不可信
+  if(cnt > 0U){
+    prvThermCalEmissionCheck(curMax, lpdMax);
+  }
 
   // 判据: 先按"管芯达标 + TEC 留余量"从最低档往上找; 找不到再退回旧判据(只看筒芯达标)
   if((cnt > 0U) && (aborted == 0U)){

@@ -409,7 +409,9 @@
    - `therm_cal clear confirm` 必须同时清 PID magic 并把 RAM 恢复板级默认；整定结果与 `t90`/过冲/`score` 必须回写测试手册第 8 节。
 10. **台架热数据链未闭环（强制口径，2026-12-05）**：在完成"功率↔DAC 码"实测标定之前，**任何**由 `therm_cal laser`/`tune` 的 DAC 参数推出的"功率大小"结论均不成立，写入文档时必须显式标注"数据链未验证"（详见测试手册 8A 节）。
     - `laserThermalLaserOn()` 直接写裸 DAC 码（`NVRAM0[SPREG_DAC_0]`），**绕过** `fitLaserToCode()` 的功率标定表；治疗流程走的是校正表插值。两者口径不同，`dac=1500` 只是 1500/4095=36.6% 的**码值**，不等于 36.6% 功率。
-    - 全片 EPROM 清除后 `deviceConfig.calibrationPwr0[]` 是默认值，"功率↔码"映射**自身未标定**；固件**没有任何光功率回读**（无 PD 采样路径），"激光 ON"只代表使能脚拉高 + DAC 写码，无法自证出光。
-    - 因此"台架 TEC 只用到 1~4%、无整定余量"只能表述为**现象**，不得表述为"台架光功率低"这一**物理结论**；真实功率下的最优档必须重标。
+    - 全片 EPROM 清除后 `deviceConfig.calibrationPwr0[]` 是默认值，"功率↔码"映射**自身未标定**。
+    - **开光必须同时满足两路**（G5 原理图第 2 页）：DAC1 → `LD0_SET` → LT3763 `CTRL1`（幅值，>1.5 V 不再增加），**并且** PC3 `LD0_PWM` → LT3763 `PWM`（pin22，低电平终止开关，datasheet 明确"不用时应接 INTVCC"）。只写 DAC 不出光。`SET_LASER_CH0_ON` 在 G5 就是 `LD0_PWM`；老 M450 板同一角色叫 `LAS0_PWM`，改名不改语义。
+    - **出光有回读，可自证**：`SPREG_ADC_0`=LD0 驱动电流（LT3763 `ISMON`，V=20×Vsense，Rsense=3 mΩ，满码 1 V≈16.7 A）、`SPREG_ADC_55`=`LAS_LPD`（激光功率监测）、`SPREG_ADC_54`=`LAS_FPD`（光纤检测，`sPlcIoIn.c` 用 `deviceConfig.fiberDetect` 判纤）。2026-12-05 实测 `dac=1500` 时 `cur≈368 码≈4.9 A`、`lpd≈498 码≈0.40 V`，证明 DAC+GPIO 两路都生效；`therm_cal laser/tune` 的 CSV 已加 `cur,lpd` 两列并打印 `emission ok / WARNING no drive current / WARNING current flows but no LPD light`。
+    - **仍然缺**的是"电流↔光功率(W)"与"光功率↔管芯热负荷"两跳（LPD 只有原始码，无 W 标定），所以"台架 TEC 只用到 1~4%、无整定余量"只能表述为**现象**，不得表述为"台架光功率低"这一**物理结论**；真实功率下的最优档必须重标。
     - 台架覆盖态（`tec out` 在跑或 `pid target <x>` 生效）下 `therm_cal laser/tune` **允许执行但禁止落 EPROM**（`prvThermCalWritesAllowed()`）：覆盖态稳态不代表真实工况，落盘会把误导出的占空比永久钉死（2026-12-05 曾把 `minDuty` 写进 100%）。
 
