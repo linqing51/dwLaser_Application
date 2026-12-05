@@ -4712,8 +4712,8 @@ static void NotifyScreen(uint16_t screen_id){
       listTreatmentRefreshVerifyDisplay();
       //冷加载可能恢复切页前的按下态, 重发三键弹起兜底, 保证SAVE等键不卡按下
       listTreatmentReleaseVerifyKeys();
-      //进入/冷加载无条件恢复四项输入使能, 锁定态不带入下一次进入(规格5.6第7条)
-      listTreatmentVerifyEnableNewInputs(1U);
+      //四项输入使能不再无条件恢复: 由listTreatmentRefreshVerifyDisplay按treatmentLog.id收敛
+      //(新进入id==0解锁; 锁定态从放弃页RETURN回来仍锁死, 见规格5.5第5条/5.6第6条)
       break;
     }
     case GDDC_PAGE_VERIFY_TREATMENT_USER:{

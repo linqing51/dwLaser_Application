@@ -412,7 +412,7 @@ static void listTreatmentClampWindow(void){
 //翻页键(PAGE_UP/PAGE_DOWN)的使能不在本函数内管理, 统一由listTreatmentUpdatePageKeys在进入/动作完成/切页返回路径显式调用
 static void listTreatmentUpdatePageKeys(void);//前置声明: 按当前topIndex/边界设置两键使能
 //列表页两个"非选择类"入口键的显示/使能模式(规格5.6第5条): 核对页改选患者模式(verifySelectMode=1)下
-//GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW(39)与KEY_OPERATOR_USB(40)必须同时隐藏(EE B1 03下发0)并禁止触摸,
+//GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW(39)与KEY_OPERATOR_USB(40)必须同时隐藏(经SetControlVisiable下发0)并禁止触摸,
 //本页只允许SELECT已有患者, 且不允许借道USB操作页绕过; 正常进入列表页一律恢复显示与使能。
 //由refreshListTreatmentDisplay每轮收敛, 同时暴露给dcHmiApp.c的NotifyScreen冷加载回调重发(页面重载后仍隐藏)
 //非static: 声明见treatmentHmi.h
@@ -830,6 +830,14 @@ static void listTreatmentGoListPage(void){
   SetScreen(GDDC_PAGE_LIST_TREATMENT);
 }
 
+// 注册页四项输入使能: 0=锁死(患者已建、本次记录未存, 与5.5第5条锁定态同理, 见规格17.2), 1=恢复可编辑
+static void listTreatmentEnableRegisterInputs(uint8_t enable){
+  SetControlEnable(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME, enable);
+  SetControlEnable(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE, enable);
+  SetControlEnable(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE, enable);
+  SetControlEnable(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE, enable);
+}
+
 // 按当前treatmentLog渲染注册页(先无条件清空再渲染), 供进入时预刷新与NotifyScreen冷加载重发复用
 // 非static: 由dcHmiApp.c的NotifyScreen冷加载回调跨文件调用, 声明见treatmentHmi.h
 void listTreatmentRenderRegisterDisplay(void){
@@ -845,6 +853,8 @@ void listTreatmentRenderRegisterDisplay(void){
   listTreatmentClearRegisterFields();
   //姓名/年龄/性别两键由公共渲染统一按当前treatmentLog下发(性别两键互斥, 见规格17.4)
   dcHmiShowTreatmentCommon(GDDC_PAGE_REGISTER_PATIENT, idBuf, &treatmentLog);
+  //四项输入使能按treatmentLog.id收敛: 全新录入(id==0)可编辑, 患者已建但记录未存的锁定态保持锁死(规格17.2)
+  listTreatmentEnableRegisterInputs((uint8_t)((treatmentLog.id == 0U) ? 1U : 0U));
 }
 
 // 进入注册页: 建立按键未按下基线, 预刷新后台页面后切页;
@@ -963,8 +973,8 @@ void listTreatmentRegisterConfirm(void){
     ce = treatmentEpromAddToPatient(newId, &treatmentLog);
     if(ce != TREATMENT_EPROM_OK){
       // 患者已建但记录落盘失败: 保留待存与当前页, 提示重试(不回待机、不清待存);
-      // 患者已真实落盘, 锁死姓名/年龄/性别四项输入, 只允许重试保存(规格5.5第5条)
-      listTreatmentVerifyEnableNewInputs(0U);
+      // 患者已真实落盘, 锁死本注册页姓名/年龄/性别四项输入, 只允许重试保存(规格17.2)
+      listTreatmentEnableRegisterInputs(0U);
       SetTextValue(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0,
                    (uint8_t*)"Save failed, please retry!");
       return;

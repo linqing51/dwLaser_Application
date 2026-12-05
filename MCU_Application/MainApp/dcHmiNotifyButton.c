@@ -1230,6 +1230,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           if(state){
             //瞬变按钮: 按下执行落盘, 松开屏幕自动弹起; 校验失败停留本页也不卡按下
             listTreatmentVerifySaveRecord();
+            //规格16.2.4: 功能函数返回后无条件解除互锁(落盘成功已切弹出页, 失败停留本页均不遗留锁)
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW,
+                                   GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD);
           }
           break;
         }
@@ -1270,6 +1273,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD:{
           if(state){
             listTreatmentVerifySaveRecord();
+            //规格16.2.4: 功能函数返回后无条件解除互锁(落盘成功已切弹出页, 失败停留本页均不遗留锁)
+            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER,
+                                   GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD);
           }
           break;
         }
