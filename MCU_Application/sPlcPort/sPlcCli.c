@@ -1589,6 +1589,13 @@ int CliPortReadChar(char *pcChar){
   return (xQueueReceive(s_cliRxQueue, pcChar, 0) == pdTRUE) ? 1 : 0;
 }
 
+// 任务上下文: 清空待处理输入(长命令退出前调用, 防止退出键在控制台被重放成命令)
+void CliPortDiscardInput(void){
+  if(s_cliRxQueue != NULL){
+    (void)xQueueReset(s_cliRxQueue);
+  }
+}
+
 // 复位定时器回调: 输出已经发完后执行整片 MCU 复位
 static void prvResetMcuTimerCallback(TimerHandle_t xTimer){
   (void)xTimer;

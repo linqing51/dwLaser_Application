@@ -150,6 +150,21 @@ static void prv_cpuUsage(void){//依赖 prv_sampleTasks() 刚填好的任务表
 #endif
 }
 
+// 前向声明: 两路出光回读接口定义在本文件后段(therm_cal 段), mon 复用同一口径
+static uint16_t prvThermAdcLaserCur(void);
+static uint16_t prvThermAdcLaserLpd(void);
+
+// LD0/LD1 驱动电流码 -> mA: LT3763 ISMON(V=20xVsense, Rsense=3mR) 即 16.667A/V,
+// ADC1 为 12 位、3.3V 参考, 故每码 = 3.3/4095*16.667 = 13.43mA;
+// 该系数与第24章第10条实测(dac=1500 时 368 码约 4.9A)一致。TEC 通道检流系数未标定, 只报原始码。
+#define MON_ISMON_VREF_MV    3300U
+#define MON_ISMON_MA_PER_V   16667U
+#define MON_ADC_FULL_SCALE   4095U
+static uint32_t prv_ismonMilliAmp(uint16_t code){
+  return ((uint32_t)code * MON_ISMON_VREF_MV * MON_ISMON_MA_PER_V) /
+         ((uint32_t)MON_ADC_FULL_SCALE * 1000U);
+}
+
 // 绘制一帧: 光标归位 + 逐行清行尾, 不滚屏; 行数恒定
 static void prv_drawFrame(uint32_t periodMs){
   char laser[14], ht0[14], ht1[14], ht2[14], ht3[14], amb[14], wat[14], hdc[14], tgt[14], err[14];
@@ -237,6 +252,22 @@ static void prv_drawFrame(uint32_t periodMs){
 #endif
   term_printf(" TEMP     LASER %s  HT0 %s  HT1 %s  HT2 %s  HT3 %s" TERM_CLEAR_LINE_STR "\r\n",
               laser, ht0, ht1, ht2, ht3);
+  // ---- 电流回读段(LD0/LD1 为 ISMON 折算, TEC 只报码) --------------------------
+  {
+    uint16_t curLd0 = prvThermAdcLaserCur();
+    uint16_t curLd1 = (uint16_t)NVRAM0[SPREG_ADC_1];
+    uint32_t maLd0 = prv_ismonMilliAmp(curLd0);
+    uint32_t maLd1 = prv_ismonMilliAmp(curLd1);
+
+    term_printf(" CURRENT  LD0 %4u %lu.%02luA  LD1 %4u %lu.%02luA"
+                TERM_CLEAR_LINE_STR "\r\n",
+                (unsigned)curLd0, (unsigned long)(maLd0 / 1000UL), (unsigned long)((maLd0 % 1000UL) / 10UL),
+                (unsigned)curLd1, (unsigned long)(maLd1 / 1000UL), (unsigned long)((maLd1 % 1000UL) / 10UL));
+    term_printf("          TEC_I %4u code  LPD %4u  FPD %4u"
+                TERM_CLEAR_LINE_STR "\r\n",
+                (unsigned)NVRAM0[SPREG_ADC_16], (unsigned)prvThermAdcLaserLpd(),
+                (unsigned)NVRAM0[SPREG_ADC_54]);
+  }
   term_printf("          AMB %s  WATER %s  HDC1080 %s" TERM_CLEAR_LINE_STR "\r\n", amb, wat, hdc);
   // 每一路风扇各自给出占空比(%), 不做求和: 求和会把"某一路被卡在 0"平均掉, 掩盖单路异常
   // 拆两行输出, 保证不超过 80 列, 避免折行破坏 mon 的定行重绘
@@ -315,6 +346,7 @@ static BaseType_t prvMonCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
   term_cursor_show();
   term_clear_screen();
+  CliPortDiscardInput();//丢掉退出键与 type-ahead, 避免回到控制台后被当成命令重放
   term_printf(TERM_CURSOR_HOME_STR "mon: exit\r\n");
   CliAbortClear();
   return pdFALSE;
@@ -1802,7 +1834,8 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
     "mon",
     "\r\nmon [period_ms]:\r\n Live monitor (btop-like): sPLC scan period + CPU usage, RTOS tasks/heap,\r\n"
-    " thermal loop, fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
+    " thermal loop, laser drive currents (LD0/LD1 in A, TEC/LPD/FPD raw codes),\r\n"
+    " fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
     " Exit with q or Ctrl-C/Ctrl-X/Ctrl-Z\r\n",
     prvMonCommand,
     -1

@@ -17,6 +17,10 @@ int CliPortRxPending(void);
 // 用途: 长命令(监控/测试)执行期间轮询取消键, 不经控制台主循环也能读到串口输入
 int CliPortReadChar(char *pcChar);
 
+// 任务上下文: 丢弃队列中所有待处理字符
+// 用途: 长命令退出前清掉退出键与 type-ahead 残留, 避免回到控制台后被当成命令行重放
+void CliPortDiscardInput(void);
+
 // 调试串口 HAL 回调入口(在 hmiUserUart.c 中按 UART 实例分发调用)
 void CliPortRxFromISR(void);    // 接收完成: 字符入队并重启中断接收
 void CliPortErrorFromISR(void); // 出错: 重启中断接收, 防止 RxState 卡在 BUSY
