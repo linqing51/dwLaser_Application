@@ -420,9 +420,10 @@
 1. **空槽位判定**：窗口内槽位 `i` 的视图位置 `viewPos = topIndex + i`，当 `viewPos >= filteredCount` 时该槽位为空（搜索命中不足一屏、空视图、末页未满均适用）。用户所述“搜索后只有 2 个对应患者时，槽位 2–4 全部空白”即本条的具体情形；本条对 0–4 任意数量空槽位统一生效，不只限于 2 个患者的场景。
 2. **空槽位文本**：`GDDC_PAGE_LIST_TREATMENT_TEXT_NAME_i`、`GDDC_PAGE_LIST_TREATMENT_TEXT_ID_i`、`GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_i` 三个文本框一律下发空串，不显示任何内容。
 3. **空槽位按键**：`GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_i`、`GDDC_PAGE_LIST_TREATMENT_KEY_DELETE_i`、`GDDC_PAGE_LIST_TREATMENT_KEY_EDIT_RECORD_i` 三个按键必须同时 `SetControlVisiable(..., 0)` 隐藏、`SetControlEnable(..., 0)` 禁止触摸；各回调函数既有的空槽位 `viewPos >= filteredCount` 直接返回防护继续保留，作为双保险。
-4. **有效槽位恢复**：每次 `refreshListTreatmentDisplay()` 对全部 5 个槽位显式下发状态——有效槽位三个按键 `SetControlVisiable/Enable(..., 1)`，保证过滤、翻页、删除后重新占用的槽位按键能正常显示与触摸，不依赖屏幕工程的默认控件状态。
-5. **搜索框清空**：每次经 `enterListTreatmentPage()` 进入本页（含点 `GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE` 回到待机页后再次进入），除清空 RAM 中 `findText` 外，必须向 `GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME` 下发空串，使屏幕搜索框同步清空，随后按空串重建视图、显示全部患者。
-6. **例外路径**：`listTreatmentOperatorUsbBack()` 从 USB 操作页返回时保留当前搜索内容与窗口位置，不清空搜索框，不适用本条第 5 点。
+4. **有效槽位恢复与冷加载重发**：每次 `refreshListTreatmentDisplay()` 对全部 5 个槽位显式下发状态——有效槽位三个按键 `SetControlVisiable/Enable(..., 1)`，保证过滤、翻页、删除后重新占用的槽位按键能正常显示与触摸，不依赖屏幕工程的默认控件状态；页面冷加载（`NotifyScreen(GDDC_PAGE_LIST_TREATMENT)`）必须整页重发一次同一渲染，防止屏幕工程默认可见状态把空槽位的三类按键重新显示出来（2026-12-05 补强）。
+5. **交互后果（强制）**：患者不足一屏时，空槽位区域不得出现任何"可选/可删/可编辑"入口——既不显示也不可触摸；槽位从空变有效（翻页、搜索放宽、新建患者后返回）时必须同一次刷新内恢复显示与使能，不得等下一次交互才生效。
+6. **搜索框清空**：每次经 `enterListTreatmentPage()` 进入本页（含点 `GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE` 回到待机页后再次进入），除清空 RAM 中 `findText` 外，必须向 `GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME` 下发空串，使屏幕搜索框同步清空，随后按空串重建视图、显示全部患者。
+7. **例外路径**：`listTreatmentOperatorUsbBack()` 从 USB 操作页返回时保留当前搜索内容与窗口位置，不清空搜索框，不适用本条第 6 点。
 
 ---
 
