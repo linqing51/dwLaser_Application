@@ -268,7 +268,8 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 #endif//CONFIG_FAN0_TIM
 
 
-// irq_info: 读取 NVIC 实际优先级, 用于确认激光脉冲中断不受 FreeRTOS 临界区影响
+// irq_info / system_info 第 2 段: 读取 NVIC 实际优先级与使能状态,
+// 用于确认激光脉冲中断不受 FreeRTOS 临界区影响
 typedef struct{
   const char *pcName;
   IRQn_Type eIrq;
@@ -284,7 +285,18 @@ static const IRQ_INFO_ITEM s_irqInfoItems[] = {
   {"OTG_HS USB", OTG_HS_IRQn}
 };
 
-// 打印一行: 名称 + 中断号 + 优先级; 中断号按实例反查, 换 TIM 后自动跟随
+// 该中断号在 NVIC->ISER 中是否已使能(负数 IRQn 无对应向量, 按未使能处理)
+static uint8_t prvIrqEnabled(IRQn_Type eIrq){
+  uint32_t ulIrq;
+
+  if((int32_t)eIrq < 0){
+    return 0U;
+  }
+  ulIrq = (uint32_t)eIrq;
+  return (uint8_t)(((NVIC->ISER[ulIrq >> 5U] >> (ulIrq & 0x1FU)) & 0x1UL) != 0UL);
+}
+
+// 打印一行: 名称 + 中断号 + 优先级 + 使能; 中断号按实例反查, 换 TIM 后自动跟随
 static size_t prvIrqInfoAppend(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed,
                                const char *pcName, IRQn_Type eIrq){
   if((int32_t)eIrq < 0){
@@ -292,27 +304,32 @@ static size_t prvIrqInfoAppend(char *pcWriteBuffer, size_t xWriteBufferLen, size
                             "%-16s -\r\n", pcName);
   }
   return CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                          "%-16s irq=%-3d prio=%lu\r\n", pcName, (int)eIrq,
-                          (unsigned long)NVIC_GetPriority(eIrq));
+                          "%-16s irq=%-3d prio=%-2lu en=%d\r\n", pcName, (int)eIrq,
+                          (unsigned long)NVIC_GetPriority(eIrq), (int)prvIrqEnabled(eIrq));
+}
+
+// 中断表本体: irq_info 命令与 system_info 第 2 段共用, 两处输出永不漂移
+static size_t prvIrqInfoDump(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed){
+  uint32_t i;
+
+  xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "\r\nIRQ (prio 0=highest, FreeRTOS syscall floor=5, en=NVIC enabled)\r\n");
+  // 两个业务定时器: 中断号由 sPlcTimIrqN() 按 BoardConfig.h 的实例宏反查
+  xUsed = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "LASER TIM", sPlcTimIrqN(CONFIG_LASER_TIM));
+  xUsed = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                          "SPLC TIM", sPlcTimIrqN(CONFIG_SPLC_TIM));
+  for(i = 0U; i < (sizeof(s_irqInfoItems) / sizeof(s_irqInfoItems[0])); i ++){
+    xUsed = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                            s_irqInfoItems[i].pcName, s_irqInfoItems[i].eIrq);
+  }
+  return xUsed;
 }
 
 static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString){
-  size_t used = 0;
-  uint32_t i;
-
   (void)pcCommandString;
-  used = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
-                          "\r\nIRQ PRIORITY (0=highest, 15=lowest, FreeRTOS syscall floor=5)\r\n");
-  // 两个业务定时器: 中断号由 sPlcTimIrqN() 按 BoardConfig.h 的实例宏反查
-  used = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
-                          "LASER TIM", sPlcTimIrqN(CONFIG_LASER_TIM));
-  used = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
-                          "SPLC TIM", sPlcTimIrqN(CONFIG_SPLC_TIM));
-  for(i = 0; i < (sizeof(s_irqInfoItems) / sizeof(s_irqInfoItems[0])); i ++){
-    used = prvIrqInfoAppend(pcWriteBuffer, xWriteBufferLen, used,
-                            s_irqInfoItems[i].pcName, s_irqInfoItems[i].eIrq);
-  }
+  (void)prvIrqInfoDump(pcWriteBuffer, xWriteBufferLen, 0U);
   return pdFALSE;
 }
 
@@ -343,6 +360,12 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   const char *pcAppMatch;
   uint32_t ulHmiTxDrop;
   uint32_t ulHmiTxErr;
+
+  // 第2段: 中断表与优先级(与 irq_info 同一份输出, 不在两处各写一套)
+  if(ucPart == 2U){
+    (void)prvIrqInfoDump(pcWriteBuffer, xWriteBufferLen, xUsed);
+    return;
+  }
 
   if(ucPart == 0U){
     // MCU 规格: 型号/封装/内核/主频/Flash/总SRAM(128K主SRAM+64K CCM)

@@ -497,7 +497,7 @@ static BaseType_t prvSystemInfoCommand( char * pcWriteBuffer, size_t xWriteBuffe
     size_t xUsed;
     static uint8_t ucSystemInfoPart = 0U;
 
-    // 第0段: 通用信息 + MCU/FW/EPROM; 第1段: TIM/DAC/ADC/RTC/HMI
+    // 第0段: 通用信息 + MCU/FW/EPROM; 第1段: TIM/DAC/ADC/RTC/HMI; 第2段: 中断表与优先级
     if(ucSystemInfoPart == 0U){
       snprintf(pcWriteBuffer, xWriteBufferLen, pcSystemInfo, (unsigned long)ulUptimeSeconds, (unsigned long)ulCpuMhz);
       xUsed = strlen(pcWriteBuffer);
@@ -510,7 +510,7 @@ static BaseType_t prvSystemInfoCommand( char * pcWriteBuffer, size_t xWriteBuffe
     CliSystemInfoExtra(pcWriteBuffer, xWriteBufferLen, xUsed, ucSystemInfoPart);
 
     ucSystemInfoPart++;
-    if(ucSystemInfoPart >= 2U){
+    if(ucSystemInfoPart >= 3U){
       ucSystemInfoPart = 0U;
       return pdFALSE;
     }
