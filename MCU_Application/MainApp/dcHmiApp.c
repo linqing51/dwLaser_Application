@@ -4670,6 +4670,7 @@ static void NotifyScreen(uint16_t screen_id){
       break;
     }
     case GDDC_PAGE_LIST_TREATMENT:{
+      listTreatmentApplyListKeyMode();//冷加载后重发CREATE_NEW/OPERATOR_USB显示与使能(核对改选模式下隐藏)
       if(LD(R_ENGINEER_MODE)){//工程模式:页面加载完成立即刷新一次,不等下一个1秒节拍
         updateDebugInfo();
       }

@@ -995,6 +995,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW:{//手动新建患者: 直接进入注册页(不要求本次发射激光)
           if(state){
+            if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 误触一律丢弃(规格5.6第5条)
+              break;
+            }
             listTreatmentRegisterNewPatient();
             treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW);//复位自锁按钮并解除互锁
           }
@@ -1002,6 +1005,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB:{//操作USB: 进入USB导入导出操作页
           if(state){
+            if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 不允许借道USB页(规格5.6第5条)
+              break;
+            }
             treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB);//先释放再切页: 当前页仍在时下发清零
             enterOperatorUsbPage();
           }

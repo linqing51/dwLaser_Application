@@ -411,6 +411,18 @@ static void listTreatmentClampWindow(void){
 //空槽位三类文本清空, 选择/删除/编辑三个按键隐藏并禁止触摸, 有效槽位恢复显示与使能
 //翻页键(PAGE_UP/PAGE_DOWN)的使能不在本函数内管理, 统一由listTreatmentUpdatePageKeys在进入/动作完成/切页返回路径显式调用
 static void listTreatmentUpdatePageKeys(void);//前置声明: 按当前topIndex/边界设置两键使能
+//列表页两个"非选择类"入口键的显示/使能模式(规格5.6第5条): 核对页改选患者模式(verifySelectMode=1)下
+//GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW(39)与KEY_OPERATOR_USB(40)必须同时隐藏(EE B1 03下发0)并禁止触摸,
+//本页只允许SELECT已有患者, 且不允许借道USB操作页绕过; 正常进入列表页一律恢复显示与使能。
+//由refreshListTreatmentDisplay每轮收敛, 同时暴露给dcHmiApp.c的NotifyScreen冷加载回调重发(页面重载后仍隐藏)
+//非static: 声明见treatmentHmi.h
+void listTreatmentApplyListKeyMode(void){
+  uint8_t show = (listTreatmentCtx.verifySelectMode != 0U) ? 0U : 1U;
+  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW, show);
+  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW, show);
+  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB, show);
+  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB, show);
+}
 void refreshListTreatmentDisplay(void){
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
   uint16_t pageCount;
@@ -517,6 +529,7 @@ void refreshListTreatmentDisplay(void){
   sprintf(dispBuf, "PAGE %u/%u", (unsigned int)pageNow, (unsigned int)pageCount);
   SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM, (uint8_t*)dispBuf);
   //注: 翻页键使能/禁用统一由listTreatmentUpdatePageKeys管理(动作期禁用+边界禁用), 本函数只渲染文本、不碰使能(与页面15同构)
+  listTreatmentApplyListKeyMode();//收敛CREATE_NEW/OPERATOR_USB的显示与使能(核对改选模式下隐藏+禁用)
 }
 
 //SEARCH_NAME文本通知: 保存查找字母并重建过滤视图, 新查找下窗口回到第一页(空串=恢复全部患者)
@@ -544,9 +557,8 @@ void enterListTreatmentPage(void){
   listTreatmentRebuildFilter();
   refreshListTreatmentDisplay();
   listTreatmentUpdatePageKeys();//进入页面: 建立两键使能基线(首页即禁用PAGE_UP), 再由后续切屏显示
-  //核对流程(verifySelectMode=1)只允许SELECT已有患者, 禁用于本次记录无关的CREATE_NEW(规格5.6第5条)
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW,
-                   (listTreatmentCtx.verifySelectMode != 0U) ? 0U : 1U);
+  //核对改选模式(verifySelectMode=1)下CREATE_NEW/OPERATOR_USB的隐藏与禁用由
+  //refreshListTreatmentDisplay调用的listTreatmentApplyListKeyMode统一收敛(规格5.6第5条)
 }
 
 //USB操作页SUMMARY_USB文案: 统一由usbText保存, 页面冷加载重发同一内容, 避免本次导出/导入结果被"UDISK OK"覆盖
