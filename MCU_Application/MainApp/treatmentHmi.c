@@ -125,7 +125,11 @@ typedef struct{
 }listTreatmentCtx_t;
 static listTreatmentCtx_t listTreatmentCtx;//病历页相关运行状态(开机全为0, 全部放ZI段)
 
-//待机页PATIENT_NAME访问器: 已选患者显示其姓名, 未选择(开机selectedPatientId=0)清空, 保证任何路径回待机页显示一致
+//待机页PATIENT_NAME访问器: 已选患者显示其姓名, 未选择(开机selectedPatientId=0)显示固定占位串
+//"no patient selected", 保证任何路径回待机页显示一致
+//占位串语义(强制): 它只是"尚未选择患者"的显示提示, 不是患者姓名, 不得写入任何患者字段
+//(patientRecord_t.name / treatmentLog.name / selectedPatientName), 不得作为任何姓名输入控件的初值,
+//也不得从该控件回读用作数据; 判定"是否已选患者"一律只认 selectedPatientId != 0
 //非static: 由dcHmiApp.c待机页刷新跨文件调用, 声明见treatmentHmi.h
 void listTreatmentWriteStandbyPatientName(void){
   if(listTreatmentCtx.selectedPatientId != 0U){
@@ -133,7 +137,8 @@ void listTreatmentWriteStandbyPatientName(void){
                  (uint8_t*)listTreatmentCtx.selectedPatientName);
   }
   else{
-    SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME, (uint8_t*)"");
+    SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME,
+                 (uint8_t*)"no patient selected");
   }
 }
 

@@ -183,8 +183,13 @@
 
 1. 待机页患者名由 `updateStandbyDisplay()` 统一刷新（`returnStandbyDisplay()` 会先调用它预刷新），保证任何路径回到待机页显示都一致：
    - `selectedPatientId != 0`（已选患者）：`SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME, selectedPatientName)`，显示刚选中的患者名字。
-   - `selectedPatientId == 0`（开机后尚未选择）：向该控件写空串清空，**不得残留上一次/屏幕工程默认内容**。
+   - `selectedPatientId == 0`（开机后尚未选择）：向该控件写固定占位串 **`no patient selected`**（全小写、纯 ASCII），表示“尚未选择患者”；**不得留空、不得残留上一次患者名、不得残留屏幕工程默认内容**（强制，2026-12-05 所有者口径）。
 2. 显示内容为患者姓名原文（`patientRecord_t.name`），不追加编号、不做大小写转换。
+3. **占位串只是显示提示，不是患者姓名（强制，2026-12-05）**：
+   - `no patient selected` **只能**作为 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 的显示内容，**禁止**写入任何患者数据字段（`patientRecord_t.name`、`treatmentLog.name`、`listTreatmentCtx.selectedPatientName`），也**禁止**作为 `GDDC_PAGE_EDIT_PATIENT_TEXT_NAME`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`、`GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_NAME` 等任何姓名输入控件的初值或回填内容；
+   - **禁止**用 `GetTextValue` 或任何方式回读该控件来判断“是否已选患者”或还原患者姓名——判定只认 `selectedPatientId != 0`，姓名只认 `selectedPatientName`；该控件是纯显示出口（`text_display`，无输入路径）；
+   - 因此“未选择患者”状态下进入病历编辑/注册/核对页时，姓名输入框必须是空白（或按该页既有规则清空），**不得出现 `no patient selected`**；上板验收必须专门核对这一条。
+4. 显示宽度备注：`GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 在屏幕工程中为 180×30、`font = 7`、居中（`text_align = 1`），而占位串 19 字符（比 18 字符上限的患者姓名长 1 位）。若上板发现末字符被截断，只允许两种处置：改短文案（如 `no patient`）或由所有者授权改宽该控件后再改屏幕工程；**AI 不得擅自改 `vTFT_HMI` 工程文件**（`AI_RULES.md` 第 9 章）。
 
 ### 5.4 后续病历在该患者名下储存
 

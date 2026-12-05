@@ -2514,7 +2514,7 @@ void updateStandbyDisplay(void){//更新方案显示
   sprintf(dispBuf, "%d%%\n", NVRAM0[DM_RAIM_BRG] * 10);
   SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_SET_POWER_AIM, (uint8_t*)dispBuf);
   SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_NAME, (uint8_t*)&NVRAM0[EM_LASER_SCHEME_NAME]);
-  listTreatmentWriteStandbyPatientName();//待机页PATIENT_NAME: 经访问器下发当前选中患者名(未选择则清空)
+  listTreatmentWriteStandbyPatientName();//待机页PATIENT_NAME: 经访问器下发当前选中患者名(未选择则显示 no patient selected)
   updateExtralDisplay();
 }
 
