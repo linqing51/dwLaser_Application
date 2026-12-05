@@ -30,11 +30,11 @@
 
 所有写类命令都要求末位参数严格等于 `confirm`（不接受前缀缩写），缺少该令牌时只提示用法、不执行任何写入。
 
-**`help` 输出的字段分色**：`help` 打印全部命令帮助串时按字段着色，便于把命令名和后面的说明一眼分开——命令名（首行第一个词）青色、同一行的参数摘要（含冒号）黄色、说明正文为终端默认色；块与块之间保留原来的空行。
+**`help` 输出的字段分色**：`help` 打印全部命令帮助串时按字段着色，便于把命令名和后面的说明一眼分开——命令名（首行第一个词）绿色 `ESC[32m`、同一行的参数摘要（含冒号）黄色 `ESC[33m`、说明正文白色 `ESC[37m`；块与块之间保留原来的空行，复位码落在说明行尾而不占独立一行。
 
 - 实现位置 `MCU_Application/lib/cli/cli_console.c` 的 `prv_helpWriteColored()`（只对 `help` 这一条命令生效），按帮助串既有格式（`"\r\n<cmd> [参数]:\r\n <说明>"`）解析，官方 `lib/cli/FreeRTOS_CLI.c` 保持原样。
 - 其它命令自身的用法提示（如 `mon` 无参数时打印的用法）仍是单色，不在此路径。
-- 主机端必须是 VT100/ANSI 兼容终端（PuTTY、Tera Term、MobaXterm 等）；若工具把 `ESC[36m` 显示成可见字符，属终端不兼容，不是固件问题。
+- 主机端必须是 VT100/ANSI 兼容终端（PuTTY、Tera Term、MobaXterm 等）；若工具把 `ESC[32m` 显示成可见字符，属终端不兼容，不是固件问题。
 - `config/G5_TRI_A1_20260915/TermConfig.h` 里 `TERM_VT100_ENABLE` 或 `TERM_COLOR_ENABLE` 置 0 时，颜色宏为空串，帮助输出自动退化为纯文本（格式与内容不变）。
 
 ## 2. sPLC 寄存器模型
@@ -236,7 +236,8 @@ watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运�
 | --- | --- |
 | 2026-12-05 | `therm_cal tune`：新增一键整定，一次同时定"最低噪音风扇档"与温控 NN-PID。A 段复用阶梯扫描并加 `CONFIG_THERM_CAL_TEC_TARGET_PCT`(50%) 的 TEC 余量判据；B 段第二次开光做 hold + 设定值 −0.5K 阶跃，按 `t90`/过冲缩放 K（eta 同比例），改 K 后复测同一阶跃，变差回滚；结果落 EPROM 新字段 `thermPidMagic/Eta1..3/K/Deadband`（`deviceConfig_t` 380→392，`DEVICE_CFG_THERM_PID_MAGIC=0x7EA6`，`thermCalFlags` bit1=PID 已验证），`laserThermalInit()` 开机按 magic 应用，`therm_cal clear confirm` 一并清；新增 `laserThermalPidGet/Set` 与 `prvThermCalPrecheck()`（`laser`/`tune` 共用开光前置检查）。台架实跑 `tune 1500 110`：A 段 best=20%，B 段 `t90=3s`/过冲 0.1K → K 保持 20；另做 K=30 落盘+`reset_mcu` 复核，确认开机读的是 EPROM 值 |
 | 2026-12-05 | `therm_cal` 台架首标后参数收紧：扫描下限 `CONFIG_THERM_CAL_DUTY_MIN` 30→20（与 `fan_cal` 闭环下限对齐），单次扫描点数上限 8→12（够 100→20 九档）；实测落盘 `minDuty=20% calDac=1500 calTec=3%` |
-| 2026-12-04 | `help` 输出字段分色：命令名青色、参数摘要黄色、说明默认色（`cli_console.c` 的 `prv_helpWriteColored()`，官方 `FreeRTOS_CLI.c` 不动）；DUMB 模式自动退化为纯文本 |
+| 2026-12-05 | `help` 输出配色定案：命令名绿色 `ESC[32m`、参数摘要黄色 `ESC[33m`、说明正文白色 `ESC[37m`，复位码放在说明行尾（`cli_console.c` 的 `prv_helpWriteColored()`，官方 `FreeRTOS_CLI.c` 不动）；以空格开头的续块也统一白色，避免长帮助串跨 `TERM_PRINTF_BUF_SIZE`(256) 截断后掉色；DUMB 模式自动退化为纯文本 |
+| 2026-12-04 | `help` 输出字段分色（初版）：命令名青色、参数摘要黄色、说明默认色（同日按上一条定案调整为绿/白） |
 | 2026-12-02 | 新增 `rec_*` 8 条病历区调试命令、`reg_*` 6 条 sPLC 寄存器调试命令；CLI Tab 补全表容量 32→64 |
 | 2026-12-02 | 新增 `hmi_baud`：HMI 串口（USART1）波特率运行期可配并落盘 `DM_HMI_BAUD_100`，不再由 CubeMX 生成的 `usart.c` 固定值锁死 |
 | 2026-12-02 | 全部写类命令加固件门控 `treatmentHmiDebugWriteBlock()`：治疗/核对/删除确认流程与 USB 导入导出期间拒绝执行，仅待机与管理页放行 |
