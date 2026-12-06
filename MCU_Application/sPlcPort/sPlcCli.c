@@ -2152,3 +2152,20 @@ void vTraceStop(void){
 }
 void vTraceClear(void){
 }
+
+// ----------------------------------------------------------------------------
+// cal 家族转发入口: sPlcMon.c 的 cal 命令把 "cal fan ..." 重排成 "fan_cal ..." 后交给这里,
+// 这样 fan_cal 的解析器(token 序号)无需改动就能被二级子命令复用。
+// ----------------------------------------------------------------------------
+BaseType_t sPlcCliFanCalForward(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+#if (defined(CONFIG_FAN0_TIM) && (CONFIG_FAN_CLOSED_LOOP == 1))
+  return prvFanCalCommand(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+#else
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+  term_printf("cal fan: not available (no CONFIG_FAN0_TIM / CONFIG_FAN_CLOSED_LOOP)\r\n");
+  return pdFALSE;
+#endif
+}

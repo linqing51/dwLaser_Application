@@ -12,6 +12,8 @@ extern "C" {
 
 #include <stddef.h>//size_t
 #include <stdint.h>//uint32_t
+#include "FreeRTOS.h"//BaseType_t
+#include "FreeRTOS_CLI.h"
 
 // 注册产品级通用命令(EPROM/RTC/BKRAM)与 U 盘磁盘命令
 void CliProductInit(void);
@@ -32,6 +34,10 @@ size_t CliSysInfoAppendTim(char *pcWriteBuffer, size_t xWriteBufferLen,
 
 // EPROM 设备 ID 核对结果转文本(OK/READ_ERR/UNKNOWN/SIZE_MISMATCH)
 const char *CliSysInfoEpromIdText(int status);
+
+// cal 家族转发: 把重排后的 "fan_cal ..." 命令行交给 fan_cal 的解析入口
+BaseType_t sPlcCliFanCalForward(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString);
 
 #ifdef __cplusplus
 }

@@ -22,6 +22,7 @@
 #include "tempCtrLoop.h"
 #include "tempCtlParam.h"//板级温控参数表(OUT_MAX/设定范围等, 数值在 config/<板>/BoardConfig.h)
 #include "treatmentHmi.h"//写门控 treatmentHmiDebugWriteBlock(治疗/核对/USB 流程中禁止破坏性写)
+#include "sPlcCli.h"//cal 家族转发: fan_cal 的解析入口(sPlcCliFanCalForward)
 #include "dcHmiRes.h"//HMI 页面编号(判断是否处于待机页)
 #include "MainAppLib.h"//功率标定表反查与 pwrCalDump(pwr 命令)
 #include <stdio.h>
@@ -2606,6 +2607,106 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 }
 #endif
 
+#if CONFIG_THERM_CTL_ENABLE
+// ----------------------------------------------------------------------------
+// cal 家族: cal fan|therm|pwr|factory -> 转发给各原命令函数。
+// 转发方式: 把 "cal <sub> <rest>" 重排成 "<name> <rest>", 因为原命令函数都按
+// FreeRTOS_CLIGetParameter 的 token 序号解析, 命令名只是被跳过的第一个词。
+// 旧命令名(fan_cal/therm_cal/pwr_cal)与旧 cal 语义(CONFIRM/print/clear/abort)全部保留。
+// ----------------------------------------------------------------------------
+#define CAL_FWD_MAX 96U
+static char s_calFwdBuf[CAL_FWD_MAX];
+
+static const char *prvCalFwdRebuild(const char *pcCommandString, const char *name){
+  const char *p2;
+  size_t nlen;
+  BaseType_t len2 = 0;
+
+  nlen = strlen(name);
+  if((nlen + 3U) >= (size_t)CAL_FWD_MAX){
+    return NULL;
+  }
+  memcpy(s_calFwdBuf, name, nlen);
+  s_calFwdBuf[nlen] = '\0';
+  p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len2);
+  if((p2 != NULL) && (len2 > 0)){
+    if((nlen + 1U + strlen(p2)) >= (size_t)CAL_FWD_MAX){
+      return NULL;
+    }
+    s_calFwdBuf[nlen] = ' ';
+    strcpy(&s_calFwdBuf[nlen + 1U], p2);
+  }
+  return s_calFwdBuf;
+}
+
+static void prvCalFamilyHelp(void){
+  term_printf("cal: calibration family (bench only, one human at the machine)\r\n");
+  term_printf("  cal fan [run confirm|clear confirm]   FAN0 start-duty / RPM sweep -> EPROM dev cfg\r\n");
+  term_printf("  cal therm [run confirm|laser <dac> <sec> CONFIRM|tune <dac> <sec> CONFIRM|clear confirm|abort]\r\n");
+  term_printf("  cal pwr [ch <0|1>|point <1..20> CONFIRM|guide CONFIRM|show|save CONFIRM|abort|clear]\r\n");
+  term_printf("            MANUAL power calibration: turns the LASER ON (CONFIRM required)\r\n");
+  term_printf("  cal factory [CONFIRM|<dac> <sec> CONFIRM|print|clear CONFIRM|abort]\r\n");
+  term_printf("            one-key factory calibration (fan sweep + thermal tune, one EPROM write)\r\n");
+  term_printf("  Old names still work: fan_cal, therm_cal, pwr_cal; bare 'cal ...' = 'cal factory ...'.\r\n");
+}
+
+static BaseType_t prvCalFamilyCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  const char *p1;
+  const char *fwd;
+  BaseType_t len = 0;
+
+  p1 = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if((p1 == NULL) || (len == 0)){
+    prvCalFamilyHelp();
+    return pdFALSE;
+  }
+  if((len == 3) && (strncmp(p1, "fan", 3) == 0)){
+    fwd = prvCalFwdRebuild(pcCommandString, "fan_cal");
+    if(fwd == NULL){
+      term_printf("cal: command line too long\r\n");
+      return pdFALSE;
+    }
+    return sPlcCliFanCalForward(pcWriteBuffer, xWriteBufferLen, fwd);
+  }
+  if((len == 5) && (strncmp(p1, "therm", 5) == 0)){
+    fwd = prvCalFwdRebuild(pcCommandString, "therm_cal");
+    if(fwd == NULL){
+      term_printf("cal: command line too long\r\n");
+      return pdFALSE;
+    }
+    return prvThermCalCommand(pcWriteBuffer, xWriteBufferLen, fwd);
+  }
+  if((len == 3) && (strncmp(p1, "pwr", 3) == 0)){
+    fwd = prvCalFwdRebuild(pcCommandString, "pwr_cal");
+    if(fwd == NULL){
+      term_printf("cal: command line too long\r\n");
+      return pdFALSE;
+    }
+    return prvPwrCalCommand(pcWriteBuffer, xWriteBufferLen, fwd);
+  }
+  if((len == 7) && (strncmp(p1, "factory", 7) == 0)){
+    fwd = prvCalFwdRebuild(pcCommandString, "cal");
+    if(fwd == NULL){
+      term_printf("cal: command line too long\r\n");
+      return pdFALSE;
+    }
+    return prvCalCommand(pcWriteBuffer, xWriteBufferLen, fwd);
+  }
+  // 兼容旧 cal 语义: 首参不是保留子命令时整行直通一键出厂标定
+  return prvCalCommand(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+}
+#else
+static BaseType_t prvCalFamilyCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+  term_printf("cal: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
+  return pdFALSE;
+}
+#endif
+
 // 命令表: 由 CliPortRegisterBoardCommands 统一注册
 static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
@@ -2663,14 +2764,16 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
   },
   {
     "cal",
-    "\r\ncal [CONFIRM | <dac> <sec> CONFIRM | print | clear CONFIRM | abort]:\r\n"
-    " One-key factory calibration: fan sweep (laser OFF) + thermal tune (laser twice),\r\n"
-    " then ONE EPROM write so a power cut cannot leave a half-calibrated unit.\r\n"
-    " Prints the BOARD_CAL_* block: paste it into config/<board>/BoardCalib.h and rebuild\r\n"
-    " to ship firmware whose blank-EPROM default is this calibration.\r\n"
-    " 'cal print' re-prints the block without touching EPROM. 'abort' kills laser at once.\r\n"
-    " Needs the same human CONFIRM and laser safety precheck as 'therm_cal'.\r\n",
-    prvCalCommand,
+    "\r\ncal [fan|therm|pwr|factory] ...:\r\n"
+    " Calibration family (bench only, one human at the machine):\r\n"
+    "  cal fan [run confirm|clear confirm]    FAN0 start duty / RPM sweep -> EPROM dev cfg\r\n"
+    "  cal therm [run|laser|tune|clear|abort] thermal bench calibration (same as therm_cal)\r\n"
+    "  cal pwr [ch|point|guide|show|save|abort|clear]  MANUAL power calibration, LASER ON\r\n"
+    "  cal factory ...  one-key factory calibration: fan sweep (laser OFF) + thermal tune,\r\n"
+    "                  then ONE EPROM write; 'cal print' re-prints BOARD_CAL_* without EPROM,\r\n"
+    "                  'cal abort' kills the laser at once. Same CONFIRM / precheck rules.\r\n"
+    " Old names fan_cal / therm_cal / pwr_cal still work; 'cal <dac> <sec> CONFIRM' = cal factory.\r\n",
+    prvCalFamilyCommand,
     -1
   },
   {
