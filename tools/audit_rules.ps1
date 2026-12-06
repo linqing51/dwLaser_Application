@@ -1,4 +1,4 @@
-# ----------------------------------------------------------------------------
+﻿# ----------------------------------------------------------------------------
 # audit_rules.ps1 - 自编源码规则机检（把 AI_RULES 第 1/2/3/4/5/17 章里可机检的项固化）
 # 用法:
 #   tools\audit_rules.ps1             # 全量机检, 有违规退出码 1
@@ -18,6 +18,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# 版本守卫: 本脚本含中文且按 PowerShell 7 编写; 5.1 对无 BOM 的 UTF-8 会按 GBK 误读而解析失败
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+  Write-Host 'audit_rules: 本脚本需要 PowerShell 7 运行，请改用 pwsh（pwsh tools\audit_rules.ps1）。' -ForegroundColor Yellow
+  Write-Host 'audit_rules: PowerShell 7 or newer is required; run this script with pwsh.'
+  exit 2
+}
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $scanDirs = @(
