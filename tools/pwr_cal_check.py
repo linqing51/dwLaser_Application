@@ -110,6 +110,14 @@ def main():
             bad += 1
         print("  %5.1f W -> %4d (expect %4d) %s" % (p10 / 10.0, got, want, flag))
 
+    # 表末点 = 满码(DAC 100%)对应功率, 必须给满码
+    top = int(Y[N - 1])
+    tcode = to_code(x_of_pchip(float(top)))
+    print("  %5.1f W -> %4d (expect %4d) full-code point %s" %
+          (top / 10.0, tcode, DACMAX, "ok" if tcode == DACMAX else "MISMATCH"))
+    if tcode != DACMAX:
+        bad += 1
+
     assert mono_l and mono_p, "interpolation not monotonic"
     assert maxd <= 16, "lin/pchip differ more than 16 LSB"
     assert bad == 0, "%d firmware calibration points mismatched" % bad

@@ -426,10 +426,11 @@
     - **出厂默认固化**：`cal` 必须打印 `BOARD_CAL_*` 宏块；该宏块由 `tools/bake_cal.ps1` 写入 `config/<板>/BoardCalib.h`，重编后 `sPlcDeviceCfg.c` 在配置区 CRC 失效（空片/`eprom_clear dev_cfg`）时按此播种 `deviceConfig` 并置 `fan0CalMagic`/`thermCalMagic`/`thermPidMagic`。`BoardCalib.h` 未烘焙（`BOARD_CAL_PRESENT=0`）时播种逻辑必须完全不参与编译，其它板型没有该文件也不得编译失败。
     - **优先级**：逐台 EPROM 标定 > `BoardCalib.h` 出厂默认 > `CONFIG_*` 板级预设。`cal clear CONFIRM` 回到板级预设（不是回到出厂默认），量产机上不要随意 clear；要恢复出厂默认用 `eprom_clear dev_cfg` + 重启（会重播种）。
 12. **功率→DAC 反查算法（强制，2026-12-06）**：`fitLaserToCode()` 是治疗链唯一的"目标功率(0.1 W) → DAC 码"入口，反查必须是**标定表内的单调插值**，禁止线性外推与非保形样条。
-   - **表语义**：每通道 20 点，第 k 点对应 DAC 满量程的 `5×(k+1) %`，值是该点实测功率（0.1 W）。表只刻画"给这个码出多少功率"，"功率→码"必须由反查插值得到，不得当正向表直接查。
+   - **表语义**：每通道 20 点，第 k 点对应 DAC 满量程的 `5×(k+1) %` 码（第 20 点 = 100% = 满码），值是该码下实测功率（0.1 W）。表只刻画"给这个码出多少功率"，"功率→码"必须由反查插值得到，不得当正向表直接查。
+   - **不做功率限幅（重要）**：反查只负责"功率→码"的映射，`CONFIG_MAX/MIN_LASER_POWER_CHn` 属上层约束（HMI 设定范围、方案参数校验），**不得**在校正表或反查里夹。映射边界：`power ≤ 0` → 0 码；`power ≥ pCal[19]` → 满码（表外无数据，物理上限）；两者之间按插值。调用方必须自行保证不传超量程值，方案文件加载缺校验属上层缺陷。
    - **插值口径**：PCHIP（单调三次 Hermite）——节点斜率取相邻割线的加权调和平均，端点用三点公式并按 3 倍割线限幅，`0 W..首点` 段退化为线性，插值结果夹在当前段 `[xa, xb]` 内。**禁止常规三次样条**：默认表末段 `16.7→16.9 W` 斜率骤降会让样条过冲、反查不单调（功率回跳）。
    - **表有效性**：首点必须 >0 且 20 点严格递增，否则判 `INVALID`；`caliEna=true` 时直接返回 0 码、**拒绝出光**（未标定不猜码值）。`CONFIG_PWR_CAL_FALLBACK_LINEAR`（默认 0）只能台架临时打开，按 `power/pmax` 线性近似，打开期间不得用于治疗，必须回写记录。
-   - **边界**：`power` 先夹到 `[pmin, pmax]`；`power ≥ pCal[19]` 时 `ratio = 1.0`，不外推；`CONFIG_DAC_MAXBIT_CHn == 0xFFFF`（该板此通道无物理 DAC）一律返回 0，禁止把 65535 当满量程。
+   - **边界**：`power ≥ pCal[19]` 时 `ratio = 1.0`，不外推；`CONFIG_DAC_MAXBIT_CHn == 0xFFFF`（该板此通道无物理 DAC）一律返回 0，禁止把 65535 当满量程。
    - **首段口径**：`pCal[0]` 对应 5% 满量程，首段分母是半格 `0.05`（`PWR_CAL_STEP_X`），不是 0.1；历史上按 0.1 算使小功率段码值翻倍（0.1 W 给 410 而非 205），已登记 DEF-PWR-001，禁止回退。
    - **定标与开销**：全链 `float`（F405 无 double FPU），结果 `+0.5F` 四舍五入后夹到 `[0, dacMax]`；反查在出光热路径被反复调用，**禁止**在其中打印日志。
    - **诊断只读**：`pwr [ch] [power]`（见第 18 章第 10 条）只读 RAM 里的 `deviceConfig.calibrationPwr*`，不读 EPROM、不写 DAC、不要 `CONFIRM`；INVALID 通道反查全 0 是预期行为，不是故障。

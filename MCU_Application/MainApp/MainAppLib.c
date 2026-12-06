@@ -255,7 +255,7 @@ static float prv_pwrCalSlope(const uint16_t *pCal, uint8_t k){
   }
 }
 
-// 目标功率(0.1 W) -> DAC 比例 0..1; 调用前保证 power 落在 [pCal[0], pCal[19])
+// 目标功率(0.1 W) -> DAC 比例 0..1; 调用方保证 0 < power < pCal[19](末点=满码对应功率)
 static float prv_pwrCalRatio(const uint16_t *pCal, float power){
   uint8_t k;
   float y0 = (float)pCal[0];
@@ -326,6 +326,8 @@ uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool ca
     pcfg = &deviceConfig;
   }
   pCal = prv_pwrCalGet(ch, pcfg, &pmin, &pmax, &dacMax);
+  (void)pmin;//量程只供 pwr 诊断显示, 不参与反查/限幅(限幅属上层)
+  (void)pmax;
   if((pCal == NULL) || (dacMax == 0U)){
     return 0U;//非法通道: 不输出, 不拿未初始化量程去驱动激光
   }
@@ -346,19 +348,15 @@ uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool ca
       return 0U;//表未标定/不单调: 拒绝输出(比猜一个码值安全)
 #endif
     }
+    else if((float)power >= (float)pCal[PWR_CAL_POINTS - 1U]){
+      // 表末点 = 该通道满码(DAC 100%)对应的实测功率; 到达或超过它只能给满码(物理上限)
+      ratio = 1.0F;
+    }
     else{
-      if(power > pmax){
-        power = pmax;
-      }
-      if(power < pmin){
-        power = pmin;
-      }
-      if((float)power >= (float)pCal[PWR_CAL_POINTS - 1U]){
-        ratio = 1.0F;//超过标定表顶(pmax 大于实测满功率): 按满量程
-      }
-      else{
-        ratio = prv_pwrCalRatio(pCal, (float)power);
-      }
+      // 这里只做"功率 -> DAC 码"的映射, 不做功率限幅:
+      // 量程上下限(CONFIG_MAX/MIN_LASER_POWER_CHn)属于上层约束(HMI 设定范围、方案参数校验),
+      // 不参与反查。表本身覆盖 0 .. 满码, 中间按 PCHIP 单调插值。
+      ratio = prv_pwrCalRatio(pCal, (float)power);
     }
   }
   else{//校准页"设定电流": 入参 0..100 为百分比, 与功率表无关
@@ -391,7 +389,7 @@ void pwrCalDump(uint8_t ch){//CLI pwr: 标定表 + 代表点反查, 全整数打
   int16_t pmax = 0;
   uint16_t dacMax = 0U;
   const uint16_t *pCal;
-  const int16_t probe[] = {1, 5, 10, 20, 50, 80, 100, 150};
+  const int16_t probe[] = {1, 5, 10, 20, 50, 80, 100, 125, 150, 169};
   uint32_t i;
 
   if(ch > 7U){
@@ -407,6 +405,8 @@ void pwrCalDump(uint8_t ch){//CLI pwr: 标定表 + 代表点反查, 全整数打
          (prv_pwrCalCheck(pCal) != 0U) ? "VALID" : "INVALID (not calibrated / not monotonic)",
          pmin / 10, (pmin < 0) ? ((-pmin) % 10) : (pmin % 10),
          pmax / 10, (pmax < 0) ? ((-pmax) % 10) : (pmax % 10), (unsigned)dacMax);
+  printf("     points 1..20 = DAC 5..100%%, last point = full code %u (0.1W)\r\n",
+         (unsigned)pCal[PWR_CAL_POINTS - 1U]);
   for(i = 0U; i < PWR_CAL_POINTS; i++){
     if((i % 4U) == 0U){
       printf("  %3u%%", (unsigned)(5U * (i + 1U)));
@@ -421,11 +421,11 @@ void pwrCalDump(uint8_t ch){//CLI pwr: 标定表 + 代表点反查, 全整数打
     uint16_t code;
     uint32_t x10;
 
-    if(p > pmax){
-      p = pmax;
+    if(p > (int16_t)pCal[PWR_CAL_POINTS - 1U]){
+      p = (int16_t)pCal[PWR_CAL_POINTS - 1U];//上限按表末点(=满码对应功率), 不是 CONFIG_MAX
     }
-    if(p < pmin){
-      p = pmin;
+    if(p < 0){
+      p = 0;
     }
     code = pwrCalLookup(ch, p);
     x10 = (dacMax == 0U) ? 0U : (((uint32_t)code * 1000U) / (uint32_t)dacMax);
