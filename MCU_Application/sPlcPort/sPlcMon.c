@@ -56,8 +56,28 @@ static int32_t prv_milli(float v){
   return (int32_t)(v * 1000.0f);
 }
 
+// 任务表按 TCB 地址排序: uxTaskGetSystemState 返回的是就绪链顺序, 任务阻塞后被唤醒
+// 会挂到链尾, 于是 mon 的行会自己上下移动。TCB 地址在任务创建后不变(heap_4 单调分配),
+// 用它做键即可得到每帧一致的固定顺序; 同名条目的 #n 后缀也随之稳定。
+static void prv_sortTasksByHandle(uint8_t n){
+  uint8_t i, j;
+  TaskStatus_t tmp;
+
+  for(i = 1U; i < n; i ++){
+    tmp = s_monTaskStatus[i];
+    j = i;
+    while((j > 0U) &&
+          ((uintptr_t)s_monTaskStatus[j - 1U].xHandle > (uintptr_t)tmp.xHandle)){
+      s_monTaskStatus[j] = s_monTaskStatus[j - 1U];
+      j --;
+    }
+    s_monTaskStatus[j] = tmp;
+  }
+}
+
 static void prv_sampleTasks(void){
   s_monTaskCount = (uint8_t)uxTaskGetSystemState(s_monTaskStatus, MON_SAMPLE_TASKS, &s_monTotalRunTime);
+  prv_sortTasksByHandle(s_monTaskCount);
 }
 
 // ---- 任务名去歧义(DEF-PID-005) ---------------------------------------------
