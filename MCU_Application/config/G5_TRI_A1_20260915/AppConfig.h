@@ -369,6 +369,15 @@ extern "C" {
 // cal: 一键出厂标定(风扇扫描 + 热管理/PID 整定)的默认开光参数; 命令行可覆盖, 硬上限不变
 #define CONFIG_CAL_DEFAULT_DAC CONFIG_THERM_CAL_LASER_DAC_MAX //默认开光码(1..上限)
 #define CONFIG_CAL_DEFAULT_SEC 110  //默认扫描窗口(s), 40..CONFIG_THERM_CAL_LASER_MAX_SEC
+// pwr_cal: 向导式人工功率标定(台架, 必须有人守在机旁). 与 therm_cal 的区别是它要走到满码,
+// 因此 DAC 上限独立成组; 每点出光 = 稳定 HOLD_MS + 输入窗口 WIN_MS, 到点必关, 全程 250ms 复查不变。
+#define CONFIG_PWR_CAL_DAC_MAX 4095  //满码上限(12bit DAC); 不得用 CONFIG_DAC_MAXBIT_CHn=0xFFFF 的通道
+#define CONFIG_PWR_CAL_HOLD_MS  2000 //每点开光后等待出光/功率计稳定(ms)
+#define CONFIG_PWR_CAL_WIN_MS   20000//每点等待操作者输入实测功率的最长时间(ms), 超时自动关光作废
+#define CONFIG_PWR_CAL_RETRY    3    //单点非法输入允许重新出光重测的次数
+#define CONFIG_PWR_CAL_PMIN_10  1    //实测功率下限(0.1W), 首点必须 >0 才能通过表有效性
+#define CONFIG_PWR_CAL_PMAX_10  3000 //实测功率上限(0.1W)=300.0W, 只作输入防呆, 不作功率限幅
+#define CONFIG_PWR_CAL_FAN_DUTY 100  //标定期风扇占空比(%), 取满速优先保散热
 // ***************************************************************************
 //独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
 //是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值(0=默认不启动)

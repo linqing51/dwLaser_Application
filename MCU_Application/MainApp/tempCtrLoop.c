@@ -78,9 +78,55 @@ static float32_t s_thermDiodeFilt = 0.0f;//管芯温度滤波(℃)
 static uint8_t  s_thermFiltInit = 0U;
 static uint32_t s_thermTrimTick = 0U;
 static uint8_t  s_thermCalBusy = 0U;//1=therm_cal 独占 FAN0
-static uint8_t  s_thermLaserOn = 0U;//1=台架出光中(只允许 therm_cal 置位)
+static uint8_t  s_thermLaserOn = 0U;//1=台架出光中(只允许 therm_cal / pwr_cal 置位)
 static uint32_t s_thermLaserDeadline = 0U;
 static uint16_t s_thermLaserDac = 0U;
+static uint8_t  s_thermLaserCh = 0U;//本次台架出光的通道(0/1), 关光时按记录清对应 DAC
+
+// 台架出光唯一实现: 调用者只能经 laserThermalLaserOn / laserBenchLaserOn 进入,
+// 两者共用同一个出光状态、同一套 250ms 独立复查与关断路径, 差别只在 DAC 上限的用途。
+// 返回 0=成功 1=已在出光 2=时长非法 3=参数/DAC 非法 4=治疗出光在跑 5=故障或联锁
+static uint8_t prvBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax, uint32_t holdMs){
+  if(s_thermLaserOn != 0U){
+    return 1U;//已在出光
+  }
+  if((holdMs == 0U) || (holdMs > ((uint32_t)CONFIG_THERM_CAL_LASER_MAX_SEC * 1000U))){
+    return 2U;//时长非法/超硬上限
+  }
+  if((lasCh > 1U) || (dacMax == 0U) || (dacMax > (uint16_t)CONFIG_PWR_CAL_DAC_MAX)){
+    return 3U;//通道或上限本身非法
+  }
+  if(dacCode > dacMax){
+    return 3U;//电流设定超本次用途的上限
+  }
+  if(sPlcLaserIsEmitting() != 0U){
+    return 4U;//治疗出光流程在跑, 禁止台架叠加
+  }
+  if(LD(R_TEMP_FAULT) || LD(R_INTERLOCK)){
+    return 5U;//温度故障/安全联锁已断
+  }
+  if(NVRAM0[EM_LASER_A_DIODE_TEMP] >=
+     (int16_t)(CONFIG_LASER_A_DIODE_TEMP_HIGH - CONFIG_THERM_LASER_SAFE_MARGIN_K10)){
+    return 5U;//管芯已接近高温极限
+  }
+  if(lasCh == 0U){
+    NVRAM0[SPREG_DAC_0] = (int16_t)(dacCode & 0x0FFFU);
+    UPDAC0();
+    SET_LASER_CH0_ON;
+  }
+  else{
+    NVRAM0[SPREG_DAC_1] = (int16_t)(dacCode & 0x0FFFU);
+    UPDAC1();
+    SET_LASER_CH1_ON;
+  }
+  s_thermLaserDac = (uint16_t)(dacCode & 0x0FFFU);
+  s_thermLaserCh = lasCh;
+  s_thermLaserDeadline = HAL_GetTick() + holdMs;
+  s_thermLaserOn = 1U;
+  printf("%s,%d,%s:bench laser ON ch=%u dac=%u hold=%lu ms\n", __FILE__, __LINE__, __func__,
+         (unsigned)s_thermLaserCh, (unsigned)s_thermLaserDac, (unsigned long)holdMs);
+  return 0U;
+}
 
 static uint16_t prvThermCurveDuty(float32_t hs){//散热器曲线前馈(与 FanController 同一张 fan_curve_0)
   uint16_t i;
@@ -146,34 +192,17 @@ void laserThermalInit(void){
 }
 
 uint8_t laserThermalLaserOn(uint16_t dacCode, uint32_t holdMs){
-  if(s_thermLaserOn != 0U){
-    return 1U;//已在出光
-  }
-  if((holdMs == 0U) || (holdMs > ((uint32_t)CONFIG_THERM_CAL_LASER_MAX_SEC * 1000U))){
-    return 2U;//时长非法/超硬上限
-  }
-  if(dacCode > (uint16_t)CONFIG_THERM_CAL_LASER_DAC_MAX){
-    return 3U;//电流设定超硬上限
-  }
-  if(sPlcLaserIsEmitting() != 0U){
-    return 4U;//治疗出光流程在跑, 禁止台架叠加
-  }
-  if(LD(R_TEMP_FAULT) || LD(R_INTERLOCK)){
-    return 5U;//温度故障/安全联锁已断
-  }
-  if(NVRAM0[EM_LASER_A_DIODE_TEMP] >=
-     (int16_t)(CONFIG_LASER_A_DIODE_TEMP_HIGH - CONFIG_THERM_LASER_SAFE_MARGIN_K10)){
-    return 5U;//管芯已接近高温极限
-  }
-  NVRAM0[SPREG_DAC_0] = (int16_t)(dacCode & 0x0FFFU);
-  UPDAC0();
-  SET_LASER_CH0_ON;
-  s_thermLaserDac = (uint16_t)(dacCode & 0x0FFFU);
-  s_thermLaserDeadline = HAL_GetTick() + holdMs;
-  s_thermLaserOn = 1U;
-  printf("%s,%d,%s:therm cal laser ON dac=%u hold=%lu ms\n", __FILE__, __LINE__, __func__,
-         (unsigned)s_thermLaserDac, (unsigned long)holdMs);
-  return 0U;
+  return prvBenchLaserOn(0U, dacCode, (uint16_t)CONFIG_THERM_CAL_LASER_DAC_MAX, holdMs);
+}
+
+// 功率标定(pwr_cal)专用: 与 therm_cal 共用同一个出光状态与 250ms 独立复查,
+// 唯一差别是 DAC 上限按用途传入(功率标定要走到满码), 且允许 CH0/CH1。
+uint8_t laserBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax, uint32_t holdMs){
+  return prvBenchLaserOn(lasCh, dacCode, dacMax, holdMs);
+}
+
+uint8_t laserBenchLaserCh(void){
+  return s_thermLaserCh;
 }
 
 void laserThermalLaserOff(void){
@@ -183,9 +212,12 @@ void laserThermalLaserOff(void){
   SET_LASER_CH1_OFF;
   NVRAM0[SPREG_DAC_0] = 0;
   UPDAC0();
+  NVRAM0[SPREG_DAC_1] = 0;
+  UPDAC1();
   s_thermLaserOn = 0U;
   s_thermLaserDeadline = 0U;
   s_thermLaserDac = 0U;
+  s_thermLaserCh = 0U;
   if(wasOn != 0U){
     printf("%s,%d,%s:therm cal laser OFF\n", __FILE__, __LINE__, __func__);
   }

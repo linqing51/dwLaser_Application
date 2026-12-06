@@ -67,6 +67,8 @@ extern uint16_t laserThermalMinDuty(void);//当前最低噪音占空比(%): EPRO
 // 台架出光控制(只允许 therm_cal 命令调用, 固件任何自动流程都不得调用):
 // 返回 0=已开光, 1=已在出光, 2=时长非法, 3=DAC 超上限, 4=治疗流程正在出光, 5=故障/联锁
 extern uint8_t laserThermalLaserOn(uint16_t dacCode, uint32_t holdMs);
+extern uint8_t laserBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax, uint32_t holdMs);//pwr_cal 专用
+extern uint8_t laserBenchLaserCh(void);//本次台架出光的通道(0/1)
 extern void laserThermalLaserOff(void);
 extern uint8_t laserThermalLaserIsOn(void);
 extern uint32_t laserThermalLaserRemainMs(void);

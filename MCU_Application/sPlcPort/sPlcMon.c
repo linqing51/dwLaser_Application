@@ -1870,6 +1870,627 @@ static BaseType_t prvPwrCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 
+// ----------------------------------------------------------------------------
+// pwr_cal: 向导式人工功率标定(台架专用, 必须有人守在机旁)
+//   校正表语义 = "DAC 码 -> 实测功率": 第 k 点固定取 5(k+1)% 满码, 值是该码下人工量到的
+//   功率(0.1 W)。本命令只负责把 20 个固定码的实测值录进来并落盘; 功率限幅属上层
+//   (HMI 设定范围 / 方案加载), 本命令与反查都不夹限幅(见 AI_RULES 第 24 章第 12 条)。
+//   防呆: 逐点出光 -> 人填实测值 -> 先关光再校验 -> 必须严格递增 -> 20 点齐全才允许落盘;
+//         落盘只走 'save CONFIRM', 中途 Ctrl-C/X/Z 立即关光并丢弃本次暂存(不碰 deviceConfig)。
+// ----------------------------------------------------------------------------
+#if CONFIG_THERM_CTL_ENABLE
+
+#define PWR_CAL_POINTS 20U
+#define PWR_CAL_PCT_STEP 5U
+
+static uint8_t  s_pwrCalCh = 0U;                     //当前测的通道(0/1)
+static uint16_t s_pwrCalStage[PWR_CAL_POINTS];       //本次实测暂存(0.1 W), 不碰 EPROM
+static uint8_t  s_pwrCalDone = 0U;                   //已按顺序测完的点数
+static uint8_t  s_pwrCalAct = 0U;                    //1=有未落盘数据
+
+// 该通道是否有物理 DAC(0xFFFF 表示无)
+static uint8_t prvPwrCalChOk(uint8_t ch){
+  if(ch == 0U){
+    return (uint8_t)((CONFIG_DAC_MAXBIT_CH0 == 0xFFFF) ? 0U : 1U);
+  }
+  if(ch == 1U){
+    return (uint8_t)((CONFIG_DAC_MAXBIT_CH1 == 0xFFFF) ? 0U : 1U);
+  }
+  return 0U;
+}
+
+// 落盘目标表指针(只 ch0/ch1)
+static uint16_t *prvPwrCalTab(uint8_t ch){
+  if(ch == 1U){
+    return deviceConfig.calibrationPwr1;
+  }
+  return deviceConfig.calibrationPwr0;
+}
+
+// 第 idx(0 起) 点的固定码: 与 HMI 校准页同一口径(满码 5%..100%, +0.5 四舍五入),
+// 保证"手测基准码"与"厂商标定页给码"逐点一致, 两套表不会差 1 LSB。
+static uint16_t prvPwrCalCode(uint8_t idx){
+  float ratio = (float)(idx + 1U) / (float)PWR_CAL_POINTS;
+
+  return (uint16_t)((float)CONFIG_PWR_CAL_DAC_MAX * ratio + 0.5F);
+}
+
+static void prvPwrCalDiscard(void){
+  uint8_t i;
+
+  for(i = 0U; i < PWR_CAL_POINTS; i++){
+    s_pwrCalStage[i] = 0U;
+  }
+  s_pwrCalDone = 0U;
+  s_pwrCalAct = 0U;
+}
+
+static void prvPwrCalBar(uint8_t done){
+  char bar[PWR_CAL_POINTS + 1U];
+  uint8_t i;
+
+  for(i = 0U; i < PWR_CAL_POINTS; i++){
+    bar[i] = (i < done) ? '#' : '-';
+  }
+  bar[PWR_CAL_POINTS] = '\0';
+  term_printf("[%s] %u/%u\r\n", bar, (unsigned)done, (unsigned)PWR_CAL_POINTS);
+}
+
+// 空行=放弃; 只接受"最多 4 位整数 + 可选 1 位小数"(0.1 W 分辨率), 其余一律拒绝
+static uint8_t prvPwrCalParse(const char *s, uint16_t *p10){
+  uint32_t ip = 0U;
+  uint32_t fp = 0U;
+  uint8_t digits = 0U;
+  uint8_t frac = 0U;
+  uint8_t dot = 0U;
+
+  if(s[0] == '\0'){
+    return 0U;
+  }
+  while(*s != '\0'){
+    if(*s == '.'){
+      if(dot != 0U){
+        return 0U;
+      }
+      dot = 1U;
+    }
+    else if((*s >= '0') && (*s <= '9')){
+      if(dot == 0U){
+        if(digits >= 4U){
+          return 0U;
+        }
+        ip = ip * 10U + (uint32_t)(*s - '0');
+        digits++;
+      }
+      else{
+        if(frac >= 1U){
+          return 0U;
+        }
+        fp = (uint32_t)(*s - '0');
+        frac++;
+      }
+    }
+    else{
+      return 0U;
+    }
+    s++;
+  }
+  if(digits == 0U){
+    return 0U;
+  }
+  *p10 = (uint16_t)(ip * 10U + fp);
+  return 1U;
+}
+
+// 稳定期/输入期的共用轮询: 0=继续 1=操作者中断 2=固件已关光(故障/超时/管芯过温)
+static uint8_t prvPwrCalPoll(void){
+  int key;
+
+  while((key = CliKeyPoll()) >= 0){
+    if((key == 0x03) || (key == 0x18) || (key == 0x1A)){
+      return 1U;
+    }
+  }
+  if(laserThermalLaserIsOn() == 0U){
+    return 2U;
+  }
+  return 0U;
+}
+
+// 出光窗口内读实测功率: 1=有效值 0=空行/超时/中断 2=格式非法(可重填)
+static uint8_t prvPwrCalReadPower(uint16_t *p10){
+  char buf[8];
+  uint8_t n = 0U;
+  uint32_t waited = 0U;
+  int key;
+  uint8_t r;
+
+  term_color_set(TERM_COLOR_YELLOW);
+  term_printf("power W> ");
+  term_reset();
+  while(waited < (uint32_t)CONFIG_PWR_CAL_WIN_MS){
+    key = CliKeyPoll();
+    if(key < 0){
+      vTaskDelay(pdMS_TO_TICKS(50));
+      waited += 50U;
+      r = prvPwrCalPoll();
+      if(r != 0U){
+        term_printf("\r\npwr_cal: %s, point void\r\n",
+                    (r == 1U) ? "aborted by key" : "laser already off");
+        return 0U;
+      }
+      if(waited == ((uint32_t)CONFIG_PWR_CAL_WIN_MS - 5000U)){
+        term_printf("\r\npwr_cal: input window 5 s left\r\n");
+      }
+      continue;
+    }
+    if((key == 0x03) || (key == 0x18) || (key == 0x1A)){
+      term_printf("\r\n");
+      return 0U;
+    }
+    if((key == '\r') || (key == '\n')){
+      buf[n] = '\0';
+      if(n == 0U){
+        term_printf("\r\n");
+        return 0U;
+      }
+      if(prvPwrCalParse(buf, p10) == 0U){
+        term_printf("\r\npwr_cal: rejected '%s' (digits + max 1 decimal, e.g. 1.6)\r\n", buf);
+        return 2U;
+      }
+      term_printf("\r\n");
+      return 1U;
+    }
+    if((key == 0x08) || (key == 0x7F)){
+      if(n > 0U){
+        n--;
+        term_printf("\b \b");
+      }
+      continue;
+    }
+    if(((key >= '0') && (key <= '9')) || (key == '.')){
+      if(n < (uint8_t)(sizeof(buf) - 1U)){
+        buf[n] = (char)key;
+        n++;
+        term_putc((char)key);
+      }
+      continue;
+    }
+  }
+  term_printf("\r\n");
+  return 0U;
+}
+
+static void prvPwrCalOnRefused(uint8_t rc){
+  term_printf("pwr_cal: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=fault)\r\n",
+              (unsigned)rc);
+}
+
+// 单点: 出光 -> 稳定 -> 读功率 -> 先关光再校验 -> 记入暂存。返回 1=本点完成
+static uint8_t prvPwrCalPoint(uint8_t idx){
+  uint16_t code;
+  uint16_t p10 = 0U;
+  uint16_t prev = 0U;
+  uint8_t rc;
+  uint8_t tries;
+  uint8_t r;
+  uint8_t got = 0U;
+  uint32_t held = 0U;
+  char cur[16];
+  char bf[16];
+
+  code = prvPwrCalCode(idx);
+  if(prvThermCalPrecheck() == 0U){
+    return 0U;
+  }
+
+  for(tries = 0U; tries < (uint8_t)CONFIG_PWR_CAL_RETRY; tries++){
+    laserThermalCalSetBusy(1U);
+    laserThermalCalSetDuty((uint16_t)CONFIG_PWR_CAL_FAN_DUTY);
+    rc = laserBenchLaserOn(s_pwrCalCh, code, (uint16_t)CONFIG_PWR_CAL_DAC_MAX,
+                           (uint32_t)CONFIG_PWR_CAL_HOLD_MS);
+    if(rc != 0U){
+      prvPwrCalOnRefused(rc);
+      laserThermalCalSetBusy(0U);
+      laserThermalCalSetDuty(laserThermalMinDuty());
+      return 0U;
+    }
+
+    term_printf("\r\n");
+    prvPwrCalBar(idx);
+    term_color_set(TERM_COLOR_GREEN);
+    term_printf("pwr_cal");
+    term_reset();
+    term_printf(": point %u/%u  CH%u  ", (unsigned)(idx + 1U), (unsigned)PWR_CAL_POINTS,
+                (unsigned)s_pwrCalCh);
+    term_color_set(TERM_COLOR_YELLOW);
+    term_printf("%u%%  code %u", (unsigned)((idx + 1U) * PWR_CAL_PCT_STEP), (unsigned)code);
+    term_reset();
+    term_printf("  laser ON, settle %u ms\r\n", (unsigned)CONFIG_PWR_CAL_HOLD_MS);
+
+    held = 0U;
+    while(held < (uint32_t)CONFIG_PWR_CAL_HOLD_MS){
+      vTaskDelay(pdMS_TO_TICKS(100));
+      held += 100U;
+      r = prvPwrCalPoll();
+      if(r != 0U){
+        laserThermalLaserOff();
+        laserThermalCalSetBusy(0U);
+        laserThermalCalSetDuty(laserThermalMinDuty());
+        term_printf("pwr_cal: %s, laser off, point %u void\r\n",
+                    (r == 1U) ? "aborted by key" : "laser auto-off", (unsigned)(idx + 1U));
+        return 0U;
+      }
+    }
+
+    r = prvPwrCalReadPower(&p10);
+    laserThermalLaserOff();
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(laserThermalMinDuty());
+    if(r == 1U){
+      got = 1U;
+      break;
+    }
+    if(r == 0U){
+      term_printf("pwr_cal: point %u void, laser off, nothing recorded\r\n", (unsigned)(idx + 1U));
+      return 0U;
+    }
+    term_printf("pwr_cal: retry point %u (laser on again)\r\n", (unsigned)(idx + 1U));
+  }
+  if(got == 0U){
+    term_printf("pwr_cal: point %u failed %u times, giving up\r\n",
+                (unsigned)(idx + 1U), (unsigned)CONFIG_PWR_CAL_RETRY);
+    return 0U;
+  }
+
+  // 关光后再校验: 范围 -> 严格递增(表的有效性判据从这里就立住)
+  if((p10 < (uint16_t)CONFIG_PWR_CAL_PMIN_10) || (p10 > (uint16_t)CONFIG_PWR_CAL_PMAX_10)){
+    term_printf("pwr_cal: power %u.%u W out of %u.%u..%u.%u W, point %u not recorded\r\n",
+                (unsigned)(p10 / 10U), (unsigned)(p10 % 10U),
+                (unsigned)(CONFIG_PWR_CAL_PMIN_10 / 10), (unsigned)(CONFIG_PWR_CAL_PMIN_10 % 10),
+                (unsigned)(CONFIG_PWR_CAL_PMAX_10 / 10), (unsigned)(CONFIG_PWR_CAL_PMAX_10 % 10),
+                (unsigned)(idx + 1U));
+    return 0U;
+  }
+  if(idx > 0U){
+    prev = s_pwrCalStage[idx - 1U];
+    if(p10 <= prev){
+      prv_fmtTenths((int16_t)prev, bf, sizeof(bf));
+      prv_fmtTenths((int16_t)p10, cur, sizeof(cur));
+      term_printf("pwr_cal: %s W at point %u must be > point %u (%s W), not recorded\r\n",
+                  cur, (unsigned)(idx + 1U), (unsigned)idx, bf);
+      return 0U;
+    }
+  }
+  s_pwrCalStage[idx] = p10;
+  s_pwrCalDone = (uint8_t)(idx + 1U);
+  s_pwrCalAct = 1U;
+
+  prv_fmtTenths((int16_t)p10, cur, sizeof(cur));
+  term_printf("pwr_cal: point %u/%u code %u -> ", (unsigned)(idx + 1U),
+              (unsigned)PWR_CAL_POINTS, (unsigned)code);
+  term_color_set(TERM_COLOR_GREEN);
+  term_printf("%s W", cur);
+  term_reset();
+  term_printf(" recorded (laser off, RAM only)\r\n");
+  if((idx + 1U) < PWR_CAL_POINTS){
+    term_printf("pwr_cal: next %u%% code %u : 'pwr_cal point %u CONFIRM' or 'pwr_cal guide CONFIRM'\r\n",
+                (unsigned)((idx + 2U) * PWR_CAL_PCT_STEP), (unsigned)prvPwrCalCode((uint8_t)(idx + 1U)),
+                (unsigned)(idx + 2U));
+  }
+  else{
+    term_printf("pwr_cal: all 20 points staged, 'pwr_cal save CONFIRM' writes EPROM\r\n");
+  }
+  return 1U;
+}
+
+// 0=通过 1=点数不全 2=首点<=0 3=非严格递增; badIdx 为 1 起点的违规点号
+static uint8_t prvPwrCalValidate(uint8_t *badIdx){
+  uint8_t i;
+
+  if(s_pwrCalDone < PWR_CAL_POINTS){
+    *badIdx = (uint8_t)(s_pwrCalDone + 1U);
+    return 1U;
+  }
+  if(s_pwrCalStage[0] == 0U){
+    *badIdx = 1U;
+    return 2U;
+  }
+  for(i = 1U; i < PWR_CAL_POINTS; i++){
+    if(s_pwrCalStage[i] <= s_pwrCalStage[i - 1U]){
+      *badIdx = (uint8_t)(i + 1U);
+      return 3U;
+    }
+  }
+  return 0U;
+}
+
+static void prvPwrCalShow(void){
+  uint8_t i;
+  uint16_t *tab;
+  char st[16];
+  char cv[16];
+  char dl[16];
+
+  tab = prvPwrCalTab(s_pwrCalCh);
+  term_printf("pwr_cal: CH%u staged %u/%u (code step %u%% of %u)\r\n",
+              (unsigned)s_pwrCalCh, (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS,
+              (unsigned)PWR_CAL_PCT_STEP, (unsigned)CONFIG_PWR_CAL_DAC_MAX);
+  term_printf(" #  pct  code  staged  current  delta\r\n");
+  for(i = 0U; i < PWR_CAL_POINTS; i++){
+    if(i < s_pwrCalDone){
+      prv_fmtTenths((int16_t)s_pwrCalStage[i], st, sizeof(st));
+    }
+    else{
+      strcpy(st, "---");
+    }
+    prv_fmtTenths((int16_t)tab[i], cv, sizeof(cv));
+    if((i < s_pwrCalDone) && (s_pwrCalStage[i] != tab[i])){
+      int32_t d = (int32_t)s_pwrCalStage[i] - (int32_t)tab[i];
+      if(d >= 0){
+        strcpy(dl, "+");
+        prv_fmtTenths((int16_t)d, dl + 1, sizeof(dl) - 1U);
+      }
+      else{
+        prv_fmtTenths((int16_t)d, dl, sizeof(dl));
+      }
+    }
+    else{
+      strcpy(dl, "0");
+    }
+    term_printf(" %2u  %3u%%  %4u  %6s  %6s  %6s\r\n", (unsigned)(i + 1U),
+                (unsigned)((i + 1U) * PWR_CAL_PCT_STEP), (unsigned)prvPwrCalCode(i),
+                st, cv, dl);
+  }
+  if(s_pwrCalAct != 0U){
+    uint8_t bad = 0U;
+    uint8_t v = prvPwrCalValidate(&bad);
+    if(v == 0U){
+      term_color_set(TERM_COLOR_GREEN);
+      term_printf("pwr_cal: table check OK (20 points, first > 0, strictly increasing)\r\n");
+      term_reset();
+    }
+    else{
+      term_color_set(TERM_COLOR_RED);
+      if(v == 1U){
+        term_printf("pwr_cal: incomplete, point %u and later not measured\r\n", (unsigned)bad);
+      }
+      else if(v == 2U){
+        term_printf("pwr_cal: point 1 is 0, table invalid\r\n");
+      }
+      else{
+        term_printf("pwr_cal: point %u not greater than point %u, table invalid\r\n",
+                    (unsigned)bad, (unsigned)(bad - 1U));
+      }
+      term_reset();
+    }
+  }
+  else{
+    term_printf("pwr_cal: no staged data (start with 'guide CONFIRM' or 'point 1 CONFIRM')\r\n");
+  }
+}
+
+static void prvPwrCalHelp(void){
+  term_color_set(TERM_COLOR_GREEN);
+  term_printf("pwr_cal");
+  term_reset();
+  term_printf(": guided manual power calibration (bench only, human at the machine)\r\n");
+  term_printf("  Table meaning: point k = measured power at the fixed code 5(k+1)%% of full scale.\r\n");
+  term_printf("  This records what you measure; power limits stay in the upper layer.\r\n");
+  term_printf("  ");
+  term_color_set(TERM_COLOR_YELLOW);
+  term_printf("pwr_cal ch <0|1>");
+  term_reset();
+  term_printf("      select channel (clears staging)\r\n");
+  term_printf("  ");
+  term_color_set(TERM_COLOR_YELLOW);
+  term_printf("pwr_cal point <1..20> CONFIRM");
+  term_reset();
+  term_printf("  measure one point\r\n");
+  term_printf("  ");
+  term_color_set(TERM_COLOR_YELLOW);
+  term_printf("pwr_cal guide CONFIRM");
+  term_reset();
+  term_printf("       measure all remaining points one by one\r\n");
+  term_printf("  ");
+  term_color_set(TERM_COLOR_YELLOW);
+  term_printf("pwr_cal show");
+  term_reset();
+  term_printf("             staged vs current table + validity check\r\n");
+  term_printf("  ");
+  term_color_set(TERM_COLOR_YELLOW);
+  term_printf("pwr_cal save CONFIRM");
+  term_reset();
+  term_printf("      write to EPROM (needs 20 points, strictly increasing)\r\n");
+  term_printf("  ");
+  term_color_set(TERM_COLOR_YELLOW);
+  term_printf("pwr_cal abort / clear");
+  term_reset();
+  term_printf("     laser off + drop staging (EPROM untouched)\r\n");
+  term_printf("  Per point: laser ON at the fixed code, settle %u ms, then type measured W\r\n",
+              (unsigned)CONFIG_PWR_CAL_HOLD_MS);
+  term_printf("  within %u s (Enter = void this point, Ctrl-C/X/Z = abort). Laser is always\r\n",
+              (unsigned)(CONFIG_PWR_CAL_WIN_MS / 1000U));
+  term_printf("  switched off before the value is checked. dac <= %u, %u retries per point.\r\n",
+              (unsigned)CONFIG_PWR_CAL_DAC_MAX, (unsigned)CONFIG_PWR_CAL_RETRY);
+  if(s_pwrCalAct != 0U){
+    term_printf("pwr_cal: staging in progress: CH%u %u/%u points, not saved yet\r\n",
+                (unsigned)s_pwrCalCh, (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS);
+  }
+}
+
+static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                   const char *pcCommandString){
+  const char *p1;
+  const char *p2;
+  const char *p3;
+  BaseType_t len = 0;
+  long v;
+  uint8_t i;
+  uint8_t bad = 0U;
+  uint8_t val;
+  uint16_t *tab;
+
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+
+  p1 = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if((p1 == NULL) || (len == 0)){
+    prvPwrCalHelp();
+    return pdFALSE;
+  }
+
+  if((len == 2) && (strncmp(p1, "ch", 2) == 0)){
+    p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    if((p2 == NULL) || (len == 0)){
+      term_printf("pwr_cal ch <0|1>\r\n");
+      return pdFALSE;
+    }
+    v = strtol(p2, NULL, 10);
+    if((v < 0L) || (v > 1L) || (prvPwrCalChOk((uint8_t)v) == 0U)){
+      term_printf("pwr_cal: ch must be 0 or 1 and have a real DAC\r\n");
+      return pdFALSE;
+    }
+    if((uint8_t)v != s_pwrCalCh){
+      prvPwrCalDiscard();
+      s_pwrCalCh = (uint8_t)v;
+    }
+    term_printf("pwr_cal: CH%ld selected, staging cleared, table now %s\r\n", v,
+                (pwrCalTableValid((uint8_t)v) != 0U) ? "VALID" : "INVALID");
+    return pdFALSE;
+  }
+
+  if((len == 4) && (strncmp(p1, "show", 4) == 0)){
+    prvPwrCalShow();
+    return pdFALSE;
+  }
+  if((len == 5) && (strncmp(p1, "clear", 5) == 0)){
+    prvPwrCalDiscard();
+    term_printf("pwr_cal: staging cleared, EPROM unchanged\r\n");
+    return pdFALSE;
+  }
+  if((len == 5) && (strncmp(p1, "abort", 5) == 0)){
+    laserThermalLaserOff();
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(laserThermalMinDuty());
+    prvPwrCalDiscard();
+    CliAbortClear();
+    term_printf("pwr_cal: aborted, laser off, staging dropped, EPROM unchanged\r\n");
+    return pdFALSE;
+  }
+
+  if((len == 4) && (strncmp(p1, "save", 4) == 0)){
+    p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    if((p2 == NULL) || (len != 7) || (strncmp(p2, "CONFIRM", 7) != 0)){
+      term_printf("pwr_cal save CONFIRM\r\n");
+      return pdFALSE;
+    }
+    val = prvPwrCalValidate(&bad);
+    if(val != 0U){
+      if(val == 1U){
+        term_printf("pwr_cal: refused, only %u/%u points staged (point %u missing)\r\n",
+                    (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS, (unsigned)bad);
+      }
+      else if(val == 2U){
+        term_printf("pwr_cal: refused, point 1 is 0 (table would be INVALID)\r\n");
+      }
+      else{
+        term_printf("pwr_cal: refused, point %u <= point %u (must be strictly increasing)\r\n",
+                    (unsigned)bad, (unsigned)(bad - 1U));
+      }
+      return pdFALSE;
+    }
+    if(treatmentHmiDebugWriteBlock() != 0U){
+      term_printf("pwr_cal: refused, HMI busy (treatment/verify/USB)\r\n");
+      return pdFALSE;
+    }
+    tab = prvPwrCalTab(s_pwrCalCh);
+    for(i = 0U; i < PWR_CAL_POINTS; i++){
+      tab[i] = s_pwrCalStage[i];
+    }
+    saveDeviceConfig();
+    term_color_set(TERM_COLOR_GREEN);
+    term_printf("pwr_cal: saved CH%u to EPROM, table %s\r\n", (unsigned)s_pwrCalCh,
+                (pwrCalTableValid(s_pwrCalCh) != 0U) ? "VALID" : "INVALID");
+    term_reset();
+    prvPwrCalDiscard();
+    pwrCalDump(s_pwrCalCh);
+    return pdFALSE;
+  }
+
+  if((len == 5) && (strncmp(p1, "guide", 5) == 0)){
+    p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    if((p2 == NULL) || (len != 7) || (strncmp(p2, "CONFIRM", 7) != 0)){
+      term_printf("pwr_cal guide CONFIRM\r\n");
+      return pdFALSE;
+    }
+    if(prvPwrCalChOk(s_pwrCalCh) == 0U){
+      term_printf("pwr_cal: CH%u has no DAC\r\n", (unsigned)s_pwrCalCh);
+      return pdFALSE;
+    }
+    if(s_pwrCalDone >= PWR_CAL_POINTS){
+      term_printf("pwr_cal: all points already staged, use 'pwr_cal save CONFIRM' or 'clear'\r\n");
+      return pdFALSE;
+    }
+    term_color_set(TERM_COLOR_GREEN);
+    term_printf("pwr_cal: guide CH%u from point %u/%u", (unsigned)s_pwrCalCh,
+                (unsigned)(s_pwrCalDone + 1U), (unsigned)PWR_CAL_POINTS);
+    term_reset();
+    term_printf(", keep hands clear, Ctrl-C aborts\r\n");
+    for(i = s_pwrCalDone; i < PWR_CAL_POINTS; i++){
+      if(prvPwrCalPoint(i) == 0U){
+        break;
+      }
+    }
+    CliAbortClear();
+    term_printf("\r\n");
+    prvPwrCalShow();
+    if(s_pwrCalDone >= PWR_CAL_POINTS){
+      term_printf("pwr_cal: guide done, 'pwr_cal save CONFIRM' to write EPROM\r\n");
+    }
+    return pdFALSE;
+  }
+
+  if((len == 5) && (strncmp(p1, "point", 5) == 0)){
+    p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+    p3 = FreeRTOS_CLIGetParameter(pcCommandString, 3, &len);
+    if((p2 == NULL) || (p3 == NULL) || (len != 7) || (strncmp(p3, "CONFIRM", 7) != 0)){
+      term_printf("pwr_cal point <1..%u> CONFIRM\r\n", (unsigned)PWR_CAL_POINTS);
+      return pdFALSE;
+    }
+    v = strtol(p2, NULL, 10);
+    if((v < 1L) || (v > (long)PWR_CAL_POINTS)){
+      term_printf("pwr_cal: point 1..%u\r\n", (unsigned)PWR_CAL_POINTS);
+      return pdFALSE;
+    }
+    // 只允许"下一点"或"重测最后一点", 防止跳点把表打乱
+    if((v != (long)(s_pwrCalDone + 1U)) && (v != (long)s_pwrCalDone) &&
+       !((v == 1L) && (s_pwrCalDone == 0U))){
+      term_printf("pwr_cal: point %ld not allowed now (staged %u), use 'guide' or 'clear'\r\n",
+                  v, (unsigned)s_pwrCalDone);
+      return pdFALSE;
+    }
+    (void)prvPwrCalPoint((uint8_t)(v - 1L));
+    CliAbortClear();
+    return pdFALSE;
+  }
+
+  term_printf("pwr_cal: unknown subcommand '%.8s'\r\n", p1);
+  prvPwrCalHelp();
+  return pdFALSE;
+}
+
+#else
+static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                   const char *pcCommandString){
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+  term_printf("pwr_cal: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
+  return pdFALSE;
+}
+#endif
+
 // 命令表: 由 CliPortRegisterBoardCommands 统一注册
 static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
@@ -1890,6 +2511,20 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     " returns 0 code and the channel will not emit until it is calibrated.\r\n"
     " 'pwr <ch> <p>' prints one point, e.g. 'pwr 0 125' = CH0 12.5W.\r\n",
     prvPwrCommand,
+    -1
+  },
+  {
+    "pwr_cal",
+    "\r\npwr_cal [ch <0|1> | point <1..20> CONFIRM | guide CONFIRM | show | save CONFIRM | abort | clear]:\r\n"
+    " Guided manual power calibration (bench only, a human must stay at the machine).\r\n"
+    " Point k = measured power at the fixed code 5*(k+1)% of full scale (20 points, 5..100%).\r\n"
+    " Per point: laser ON at that code, settle, then type the measured power in W and press\r\n"
+    " Enter; the laser is switched off before the value is checked. Enter alone voids the point,\r\n"
+    " Ctrl-C/X/Z aborts at once. Values must be strictly increasing; staging is RAM only.\r\n"
+    " 'save CONFIRM' writes all 20 points to EPROM (refused when incomplete, non-increasing,\r\n"
+    " first point 0, or HMI is in treatment/verify/USB). 'abort'/'clear' drop staging.\r\n"
+    " Power limits stay in the upper layer; this command only records the mapping.\r\n",
+    prvPwrCalCommand,
     -1
   },
   {
