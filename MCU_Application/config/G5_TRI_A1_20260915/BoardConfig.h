@@ -416,10 +416,6 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_TEMP_CTL_ETA2_MILLI        1 //w2 学习率 x1000
 #define CONFIG_TEMP_CTL_ETA3_MILLI        1 //w3 学习率 x1000
 #define CONFIG_TEMP_CTL_DEADBAND_MILLI  200 //学习死区 0.2℃(mC)
-// DEF-PID-003: 以下三项尚无代码消费, 保留待实现(前馈/速率限幅/反馈滤波)
-#define CONFIG_TEC_HT_FF_GAIN        20.0f //散热器温度前馈增益: 温差(×10单位)×增益=叠加计数, 散热器高设定10℃时约叠加49%满幅输出
-#define CONFIG_TEC_SLEW_STEP         200 //输出变化率限幅: 每500ms控制周期最多变化计数(0~4095), 0→满幅约需10s
-#define CONFIG_TEC_TEMP_FILTER_ALPHA 0.5f //反馈温度一阶滤波系数(0~1), 抑制NTC噪声放大
 // ***************************************************************************
 //配置DAC
 #define CONFIG_DAC_MAXBIT_CH0 0xFFF //12BIT STM32

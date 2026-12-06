@@ -395,7 +395,7 @@
 
 7. **被控对象实测（必须知道）**：`tec out 200 25`（DAC 200/4095≈4.9%）使二极管从 24.3℃ 降到 13.6℃，约 **0.54 K/s**。说明执行器增益极大：低占空比即可显著降温，任何大 K 都会把温度打进深度过冷（且单冷无法回加热，只能等自然回温）。因此：**开环台架试验 ≤120 s、目标温度不得低于露点**，禁止为了取数据长时间满幅或大电流运行。
 8. **在线调参与台架命令（RAM only）**：`pid target/gain/weight/reset/log` 与 `tec out <0..CONFIG_TEMP_CTL_OUT_MAX> <sec> CONFIRM`（两个范围都由板级参数表给出，不写死数字）都只改运行值、不动 EPROM；`gain`/`weight`/`tec` 必须带 `CONFIRM`；`tec` 结束自动撤销覆盖并把学习状态清零；确认收敛后必须写回第 2 条的板级参数表并重新构建。无 TEC 电流 DAC 的板（`CONFIG_TEMP_CTL_HW_DAC == 0`）保留 `tec` 命令但只回提示。
-9. **未解决项**：TEC 驱动的控制电压-电流映射与量程是否与 GP8101C 0~10V 匹配仍需硬件确认（缺陷 DEF-PID-006）；`CONFIG_TEC_HT_FF_GAIN`/`CONFIG_TEC_SLEW_STEP`/`CONFIG_TEC_TEMP_FILTER_ALPHA` 三个宏仍未实现（DEF-PID-003），禁止在文档里宣称已具备前馈/限幅/滤波。
+9. **未解决项**：TEC 驱动的控制电压-电流映射与量程是否与 GP8101C 0~10V 匹配仍需硬件确认（缺陷 DEF-PID-006）；前馈/速率限幅/反馈滤波三项**均未实现**——原占位宏 `CONFIG_TEC_HT_FF_GAIN`/`CONFIG_TEC_SLEW_STEP`/`CONFIG_TEC_TEMP_FILTER_ALPHA` 因零消费已于 2026-12-06 从活跃板删除（DEF-PID-003 已修），禁止在文档里宣称已具备前馈/限幅/滤波。
 
 ## 第 24 章 激光热管理风扇联动与 cal therm 台架标定（强制）
 
