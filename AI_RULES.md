@@ -284,6 +284,7 @@
    - `mon` 必须同时给出 **sPLC 扫描周期**（`SPLC` 段：last/min/max/avg 耗时、扫描间隔、load、超 1 ms 次数）与 **CPU 占用率**（`CPU` 段）。扫描耗时用 DWT `CYCCNT` 在 `sPlcProcessStart/End` 首尾取差值（`sPlc/sPlc.c` 的 `sPlcScanStat*`，前 32 次扫描暖机不计入）；CPU 占用率用 FreeRTOS 运行时间统计（`configGENERATE_RUN_TIME_STATS`，计数源 TIM2 20 kHz）算 `1 - ΔIDLE/ΔTOTAL`。进入 `mon` 时清一次扫描统计窗口，最值只反映本次观察；两段都只读，不得引入写寄存器或新中断。
    - 长命令（`mon`/`pid`/测试类）退出前必须调 `CliPortDiscardInput()` 清空 CLI 接收队列，否则退出键与 type-ahead 残留会被控制台当作命令行重放，回到提示符后凭空报 `Command not recognised`。
    - `pid` 为温控在线调参命令（`target`/`gain`/`weight`/`reset`/`log`），**只改 RAM 不改 EPROM**；改增益类子命令必须带 `CONFIRM`；`pid log <s>` 输出 250 ms CSV 且在每拍调用 `CliAbortCheck()`。
+   - `pwr [ch 0..7] [power_0.1W]` 为功率标定只读诊断：无参打印 CH0/CH1/CH2，带 `ch` 打印该通道 20 点表与 8 个代表点反查，带 `power` 打印单点码值（如 `pwr 0 125` = CH0 12.5 W）；只读 RAM，不写 EPROM、不动 DAC，无需 `CONFIRM`；`ch` 为逻辑通道号 0..7，不是位掩码。
    - `splc_test` 为 sPLC 指令功能自测：暂存区只用 `TMP_START+16 .. TMP_START+47`（`TMP+0..15` 已被 `TNTUC/TNTLC` 内部占用，禁止使用；`CONFIG_TMP_SIZE` 已由 32 扩到 48），位指令线圈用最后 1 字 `(TMP+47)*16` 段与 Y/SPCOIL 隔离；涉及真实 T/TD/ENA 区的 `timer` 组与 `all` 必须 `CONFIRM`，测前存原值、测后恢复；`cnt` 组只动最后一组计数器槽位（`CONFIG_CNT_COUNT-1`）并同样测前存后恢复。已知语义缺陷的用例登记为 XFAIL（计入 skip，不计 fail），不得静默删测。当前组：`move bit incdec arith16 arith32 array conv divmod cmp sel shift wtlogic cnt bmov ind q12 timer all`。
    - **新增指令的三件套（强制）**：新增任何 sPLC 指令必须同时给出 ① `sPlc/sPlcFun.c` 实现（与既有 `ADD16`/`MULT16` 同风格，参数顺序 `(Sa,Sb,D)`、单操作数 `(Sa,D)`）② `sPlc/sPlc.h` 原型与中文语义注释 ③ `sPlc/sPlcInstrTest.c` 对应用例组；缺一项不得提交。
    - **运算类错误与计数器区（强制）**：除法/取模的除零与 `INT_MIN/-1` 溢出，结果置 0 或饱和到最大值并累加 `SPREG_MATH_ERR`（`SPREG_START+114`，不复用既有槽位，只增不清）；`CNT16` 的计数器区在 `CNT_START`（`TMP_END` 之后，非保持、不进 EPROM），完成位用 `CNT_DONE_BIT(i)` 落在 `CNT_START` 的位空间，可直接被 `LD/SSET/RRES` 消费。
@@ -424,4 +425,12 @@
     - **安全口径不放宽**：`cal` 开光走同一个 `prvThermCalPrecheck()`、同样要求人工 `CONFIRM`、同样受 `CONFIG_THERM_CAL_LASER_MAX_SEC`(120 s) 与 DAC 上限、同样被 `prvThermLaserSafety()` 每 250 ms 复查，`cal abort` 立即关光。跑之前就要拒掉 `tec out` / `pid target` 覆盖态，不允许"跑完才说没落盘"。
     - **出厂默认固化**：`cal` 必须打印 `BOARD_CAL_*` 宏块；该宏块由 `tools/bake_cal.ps1` 写入 `config/<板>/BoardCalib.h`，重编后 `sPlcDeviceCfg.c` 在配置区 CRC 失效（空片/`eprom_clear dev_cfg`）时按此播种 `deviceConfig` 并置 `fan0CalMagic`/`thermCalMagic`/`thermPidMagic`。`BoardCalib.h` 未烘焙（`BOARD_CAL_PRESENT=0`）时播种逻辑必须完全不参与编译，其它板型没有该文件也不得编译失败。
     - **优先级**：逐台 EPROM 标定 > `BoardCalib.h` 出厂默认 > `CONFIG_*` 板级预设。`cal clear CONFIRM` 回到板级预设（不是回到出厂默认），量产机上不要随意 clear；要恢复出厂默认用 `eprom_clear dev_cfg` + 重启（会重播种）。
+12. **功率→DAC 反查算法（强制，2026-12-06）**：`fitLaserToCode()` 是治疗链唯一的"目标功率(0.1 W) → DAC 码"入口，反查必须是**标定表内的单调插值**，禁止线性外推与非保形样条。
+   - **表语义**：每通道 20 点，第 k 点对应 DAC 满量程的 `5×(k+1) %`，值是该点实测功率（0.1 W）。表只刻画"给这个码出多少功率"，"功率→码"必须由反查插值得到，不得当正向表直接查。
+   - **插值口径**：PCHIP（单调三次 Hermite）——节点斜率取相邻割线的加权调和平均，端点用三点公式并按 3 倍割线限幅，`0 W..首点` 段退化为线性，插值结果夹在当前段 `[xa, xb]` 内。**禁止常规三次样条**：默认表末段 `16.7→16.9 W` 斜率骤降会让样条过冲、反查不单调（功率回跳）。
+   - **表有效性**：首点必须 >0 且 20 点严格递增，否则判 `INVALID`；`caliEna=true` 时直接返回 0 码、**拒绝出光**（未标定不猜码值）。`CONFIG_PWR_CAL_FALLBACK_LINEAR`（默认 0）只能台架临时打开，按 `power/pmax` 线性近似，打开期间不得用于治疗，必须回写记录。
+   - **边界**：`power` 先夹到 `[pmin, pmax]`；`power ≥ pCal[19]` 时 `ratio = 1.0`，不外推；`CONFIG_DAC_MAXBIT_CHn == 0xFFFF`（该板此通道无物理 DAC）一律返回 0，禁止把 65535 当满量程。
+   - **首段口径**：`pCal[0]` 对应 5% 满量程，首段分母是半格 `0.05`（`PWR_CAL_STEP_X`），不是 0.1；历史上按 0.1 算使小功率段码值翻倍（0.1 W 给 410 而非 205），已登记 DEF-PWR-001，禁止回退。
+   - **定标与开销**：全链 `float`（F405 无 double FPU），结果 `+0.5F` 四舍五入后夹到 `[0, dacMax]`；反查在出光热路径被反复调用，**禁止**在其中打印日志。
+   - **诊断只读**：`pwr [ch] [power]`（见第 18 章第 10 条）只读 RAM 里的 `deviceConfig.calibrationPwr*`，不读 EPROM、不写 DAC、不要 `CONFIRM`；INVALID 通道反查全 0 是预期行为，不是故障。
 

@@ -23,6 +23,7 @@
 #include "tempCtlParam.h"//板级温控参数表(OUT_MAX/设定范围等, 数值在 config/<板>/BoardConfig.h)
 #include "treatmentHmi.h"//写门控 treatmentHmiDebugWriteBlock(治疗/核对/USB 流程中禁止破坏性写)
 #include "dcHmiRes.h"//HMI 页面编号(判断是否处于待机页)
+#include "MainAppLib.h"//功率标定表反查与 pwrCalDump(pwr 命令)
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -1829,6 +1830,46 @@ static BaseType_t prvCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 }
 #endif
 
+// pwr [ch 0..7] [power_0.1W]
+// 只读: 打印功率标定表与代表点反查结果, 不写 EPROM、不动 DAC。
+static BaseType_t prvPwrCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                const char *pcCommandString){
+  const char *pCh;
+  const char *pP;
+  BaseType_t parLen = 0;
+  long ch;
+  long p10;
+
+  (void)pcWriteBuffer;
+  (void)xWriteBufferLen;
+
+  pCh = FreeRTOS_CLIGetParameter(pcCommandString, 1, &parLen);
+  if((pCh == NULL) || (parLen == 0)){
+    pwrCalDump(0U);
+    pwrCalDump(1U);
+    pwrCalDump(2U);
+    return pdFALSE;
+  }
+  ch = strtol(pCh, NULL, 10);
+  if((ch < 0) || (ch > 7)){
+    term_printf("pwr: ch must be 0..7\r\n");
+    return pdFALSE;
+  }
+  pP = FreeRTOS_CLIGetParameter(pcCommandString, 2, &parLen);
+  if((pP != NULL) && (parLen != 0)){
+    p10 = strtol(pP, NULL, 10);
+    if((p10 < 0) || (p10 > 2000)){
+      term_printf("pwr: power must be 0..2000 (0.1W)\r\n");
+      return pdFALSE;
+    }
+    term_printf("pwr: CH%ld %ld.%ldW -> code %u\r\n", ch, p10 / 10, p10 % 10,
+                (unsigned)pwrCalLookup((uint8_t)ch, (int16_t)p10));
+    return pdFALSE;
+  }
+  pwrCalDump((uint8_t)ch);
+  return pdFALSE;
+}
+
 // 命令表: 由 CliPortRegisterBoardCommands 统一注册
 static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
@@ -1838,6 +1879,17 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     " fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
     " Exit with q or Ctrl-C/Ctrl-X/Ctrl-Z\r\n",
     prvMonCommand,
+    -1
+  },
+  {
+    "pwr",
+    "\r\npwr [ch 0..7] [power_0.1W]:\r\n"
+    " Read-only power calibration dump: VALID/INVALID, 20 table points (5..100% DAC)\r\n"
+    " and the reverse lookup (power -> DAC code) at sample points. No EPROM write, no DAC.\r\n"
+    " INVALID means the table is uncalibrated or not monotonic: fitLaserToCode() then\r\n"
+    " returns 0 code and the channel will not emit until it is calibrated.\r\n"
+    " 'pwr <ch> <p>' prints one point, e.g. 'pwr 0 125' = CH0 12.5W.\r\n",
+    prvPwrCommand,
     -1
   },
   {

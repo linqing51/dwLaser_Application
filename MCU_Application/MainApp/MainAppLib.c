@@ -142,209 +142,296 @@ void updateCustomScheme(uint8_t index){//EM->FD
   memcpy(pdist, psrc, ((FD_SCHEME_END_0 - FD_SCHEME_START_0 + 1) * 2));
 }
 
-uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool caliEna){//功率->DAC CODE 使用校正表
-  double fpower, fout, fk, fb, dacmax, dacmin;
-  int16_t pmax, pmin;
-  uint16_t *pCal;
-  uint16_t out;
+// ---------------------------------------------------------------------------
+// 功率标定表反查(第 24 章第 12 条)
+// 表 calibrationPwrN[20]: 下标 i 对应"设定 DAC 比例 5(i+1)%"处实测的功率(0.1 W)。
+// 反查 = 给目标功率求 DAC 比例: 段内用单调三次 Hermite(PCHIP), 首段(0..5%)保持线性
+// (0 W 对应 0% 是假设不是实测, 不用三次外推), 表外一律夹到端点, 表无效一律返回 0 码。
+// 全程 float: F405 只有单精度 FPU, double 会退化成软件浮点。
+// ---------------------------------------------------------------------------
+#define PWR_CAL_POINTS (20U)
+#define PWR_CAL_STEP_X (0.05F)//相邻标定点的 DAC 比例步长(5%)
+// 未标定兜底(默认关): 表无效时按"功率/pmax 线性"输出。只有台架临时验证才允许打开,
+// 打开的机器等于放弃功率标定, 不得用于治疗。板级可在 AppConfig.h 覆盖本宏。
+#ifndef CONFIG_PWR_CAL_FALLBACK_LINEAR
+#define CONFIG_PWR_CAL_FALLBACK_LINEAR 0
+#endif
+
+// 取某逻辑通道的标定表与量程; 非法通道返回 NULL
+// 注意: CONFIG_DAC_MAXBIT_CHn = 0xFFFF 在板级配置里表示"该通道没有物理 DAC"(见 BoardConfig 注释),
+// 这种通道一律返回 NULL, 免得拿 65535 当满量程算出越界码值。
+static const uint16_t *prv_pwrCalGet(uint8_t ch, deviceConfig_t *pcfg,
+                                     int16_t *pmin, int16_t *pmax, uint16_t *pdacMax){
   switch(ch){
-    case LASER_DAC_CHANNEL_CH0:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH0;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH0;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH0);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr0;
-      ch = 0;
-      break;
+#define PWR_CAL_CASE(n)                                                    \
+    case LASER_DAC_CHANNEL_CH##n:{                                         \
+      *pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH##n;                       \
+      *pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH##n;                       \
+      *pdacMax = (uint16_t)CONFIG_DAC_MAXBIT_CH##n;                        \
+      if(*pdacMax == 0xFFFFU){ return NULL; }                              \
+      return pcfg->calibrationPwr##n;                                      \
     }
-    case LASER_DAC_CHANNEL_CH1:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH1;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH1;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH1);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr1;
-      ch = 1;
-      break;
-    }
-    case LASER_DAC_CHANNEL_CH2:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH2;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH2;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH2);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr2;
-      ch = 2;
-      break;
-    }
-    case LASER_DAC_CHANNEL_CH3:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH3;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH3;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH3);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr3;
-      ch = 3;
-      break;
-    }
-    case LASER_DAC_CHANNEL_CH4:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH4;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH4;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH4);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr4;
-      ch = 4;
-      break;
-    }
-    case LASER_DAC_CHANNEL_CH5:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH5;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH5;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH5);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr5;
-      ch = 5;
-      break;
-    }
-    case LASER_DAC_CHANNEL_CH6:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH6;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH6;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH6);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr6;
-      ch = 6;
-      break;
-    }
-    case LASER_DAC_CHANNEL_CH7:{
-      pmax = (int16_t)CONFIG_MAX_LASER_POWER_CH7;
-      pmin = (int16_t)CONFIG_MIN_LASER_POWER_CH7;
-      dacmax = (float)(CONFIG_DAC_MAXBIT_CH7);
-      dacmin = 0;
-      pCal = deviceConfig.calibrationPwr7;
-      ch = 7;
-      break;
-    }
+    PWR_CAL_CASE(0)
+    PWR_CAL_CASE(1)
+    PWR_CAL_CASE(2)
+    PWR_CAL_CASE(3)
+    PWR_CAL_CASE(4)
+    PWR_CAL_CASE(5)
+    PWR_CAL_CASE(6)
+    PWR_CAL_CASE(7)
+#undef PWR_CAL_CASE
     default:{
-      break;
+      return NULL;
     }
+  }
+}
+
+// 表能否反查: 首点必须非 0(全 0 / 递增占位表都是未标定), 且严格递增(否则反查不唯一或除零)
+static uint8_t prv_pwrCalCheck(const uint16_t *pCal){
+  uint32_t i;
+
+  if(pCal == NULL){
+    return 0U;
+  }
+  if(pCal[0] == 0U){
+    return 0U;
+  }
+  for(i = 1U; i < PWR_CAL_POINTS; i++){
+    if(pCal[i] <= pCal[i - 1U]){
+      return 0U;
+    }
+  }
+  return 1U;
+}
+
+// 段 k 的功率跨度(调用前已校验严格递增, 恒 > 0)
+static float prv_pwrCalDy(const uint16_t *pCal, uint8_t k){
+  return (float)(pCal[k + 1U] - pCal[k]);
+}
+
+// 节点 k 处的 dx/dy: 内部用加权调和平均, 端点用三点公式并限幅。
+// 这是 PCHIP(Fritsch-Carlson) 的斜率选取, 保证反查曲线单调、不过冲。
+static float prv_pwrCalSlope(const uint16_t *pCal, uint8_t k){
+  float hPrev, hCur, dCur, m;
+
+  if(k == 0U){
+    hCur = prv_pwrCalDy(pCal, 0U);
+    hPrev = prv_pwrCalDy(pCal, 1U);//这里借用为 hNext
+    dCur = PWR_CAL_STEP_X / hCur;
+    m = (((2.0F * hCur) + hPrev) * dCur - (hCur * (PWR_CAL_STEP_X / hPrev))) / (hCur + hPrev);
+    if((m * dCur) <= 0.0F){
+      return 0.0F;
+    }
+    if(m > (3.0F * dCur)){
+      return 3.0F * dCur;
+    }
+    return m;
+  }
+  if(k >= (PWR_CAL_POINTS - 1U)){
+    hCur = prv_pwrCalDy(pCal, (uint8_t)(PWR_CAL_POINTS - 2U));
+    hPrev = prv_pwrCalDy(pCal, (uint8_t)(PWR_CAL_POINTS - 3U));
+    dCur = PWR_CAL_STEP_X / hCur;
+    m = (((2.0F * hCur) + hPrev) * dCur - (hCur * (PWR_CAL_STEP_X / hPrev))) / (hCur + hPrev);
+    if(m <= 0.0F){
+      return 0.0F;
+    }
+    if(m > (3.0F * dCur)){
+      return 3.0F * dCur;
+    }
+    return m;
+  }
+  hPrev = prv_pwrCalDy(pCal, (uint8_t)(k - 1U));
+  hCur = prv_pwrCalDy(pCal, k);
+  {
+    float dPrev = PWR_CAL_STEP_X / hPrev;
+    float w1 = (2.0F * hCur) + hPrev;
+    float w2 = hCur + (2.0F * hPrev);
+
+    dCur = PWR_CAL_STEP_X / hCur;
+    if((dPrev * dCur) <= 0.0F){
+      return 0.0F;
+    }
+    return (w1 + w2) / ((w1 / dPrev) + (w2 / dCur));
+  }
+}
+
+// 目标功率(0.1 W) -> DAC 比例 0..1; 调用前保证 power 落在 [pCal[0], pCal[19])
+static float prv_pwrCalRatio(const uint16_t *pCal, float power){
+  uint8_t k;
+  float y0 = (float)pCal[0];
+
+  if(power <= 0.0F){
+    return 0.0F;
+  }
+  if(power <= y0){//首段: 0 W..首点 线性
+    return (power / y0) * PWR_CAL_STEP_X;
+  }
+  for(k = 0U; k < (PWR_CAL_POINTS - 1U); k++){
+    float ya = (float)pCal[k];
+    float yb = (float)pCal[k + 1U];
+
+    if(power <= yb){
+      float h = yb - ya;
+      float s = (power - ya) / h;
+      float s2 = s * s;
+      float s3 = s2 * s;
+      float h00 = ((2.0F * s3) - (3.0F * s2)) + 1.0F;
+      float h10 = (s3 - (2.0F * s2)) + s;
+      float h01 = (-2.0F * s3) + (3.0F * s2);
+      float h11 = s3 - s2;
+      float xa = PWR_CAL_STEP_X * (float)(k + 1U);
+      float xb = xa + PWR_CAL_STEP_X;
+      float x = (h00 * xa) + (h10 * h * prv_pwrCalSlope(pCal, k)) + (h01 * xb) +
+                (h11 * h * prv_pwrCalSlope(pCal, (uint8_t)(k + 1U)));
+
+      if(x < xa){//理论上不会发生, 兜底防浮点误差越段
+        x = xa;
+      }
+      if(x > xb){
+        x = xb;
+      }
+      return x;
+    }
+  }
+  return 1.0F;//到表顶
+}
+
+// 下列三个对外接口的 ch 均为"逻辑通道号 0..7"; 内部转成 LASER_DAC_CHANNEL_CHn 位掩码
+// (fitLaserToCode 的 ch 沿用它原有的位掩码语义, 调用点 dcHmiApp.c 传 LASER_DAC_CHANNEL_CH0 等)
+uint8_t pwrCalTableValid(uint8_t ch){
+  int16_t pmin = 0;
+  int16_t pmax = 0;
+  uint16_t dacMax = 0U;
+  const uint16_t *pCal;
+
+  if(ch > 7U){
+    return 0U;
+  }
+  pCal = prv_pwrCalGet((uint8_t)(1U << ch), &deviceConfig, &pmin, &pmax, &dacMax);
+  (void)pmin;
+  (void)pmax;
+  (void)dacMax;
+  return prv_pwrCalCheck(pCal);
+}
+
+uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool caliEna){//功率(0.1W)->DAC 码
+  const uint16_t *pCal;
+  int16_t pmax = 0;
+  int16_t pmin = 0;
+  uint16_t dacMax = 0U;
+  float ratio;
+  uint32_t out;
+
+  if(pcfg == NULL){
+    pcfg = &deviceConfig;
+  }
+  pCal = prv_pwrCalGet(ch, pcfg, &pmin, &pmax, &dacMax);
+  if((pCal == NULL) || (dacMax == 0U)){
+    return 0U;//非法通道: 不输出, 不拿未初始化量程去驱动激光
   }
   if(caliEna){
-    if(power > pmax){
-      power = pmax;
-    }
-    if(power < pmin){
-      power = pmin;
-    }
-  }
-  fpower = (float)power;
-  printf("%s,%d,%s:Calibration input power = %d\n", __FILE__, __LINE__, __func__, power);
-  printf("%s,%d,%s:Calibration max power = %d\n", __FILE__, __LINE__, __func__, pmax);
-  printf("%s,%d,%s:Calibration min power = %d\n", __FILE__, __LINE__, __func__, pmin);
-  if(caliEna){//开启功率校正
-    //通过校正表计算DAC值
-    if(power > 0 && (power <= pCal[0])){//0-10%
-      fk = pCal[0] / 0.1F;
-      fb = 0.0F;
-      //fb = pCal[0] - fk * 0.1;
-    }
-    else if((power > pCal[0]) && (power <= pCal[1])){//5-10%
-      fk = (pCal[1] - pCal[0]) / 0.05F;
-      fb = pCal[0] - fk * 0.05F;
-    }
-    else if((power > pCal[1]) && (power <= pCal[2])){//10-15%
-      fk = (pCal[2] - pCal[1]) / 0.05F;
-      fb = pCal[1] - fk * 0.1F;
-    }
-    else if((power > pCal[2]) && (power <= pCal[3])){//15-20%
-      fk = (pCal[3] - pCal[2]) / 0.05F;
-      fb = pCal[2] - fk * 0.15F;
-    }
-    else if((power > pCal[3]) && (power <= pCal[4])){//20-25%
-      fk = (pCal[4] - pCal[3]) / 0.05F;
-      fb = pCal[3] - fk * 0.20F;
-    }
-    else if((power > pCal[4]) && (power <= pCal[5])){//25-30%
-      fk = (pCal[5] - pCal[4]) / 0.05F;
-      fb = pCal[4] - fk * 0.25F;
-    }
-    else if((power > pCal[5]) && (power <= pCal[6])){//30-35%
-      fk = (pCal[6] - pCal[5]) / 0.05F;
-      fb = pCal[5] - fk * 0.30F;
-    }
-    else if((power > pCal[6]) && (power <= pCal[7])){//35-40%
-      fk = (pCal[7] - pCal[6]) / 0.05F;
-      fb = pCal[6] - fk * 0.35F;
-    }
-    else if((power > pCal[7]) && (power <= pCal[8])){//40-45%
-      fk = (pCal[8] - pCal[7]) / 0.05F;
-      fb = pCal[7] - fk * 0.40F;
-    }
-    else if((power > pCal[8]) && (power <= pCal[9])){//45%-50%
-      fk = (pCal[9] - pCal[8]) / 0.05F;
-      fb = pCal[8] - fk * 0.45F;
-    }
-    else if((power > pCal[9]) && (power <= pCal[10])){//50-55%
-      fk = (pCal[10] - pCal[9]) / 0.05F;
-      fb = pCal[9] - fk * 0.50F;
-    }
-    else if((power > pCal[10]) && (power <= pCal[11])){//55-60%
-      fk = (pCal[11] - pCal[10]) / 0.05F;
-      fb = pCal[10] - fk * 0.55F;
-    }
-    else if((power > pCal[11]) && (power <= pCal[12])){//60-65%
-      fk = (pCal[12] - pCal[11]) / 0.05F;
-      fb = pCal[11] - fk * 0.60F;
-    }
-    else if((power > pCal[12]) && (power <= pCal[13])){//65-70%
-      fk = (pCal[13] - pCal[12]) / 0.05F;
-      fb = pCal[12] - fk * 0.65F;
-    }
-    else if((power > pCal[13]) && (power <= pCal[14])){//70-75%
-      fk = (pCal[14] - pCal[13]) / 0.05F;
-      fb = pCal[13] - fk * 0.70F;
-    }
-    else if((power > pCal[14]) && (power <= pCal[15])){//75-80%
-      fk = (pCal[15] - pCal[14]) / 0.05F;
-      fb = pCal[14] - fk * 0.75F;
-    }
-    else if((power > pCal[15]) && (power <= pCal[16])){//80-85%
-      fk = (pCal[16] - pCal[15]) / 0.05F;
-      fb = pCal[15] - fk * 0.80F;
-    }
-    else if((power > pCal[16]) && (power <= pCal[17])){//85-90%
-      fk = (pCal[17] - pCal[16]) / 0.05F;
-      fb = pCal[16] - fk * 0.85F;
-    }
-    else if((power > pCal[17]) && (power <= pCal[18])){//90-95%
-      fk = (pCal[18] - pCal[17]) / 0.05F;
-      fb = pCal[17] - fk * 0.90F;
-    }
-    else if((power > pCal[18]) && (power <= pCal[19])){//95-100%
-      fk = (pCal[19] - pCal[18]) / 0.05F;
-      fb = pCal[18] - fk * 0.95F;
-    }
-    fout = (power - fb) / fk;
-    printf("%s,%d,%s:Enable calibration mode\n", __FILE__, __LINE__, __func__);
-    printf("%s,%d,%s:Calibration fK=%f, fB=%f\n", __FILE__, __LINE__, __func__, fk, fb);
-    printf("%s,%d,%s:Calibration ch=%d,fOut=%f\n", __FILE__, __LINE__, __func__, ch, fout);
-  }
-  else{//功率校正模式 ->按等比输出DAC值
-    printf("%s,%d,%s:Disable calibration mode\n", __FILE__, __LINE__, __func__);
-    if(fpower > 100){
-      fpower = 100;
-    }
-    if(fpower < 0){
-      fpower = 0;
-    }
-    fout = fpower / 100;
-  }
+    if(prv_pwrCalCheck(pCal) == 0U){
+#if (CONFIG_PWR_CAL_FALLBACK_LINEAR != 0)
+      // 未标定兜底: 只在台架临时验证时打开, 按 pmax 线性, 不得用于治疗
+      float fpower = (float)power;
 
-  fout = fout * dacmax;
-  if(fout > dacmax){
-    fout = dacmax;
+      if(power > pmax){
+        fpower = (float)pmax;
+      }
+      if(power < 0){
+        fpower = 0.0F;
+      }
+      ratio = (pmax > 0) ? (fpower / (float)pmax) : 0.0F;
+#else
+      return 0U;//表未标定/不单调: 拒绝输出(比猜一个码值安全)
+#endif
+    }
+    else{
+      if(power > pmax){
+        power = pmax;
+      }
+      if(power < pmin){
+        power = pmin;
+      }
+      if((float)power >= (float)pCal[PWR_CAL_POINTS - 1U]){
+        ratio = 1.0F;//超过标定表顶(pmax 大于实测满功率): 按满量程
+      }
+      else{
+        ratio = prv_pwrCalRatio(pCal, (float)power);
+      }
+    }
   }
-  if(fout < dacmin){
-    fout = dacmin;
+  else{//校准页"设定电流": 入参 0..100 为百分比, 与功率表无关
+    float fpower = (float)power;
+
+    if(fpower > 100.0F){
+      fpower = 100.0F;
+    }
+    if(fpower < 0.0F){
+      fpower = 0.0F;
+    }
+    ratio = fpower / 100.0F;
   }
-  out = (uint16_t)fout;
-  printf("%s,%d,%s:Calibration ch=%d,fOut=%d\n", __FILE__, __LINE__, __func__, ch, out);
-  return out;
+  out = (uint32_t)((ratio * (float)dacMax) + 0.5F);//四舍五入到 1 LSB
+  if(out > (uint32_t)dacMax){
+    out = (uint32_t)dacMax;
+  }
+  return (uint16_t)out;
+}
+
+uint16_t pwrCalLookup(uint8_t ch, int16_t power){
+  if(ch > 7U){
+    return 0U;
+  }
+  return fitLaserToCode((uint8_t)(1U << ch), power, &deviceConfig, true);
+}
+
+void pwrCalDump(uint8_t ch){//CLI pwr: 标定表 + 代表点反查, 全整数打印(第 18 章禁 %f)
+  int16_t pmin = 0;
+  int16_t pmax = 0;
+  uint16_t dacMax = 0U;
+  const uint16_t *pCal;
+  const int16_t probe[] = {1, 5, 10, 20, 50, 80, 100, 150};
+  uint32_t i;
+
+  if(ch > 7U){
+    printf("pwr: ch must be 0..7\r\n");
+    return;
+  }
+  pCal = prv_pwrCalGet((uint8_t)(1U << ch), &deviceConfig, &pmin, &pmax, &dacMax);
+  if(pCal == NULL){
+    printf("pwr: channel %u not present\r\n", (unsigned)ch);
+    return;
+  }
+  printf("pwr: CH%u table %s, range %d.%d..%d.%dW, dacMax %u\r\n", (unsigned)ch,
+         (prv_pwrCalCheck(pCal) != 0U) ? "VALID" : "INVALID (not calibrated / not monotonic)",
+         pmin / 10, (pmin < 0) ? ((-pmin) % 10) : (pmin % 10),
+         pmax / 10, (pmax < 0) ? ((-pmax) % 10) : (pmax % 10), (unsigned)dacMax);
+  for(i = 0U; i < PWR_CAL_POINTS; i++){
+    if((i % 4U) == 0U){
+      printf("  %3u%%", (unsigned)(5U * (i + 1U)));
+    }
+    printf(" %4d.%dW", (int)(pCal[i] / 10U), (int)(pCal[i] % 10U));
+    if(((i % 4U) == 3U) || (i == (PWR_CAL_POINTS - 1U))){
+      printf("\r\n");
+    }
+  }
+  for(i = 0U; i < (sizeof(probe) / sizeof(probe[0])); i++){
+    int16_t p = probe[i];
+    uint16_t code;
+    uint32_t x10;
+
+    if(p > pmax){
+      p = pmax;
+    }
+    if(p < pmin){
+      p = pmin;
+    }
+    code = pwrCalLookup(ch, p);
+    x10 = (dacMax == 0U) ? 0U : (((uint32_t)code * 1000U) / (uint32_t)dacMax);
+    printf("  %d.%dW -> %4u (%u.%u%%)\r\n", p / 10, p % 10,
+           (unsigned)code, (unsigned)(x10 / 10U), (unsigned)(x10 % 10U));
+  }
 }
 
 uint8_t saveSchemeToUdisk(void){//将FDRAM写入USB DISK

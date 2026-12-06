@@ -38,8 +38,10 @@ void updateCustomScheme(uint8_t index);//FD->EM
 int8_t checkScheme(int8_t cn);//方案检测
 void defaultScheme(void);//恢复默认设置
 void restoreDefault(void);
-uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool caliEna);
-uint16_t fitLaserToCodeLine(uint8_t ch, int16_t power);
+uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool caliEna);//功率(0.1W)->DAC 码, 表内 PCHIP 反查
+uint8_t pwrCalTableValid(uint8_t ch);//功率标定表是否可反查(严格递增且首点非 0)
+uint16_t pwrCalLookup(uint8_t ch, int16_t power);//按当前 deviceConfig 反查 DAC 码(等价 fitLaserToCode(...,true))
+void pwrCalDump(uint8_t ch);//打印某通道标定表与代表点反查结果(CLI pwr 用)
 uint8_t saveSchemeToUdisk(void);//将FDRAM写入USB DISK
 uint8_t loadSchemeFromUdisk(void);//从USB DISK载入FDRAM
 // ***************************************************************************
