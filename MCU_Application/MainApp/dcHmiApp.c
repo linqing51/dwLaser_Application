@@ -3203,12 +3203,20 @@ void dcHmiLoop(void){//HMI轮训程序
       NVRAM0[DM_DC_OLD_PASSCODE3] = CONFIG_HMI_DEFAULT_PASSWORD3;
     }
     SSET(R_DCHMI_RESET_DOING);
+    RRES(R_DCHMI_RESET_REQ);//清"本次开机已发HMI软复位"标志, 进入RESTORE_HMI后重新发
     hmiCmdSize = 0;
     queue_reset();//清空HMI指令接收缓冲区
     NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_RESTORE_HMI;
     return;
   }
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_RESTORE_HMI){//等待HMI复位
+    if(LD(R_DCHMI_RESET_REQ) == 0U){//本次开机先主动软复位HMI, 让控件47等运行时状态恢复工程默认(仅复位MCU、HMI不复位时尤其必要)
+      resetGddcHmi();//EE 07 35 5A 53 A5: HMI重启
+      queue_reset();//清掉HMI重启前的残留帧
+      SSET(R_DCHMI_RESET_REQ);//标记已发, 下一轮起进入握手/等待
+      NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_RESTORE_HMI;
+      return;
+    }
 #if CONFIG_HMI_POWERUP_HANDSHAKE
     uint8_t hsDone = 0;
     uint8_t hsOk = hmiPowerupHandshake(&hsDone);

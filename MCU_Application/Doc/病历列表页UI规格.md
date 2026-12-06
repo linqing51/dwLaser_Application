@@ -342,9 +342,11 @@
 
 ### 5.10 待机页进入治疗引导高亮按键 GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT（控件 47，强制规格，2026-12-06 新增）
 
-待机页 `GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT`（控件 47，**button 按钮控件，置于最上层**，与底层常驻入口 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）同位置 874,20、60×60）是“进入治疗”入口的新手引导高亮按键：**每次开机/复位后默认显示并使能；本次运行一旦点过控件 47 即禁用并隐藏，之后在本次运行内不再出现；由于标志位于不持久化的 EM 区，掉电或复位（含仅复位 MCU、HMI 不复位）后重新开机都会再次显示并使能**；其按下效果与控件 46 完全相同（进入治疗列表）。
+待机页 `GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT`（控件 47，**button 按钮控件，置于最上层**，与底层常驻入口 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）同位置 874,20、60×60）是“进入治疗”入口的新手引导高亮按键：**每次开机/复位后默认显示并使能；本次运行一旦点过控件 47 即禁用并隐藏，之后在本次运行内不再出现；每次开机固件会主动软复位 HMI 使其恢复工程默认显示，因此掉电或仅复位 MCU（HMI 不复位）后重新开机都会再次显示并使能**；其按下效果与控件 46 完全相同（进入治疗列表）。
 
-> **控件选型演进（2026-12-06 实测）**：image 图片控件不响应 B1 03 显隐指令（先 B1 04 使能再隐藏同样无效），不能用于运行时显隐；最终采用 button 按钮控件（B1 03 显隐、B1 04 使能均可靠生效，见指令集 2.62/2.63），控件 47 放在最上层覆盖控件 46。
+> **控件选型演进（2026-12-06 实测）**：image 图片控件不响应 B1 03 显隐指令（先 B1 04 使能再隐藏同样无效），不能用于运行时显隐；最终采用 button 按钮控件（B1 03 隐藏、B1 04 使能均可靠生效，见指令集 2.62/2.63），控件 47 放在最上层覆盖控件 46。
+
+> **关键实测（2026-12-06，HMI 不复位场景，决定恢复方案）**：B1 03 对该 button 的**隐藏（en=0）有效，但重新显示（en=1）在 HMI 持续运行时无效**；`SetScreen` 切页（包括先切到别的页再切回待机页）同样不能恢复已隐藏控件。**只有 HMI 自身软复位（`resetGddcHmi`，EE 07 35 5A 53 A5）后，控件才恢复工程默认显示。** 因此“重新显示”只能靠开机软复位 HMI 实现，不能依赖 B1 03 en=1 或切页。
 
 1. **运行期标志（EM 寄存器，不持久化）**：用 EM 字 `EM_ENTER_TREATMENT_HINT_HIDDEN`（`EM_START + 70`，EM 区不写 EPROM、开机清零）记录“本次运行是否已隐藏”：
    - 0（开机默认）：高亮按键显示并使能；
@@ -354,10 +356,13 @@
    - `SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, 0)` 立即隐藏；
    - `SetControlEnable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, 0)` 立即禁用；
    - `SSET(R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN)` 执行与控件 46 相同的进入列表动作。
-3. **每轮收敛（强制）**：`updateStandbyDisplay()` 每次进入/返回待机页都按 EM 字同时收敛控件 47 的显隐与使能——`hint = (NVRAM0[EM_ENTER_TREATMENT_HINT_HIDDEN] != 0)`；`SetControlVisiable(...,47, hint ? 0 : 1)`、`SetControlEnable(...,47, hint ? 0 : 1)`，页面返回/仅复位 MCU 均以此兜底，不依赖屏幕工程默认状态。
+3. **每轮收敛（强制）**：`updateStandbyDisplay()` 每次进入/返回待机页都按 EM 字同时收敛控件 47 的显隐与使能——`hint = (NVRAM0[EM_ENTER_TREATMENT_HINT_HIDDEN] != 0)`；`SetControlVisiable(...,47, hint ? 0 : 1)`、`SetControlEnable(...,47, hint ? 0 : 1)`。其中 en=0 隐藏在运行期可靠生效；en=1 仅为状态记账，真正的“重新显示”由第 5 条开机软复位 HMI 保证。
 4. **两键分工**：控件 47 在最上层，未隐藏时该位置的触摸由控件 47 接收；控件 47 隐藏后，底层控件 46 暴露并继续作为常驻“进入治疗”入口（其回调只置 `R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN`，不再操作控件 47）。
-5. **运行期内不重新显示、开机自动恢复（强制）**：本次运行中业务代码不得把 EM 标志清零或重新显示控件 47；该标志不持久化，每次开机/复位随 EM 清零自动恢复为显示，无需也不提供手动“重新开启引导”入口。
-6. **工程边界**：控件 47 由所有者在屏幕工程中添加（button 类型，最上层），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐/使能一律经 `SetControlVisiable()`/`SetControlEnable()` 下发，禁止业务代码写死协议帧。
+5. **开机软复位 HMI（强制，恢复显示的唯一可靠路径）**：
+   - `FSMSTEP_POWERUP` 末尾 `RRES(R_DCHMI_RESET_REQ)` 清“本次开机已发软复位”标志；
+   - 进入 `FSMSTEP_RESTORE_HMI` 开头：若 `LD(R_DCHMI_RESET_REQ) == 0`，则 `resetGddcHmi()` 发软复位帧、`queue_reset()` 清残留、`SSET(R_DCHMI_RESET_REQ)` 后返回，本轮不启动握手；下一轮 REQ=1 起进入既有握手/等待，待 HMI 重启完成再 `restoreHmiProceed()` 下发页面；
+   - 冷启动与热复位（仅 MCU 复位）统一执行，保证 HMI 控件状态确定、控件 47 每次开机都按工程默认显示。
+6. **工程边界**：控件 47 由所有者在屏幕工程中添加（button 类型，最上层），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐/使能/复位一律经 `SetControlVisiable()`/`SetControlEnable()`/`resetGddcHmi()` 下发，禁止业务代码写死协议帧。
 
 ---
 

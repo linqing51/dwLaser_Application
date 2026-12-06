@@ -72,6 +72,8 @@ MR 保持线圈（位地址，`MR_START = 0`，随 EPROM 掉电保持）：`10` 
 
 EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开机清零）：`198` `EM_ENTER_TREATMENT_HINT_HIDDEN`（进入治疗引导本次运行已隐藏，1 = 隐藏；CLI 读其 bit0 `reg_bit 3168`，复位/掉电后回 0 = 按键重新显示）
 
+> 控件 47 恢复显示：B1 03 en=1 与 SetScreen 切页在 HMI 不复位时均无效（2026-12-06 实测），只有 HMI 软复位有效。开机 FSM 在 `FSMSTEP_RESTORE_HMI` 用 R 位 `R_DCHMI_RESET_REQ`（位 80）记账，只发一次 `resetGddcHmi`（EE 07 35 5A 53 A5），握手等待 HMI 重启后再 `restoreHmiProceed` 下发页面。
+
 ## 6. CLI（`sPlcPort/sPlcCli.c` 等）
 
 - 分域：`sPlcCli.c` 产品命令（23 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`、`cal fan`）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关）｜`cmd_fun.c` 通用。板型目录现只剩 `sPlcAdc.c` 与 `sPlcDac.c`（DAC 绑句柄/通道/位宽，按板一份，不当公共文件）。
