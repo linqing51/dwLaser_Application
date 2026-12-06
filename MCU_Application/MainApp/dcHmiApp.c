@@ -2515,8 +2515,8 @@ void updateStandbyDisplay(void){//更新方案显示
   SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_SET_POWER_AIM, (uint8_t*)dispBuf);
   SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_NAME, (uint8_t*)&NVRAM0[EM_LASER_SCHEME_NAME]);
   listTreatmentWriteStandbyPatientName();//待机页PATIENT_NAME: 经访问器下发当前选中患者名(未选择则显示 no patient selected)
-  //引导高亮按键(控件47): 未点击过则显示并使能, 已点击(保持线圈=1)则永久隐藏并禁用, 冷加载/页面返回/重启均兜底
-  uint8_t hintHidden = LD(MR_ENTER_TREATMENT_HINT_HIDDEN);
+  //引导高亮按键(控件47): 本次运行未点击(EM=0)则显示并使能, 已点击(EM=1)则隐藏并禁用; EM掉电不保持, 每次开机/复位重新显示
+  uint8_t hintHidden = (NVRAM0[EM_ENTER_TREATMENT_HINT_HIDDEN] != 0U) ? 1U : 0U;
   SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, hintHidden ? false : true);
   SetControlEnable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, hintHidden ? false : true);
   updateExtralDisplay();

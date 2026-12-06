@@ -315,6 +315,7 @@ extern "C" {
 #define EM_LASER_POWER_635      (EM_START + 61) //红激光功率
 #define EM_LASER_POSWIDTH       (EM_START + 62) //多脉冲正脉宽
 #define EM_LASER_NEGWIDTH       (EM_START + 63) //多脉冲负脉宽
+#define EM_ENTER_TREATMENT_HINT_HIDDEN (EM_START + 70) //进入治疗引导高亮本次运行已隐藏(EM掉电不保持, 开机清零=每次开机重新显示)
 // ***************************************************************************
 #define EM_LASER_AVERAGE_POWER_CH0 (EM_START + 80) //当前模式平均功率 1470/1940
 #define EM_LASER_AVERAGE_POWER_CH1 (EM_START + 81) //当前模式平均功率 980
@@ -845,7 +846,6 @@ typedef enum{//风扇通道
 // ***************************************************************************
 #define MR_FOOSWITCH_HAND_SWITCH (MR_START * 16 + 10) //脚踏HandSwitch 脉冲控制
 #define MR_BEEP_TONE             (MR_START * 16 + 11) //蜂鸣器模式 0:SYNC 1:BEEP
-#define MR_ENTER_TREATMENT_HINT_HIDDEN (MR_START * 16 + 12) //进入治疗引导高亮已永久隐藏(点击GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT即置位,掉电保持)
 // ***************************************************************************
 #define T100MS_HMI_POWERUP_DELAY    0 //HMI启动复位延时
 #define T100MS_ENTER_PASSCODE_DELAY 1

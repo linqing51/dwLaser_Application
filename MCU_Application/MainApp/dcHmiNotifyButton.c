@@ -962,9 +962,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
-        case GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT:{//引导高亮按键(最上层, 开机显示使能): 点击效果同控件46, 随后永久禁用隐藏
+        case GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT:{//引导高亮按键(最上层, 开机显示使能): 点击效果同控件46, 本次运行内禁用隐藏(EM不持久化, 下次开机重新显示)
           if(state){
-            SSET(MR_ENTER_TREATMENT_HINT_HIDDEN);//永久隐藏引导: 置保持线圈, 掉电后仍不显示
+            NVRAM0[EM_ENTER_TREATMENT_HINT_HIDDEN] = 1;//本次运行已隐藏: EM掉电不保持, 开机清零=重新显示
             SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, false);//立即隐藏
             SetControlEnable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, false);//立即禁用
             SSET(R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN);//与控件46相同: 进入治疗列表
