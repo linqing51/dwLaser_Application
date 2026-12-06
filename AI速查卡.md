@@ -3,7 +3,7 @@
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
 > 维护：本文件每条事实都必须在改动后同步回写，并更新“核对日期”。发现过期立即修正，不要让这里变成第二个过期规格。
-> 核对日期：2026-12-02（对应提交 `ec8a545f`）
+> 核对日期：2026-12-06（A–D 类问题修复后同步）
 
 ## 1. 仓库与构建
 
@@ -25,7 +25,7 @@
 tools\build.ps1 -Mode Inc
 # 交付：全量 Rebuild + 出 hex + 尺寸
 tools\build.ps1 -Mode Full
-# 编码与风格机检（12 项，0 违规才算过门）
+# 编码与风格机检（14 项，0 违规才算过门）
 tools\audit_rules.ps1 -ShowPass
 # RTOS 栈/堆守卫（CubeMX 重新生成后先跑；build.ps1 已自动执行 -Fix）
 tools\rtos_guard.ps1
@@ -33,7 +33,7 @@ tools\rtos_guard.ps1
 
 ## 2. HMI 页面 ID（`MainApp/dcHmiRes.h`）
 
-`0` START｜`6` PASSCODE｜`8`~`12` STANDBY（按激光配置，TRI_1470_980_635 = `11`）｜`13` LIST_TREATMENT｜`14` DELETE_TREATMENT｜`15` LIST_RECORD｜`16` DELETE_RECORD｜`17` EDIT_PATIENT｜`18` REGISTER_PATIENT｜`19` OPERATOR_USB｜`20` USB_SAVE｜`21` USB_LOAD｜`22` VERIFY_TREATMENT_NEW｜`23` VERIFY_TREATMENT_USER｜`24` DISCARD_TREATMENT｜`25` READY｜`26` OPTION｜`27`~`29` SCHEME_*｜`30` INFORMATION｜`31`~`33` DIAGNOSIS_*｜`34` RENAME｜`35` RESTORE｜`36` WEAR_SAFETY｜`37` POWEROFF_CONFIRM
+`0` START｜`6` PASSCODE｜`8`~`12` STANDBY（按激光配置，TRI_1470_980_635 = `11`）｜`13` LIST_TREATMENT｜`14` DELETE_TREATMENT｜`15` LIST_RECORD｜`16` DELETE_RECORD｜`17` EDIT_PATIENT｜`18` REGISTER_PATIENT｜`19` OPERATOR_USB｜`20` USB_SAVE｜`21` USB_LOAD｜`22` VERIFY_TREATMENT_NEW｜`23` VERIFY_TREATMENT_USER｜`24` DISCARD_TREATMENT｜`25` READY｜`26` OPTION｜`27`~`29` SCHEME_*｜`30` INFORMATION｜`31`~`33` DIAGNOSIS_*｜`34` RENAME｜`35` RESTORE｜`36` WEAR_SAFETY｜`37` POWEROFF_CONFIRM｜`38` POPUP_RECORD_SAVE
 
 - 当前页存在 `NVRAM0[EM_DC_PAGE]`；判断“现在在哪一页”读它，别自己维护状态变量。
 - 核对页双页模型：`22` 未选患者（本页建患者并存记录）、`23` 已选患者（只读展示，记录归其名下）。
@@ -76,7 +76,7 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 
 ## 6. CLI（`sPlcPort/sPlcCli.c` 等）
 
-- 分域：`sPlcCli.c` 产品命令（23 条，含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`、`cal fan`）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关）｜`cmd_fun.c` 通用。板型目录现只剩 `sPlcAdc.c` 与 `sPlcDac.c`（DAC 绑句柄/通道/位宽，按板一份，不当公共文件）。
+- 分域：`sPlcCli.c` 产品命令 22 条（含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`、`eprom_*`/`rtc_*`/`bkram_clear`），`sPlcMon.c` 监控命令 5 条（`mon`/`pwr`/`pid`/`tec`/`cal`，`cal` 为 fan/therm/pwr/factory 家族入口）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关）｜`cmd_fun.c` 通用。板型目录现只剩 `sPlcAdc.c` 与 `sPlcDac.c`（DAC 绑句柄/通道/位宽，按板一份，不当公共文件）。
 - 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
 - 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
@@ -136,4 +136,4 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 | `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（自编源码 12 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（自编源码 14 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。
