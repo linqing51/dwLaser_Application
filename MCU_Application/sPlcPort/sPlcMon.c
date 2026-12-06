@@ -165,8 +165,10 @@ static uint16_t prvThermAdcLaserLpd(void);
 #define MON_ISMON_MA_PER_V   16667U
 #define MON_ADC_FULL_SCALE   4095U
 static uint32_t prv_ismonMilliAmp(uint16_t code){
-  return ((uint32_t)code * MON_ISMON_VREF_MV * MON_ISMON_MA_PER_V) /
-         ((uint32_t)MON_ADC_FULL_SCALE * 1000U);
+  // 必须分两步: code*3300*16667 在 >78 码即溢出 32 位(78*3300*16667 > 2^32),
+  // 先算 mV(<=3300) 再折算 mA(<=55.0e6), 两步都在 uint32 内; 半码补偿减少截断误差
+  uint32_t mv = ((uint32_t)code * MON_ISMON_VREF_MV + (MON_ADC_FULL_SCALE / 2U)) / MON_ADC_FULL_SCALE;
+  return (mv * MON_ISMON_MA_PER_V) / 1000U;
 }
 
 // 绘制一帧: 光标归位 + 逐行清行尾, 不滚屏; 行数恒定
@@ -641,6 +643,7 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
       s_tecOutOverride = (int16_t)code;
       vTaskDelay(pdMS_TO_TICKS((uint32_t)settleV / 5U));
       for(k = 0U; k < 5U; k++){
+        (void)CliAbortCheck();//必须本命令自己轮询取键: 只读 flag 不会置位(Ctrl-C 无效)
         sum += (uint32_t)NVRAM0[SPREG_ADC_16];
         if(CliAbortRequested() != 0U){ aborted = 1U; break; }
         vTaskDelay(pdMS_TO_TICKS((uint32_t)settleV / 5U));
@@ -718,7 +721,7 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
 
   s_tecOutOverride = (int16_t)v;
-  term_printf("tec: fixed out %ld/%d for %ld s, CSV t_ms,actual,out\r\n",
+  term_printf("tec: fixed out %ld/%d for %ld s, CSV t_ms,temp0.1C,out\r\n",
               v, CONFIG_TEMP_CTL_OUT_MAX, sec);
   t0 = HAL_GetTick();
   n = (uint32_t)sec * 2U;//500ms 采样
@@ -726,6 +729,7 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     vTaskDelay(pdMS_TO_TICKS(500));
     term_printf("%lu,%d,%d\r\n", (unsigned long)(HAL_GetTick() - t0),
                 (int)NVRAM0[EM_LASER_A_DIODE_TEMP], (int)NVRAM0[EM_TPID0_OUT]);
+    (void)CliAbortCheck();//同 tec cal: 长命令自己不取键, Ctrl-C/X/Z 就不会置位
     if(CliAbortRequested() != 0U){
       term_printf("# aborted at %lu ms\r\n", (unsigned long)(HAL_GetTick() - t0));
       break;
@@ -2840,7 +2844,8 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
     "tec",
     "\r\ntec [out <0..OUT_MAX> <sec 1..120> CONFIRM | cal <step 50..OUT_MAX> <settle_ms 500..5000> CONFIRM]:\r\n"
-    " out: fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n"
+    " out: fixed TEC current bench test (open loop), CSV t_ms,temp0.1C,out\r\n"
+    "      (2nd column is the laser diode temperature in 0.1C, NOT current; use 'mon' TEC_I for current)\r\n"
     " cal: auto sweep DAC code -> TEC current via the on-board LT3763 ISMON (no external meter),\r\n"
     "      prints CSV code,ismon,ma plus the measured linear end / saturation code\r\n"
     " OUT_MAX comes from the board table (CONFIG_TEMP_CTL_OUT_MAX, itself = CONFIG_TEC_DAC_LIMIT_CODE)\r\n",
