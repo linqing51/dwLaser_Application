@@ -1,4 +1,4 @@
-﻿# CLI 调试命令：病历区、sPLC 寄存器与 HMI 串口（G5_TRI_A1_20260915）
+# CLI 调试命令：病历区、sPLC 寄存器与 HMI 串口（G5_TRI_A1_20260915）
 
 > 适用范围：唯一活跃工程 `MCU_Application/targetBoard_G5_TRI_A1_20260915`。
 > 实现位置：`MCU_Application/sPlcPort/sPlcCli.c`（产品级命令，经 `CliProductInit` 注册）。

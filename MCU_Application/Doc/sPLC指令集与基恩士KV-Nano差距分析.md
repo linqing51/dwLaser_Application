@@ -1,4 +1,4 @@
-﻿# 软 sPLC 指令集与基恩士 KV Nano 差距分析
+# 软 sPLC 指令集与基恩士 KV Nano 差距分析
 
 - 对象：本仓库软 sPLC（`MCU_Application/sPlc/sPlcFun.c` + `sPlc.h`，71 条指令）
 - 对照：基恩士 KV Nano 系列（KV-N 系列小型 PLC，`KV-8000/7000/5000/3000/1000/KV Nano 系列 指令参考手册 通用指令篇`）
