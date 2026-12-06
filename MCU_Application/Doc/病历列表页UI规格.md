@@ -340,22 +340,24 @@
 8. **故障/急停不额外插页**：1 秒停留期间的安全处置（`EDLAR()`、`prvSpeakerStop()` 等）照常生效；故障文案仍由 `updateWarnMsgDisplay` 写待机页，停留结束后按第 7 条继续导航，不在中间另插故障页。
 9. **按钮互锁**：页面 38 无按键，不参与第十六节的 12 页按键互锁；停留期间触摸无效属正常现象。
 
-### 5.10 待机页进入治疗引导高亮图 GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT（控件 47，强制规格，2026-12-06 新增）
+### 5.10 待机页进入治疗引导高亮按键 GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT（控件 47，强制规格，2026-12-06 新增）
 
-待机页 `GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT`（控件 47，**必须是 icon 图标控件，不得用 image 图片控件**，与 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）同位置 874,20、60×60）是“进入治疗”入口的新手引导高亮图：**开机默认显示，一旦点过控件 46 即永久隐藏，之后任何时刻（含掉电重启）都不再显示**。
+待机页 `GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT`（控件 47，**button 按钮控件，置于最上层**，与底层常驻入口 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）同位置 874,20、60×60）是“进入治疗”入口的新手引导高亮按键：**开机默认显示并使能，一旦点过控件 47 即永久禁用并隐藏，之后任何时刻（含掉电重启）都不再出现**；其按下效果与控件 46 完全相同（进入治疗列表）。
 
-> **控件类型强制口径（2026-12-06 实测）**：image 图片控件在本屏幕固件上**不响应 B1 03 显隐指令**（先 B1 04 使能再 B1 03 隐藏同样无效，图标依旧显示）；B1 03 仅对按钮、动画、**图标(icon)** 等可动态控件生效（指令集 2.62：“可用于将某个动画/图标控件显示消失”）。故控件 47 必须建为 icon 图标控件，用 VisualTFT 的“图标生成”把高亮 PNG 做成单帧图标资源后绑定。
+> **控件选型演进（2026-12-06 实测）**：image 图片控件不响应 B1 03 显隐指令（先 B1 04 使能再隐藏同样无效），不能用于运行时显隐；最终采用 button 按钮控件（B1 03 显隐、B1 04 使能均可靠生效，见指令集 2.62/2.63），控件 47 放在最上层覆盖控件 46。
 
 1. **持久化标志（保持线圈）**：用 MR 保持线圈 `MR_ENTER_TREATMENT_HINT_HIDDEN`（位地址 12，MR 区随 EPROM 掉电保持）记录“是否已永久隐藏”：
-   - 0（默认，新设备/EPROM 清除后）：高亮图显示；
-   - 1：高亮图永久隐藏。
-2. **点击即隐藏（强制）**：在待机页点 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）的按键回调（state=1）必须依次：
+   - 0（默认，新设备/EPROM 清除后）：高亮按键显示并使能；
+   - 1：高亮按键永久禁用并隐藏。
+2. **点击即禁用隐藏（强制）**：控件 47 的按键回调（state=1）必须依次：
    - `SSET(MR_ENTER_TREATMENT_HINT_HIDDEN)` 置保持线圈（下个扫描周期由 sPlcNvramUpdate 自动写 EPROM）；
-   - `SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT, 0)` 立即隐藏高亮图；
-   - 原进入列表逻辑（置 `R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN`）保持不变。
-3. **每轮收敛（强制）**：`updateStandbyDisplay()` 每次进入/返回待机页都按 `MR_ENTER_TREATMENT_HINT_HIDDEN` 收敛控件 47 可见性——`SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT, LD(MR_ENTER_TREATMENT_HINT_HIDDEN) ? 0 : 1)`，冷加载/页面返回/掉电重启均以此兜底，不依赖屏幕工程默认可见状态。
-4. **只减不增、不可恢复（强制）**：该标志只允许 0→1 一次，业务代码中不得出现任何把它清零或重新显示高亮图的路径（调试用 `reg_bit_set 12 0` 除外，不进正式流程）；不提供“重新开启引导”的入口。
-5. **工程边界**：控件 47 由所有者在屏幕工程中添加，且必须是 **icon 图标控件**（image 控件不支持运行时显隐，见本节强制口径），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐一律经 `SetControlVisiable()` 下发，禁止业务代码写死协议帧。固件侧 `SetControlVisiable` 调用与 MR 位逻辑不随控件类型变化，icon 控件即直接生效。
+   - `SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, 0)` 立即隐藏；
+   - `SetControlEnable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, 0)` 立即禁用；
+   - `SSET(R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN)` 执行与控件 46 相同的进入列表动作。
+3. **每轮收敛（强制）**：`updateStandbyDisplay()` 每次进入/返回待机页都按 `MR_ENTER_TREATMENT_HINT_HIDDEN` 同时收敛控件 47 的显隐与使能——`hint = LD(...)`；`SetControlVisiable(...,47, hint ? 0 : 1)`、`SetControlEnable(...,47, hint ? 0 : 1)`，冷加载/页面返回/掉电重启均以此兜底，不依赖屏幕工程默认状态。
+4. **两键分工**：控件 47 在最上层，未隐藏时该位置的触摸由控件 47 接收；控件 47 隐藏后，底层控件 46 暴露并继续作为常驻“进入治疗”入口（其回调只置 `R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN`，不再操作 MR/控件 47）。
+5. **只减不增、不可恢复（强制）**：MR 位 12 只允许 0→1 一次，业务代码中不得出现任何把它清零或重新显示高亮按键的路径（调试用 `reg_bit_set 12 0` 除外，不进正式流程）；不提供“重新开启引导”的入口。
+6. **工程边界**：控件 47 由所有者在屏幕工程中添加（button 类型，最上层），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐/使能一律经 `SetControlVisiable()`/`SetControlEnable()` 下发，禁止业务代码写死协议帧。
 
 ---
 

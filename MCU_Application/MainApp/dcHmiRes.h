@@ -146,7 +146,7 @@ extern "C" {
 #define GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_AIM 44 //功率设定拖动条 650(指示激光)
 #define GDDC_PAGE_STANDBY_ICON_MPKEY             45 //脉冲模式背景图
 #define GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT    46 //储存手术记录
-#define GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT    47 //储存手术高亮图
+#define GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT  47 //进入治疗引导高亮按键(点击后永久禁用并隐藏, 掉电保持)
 #define GDDC_PAGE_STANDBY_TEXT_DEBUG             99 //显示调试信息
 // ***************************************************************************
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_NAME_0         1 //患者名字
@@ -185,7 +185,7 @@ extern "C" {
 #define GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN        37 //下一页
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE            38 //关闭
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW       39 //新建患者
-#define GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB     40 //操作USB
+#define GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER     40 //操作USB
 #define GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY    50 //病历存储池容量条
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG           99 //显示调试信息
 //***************************************************************************

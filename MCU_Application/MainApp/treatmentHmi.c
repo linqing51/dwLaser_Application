@@ -420,8 +420,8 @@ void listTreatmentApplyListKeyMode(void){
   uint8_t show = (listTreatmentCtx.verifySelectMode != 0U) ? 0U : 1U;
   SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW, show);
   SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW, show);
-  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB, show);
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB, show);
+  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER, show);
+  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER, show);
 }
 void refreshListTreatmentDisplay(void){
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
@@ -467,7 +467,7 @@ void refreshListTreatmentDisplay(void){
     SetButtonValue(GDDC_PAGE_LIST_TREATMENT, btn, 0);
   }
   for(uint16_t btn = GDDC_PAGE_LIST_TREATMENT_KEY_EDIT_RECORD_0;
-      btn <= GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB; btn++){
+      btn <= GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER; btn++){
     SetButtonValue(GDDC_PAGE_LIST_TREATMENT, btn, 0);
   }
   //第三步: 按预读结果渲染各槽位(渲染循环内不再产生FRAM访问)

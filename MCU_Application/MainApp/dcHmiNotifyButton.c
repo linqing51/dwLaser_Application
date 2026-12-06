@@ -958,9 +958,16 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT:{
           if(state){
-            SSET(MR_ENTER_TREATMENT_HINT_HIDDEN);//永久隐藏引导高亮: 置保持线圈, 掉电后仍不显示
-            SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT, false);//立即隐藏高亮图
             SSET(R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN);
+          }
+          break;
+        }
+        case GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT:{//引导高亮按键(最上层, 开机显示使能): 点击效果同控件46, 随后永久禁用隐藏
+          if(state){
+            SSET(MR_ENTER_TREATMENT_HINT_HIDDEN);//永久隐藏引导: 置保持线圈, 掉电后仍不显示
+            SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, false);//立即隐藏
+            SetControlEnable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT, false);//立即禁用
+            SSET(R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN);//与控件46相同: 进入治疗列表
           }
           break;
         }
@@ -1005,12 +1012,12 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
-        case GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB:{//操作USB: 进入USB导入导出操作页
+        case GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER:{//操作USB: 进入USB导入导出操作页
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 不允许借道USB页(规格5.6第5条)
               break;
             }
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_OPERATOR_USB);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER);//先释放再切页: 当前页仍在时下发清零
             enterOperatorUsbPage();
           }
           break;
