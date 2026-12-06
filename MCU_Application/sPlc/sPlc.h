@@ -63,10 +63,6 @@
 #include "ff_gen_drv.h"
 #include "flash_if.h"
 // ***************************************************************************
-#if CONFIG_SPLC_USING_FUNTEST == 1
-#include "sPlcTest.h"
-#endif
-// ***************************************************************************
 #ifdef __cplusplus
 extern "C" {
 #endif
