@@ -680,24 +680,23 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     NNPid_A.e2 = 0.0f;
     NNPid_A.first_run = 1;
     CliAbortClear();
-    term_printf("# max %lu mA @ code %lu (LT3763 full scale = 17000mA)\r\n",
+    term_printf("# max %lu mA @ code %lu (current is display/diagnostics only)\r\n",
                 (unsigned long)maMax, (unsigned long)codeMax);
     term_printf("# zero %lu mA, first-step %lu mA per %ld code\r\n",
                 (unsigned long)ma0, (unsigned long)d0, stepV);
     if(saturFound != 0U){
       term_printf("# linear end code %lu (current stops rising above it)\r\n", (unsigned long)saturCode);
       if(saturCode < (uint32_t)CONFIG_TEC_DAC_LIMIT_CODE){
-        term_printf("# note: measured satur point is below the formula limit %d; check R73/R10/R6 tolerance\r\n",
+        term_printf("# note: linear end is below the CTRL1 formula limit %d - normal for a TEC load,\r\n",
                     CONFIG_TEC_DAC_LIMIT_CODE);
+        term_printf("#       its resistance rises as the cold plate cools, so a fixed 20V output caps the current;\r\n");
+        term_printf("#       PID is tuned in DAC code domain, this current is for display only\r\n");
       }
     }
     else{
       term_printf("# linear end: not reached inside 0..%d\r\n", CONFIG_TEC_DAC_LIMIT_CODE);
     }
-    if(maMax < 16000U){
-      term_printf("# WARNING: max current %lu mA is well below 17A, check 24V supply / TEC wiring\r\n",
-                  (unsigned long)maMax);
-    }
+    term_printf("# note: currents above are ISMON-derived, for display/diagnostics; do NOT use them to tune PID\r\n");
     if(aborted != 0U){
       term_printf("# aborted\r\n");
     }
@@ -2847,7 +2846,9 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     " out: fixed TEC current bench test (open loop), CSV t_ms,temp0.1C,out\r\n"
     "      (2nd column is the laser diode temperature in 0.1C, NOT current; use 'mon' TEC_I for current)\r\n"
     " cal: auto sweep DAC code -> TEC current via the on-board LT3763 ISMON (no external meter),\r\n"
-    "      prints CSV code,ismon,ma plus the measured linear end / saturation code\r\n"
+    "      prints CSV code,ismon,ma plus the measured linear end / saturation code.\r\n"
+    "      Current is DISPLAY/DIAGNOSTICS only: a TEC's resistance rises as it cools, so a fixed\r\n"
+    "      20V output caps the current; tune PID in DAC code domain, never against amps.\r\n"
     " OUT_MAX comes from the board table (CONFIG_TEMP_CTL_OUT_MAX, itself = CONFIG_TEC_DAC_LIMIT_CODE)\r\n",
     prvTecCommand,
     -1
