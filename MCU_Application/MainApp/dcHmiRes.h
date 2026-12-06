@@ -146,6 +146,7 @@ extern "C" {
 #define GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_AIM 44 //功率设定拖动条 650(指示激光)
 #define GDDC_PAGE_STANDBY_ICON_MPKEY             45 //脉冲模式背景图
 #define GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT    46 //储存手术记录
+#define GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT    47 //储存手术高亮图
 #define GDDC_PAGE_STANDBY_TEXT_DEBUG             99 //显示调试信息
 // ***************************************************************************
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_NAME_0         1 //患者名字

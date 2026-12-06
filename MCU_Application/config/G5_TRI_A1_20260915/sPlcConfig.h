@@ -845,6 +845,7 @@ typedef enum{//风扇通道
 // ***************************************************************************
 #define MR_FOOSWITCH_HAND_SWITCH (MR_START * 16 + 10) //脚踏HandSwitch 脉冲控制
 #define MR_BEEP_TONE             (MR_START * 16 + 11) //蜂鸣器模式 0:SYNC 1:BEEP
+#define MR_ENTER_TREATMENT_HINT_HIDDEN (MR_START * 16 + 12) //进入治疗引导高亮已永久隐藏(点击GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT即置位,掉电保持)
 // ***************************************************************************
 #define T100MS_HMI_POWERUP_DELAY    0 //HMI启动复位延时
 #define T100MS_ENTER_PASSCODE_DELAY 1

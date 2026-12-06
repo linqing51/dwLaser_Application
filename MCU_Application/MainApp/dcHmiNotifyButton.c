@@ -958,6 +958,8 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT:{
           if(state){
+            SSET(MR_ENTER_TREATMENT_HINT_HIDDEN);//永久隐藏引导高亮: 置保持线圈, 掉电后仍不显示
+            SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT, false);//立即隐藏高亮图
             SSET(R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN);
           }
           break;
