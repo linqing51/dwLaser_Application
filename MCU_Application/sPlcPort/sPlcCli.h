@@ -35,7 +35,7 @@ size_t CliSysInfoAppendTim(char *pcWriteBuffer, size_t xWriteBufferLen,
 // EPROM 设备 ID 核对结果转文本(OK/READ_ERR/UNKNOWN/SIZE_MISMATCH)
 const char *CliSysInfoEpromIdText(int status);
 
-// cal 家族转发: 把重排后的 "fan_cal ..." 命令行交给 fan_cal 的解析入口
+// cal 家族转发: 把重排后的内部命令行交给 fan 标定解析入口(命令面上已无 fan_cal)
 BaseType_t sPlcCliFanCalForward(char *pcWriteBuffer, size_t xWriteBufferLen,
                                 const char *pcCommandString);
 

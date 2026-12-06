@@ -22,7 +22,7 @@
 #include "tempCtrLoop.h"
 #include "tempCtlParam.h"//板级温控参数表(OUT_MAX/设定范围等, 数值在 config/<板>/BoardConfig.h)
 #include "treatmentHmi.h"//写门控 treatmentHmiDebugWriteBlock(治疗/核对/USB 流程中禁止破坏性写)
-#include "sPlcCli.h"//cal 家族转发: fan_cal 的解析入口(sPlcCliFanCalForward)
+#include "sPlcCli.h"//cal 家族转发: cal fan 的解析入口(sPlcCliFanCalForward)
 #include "dcHmiRes.h"//HMI 页面编号(判断是否处于待机页)
 #include "MainAppLib.h"//功率标定表反查与 pwrCalDump(pwr 命令)
 #include <stdio.h>
@@ -152,7 +152,7 @@ static void prv_cpuUsage(void){//依赖 prv_sampleTasks() 刚填好的任务表
 #endif
 }
 
-// 前向声明: 两路出光回读接口定义在本文件后段(therm_cal 段), mon 复用同一口径
+// 前向声明: 两路出光回读接口定义在本文件后段(cal therm 段), mon 复用同一口径
 static uint16_t prvThermAdcLaserCur(void);
 static uint16_t prvThermAdcLaserLpd(void);
 
@@ -650,7 +650,7 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 
 #if CONFIG_THERM_CTL_ENABLE
 // ============================================================================
-// therm_cal: 激光热管理标定(找"最低噪音占空比 + 管芯仍能稳住"的工作点)
+// cal therm: 激光热管理标定(找"最低噪音占空比 + 管芯仍能稳住"的工作点)
 //   安全约定(必须保留):
 //     1) 固件任何自动流程都不会开激光; 只有本命令的 "laser ... CONFIRM" 分支会开,
 //        并要求操作者手动输入 CONFIRM, 说明人已在设备旁;
@@ -700,16 +700,16 @@ static uint16_t prvThermAdcLaserLpd(void){
 
 static void prvThermCalEmissionCheck(uint16_t curMax, uint16_t lpdMax){
   if(curMax < THERM_ADC_CUR_PRESENT){
-    term_printf("therm_cal: WARNING no drive current (cur_max=%u) -> DAC/LD0_PWM(PC3) not effective\r\n",
+    term_printf("cal therm: WARNING no drive current (cur_max=%u) -> DAC/LD0_PWM(PC3) not effective\r\n",
                 (unsigned)curMax);
     return;
   }
   if(lpdMax < THERM_ADC_LPD_PRESENT){
-    term_printf("therm_cal: WARNING current flows (cur_max=%u) but no LPD light (lpd_max=%u)\r\n",
+    term_printf("cal therm: WARNING current flows (cur_max=%u) but no LPD light (lpd_max=%u)\r\n",
                 (unsigned)curMax, (unsigned)lpdMax);
     return;
   }
-  term_printf("therm_cal: emission ok (cur_max=%u lpd_max=%u)\r\n",
+  term_printf("cal therm: emission ok (cur_max=%u lpd_max=%u)\r\n",
               (unsigned)curMax, (unsigned)lpdMax);
 }
 
@@ -718,11 +718,11 @@ static void prvThermCalEmissionCheck(uint16_t curMax, uint16_t lpdMax){
 // 2026-12-05 实测事故: tec 覆盖为 0 时扫描把 minDuty=100% 写进 EPROM。
 static uint8_t prvThermCalWritesAllowed(void){
   if(s_tecOutOverride != TEC_OUT_OVERRIDE_NONE){
-    term_printf("therm_cal: TEC output override active, skip EPROM (let 'tec out' finish)\r\n");
+    term_printf("cal therm: TEC output override active, skip EPROM (let 'tec out' finish)\r\n");
     return 0U;
   }
   if(s_tempTargetOverride != TEMP_TARGET_OVERRIDE_NONE){
-    term_printf("therm_cal: target override active, skip EPROM ('pid target auto' first)\r\n");
+    term_printf("cal therm: target override active, skip EPROM ('pid target auto' first)\r\n");
     return 0U;
   }
   return 1U;
@@ -765,19 +765,19 @@ static void prvThermCalPrintStatus(void){
   prv_fmtTenths(NVRAM0[EM_HT0_TEMP], hs, sizeof(hs));
   prv_fmtTenths(NVRAM0[EM_LASER_A_DIODE_TEMP], dc, sizeof(dc));
   prv_fmtTenths(deviceConfig.laserDiodeA_Temp, tg, sizeof(tg));
-  term_printf("therm_cal: hs=%sC diode=%sC target=%sC tec=%u%%\r\n",
+  term_printf("cal therm: hs=%sC diode=%sC target=%sC tec=%u%%\r\n",
               hs, dc, tg, (unsigned)prvThermTecPct());
-  term_printf("therm_cal: fan duty=%u%% min_noise=%u%% trim_floor=%u%%\r\n",
+  term_printf("cal therm: fan duty=%u%% min_noise=%u%% trim_floor=%u%%\r\n",
               (unsigned)laserThermalGetDuty(), (unsigned)laserThermalMinDuty(),
               (unsigned)CONFIG_THERM_MIN_DUTY);
-  term_printf("therm_cal: eprom magic=0x%04X %s, minDuty=%u%%, calDac=%u, calTec=%u%%, flags=0x%04X\r\n",
+  term_printf("cal therm: eprom magic=0x%04X %s, minDuty=%u%%, calDac=%u, calTec=%u%%, flags=0x%04X\r\n",
               (unsigned)deviceConfig.thermCalMagic,
               (deviceConfig.thermCalMagic == DEVICE_CFG_THERM_CAL_MAGIC) ? "(valid)" : "(not calibrated)",
               (unsigned)deviceConfig.thermMinDuty,
               (unsigned)deviceConfig.thermCalLaserDac,
               (unsigned)deviceConfig.thermCalTecPct,
               (unsigned)deviceConfig.thermCalFlags);
-  term_printf("therm_cal: laser=%s remain=%lu ms, ctl=%s, page=%d, write=%u\r\n",
+  term_printf("cal therm: laser=%s remain=%lu ms, ctl=%s, page=%d, write=%u\r\n",
               (laserThermalLaserIsOn() != 0U) ? "ON" : "off",
               (unsigned long)laserThermalLaserRemainMs(),
               (laserThermalCalBusy() != 0U) ? "CAL" : "auto",
@@ -797,7 +797,7 @@ static void prvThermCalBaseline(void){
 
   laserThermalCalSetBusy(1U);
   laserThermalCalSetDuty(100U);
-  term_printf("therm_cal: baseline 100%% duty for %lu ms (laser OFF)\r\n",
+  term_printf("cal therm: baseline 100%% duty for %lu ms (laser OFF)\r\n",
               (unsigned long)dwellMs);
   if(prvThermDelayAbort(dwellMs) != 0U){
     term_printf("# aborted\r\n");
@@ -810,11 +810,11 @@ static void prvThermCalBaseline(void){
   dHigh = NVRAM0[EM_LASER_A_DIODE_TEMP];
   prv_fmtTenths(hsHigh, b0, sizeof(b0));
   prv_fmtTenths(dHigh, b1, sizeof(b1));
-  term_printf("therm_cal: duty=100 hs=%s diode=%s tec=%u%%\r\n", b0, b1,
+  term_printf("cal therm: duty=100 hs=%s diode=%s tec=%u%%\r\n", b0, b1,
               (unsigned)prvThermTecPct());
 
   laserThermalCalSetDuty(laserThermalMinDuty());
-  term_printf("therm_cal: baseline %u%% duty for %lu ms (laser OFF)\r\n",
+  term_printf("cal therm: baseline %u%% duty for %lu ms (laser OFF)\r\n",
               (unsigned)laserThermalMinDuty(), (unsigned long)dwellMs);
   if(prvThermDelayAbort(dwellMs) != 0U){
     term_printf("# aborted\r\n");
@@ -827,12 +827,12 @@ static void prvThermCalBaseline(void){
   dLow = NVRAM0[EM_LASER_A_DIODE_TEMP];
   prv_fmtTenths(hsLow, b0, sizeof(b0));
   prv_fmtTenths(dLow, b1, sizeof(b1));
-  term_printf("therm_cal: duty=%u hs=%s diode=%s tec=%u%%\r\n",
+  term_printf("cal therm: duty=%u hs=%s diode=%s tec=%u%%\r\n",
               (unsigned)laserThermalMinDuty(), b0, b1, (unsigned)prvThermTecPct());
   prv_fmtTenths((int16_t)(hsLow - hsHigh), b0, sizeof(b0));
   prv_fmtTenths((int16_t)(dLow - dHigh), b1, sizeof(b1));
-  term_printf("therm_cal: rise(min-vs-100%%) hs=%sK diode=%sK\r\n", b0, b1);
-  term_printf("therm_cal: baseline done, nothing written to EPROM\r\n");
+  term_printf("cal therm: rise(min-vs-100%%) hs=%sK diode=%sK\r\n", b0, b1);
+  term_printf("cal therm: baseline done, nothing written to EPROM\r\n");
 
   laserThermalCalSetBusy(0U);
   laserThermalCalSetDuty(laserThermalMinDuty());
@@ -862,13 +862,13 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
   laserThermalCalSetDuty((uint16_t)CONFIG_THERM_CAL_DUTY_START);
   rc = laserThermalLaserOn(dacCode, holdMs);
   if(rc != 0U){
-    term_printf("therm_cal: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=fault)\r\n",
+    term_printf("cal therm: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=fault)\r\n",
                 (unsigned)rc);
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(laserThermalMinDuty());
     return;
   }
-  term_printf("therm_cal: laser ON dac=%u, settle %lu ms at %u%% duty\r\n",
+  term_printf("cal therm: laser ON dac=%u, settle %lu ms at %u%% duty\r\n",
               (unsigned)dacCode, (unsigned long)CONFIG_THERM_CAL_SETTLE_MS,
               (unsigned)CONFIG_THERM_CAL_DUTY_START);
 
@@ -887,7 +887,7 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
   while((aborted == 0U) && (laserThermalLaserIsOn() != 0U) &&
         (duty >= (uint16_t)CONFIG_THERM_CAL_DUTY_MIN) && (cnt < THERM_CAL_MAX_POINTS)){
     if(laserThermalLaserRemainMs() < (uint32_t)(CONFIG_THERM_CAL_DWELL_MS + 4000U)){
-      term_printf("therm_cal: time budget reached at duty=%u%%\r\n", (unsigned)duty);
+      term_printf("cal therm: time budget reached at duty=%u%%\r\n", (unsigned)duty);
       break;
     }
     laserThermalCalSetDuty(duty);
@@ -935,11 +935,11 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
   if(best != 0xFFU){
     prv_fmtTenths(pts[best].diode, d0, sizeof(d0));
     prv_fmtTenths(pts[best].hs, h0, sizeof(h0));
-    term_printf("therm_cal: best duty=%u%% diode=%sC hs=%sC tec=%u%%\r\n",
+    term_printf("cal therm: best duty=%u%% diode=%sC hs=%sC tec=%u%%\r\n",
                 (unsigned)pts[best].duty, d0, h0, (unsigned)pts[best].tecPct);
     if((treatmentHmiDebugWriteBlock() != 0U) || (prvThermCalWritesAllowed() == 0U)){
       // 扫描过程中若 HMI 进了治疗/核对/USB 流程, 或台架覆盖态, 放弃落盘(数据仍打印在上面, 可人工录入)
-      term_printf("therm_cal: EPROM NOT written (HMI busy or override active)\r\n");
+      term_printf("cal therm: EPROM NOT written (HMI busy or override active)\r\n");
     }
     else{
       deviceConfig.thermCalMagic = (uint16_t)DEVICE_CFG_THERM_CAL_MAGIC;
@@ -949,12 +949,12 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
       deviceConfig.thermCalDiodeTempK10 = pts[best].diode;
       deviceConfig.thermCalFlags = 0x0001U;//bit0=激光模式标定
       saveDeviceConfig();
-      term_printf("therm_cal: saved to EPROM, magic=0x%04X\r\n",
+      term_printf("cal therm: saved to EPROM, magic=0x%04X\r\n",
                   (unsigned)deviceConfig.thermCalMagic);
     }
   }
   else{
-    term_printf("therm_cal: no point met diode<=%d.%dC && tec<=%u%%, EPROM unchanged\r\n",
+    term_printf("cal therm: no point met diode<=%d.%dC && tec<=%u%%, EPROM unchanged\r\n",
                 (int)(limit / 10), (int)(limit % 10), (unsigned)CONFIG_THERM_CAL_TEC_LIMIT_PCT);
     if(aborted != 0U){
       term_printf("# aborted: laser off, EPROM unchanged\r\n");
@@ -964,12 +964,12 @@ static void prvThermCalLaser(uint16_t dacCode, uint32_t holdMs){
   laserThermalCalSetBusy(0U);
   laserThermalCalSetDuty(laserThermalMinDuty());
   CliAbortClear();
-  term_printf("therm_cal: done, laser off, fan back to auto at %u%%\r\n",
+  term_printf("cal therm: done, laser off, fan back to auto at %u%%\r\n",
               (unsigned)laserThermalMinDuty());
 }
 
 // ----------------------------------------------------------------------------
-// therm_cal tune: 一次同时整定"最低噪音占空比"与温控 NN-PID 参数
+// cal therm tune: 一次同时整定"最低噪音占空比"与温控 NN-PID 参数
 //   A 段(第一次开光): 占空比阶梯扫描, 选"管芯达标 且 TEC 仍留余量"的最低占空比(降噪)
 //   B 段(第二次开光): 在选定占空比下保持 -> 目标下切 0.5K 阶跃, 用建立时间/过冲判定
 //                    K 缩放; 改动后复测一次, 变差则回滚。全程受激光 120s 硬上限与
@@ -1070,7 +1070,7 @@ static int16_t prvThermStepScore(const thermStepRes_t *r, int16_t stepTarget){
 }
 
 // out != NULL: 只测量并把结果填进 out, 不写 EPROM(cal 用, 由 cal 统一提交);
-// out == NULL: 兼容原 therm_cal tune, 测量完直接落盘。
+// out == NULL: 兼容原 cal therm tune, 测量完直接落盘。
 static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *out){
   thermCalPoint_t pts[THERM_CAL_MAX_POINTS];
   uint8_t cnt = 0U;
@@ -1109,13 +1109,13 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
   laserThermalCalSetDuty((uint16_t)CONFIG_THERM_CAL_DUTY_START);
   rc = laserThermalLaserOn(dacCode, scanMs);
   if(rc != 0U){
-    term_printf("therm_cal: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=fault)\r\n",
+    term_printf("cal therm: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=fault)\r\n",
                 (unsigned)rc);
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(laserThermalMinDuty());
     return;
   }
-  term_printf("therm_cal: tune A - scan dac=%u for %lu ms (settle %lu ms)\r\n",
+  term_printf("cal therm: tune A - scan dac=%u for %lu ms (settle %lu ms)\r\n",
               (unsigned)dacCode, (unsigned long)scanMs,
               (unsigned long)CONFIG_THERM_CAL_SETTLE_MS);
 
@@ -1133,7 +1133,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
     while((laserThermalLaserIsOn() != 0U) &&
           (duty >= (uint16_t)CONFIG_THERM_CAL_DUTY_MIN) && (cnt < THERM_CAL_MAX_POINTS)){
       if(laserThermalLaserRemainMs() < (uint32_t)(CONFIG_THERM_CAL_DWELL_MS + 4000U)){
-        term_printf("therm_cal: scan time budget reached at duty=%u%%\r\n", (unsigned)duty);
+        term_printf("cal therm: scan time budget reached at duty=%u%%\r\n", (unsigned)duty);
         break;
       }
       laserThermalCalSetDuty(duty);
@@ -1187,14 +1187,14 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
         }
       }
       if(best != 0xFFU){
-        term_printf("therm_cal: warning tec=%u%% > %u%%, fan lower would kill control headroom\r\n",
+        term_printf("cal therm: warning tec=%u%% > %u%%, fan lower would kill control headroom\r\n",
                     (unsigned)pts[best].tecPct, (unsigned)CONFIG_THERM_CAL_TEC_TARGET_PCT);
       }
     }
   }
 
   if(best == 0xFFU){
-    term_printf("therm_cal: tune A found no usable point, EPROM unchanged\r\n");
+    term_printf("cal therm: tune A found no usable point, EPROM unchanged\r\n");
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(laserThermalMinDuty());
     CliAbortClear();
@@ -1203,12 +1203,12 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
 
   floorDuty = pts[best].duty;
   prv_fmtTenths(pts[best].diode, d0, sizeof(d0));
-  term_printf("therm_cal: tune A best duty=%u%% diode=%sC tec=%u%%\r\n",
+  term_printf("cal therm: tune A best duty=%u%% diode=%sC tec=%u%%\r\n",
               (unsigned)floorDuty, d0, (unsigned)pts[best].tecPct);
 
   // ---- B 段: 冷却到目标附近后第二次开光, 做保持 + 阶跃整定 ----
   laserThermalCalSetDuty(100U);
-  term_printf("therm_cal: tune B cooling down (laser off, fan 100%%)\r\n");
+  term_printf("cal therm: tune B cooling down (laser off, fan 100%%)\r\n");
   {
     uint32_t coolMs = 0U;
     while(coolMs < (uint32_t)CONFIG_THERM_CAL_TUNE_COOLDOWN_MS){
@@ -1218,7 +1218,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
     }
   }
   if(aborted != 0U){
-    term_printf("therm_cal: aborted during cooldown, EPROM unchanged\r\n");
+    term_printf("cal therm: aborted during cooldown, EPROM unchanged\r\n");
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(laserThermalMinDuty());
     CliAbortClear();
@@ -1230,7 +1230,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
                            (uint32_t)CONFIG_THERM_CAL_TUNE_HOLD_MS +
                            (uint32_t)CONFIG_THERM_CAL_TUNE_STEP_MS * 3U + 8000U);
   if(rc != 0U){
-    term_printf("therm_cal: tune B laser refused (code %u), fan point kept in RAM only\r\n",
+    term_printf("cal therm: tune B laser refused (code %u), fan point kept in RAM only\r\n",
                 (unsigned)rc);
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(laserThermalMinDuty());
@@ -1239,12 +1239,12 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
   }
 
   prv_fmtTenths((int16_t)CONFIG_THERM_CAL_TUNE_STEP_K10, h0, sizeof(h0));
-  term_printf("therm_cal: tune B hold %lu ms at %u%%, then step -%sK\r\n",
+  term_printf("cal therm: tune B hold %lu ms at %u%%, then step -%sK\r\n",
               (unsigned long)CONFIG_THERM_CAL_TUNE_HOLD_MS, (unsigned)floorDuty, h0);
 
   if(prvThermSampleHold((uint32_t)CONFIG_THERM_CAL_TUNE_HOLD_MS, &holdMean, &tecMean,
                         &holdRipple) != 0U){
-    term_printf("therm_cal: tune B hold aborted, EPROM unchanged\r\n");
+    term_printf("cal therm: tune B hold aborted, EPROM unchanged\r\n");
     laserThermalLaserOff();
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(laserThermalMinDuty());
@@ -1253,14 +1253,14 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
   }
   prv_fmtTenths(holdMean, d0, sizeof(d0));
   prv_fmtTenths(holdRipple, h0, sizeof(h0));
-  term_printf("therm_cal: tune B hold diode=%sC tec=%u%% ripple=%sK\r\n",
+  term_printf("cal therm: tune B hold diode=%sC tec=%u%% ripple=%sK\r\n",
               d0, (unsigned)tecMean, h0);
 
   stepTarget = (int16_t)(target - (int16_t)CONFIG_THERM_CAL_TUNE_STEP_K10);
   s_tempTargetOverride = stepTarget;
   if(prvThermSampleStep(stepTarget, (uint32_t)CONFIG_THERM_CAL_TUNE_STEP_MS, &s1) != 0U){
     s_tempTargetOverride = TEMP_TARGET_OVERRIDE_NONE;
-    term_printf("therm_cal: tune B step aborted, EPROM unchanged\r\n");
+    term_printf("cal therm: tune B step aborted, EPROM unchanged\r\n");
     laserThermalLaserOff();
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(laserThermalMinDuty());
@@ -1271,7 +1271,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
   sc1 = prvThermStepScore(&s1, stepTarget);
   prv_fmtTenths((int16_t)(stepTarget - s1.minDiode), h0, sizeof(h0));
   prv_fmtTenths(s1.endDiode, d0, sizeof(d0));
-  term_printf("therm_cal: tune B step t90=%us overshoot=%sK end=%sC\r\n",
+  term_printf("cal therm: tune B step t90=%us overshoot=%sK end=%sC\r\n",
               (unsigned)s1.t90s, h0, d0);
 
   laserThermalPidGet(&kTmp, &e1, &e2, &e3, &db);
@@ -1281,19 +1281,19 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
 
   if(holdRipple > (int16_t)CONFIG_THERM_CAL_TUNE_RIPPLE_K10){
     prv_fmtTenths(holdRipple, h0, sizeof(h0));
-    term_printf("therm_cal: tune B ripple %sK too noisy, K kept\r\n", h0);
+    term_printf("cal therm: tune B ripple %sK too noisy, K kept\r\n", h0);
   }
   else{
     if((stepTarget - s1.minDiode) >= 3){
       kTry = (int16_t)(((int32_t)kNow * (int32_t)CONFIG_THERM_CAL_TUNE_K_DN_PCT) / 100);
-      term_printf("therm_cal: tune B overshoot -> K down\r\n");
+      term_printf("cal therm: tune B overshoot -> K down\r\n");
     }
     else if(s1.t90s == 0U){
       kTry = (int16_t)(((int32_t)kNow * (int32_t)CONFIG_THERM_CAL_TUNE_K_UP_PCT) / 100);
-      term_printf("therm_cal: tune B sluggish -> K up\r\n");
+      term_printf("cal therm: tune B sluggish -> K up\r\n");
     }
     else{
-      term_printf("therm_cal: tune B response ok -> K kept\r\n");
+      term_printf("cal therm: tune B response ok -> K kept\r\n");
     }
     if(kTry < (int16_t)CONFIG_THERM_CAL_TUNE_K_MIN){ kTry = (int16_t)CONFIG_THERM_CAL_TUNE_K_MIN; }
     if(kTry > (int16_t)CONFIG_THERM_CAL_TUNE_K_MAX){ kTry = (int16_t)CONFIG_THERM_CAL_TUNE_K_MAX; }
@@ -1312,7 +1312,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
     // 复测: 应用候选值 -> 等回稳 -> 同一阶跃, 变差则回滚
     uint32_t settleFlat = 0U;
 
-    term_printf("therm_cal: tune B verify K %d -> %d (eta %u/%u/%u)\r\n",
+    term_printf("cal therm: tune B verify K %d -> %d (eta %u/%u/%u)\r\n",
                 (int)kNow, (int)kTry, (unsigned)e1Try, (unsigned)e2Try, (unsigned)e3Try);
     laserThermalPidSet((uint16_t)kTry, e1Try, e2Try, e3Try, dbTry);
     while(settleFlat < 10000U){
@@ -1325,17 +1325,17 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
         s_tempTargetOverride = TEMP_TARGET_OVERRIDE_NONE;
         sc2 = prvThermStepScore(&s2, stepTarget);
         prv_fmtTenths((int16_t)(stepTarget - s2.minDiode), h0, sizeof(h0));
-        term_printf("therm_cal: tune B verify t90=%us overshoot=%sK score %d vs %d\r\n",
+        term_printf("cal therm: tune B verify t90=%us overshoot=%sK score %d vs %d\r\n",
                     (unsigned)s2.t90s, h0, (int)sc2, (int)sc1);
         if(sc2 > sc1){
           laserThermalPidSet((uint16_t)kNow, e1, e2, e3, db);
-          term_printf("therm_cal: tune B verify worse, rolled back to K=%d\r\n", (int)kNow);
+          term_printf("cal therm: tune B verify worse, rolled back to K=%d\r\n", (int)kNow);
           kTry = kNow;
           e1Try = e1; e2Try = e2; e3Try = e3;
         }
         else{
           pidDone = 1U;
-          term_printf("therm_cal: tune B verify ok, K=%d kept\r\n", (int)kTry);
+          term_printf("cal therm: tune B verify ok, K=%d kept\r\n", (int)kTry);
         }
       }
       else{
@@ -1344,7 +1344,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
     }
     else{
       laserThermalPidSet((uint16_t)kNow, e1, e2, e3, db);
-      term_printf("therm_cal: tune B verify skipped, rolled back to K=%d\r\n", (int)kNow);
+      term_printf("cal therm: tune B verify skipped, rolled back to K=%d\r\n", (int)kNow);
       kTry = kNow;
       e1Try = e1; e2Try = e2; e3Try = e3;
     }
@@ -1373,7 +1373,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
     out->deadband = dbTry;
   }
   else if((treatmentHmiDebugWriteBlock() != 0U) || (prvThermCalWritesAllowed() == 0U)){
-    term_printf("therm_cal: EPROM NOT written (HMI busy or override active)\r\n");
+    term_printf("cal therm: EPROM NOT written (HMI busy or override active)\r\n");
   }
   else{
     deviceConfig.thermCalMagic = (uint16_t)DEVICE_CFG_THERM_CAL_MAGIC;
@@ -1392,7 +1392,7 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
       deviceConfig.thermCalFlags |= 0x0002U;//bit1=NN-PID 已验证
     }
     saveDeviceConfig();
-    term_printf("therm_cal: saved minDuty=%u%% tec=%u%% K=%d pidMagic=0x%04X flags=0x%04X\r\n",
+    term_printf("cal therm: saved minDuty=%u%% tec=%u%% K=%d pidMagic=0x%04X flags=0x%04X\r\n",
                 (unsigned)deviceConfig.thermMinDuty, (unsigned)deviceConfig.thermCalTecPct,
                 (int)kTry, (unsigned)deviceConfig.thermPidMagic,
                 (unsigned)deviceConfig.thermCalFlags);
@@ -1401,37 +1401,37 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
   laserThermalCalSetBusy(0U);
   laserThermalCalSetDuty(laserThermalMinDuty());
   CliAbortClear();
-  term_printf("therm_cal: tune done, laser off, fan back to auto at %u%%\r\n",
+  term_printf("cal therm: tune done, laser off, fan back to auto at %u%%\r\n",
               (unsigned)laserThermalMinDuty());
 }
 #endif
 
 #if CONFIG_THERM_CTL_ENABLE
-// 开光前置检查(therm_cal laser / tune 共用): 返回 1=允许, 0=已打印拒绝原因
+// 开光前置检查(cal therm laser / tune 共用): 返回 1=允许, 0=已打印拒绝原因
 static uint8_t prvThermCalPrecheck(void){
   if(LD(R_ESTOP)){
     term_printf("bench: refused, emergency stop is pressed (release it first)\r\n");
     return 0U;
   }
   if(treatmentHmiDebugWriteBlock() != 0U){
-    term_printf("therm_cal: refused, HMI busy (treatment/verify/USB)\r\n");
+    term_printf("cal therm: refused, HMI busy (treatment/verify/USB)\r\n");
     return 0U;
   }
   if(prvThermPageAllowsLaser() == 0U){
-    term_printf("therm_cal: refused, page %d is in treatment flow (need 0..12 or 30..33)\r\n",
+    term_printf("cal therm: refused, page %d is in treatment flow (need 0..12 or 30..33)\r\n",
                 (int)NVRAM0[EM_DC_PAGE]);
     return 0U;
   }
   if(LD(R_INTERLOCK)){
-    term_printf("therm_cal: refused, interlock open\r\n");
+    term_printf("cal therm: refused, interlock open\r\n");
     return 0U;
   }
   if(LD(R_TEMP_FAULT)){
-    term_printf("therm_cal: refused, temp fault active\r\n");
+    term_printf("cal therm: refused, temp fault active\r\n");
     return 0U;
   }
   if(sPlcLaserIsEmitting() != 0U){
-    term_printf("therm_cal: refused, treatment laser is running\r\n");
+    term_printf("cal therm: refused, treatment laser is running\r\n");
     return 0U;
   }
   return 1U;
@@ -1439,7 +1439,7 @@ static uint8_t prvThermCalPrecheck(void){
 #endif
 
 #if CONFIG_THERM_CTL_ENABLE
-// therm_cal [run confirm | laser <dac> <sec 10..120> CONFIRM | tune <dac> <sec 40..120> CONFIRM | clear confirm | abort]
+// cal therm [run confirm | laser <dac> <sec 10..120> CONFIRM | tune <dac> <sec 40..120> CONFIRM | clear confirm | abort]
 static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString){
   const char *pcSub = NULL;
@@ -1455,20 +1455,20 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   pcSub = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
   if((pcSub == NULL) || (len == 0)){
     prvThermCalPrintStatus();
-    term_printf("therm_cal run confirm   : no-laser baseline (100%% vs min duty)\r\n");
-    term_printf("therm_cal laser <dac 0..%d> <sec 10..%d> CONFIRM : scan with laser ON (manual, needs operator)\r\n",
+    term_printf("cal therm run confirm   : no-laser baseline (100%% vs min duty)\r\n");
+    term_printf("cal therm laser <dac 0..%d> <sec 10..%d> CONFIRM : scan with laser ON (manual, needs operator)\r\n",
                 CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
-    term_printf("therm_cal tune <dac 1..%d> <sec 40..%d> CONFIRM : auto-tune fan floor + NN-PID (two laser passes)\r\n",
+    term_printf("cal therm tune <dac 1..%d> <sec 40..%d> CONFIRM : auto-tune fan floor + NN-PID (two laser passes)\r\n",
                 CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
-    term_printf("therm_cal clear confirm : drop calibration, back to preset\r\n");
-    term_printf("therm_cal abort         : laser off now (no confirm)\r\n");
+    term_printf("cal therm clear confirm : drop calibration, back to preset\r\n");
+    term_printf("cal therm abort         : laser off now (no confirm)\r\n");
     return pdFALSE;
   }
 
   if((len == 3) && (strncmp(pcSub, "run", 3) == 0)){
     pCf = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     if((pCf == NULL) || (len != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
-      term_printf("therm_cal run confirm\r\n");
+      term_printf("cal therm run confirm\r\n");
       return pdFALSE;
     }
     prvThermCalBaseline();
@@ -1479,7 +1479,7 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
     laserThermalLaserOff();
     laserThermalCalSetBusy(0U);
     laserThermalCalSetDuty(100U);
-    term_printf("therm_cal: aborted, laser off, fan 100%% until loop takes over\r\n");
+    term_printf("cal therm: aborted, laser off, fan 100%% until loop takes over\r\n");
     CliAbortClear();
     return pdFALSE;
   }
@@ -1487,11 +1487,11 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   if((len == 5) && (strncmp(pcSub, "clear", 5) == 0)){
     pCf = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     if((pCf == NULL) || (len != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
-      term_printf("therm_cal clear confirm\r\n");
+      term_printf("cal therm clear confirm\r\n");
       return pdFALSE;
     }
     if(treatmentHmiDebugWriteBlock() != 0U){
-      term_printf("therm_cal: refused, HMI busy (treatment/verify/USB)\r\n");
+      term_printf("cal therm: refused, HMI busy (treatment/verify/USB)\r\n");
       return pdFALSE;
     }
     deviceConfig.thermCalMagic = 0U;
@@ -1510,7 +1510,7 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
                        CONFIG_TEMP_CTL_ETA2_MILLI, CONFIG_TEMP_CTL_ETA3_MILLI,
                        CONFIG_TEMP_CTL_DEADBAND_MILLI);
     saveDeviceConfig();
-    term_printf("therm_cal: cleared, preset min duty=%u%%, NN-PID back to board default K=%u\r\n",
+    term_printf("cal therm: cleared, preset min duty=%u%%, NN-PID back to board default K=%u\r\n",
                 (unsigned)CONFIG_THERM_MIN_DUTY, (unsigned)CONFIG_TEMP_CTL_K_MILLI);
     return pdFALSE;
   }
@@ -1521,25 +1521,25 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
     pCf = FreeRTOS_CLIGetParameter(pcCommandString, 4, &len);
     if((p1 == NULL) || (p2 == NULL) || (pCf == NULL) ||
        (len != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
-      term_printf("therm_cal laser <dac 0..%d> <sec 10..%d> CONFIRM\r\n",
+      term_printf("cal therm laser <dac 0..%d> <sec 10..%d> CONFIRM\r\n",
                   CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
       return pdFALSE;
     }
     v1 = strtol(p1, NULL, 10);
     v2 = strtol(p2, NULL, 10);
     if((v1 < 0L) || (v1 > (long)CONFIG_THERM_CAL_LASER_DAC_MAX)){
-      term_printf("therm_cal: dac 0..%d\r\n", CONFIG_THERM_CAL_LASER_DAC_MAX);
+      term_printf("cal therm: dac 0..%d\r\n", CONFIG_THERM_CAL_LASER_DAC_MAX);
       return pdFALSE;
     }
     if((v2 < 10L) || (v2 > (long)CONFIG_THERM_CAL_LASER_MAX_SEC)){
-      term_printf("therm_cal: sec 10..%d\r\n", CONFIG_THERM_CAL_LASER_MAX_SEC);
+      term_printf("cal therm: sec 10..%d\r\n", CONFIG_THERM_CAL_LASER_MAX_SEC);
       return pdFALSE;
     }
     // 开光前置检查: 不在治疗/核对/USB 流程、待在待机页、联锁完好、无温度故障、治疗出光未在跑
     if(prvThermCalPrecheck() == 0U){
       return pdFALSE;
     }
-    term_printf("therm_cal: LASER TEST dac=%ld sec=%ld -> keep hands clear, Ctrl-C aborts\r\n", v1, v2);
+    term_printf("cal therm: LASER TEST dac=%ld sec=%ld -> keep hands clear, Ctrl-C aborts\r\n", v1, v2);
     prvThermCalLaser((uint16_t)v1, (uint32_t)(v2 * 1000L));
     return pdFALSE;
   }
@@ -1550,31 +1550,31 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
     pCf = FreeRTOS_CLIGetParameter(pcCommandString, 4, &len);
     if((p1 == NULL) || (p2 == NULL) || (pCf == NULL) ||
        (len != 7) || (strncmp(pCf, "CONFIRM", 7) != 0)){
-      term_printf("therm_cal tune <dac 1..%d> <sec 40..%d> CONFIRM\r\n",
+      term_printf("cal therm tune <dac 1..%d> <sec 40..%d> CONFIRM\r\n",
                   CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
       return pdFALSE;
     }
     v1 = strtol(p1, NULL, 10);
     v2 = strtol(p2, NULL, 10);
     if((v1 < 1L) || (v1 > (long)CONFIG_THERM_CAL_LASER_DAC_MAX)){
-      term_printf("therm_cal: dac 1..%d\r\n", CONFIG_THERM_CAL_LASER_DAC_MAX);
+      term_printf("cal therm: dac 1..%d\r\n", CONFIG_THERM_CAL_LASER_DAC_MAX);
       return pdFALSE;
     }
     if((v2 < 40L) || (v2 > (long)CONFIG_THERM_CAL_LASER_MAX_SEC)){
-      term_printf("therm_cal: sec 40..%d (scan window, second laser pass needs ~80s)\r\n",
+      term_printf("cal therm: sec 40..%d (scan window, second laser pass needs ~80s)\r\n",
                   CONFIG_THERM_CAL_LASER_MAX_SEC);
       return pdFALSE;
     }
     if(prvThermCalPrecheck() == 0U){
       return pdFALSE;
     }
-    term_printf("therm_cal: TUNE dac=%ld sec=%ld -> laser twice, keep hands clear, Ctrl-C aborts\r\n",
+    term_printf("cal therm: TUNE dac=%ld sec=%ld -> laser twice, keep hands clear, Ctrl-C aborts\r\n",
                 v1, v2);
     prvThermCalTune((uint16_t)v1, (uint32_t)(v2 * 1000L), NULL);
     return pdFALSE;
   }
 
-  term_printf("therm_cal: unknown subcommand (run|laser|tune|clear|abort)\r\n");
+  term_printf("cal therm: unknown subcommand (run|laser|tune|clear|abort)\r\n");
   return pdFALSE;
 }
 #else
@@ -1583,23 +1583,23 @@ static BaseType_t prvThermCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   (void)pcWriteBuffer;
   (void)xWriteBufferLen;
   (void)pcCommandString;
-  term_printf("therm_cal: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
+  term_printf("cal therm: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
   return pdFALSE;
 }
 #endif
 
 #if CONFIG_THERM_CTL_ENABLE
 // ----------------------------------------------------------------------------
-// cal: 一键出厂标定 = fan_cal(风扇转速范围) + therm_cal tune(热管理占空比 + NN-PID)
+// cal: 一键出厂标定 = cal fan(风扇转速范围) + cal therm tune(热管理占空比 + NN-PID)
 //   设计要点:
 //     1) 两段都只"测量", 全部成功才写一次 EPROM: 中途失败/中断 -> EPROM 不变,
 //        不会留下"风扇标好了、热管理还是旧值"的半标定状态;
-//     2) 开光安全与 therm_cal 一致: 只有 CONFIRM 才开光, 需待机页/联锁闭合/无温度故障/
+//     2) 开光安全与 cal therm 一致: 只有 CONFIRM 才开光, 需待机页/联锁闭合/无温度故障/
 //        治疗未出光, 受 CONFIG_THERM_CAL_LASER_MAX_SEC 硬上限约束, 到时或异常自动关光;
 //     3) 跑完打印 BOARD_CAL_* 宏块, 原样粘进 config/<板>/BoardCalib.h 后重编,
 //        这批设备的固件就带"出厂标定默认值": 空片首次上电按此播种 EPROM。
 // ----------------------------------------------------------------------------
-static void prvCalPrintStatus(void){//比 therm_cal 多打一行风扇标定与"当前是否带出厂默认"
+static void prvCalPrintStatus(void){//比 cal therm 多打一行风扇标定与"当前是否带出厂默认"
   uint8_t fanValid = (deviceConfig.fan0CalMagic == DEVICE_CFG_FAN_CAL_MAGIC) ? 1U : 0U;
 
   term_printf("cal: fan valid=%u start=%u%% run=%u%% rpm_start=%u rpm_max=%u\r\n",
@@ -1757,11 +1757,11 @@ static BaseType_t prvCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   if((p1 == NULL) || (len == 0)){
     prvCalPrintStatus();
     sPlcCalPrintMacroBlock();
-    term_printf("cal CONFIRM : one-key factory calibration (fan sweep + thermal tune, laser twice)\r\n");
-    term_printf("cal <dac 1..%d> <sec 40..%d> CONFIRM : same, custom laser code/window\r\n",
+    term_printf("cal factory CONFIRM : one-key factory calibration (fan sweep + thermal tune, laser twice)\r\n");
+    term_printf("cal factory <dac 1..%d> <sec 40..%d> CONFIRM : same, custom laser code/window\r\n",
                 CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
-    term_printf("cal print : re-print the BoardCalib.h block (RAM only, no EPROM write)\r\n");
-    term_printf("cal clear CONFIRM / cal abort\r\n");
+    term_printf("cal factory print : re-print the BoardCalib.h block (RAM only, no EPROM write)\r\n");
+    term_printf("cal factory clear CONFIRM / cal factory abort\r\n");
     return pdFALSE;
   }
 
@@ -1781,7 +1781,7 @@ static BaseType_t prvCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   if((len == 5) && (strncmp(p1, "clear", 5) == 0)){
     p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     if((p2 == NULL) || (len != 7) || (strncmp(p2, "CONFIRM", 7) != 0)){
-      term_printf("cal clear CONFIRM\r\n");
+      term_printf("cal factory clear CONFIRM\r\n");
       return pdFALSE;
     }
     if(treatmentHmiDebugWriteBlock() != 0U){
@@ -1795,13 +1795,13 @@ static BaseType_t prvCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   dac = (uint16_t)CONFIG_CAL_DEFAULT_DAC;
   scanMs = (uint32_t)CONFIG_CAL_DEFAULT_SEC * 1000U;
   if((len == 7) && (strncmp(p1, "CONFIRM", 7) == 0)){
-    // 裸 cal CONFIRM: 用板级默认开光码与扫描窗口
+    // 裸 factory CONFIRM: 用板级默认开光码与扫描窗口
   }
   else{
     p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     p3 = FreeRTOS_CLIGetParameter(pcCommandString, 3, &len);
     if((p2 == NULL) || (p3 == NULL) || (len != 7) || (strncmp(p3, "CONFIRM", 7) != 0)){
-      term_printf("cal CONFIRM  |  cal <dac 1..%d> <sec 40..%d> CONFIRM\r\n",
+      term_printf("cal factory CONFIRM  |  cal factory <dac 1..%d> <sec 40..%d> CONFIRM\r\n",
                   CONFIG_THERM_CAL_LASER_DAC_MAX, CONFIG_THERM_CAL_LASER_MAX_SEC);
       return pdFALSE;
     }
@@ -1876,7 +1876,7 @@ static BaseType_t prvPwrCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 }
 
 // ----------------------------------------------------------------------------
-// pwr_cal: 向导式人工功率标定(台架专用, 必须有人守在机旁)
+// cal pwr: 向导式人工功率标定(台架专用, 必须有人守在机旁)
 //   校正表语义 = "DAC 码 -> 实测功率": 第 k 点固定取 5(k+1)% 满码, 值是该码下人工量到的
 //   功率(0.1 W)。本命令只负责把 20 个固定码的实测值录进来并落盘; 功率限幅属上层
 //   (HMI 设定范围 / 方案加载), 本命令与反查都不夹限幅(见 AI_RULES 第 24 章第 12 条)。
@@ -2013,7 +2013,7 @@ static void prvPwrCalWarnBudget(uint8_t *warned){
   if(left <= 60000U){
     *warned = 1U;
     term_color_set(TERM_COLOR_YELLOW);
-    term_printf("pwr_cal: laser budget %lu s left, Ctrl-C to stop and resume later\r\n",
+    term_printf("cal pwr: laser budget %lu s left, Ctrl-C to stop and resume later\r\n",
                 (unsigned long)(left / 1000U));
     term_reset();
   }
@@ -2036,7 +2036,7 @@ static uint8_t prvPwrCalReadPower(uint16_t *p10, uint8_t *warned){
       vTaskDelay(pdMS_TO_TICKS(100));
       r = prvPwrCalPoll();
       if(r != 0U){
-        term_printf("\r\npwr_cal: %s, laser off\r\n",
+        term_printf("\r\ncal pwr: %s, laser off\r\n",
                     (r == 1U) ? "aborted by key" : "laser already off (fault/time/diode limit)");
         return 0U;
       }
@@ -2054,7 +2054,7 @@ static uint8_t prvPwrCalReadPower(uint16_t *p10, uint8_t *warned){
         return 0U;
       }
       if(prvPwrCalParse(buf, p10) == 0U){
-        term_printf("\r\npwr_cal: rejected '%s' (digits + max 1 decimal, e.g. 1.6)\r\n", buf);
+        term_printf("\r\ncal pwr: rejected '%s' (digits + max 1 decimal, e.g. 1.6)\r\n", buf);
         return 2U;
       }
       term_printf("\r\n");
@@ -2079,7 +2079,7 @@ static uint8_t prvPwrCalReadPower(uint16_t *p10, uint8_t *warned){
 }
 
 static void prvPwrCalOnRefused(uint8_t rc){
-  term_printf("pwr_cal: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=estop/fault)\r\n",
+  term_printf("cal pwr: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=estop/fault)\r\n",
               (unsigned)rc);
 }
 
@@ -2101,7 +2101,7 @@ static uint8_t prvPwrCalSettle(uint8_t *warned){
     held += 100U;
     r = prvPwrCalPoll();
     if(r != 0U){
-      term_printf("pwr_cal: %s, laser off\r\n",
+      term_printf("cal pwr: %s, laser off\r\n",
                   (r == 1U) ? "aborted by key" : "laser already off (fault/time/diode limit)");
       return 0U;
     }
@@ -2117,7 +2117,7 @@ static uint8_t prvPwrCalStore(uint8_t idx, uint16_t p10){
   char bf[16];
 
   if((p10 < (uint16_t)CONFIG_PWR_CAL_PMIN_10) || (p10 > (uint16_t)CONFIG_PWR_CAL_PMAX_10)){
-    term_printf("pwr_cal: power %u.%u W out of %u.%u..%u.%u W, point %u not recorded\r\n",
+    term_printf("cal pwr: power %u.%u W out of %u.%u..%u.%u W, point %u not recorded\r\n",
                 (unsigned)(p10 / 10U), (unsigned)(p10 % 10U),
                 (unsigned)(CONFIG_PWR_CAL_PMIN_10 / 10), (unsigned)(CONFIG_PWR_CAL_PMIN_10 % 10),
                 (unsigned)(CONFIG_PWR_CAL_PMAX_10 / 10), (unsigned)(CONFIG_PWR_CAL_PMAX_10 % 10),
@@ -2129,7 +2129,7 @@ static uint8_t prvPwrCalStore(uint8_t idx, uint16_t p10){
     if(p10 <= prev){
       prv_fmtTenths((int16_t)prev, bf, sizeof(bf));
       prv_fmtTenths((int16_t)p10, cur, sizeof(cur));
-      term_printf("pwr_cal: %s W at point %u must be > point %u (%s W), not recorded\r\n",
+      term_printf("cal pwr: %s W at point %u must be > point %u (%s W), not recorded\r\n",
                   cur, (unsigned)(idx + 1U), (unsigned)idx, bf);
       return 0U;
     }
@@ -2140,7 +2140,7 @@ static uint8_t prvPwrCalStore(uint8_t idx, uint16_t p10){
 
   prv_fmtTenths((int16_t)p10, cur, sizeof(cur));
   term_color_set(TERM_COLOR_GREEN);
-  term_printf("pwr_cal: point %u/%u -> %s W recorded\r\n", (unsigned)(idx + 1U),
+  term_printf("cal pwr: point %u/%u -> %s W recorded\r\n", (unsigned)(idx + 1U),
               (unsigned)PWR_CAL_POINTS, cur);
   term_reset();
   return 1U;
@@ -2170,7 +2170,7 @@ static uint8_t prvPwrCalPoint(uint8_t idx){
     laserThermalCalSetDuty(laserThermalMinDuty());
     return 0U;
   }
-  term_printf("\r\npwr_cal: point %u/%u  CH%u  %u%%  code %u  (single point, laser ON)\r\n",
+  term_printf("\r\ncal pwr: point %u/%u  CH%u  %u%%  code %u  (single point, laser ON)\r\n",
               (unsigned)(idx + 1U), (unsigned)PWR_CAL_POINTS, (unsigned)s_pwrCalCh,
               (unsigned)((idx + 1U) * PWR_CAL_PCT_STEP), (unsigned)code);
   if(prvPwrCalSettle(&warned) != 0U){
@@ -2189,19 +2189,19 @@ static uint8_t prvPwrCalPoint(uint8_t idx){
   laserThermalCalSetDuty(laserThermalMinDuty());
   CliAbortClear();
   if(r != 1U){
-    term_printf("pwr_cal: point %u not recorded, laser off\r\n", (unsigned)(idx + 1U));
+    term_printf("cal pwr: point %u not recorded, laser off\r\n", (unsigned)(idx + 1U));
     return 0U;
   }
   if(prvPwrCalStore(idx, p10) == 0U){
     return 0U;
   }
   if((idx + 1U) < PWR_CAL_POINTS){
-    term_printf("pwr_cal: next %u%% code %u : 'pwr_cal point %u CONFIRM' or 'pwr_cal guide CONFIRM'\r\n",
+    term_printf("cal pwr: next %u%% code %u : 'cal pwr point %u CONFIRM' or 'cal pwr guide CONFIRM'\r\n",
                 (unsigned)((idx + 2U) * PWR_CAL_PCT_STEP),
                 (unsigned)prvPwrCalCode((uint8_t)(idx + 1U)), (unsigned)(idx + 2U));
   }
   else{
-    term_printf("pwr_cal: all 20 points staged, 'pwr_cal save CONFIRM' writes EPROM\r\n");
+    term_printf("cal pwr: all 20 points staged, 'cal pwr save CONFIRM' writes EPROM\r\n");
   }
   return 1U;
 }
@@ -2219,7 +2219,7 @@ static uint8_t prvPwrCalGuide(void){
 
   i = s_pwrCalDone;
   if(i >= PWR_CAL_POINTS){
-    term_printf("pwr_cal: all points already staged, 'pwr_cal save CONFIRM' or 'clear'\r\n");
+    term_printf("cal pwr: all points already staged, 'cal pwr save CONFIRM' or 'clear'\r\n");
     return i;
   }
   if(prvThermCalPrecheck() == 0U){
@@ -2238,7 +2238,7 @@ static uint8_t prvPwrCalGuide(void){
     return i;
   }
   lastCode = code;
-  term_printf("pwr_cal: guide CH%u from point %u/%u, laser stays ON until point %u\r\n",
+  term_printf("cal pwr: guide CH%u from point %u/%u, laser stays ON until point %u\r\n",
               (unsigned)s_pwrCalCh, (unsigned)(i + 1U), (unsigned)PWR_CAL_POINTS,
               (unsigned)PWR_CAL_POINTS);
 
@@ -2249,7 +2249,7 @@ static uint8_t prvPwrCalGuide(void){
     if(code != lastCode){
       rc = laserBenchLaserSetDac(code);
       if(rc != 0U){
-        term_printf("pwr_cal: raise to code %u refused (%u)\r\n", (unsigned)code, (unsigned)rc);
+        term_printf("cal pwr: raise to code %u refused (%u)\r\n", (unsigned)code, (unsigned)rc);
         break;
       }
       lastCode = code;
@@ -2257,7 +2257,7 @@ static uint8_t prvPwrCalGuide(void){
     term_printf("\r\n");
     prvPwrCalBar(i);
     term_color_set(TERM_COLOR_GREEN);
-    term_printf("pwr_cal");
+    term_printf("cal pwr");
     term_reset();
     term_printf(": point %u/%u  ", (unsigned)(i + 1U), (unsigned)PWR_CAL_POINTS);
     term_color_set(TERM_COLOR_YELLOW);
@@ -2272,7 +2272,7 @@ static uint8_t prvPwrCalGuide(void){
       if(r != 2U){
         break;
       }
-      term_printf("pwr_cal: retype point %u (same code, laser still ON)\r\n", (unsigned)(i + 1U));
+      term_printf("cal pwr: retype point %u (same code, laser still ON)\r\n", (unsigned)(i + 1U));
     }
     if(r != 1U){
       break;
@@ -2290,11 +2290,11 @@ static uint8_t prvPwrCalGuide(void){
   term_printf("\r\n");
   if(i >= PWR_CAL_POINTS){
     term_color_set(TERM_COLOR_GREEN);
-    term_printf("pwr_cal: all 20 points done, laser off, 'pwr_cal save CONFIRM' writes EPROM\r\n");
+    term_printf("cal pwr: all 20 points done, laser off, 'cal pwr save CONFIRM' writes EPROM\r\n");
     term_reset();
   }
   else{
-    term_printf("pwr_cal: stopped at point %u (staged %u/%u), laser off, data kept in RAM\r\n",
+    term_printf("cal pwr: stopped at point %u (staged %u/%u), laser off, data kept in RAM\r\n",
                 (unsigned)(i + 1U), (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS);
   }
   return i;
@@ -2329,7 +2329,7 @@ static void prvPwrCalShow(void){
   char dl[16];
 
   tab = prvPwrCalTab(s_pwrCalCh);
-  term_printf("pwr_cal: CH%u staged %u/%u (code step %u%% of %u)\r\n",
+  term_printf("cal pwr: CH%u staged %u/%u (code step %u%% of %u)\r\n",
               (unsigned)s_pwrCalCh, (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS,
               (unsigned)PWR_CAL_PCT_STEP, (unsigned)CONFIG_PWR_CAL_DAC_MAX);
   term_printf(" #  pct  code  staged  current  delta\r\n");
@@ -2363,64 +2363,64 @@ static void prvPwrCalShow(void){
     uint8_t v = prvPwrCalValidate(&bad);
     if(v == 0U){
       term_color_set(TERM_COLOR_GREEN);
-      term_printf("pwr_cal: table check OK (20 points, first > 0, strictly increasing)\r\n");
+      term_printf("cal pwr: table check OK (20 points, first > 0, strictly increasing)\r\n");
       term_reset();
     }
     else{
       term_color_set(TERM_COLOR_RED);
       if(v == 1U){
-        term_printf("pwr_cal: incomplete, point %u and later not measured\r\n", (unsigned)bad);
+        term_printf("cal pwr: incomplete, point %u and later not measured\r\n", (unsigned)bad);
       }
       else if(v == 2U){
-        term_printf("pwr_cal: point 1 is 0, table invalid\r\n");
+        term_printf("cal pwr: point 1 is 0, table invalid\r\n");
       }
       else{
-        term_printf("pwr_cal: point %u not greater than point %u, table invalid\r\n",
+        term_printf("cal pwr: point %u not greater than point %u, table invalid\r\n",
                     (unsigned)bad, (unsigned)(bad - 1U));
       }
       term_reset();
     }
   }
   else{
-    term_printf("pwr_cal: no staged data (start with 'guide CONFIRM' or 'point 1 CONFIRM')\r\n");
+    term_printf("cal pwr: no staged data (start with 'guide CONFIRM' or 'point 1 CONFIRM')\r\n");
   }
 }
 
 static void prvPwrCalHelp(void){
   term_color_set(TERM_COLOR_GREEN);
-  term_printf("pwr_cal");
+  term_printf("cal pwr");
   term_reset();
   term_printf(": guided manual power calibration (bench only, human at the machine)\r\n");
   term_printf("  Table meaning: point k = measured power at the fixed code 5(k+1)%% of full scale.\r\n");
   term_printf("  This records what you measure; power limits stay in the upper layer.\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
-  term_printf("pwr_cal ch <0|1>");
+  term_printf("cal pwr ch <0|1>");
   term_reset();
   term_printf("      select channel (clears staging)\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
-  term_printf("pwr_cal point <1..20> CONFIRM");
+  term_printf("cal pwr point <1..20> CONFIRM");
   term_reset();
   term_printf("  measure one point (laser on for that code only)\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
-  term_printf("pwr_cal guide CONFIRM");
+  term_printf("cal pwr guide CONFIRM");
   term_reset();
   term_printf("       one laser-on run: code rises to 100%%, off at the end\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
-  term_printf("pwr_cal show");
+  term_printf("cal pwr show");
   term_reset();
   term_printf("             staged vs current table + validity check\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
-  term_printf("pwr_cal save CONFIRM");
+  term_printf("cal pwr save CONFIRM");
   term_reset();
   term_printf("      write to EPROM (needs 20 points, strictly increasing)\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
-  term_printf("pwr_cal abort / clear");
+  term_printf("cal pwr abort / clear");
   term_reset();
   term_printf("     laser off + drop staging (EPROM untouched)\r\n");
   term_printf("  guide: ONE laser-on run, code rises point by point from 5%% to 100%%, off at the end.\r\n");
@@ -2434,7 +2434,7 @@ static void prvPwrCalHelp(void){
   term_printf("  dac <= %u, %u retype attempts per point, values must strictly increase.\r\n",
               (unsigned)CONFIG_PWR_CAL_DAC_MAX, (unsigned)CONFIG_PWR_CAL_RETRY);
   if(s_pwrCalAct != 0U){
-    term_printf("pwr_cal: staging in progress: CH%u %u/%u points, not saved yet\r\n",
+    term_printf("cal pwr: staging in progress: CH%u %u/%u points, not saved yet\r\n",
                 (unsigned)s_pwrCalCh, (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS);
   }
 }
@@ -2463,19 +2463,19 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   if((len == 2) && (strncmp(p1, "ch", 2) == 0)){
     p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     if((p2 == NULL) || (len == 0)){
-      term_printf("pwr_cal ch <0|1>\r\n");
+      term_printf("cal pwr ch <0|1>\r\n");
       return pdFALSE;
     }
     v = strtol(p2, NULL, 10);
     if((v < 0L) || (v > 1L) || (prvPwrCalChOk((uint8_t)v) == 0U)){
-      term_printf("pwr_cal: ch must be 0 or 1 and have a real DAC\r\n");
+      term_printf("cal pwr: ch must be 0 or 1 and have a real DAC\r\n");
       return pdFALSE;
     }
     if((uint8_t)v != s_pwrCalCh){
       prvPwrCalDiscard();
       s_pwrCalCh = (uint8_t)v;
     }
-    term_printf("pwr_cal: CH%ld selected, staging cleared, table now %s\r\n", v,
+    term_printf("cal pwr: CH%ld selected, staging cleared, table now %s\r\n", v,
                 (pwrCalTableValid((uint8_t)v) != 0U) ? "VALID" : "INVALID");
     return pdFALSE;
   }
@@ -2486,7 +2486,7 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
   if((len == 5) && (strncmp(p1, "clear", 5) == 0)){
     prvPwrCalDiscard();
-    term_printf("pwr_cal: staging cleared, EPROM unchanged\r\n");
+    term_printf("cal pwr: staging cleared, EPROM unchanged\r\n");
     return pdFALSE;
   }
   if((len == 5) && (strncmp(p1, "abort", 5) == 0)){
@@ -2495,33 +2495,33 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     laserThermalCalSetDuty(laserThermalMinDuty());
     prvPwrCalDiscard();
     CliAbortClear();
-    term_printf("pwr_cal: aborted, laser off, staging dropped, EPROM unchanged\r\n");
+    term_printf("cal pwr: aborted, laser off, staging dropped, EPROM unchanged\r\n");
     return pdFALSE;
   }
 
   if((len == 4) && (strncmp(p1, "save", 4) == 0)){
     p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     if((p2 == NULL) || (len != 7) || (strncmp(p2, "CONFIRM", 7) != 0)){
-      term_printf("pwr_cal save CONFIRM\r\n");
+      term_printf("cal pwr save CONFIRM\r\n");
       return pdFALSE;
     }
     val = prvPwrCalValidate(&bad);
     if(val != 0U){
       if(val == 1U){
-        term_printf("pwr_cal: refused, only %u/%u points staged (point %u missing)\r\n",
+        term_printf("cal pwr: refused, only %u/%u points staged (point %u missing)\r\n",
                     (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS, (unsigned)bad);
       }
       else if(val == 2U){
-        term_printf("pwr_cal: refused, point 1 is 0 (table would be INVALID)\r\n");
+        term_printf("cal pwr: refused, point 1 is 0 (table would be INVALID)\r\n");
       }
       else{
-        term_printf("pwr_cal: refused, point %u <= point %u (must be strictly increasing)\r\n",
+        term_printf("cal pwr: refused, point %u <= point %u (must be strictly increasing)\r\n",
                     (unsigned)bad, (unsigned)(bad - 1U));
       }
       return pdFALSE;
     }
     if(treatmentHmiDebugWriteBlock() != 0U){
-      term_printf("pwr_cal: refused, HMI busy (treatment/verify/USB)\r\n");
+      term_printf("cal pwr: refused, HMI busy (treatment/verify/USB)\r\n");
       return pdFALSE;
     }
     tab = prvPwrCalTab(s_pwrCalCh);
@@ -2530,7 +2530,7 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     }
     saveDeviceConfig();
     term_color_set(TERM_COLOR_GREEN);
-    term_printf("pwr_cal: saved CH%u to EPROM, table %s\r\n", (unsigned)s_pwrCalCh,
+    term_printf("cal pwr: saved CH%u to EPROM, table %s\r\n", (unsigned)s_pwrCalCh,
                 (pwrCalTableValid(s_pwrCalCh) != 0U) ? "VALID" : "INVALID");
     term_reset();
     prvPwrCalDiscard();
@@ -2541,19 +2541,19 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   if((len == 5) && (strncmp(p1, "guide", 5) == 0)){
     p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     if((p2 == NULL) || (len != 7) || (strncmp(p2, "CONFIRM", 7) != 0)){
-      term_printf("pwr_cal guide CONFIRM\r\n");
+      term_printf("cal pwr guide CONFIRM\r\n");
       return pdFALSE;
     }
     if(prvPwrCalChOk(s_pwrCalCh) == 0U){
-      term_printf("pwr_cal: CH%u has no DAC\r\n", (unsigned)s_pwrCalCh);
+      term_printf("cal pwr: CH%u has no DAC\r\n", (unsigned)s_pwrCalCh);
       return pdFALSE;
     }
     if(s_pwrCalDone >= PWR_CAL_POINTS){
-      term_printf("pwr_cal: all points already staged, use 'pwr_cal save CONFIRM' or 'clear'\r\n");
+      term_printf("cal pwr: all points already staged, use 'cal pwr save CONFIRM' or 'clear'\r\n");
       return pdFALSE;
     }
     term_color_set(TERM_COLOR_GREEN);
-    term_printf("pwr_cal: guide CH%u from point %u/%u", (unsigned)s_pwrCalCh,
+    term_printf("cal pwr: guide CH%u from point %u/%u", (unsigned)s_pwrCalCh,
                 (unsigned)(s_pwrCalDone + 1U), (unsigned)PWR_CAL_POINTS);
     term_reset();
     term_printf(", keep hands clear, Ctrl-C stops the run\r\n");
@@ -2562,7 +2562,7 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     term_printf("\r\n");
     prvPwrCalShow();
     if(s_pwrCalDone >= PWR_CAL_POINTS){
-      term_printf("pwr_cal: guide done, 'pwr_cal save CONFIRM' to write EPROM\r\n");
+      term_printf("cal pwr: guide done, 'cal pwr save CONFIRM' to write EPROM\r\n");
     }
     return pdFALSE;
   }
@@ -2571,18 +2571,18 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
     p3 = FreeRTOS_CLIGetParameter(pcCommandString, 3, &len);
     if((p2 == NULL) || (p3 == NULL) || (len != 7) || (strncmp(p3, "CONFIRM", 7) != 0)){
-      term_printf("pwr_cal point <1..%u> CONFIRM\r\n", (unsigned)PWR_CAL_POINTS);
+      term_printf("cal pwr point <1..%u> CONFIRM\r\n", (unsigned)PWR_CAL_POINTS);
       return pdFALSE;
     }
     v = strtol(p2, NULL, 10);
     if((v < 1L) || (v > (long)PWR_CAL_POINTS)){
-      term_printf("pwr_cal: point 1..%u\r\n", (unsigned)PWR_CAL_POINTS);
+      term_printf("cal pwr: point 1..%u\r\n", (unsigned)PWR_CAL_POINTS);
       return pdFALSE;
     }
     // 只允许"下一点"或"重测最后一点", 防止跳点把表打乱
     if((v != (long)(s_pwrCalDone + 1U)) && (v != (long)s_pwrCalDone) &&
        !((v == 1L) && (s_pwrCalDone == 0U))){
-      term_printf("pwr_cal: point %ld not allowed now (staged %u), use 'guide' or 'clear'\r\n",
+      term_printf("cal pwr: point %ld not allowed now (staged %u), use 'guide' or 'clear'\r\n",
                   v, (unsigned)s_pwrCalDone);
       return pdFALSE;
     }
@@ -2591,7 +2591,7 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     return pdFALSE;
   }
 
-  term_printf("pwr_cal: unknown subcommand '%.8s'\r\n", p1);
+  term_printf("cal pwr: unknown subcommand '%.8s'\r\n", p1);
   prvPwrCalHelp();
   return pdFALSE;
 }
@@ -2602,7 +2602,7 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   (void)pcWriteBuffer;
   (void)xWriteBufferLen;
   (void)pcCommandString;
-  term_printf("pwr_cal: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
+  term_printf("cal pwr: disabled (CONFIG_THERM_CTL_ENABLE=0)\r\n");
   return pdFALSE;
 }
 #endif
@@ -2612,7 +2612,7 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 // cal 家族: cal fan|therm|pwr|factory -> 转发给各原命令函数。
 // 转发方式: 把 "cal <sub> <rest>" 重排成 "<name> <rest>", 因为原命令函数都按
 // FreeRTOS_CLIGetParameter 的 token 序号解析, 命令名只是被跳过的第一个词。
-// 旧命令名(fan_cal/therm_cal/pwr_cal)与旧 cal 语义(CONFIRM/print/clear/abort)全部保留。
+// 旧命令名(fan_cal/therm_cal/pwr_cal)与旧 cal 直通语义(CONFIRM/print/clear/abort)已移除, 只认二级子命令。
 // ----------------------------------------------------------------------------
 #define CAL_FWD_MAX 96U
 static char s_calFwdBuf[CAL_FWD_MAX];
@@ -2647,7 +2647,7 @@ static void prvCalFamilyHelp(void){
   term_printf("            MANUAL power calibration: turns the LASER ON (CONFIRM required)\r\n");
   term_printf("  cal factory [CONFIRM|<dac> <sec> CONFIRM|print|clear CONFIRM|abort]\r\n");
   term_printf("            one-key factory calibration (fan sweep + thermal tune, one EPROM write)\r\n");
-  term_printf("  Old names still work: fan_cal, therm_cal, pwr_cal; bare 'cal ...' = 'cal factory ...'.\r\n");
+  term_printf("  Old command names were removed; use these sub-commands only.\r\n");
 }
 
 static BaseType_t prvCalFamilyCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -2656,6 +2656,11 @@ static BaseType_t prvCalFamilyCommand(char *pcWriteBuffer, size_t xWriteBufferLe
   const char *fwd;
   BaseType_t len = 0;
 
+  // CLI 输出缓冲是持久的: 上一条命令(未知命令提示/宏观块)可能留下内容,
+  // 本命令走 term_printf 直出, 必须先清空, 否则会把旧缓冲重复打印一遍.
+  if(xWriteBufferLen > 0U){
+    pcWriteBuffer[0] = '\0';
+  }
   p1 = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
   if((p1 == NULL) || (len == 0)){
     prvCalFamilyHelp();
@@ -2693,8 +2698,9 @@ static BaseType_t prvCalFamilyCommand(char *pcWriteBuffer, size_t xWriteBufferLe
     }
     return prvCalCommand(pcWriteBuffer, xWriteBufferLen, fwd);
   }
-  // 兼容旧 cal 语义: 首参不是保留子命令时整行直通一键出厂标定
-  return prvCalCommand(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+  // 旧写法(cal CONFIRM / cal print / cal abort ...)已移除: 一律要求显式二级子命令
+  term_printf("cal: unknown sub-command, one of fan|therm|pwr|factory\r\n");
+  return pdFALSE;
 }
 #else
 static BaseType_t prvCalFamilyCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -2730,24 +2736,6 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     -1
   },
   {
-    "pwr_cal",
-    "\r\npwr_cal [ch <0|1> | point <1..20> CONFIRM | guide CONFIRM | show | save CONFIRM | abort | clear]:\r\n"
-    " Guided manual power calibration (bench only, a human must stay at the machine).\r\n"
-    " Point k = measured power at the fixed code 5*(k+1)% of full scale (20 points, 5..100%).\r\n"
-    " 'guide' = ONE laser-on run: code rises point by point from 5% to 100%, laser off only at\r\n"
-    " the end. 'point' = that single code only. Per point: laser ON, settle, then type the\r\n"
-    " measured W and press Enter; there is NO input timeout (wait for temperature/power to settle).\r\n"
-    " Laser emission is announced in RED before the beam turns on. Enter alone = stop the run,\r\n"
-    " Ctrl-C/X/Z = stop at once; the beam is killed before the run ends, measured points stay in RAM.\r\n"
-    " Safety floor: E-STOP/interlock/temp/diode auto-off every 250 ms plus a total-time auto-off\r\n"
-    " (60 s warning first). Values must be strictly increasing; staging is RAM only.\r\n"
-    " 'save CONFIRM' writes all 20 points to EPROM (refused when incomplete, non-increasing,\r\n"
-    " first point 0, or HMI is in treatment/verify/USB). 'abort'/'clear' drop staging.\r\n"
-    " Power limits stay in the upper layer; this command only records the mapping.\r\n",
-    prvPwrCalCommand,
-    -1
-  },
-  {
     "pid",
     "\r\npid [target <0.1C|auto> | gain <Km> <e1m> <e2m> <e3m> CONFIRM | reset CONFIRM | log <sec>]:\r\n"
     " Thermal NN-PID inspect and live tuning (RAM only; reboot restores EPROM/board value)\r\n",
@@ -2767,28 +2755,13 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     "\r\ncal [fan|therm|pwr|factory] ...:\r\n"
     " Calibration family (bench only, one human at the machine):\r\n"
     "  cal fan [run confirm|clear confirm]    FAN0 start duty / RPM sweep -> EPROM dev cfg\r\n"
-    "  cal therm [run|laser|tune|clear|abort] thermal bench calibration (same as therm_cal)\r\n"
+    "  cal therm [run|laser|tune|clear|abort] thermal bench calibration (same as cal therm)\r\n"
     "  cal pwr [ch|point|guide|show|save|abort|clear]  MANUAL power calibration, LASER ON\r\n"
     "  cal factory ...  one-key factory calibration: fan sweep (laser OFF) + thermal tune,\r\n"
-    "                  then ONE EPROM write; 'cal print' re-prints BOARD_CAL_* without EPROM,\r\n"
-    "                  'cal abort' kills the laser at once. Same CONFIRM / precheck rules.\r\n"
-    " Old names fan_cal / therm_cal / pwr_cal still work; 'cal <dac> <sec> CONFIRM' = cal factory.\r\n",
+    "                  then ONE EPROM write; 'cal factory print' re-prints BOARD_CAL_* without EPROM,\r\n"
+    "                  'cal factory abort' kills the laser at once. Same CONFIRM / precheck rules.\r\n"
+    " Old command names removed; use 'cal factory <dac> <sec> CONFIRM' for the custom-window form.\r\n",
     prvCalFamilyCommand,
-    -1
-  },
-  {
-    "therm_cal",
-    "\r\ntherm_cal [run confirm | laser <dac> <sec> CONFIRM | tune <dac> <sec> CONFIRM | clear confirm | abort]:\r\n"
-    " Laser thermal management calibration: find the lowest-noise FAN0 duty that still holds\r\n"
-    " the diode at the set temperature with TEC headroom left.\r\n"
-    " 'tune' = one shot: pass A picks the quietest duty with TEC <= TEC_TARGET, pass B steps\r\n"
-    "  the setpoint -0.5K to score NN-PID, keeps or rolls it back, then writes duty + PID.\r\n"
-    " +NO auto laser: 'laser'/'tune' are the only branches that turn the laser ON, they need a\r\n"
-    "  human-entered CONFIRM, standby page, closed interlock and no temp fault.\r\n"
-    "  Hard limits: dac <= CONFIG_THERM_CAL_LASER_DAC_MAX, sec <= CONFIG_THERM_CAL_LASER_MAX_SEC,\r\n"
-    "  firmware force-off on E-STOP / timeout / diode near high limit / fault / interlock; Ctrl-C aborts.\r\n"
-    " 'run confirm' does a no-laser baseline and writes nothing. 'abort' kills laser at once.\r\n",
-    prvThermCalCommand,
     -1
   }
 };
