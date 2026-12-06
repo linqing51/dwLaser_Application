@@ -23,8 +23,8 @@
 #include "sPlcBoot.h"//system_info 读取 bootloader CRC/版本
 #include "version_generated.h"//构建时自动生成的Git版本信息(与bootloader共用)
 #include "myConfig.h"
-#if CONFIG_BOARD_HAS_PHY_DAC || CONFIG_BOARD_HAS_TEC_DAC8
-#include "dac.h"//CONFIG_BOARD_DAC_HANDLE / DAC 通道定义
+#if CONFIG_BOARD_HAS_PHY_DAC
+#include "dac.h"//CONFIG_BOARD_DAC_HANDLE / DAC 通道定义(片内 DAC 专有; TEC DAC8 走 tim.h)
 #endif
 #if CONFIG_BOARD_HAS_ADC_SCAN
 #include "adc.h"//CONFIG_BOARD_ADC_HANDLE
