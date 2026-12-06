@@ -3737,6 +3737,11 @@ void dcHmiLoop(void){//HMI轮训程序
     return;
   }
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_READY_LOAD_DONE){//2秒内脚踏无法使用
+    if(LD(R_ENGINEER_MODE)){//工程模式显示调试信息(本步需驻留到脚踏动作,必须周期刷新)
+      if(LDP(SPCOIL_PS1000MS)){
+        updateDebugInfo();
+      }
+    }
     T100MS(T100MS_READY_BEEM_DELAY, true, CONFIG_STANDBY_BEEM_DELAY_TIME);//启动计时器延时2000mS 打开计时器
     if(LD(T_100MS_START * 16 + T100MS_READY_BEEM_DELAY) && LDB(R_FOOTSWITCH_PRESS)){
       T100MS(T100MS_READY_BEEM_DELAY, false, 3);
