@@ -82,6 +82,7 @@ static uint8_t  s_thermLaserOn = 0U;//1=台架出光中(只允许 therm_cal / pw
 static uint32_t s_thermLaserDeadline = 0U;
 static uint16_t s_thermLaserDac = 0U;
 static uint8_t  s_thermLaserCh = 0U;//本次台架出光的通道(0/1), 关光时按记录清对应 DAC
+static volatile uint8_t s_estopIsrHit = 0U;//1=急停 EXTI 已硬关光, 待主循环清 DAC 并留日志
 
 // 台架出光唯一实现: 调用者只能经 laserThermalLaserOn / laserBenchLaserOn 进入,
 // 两者共用同一个出光状态、同一套 250ms 独立复查与关断路径, 差别只在 DAC 上限的用途。
@@ -179,6 +180,8 @@ uint16_t laserThermalMinDuty(void){//最低噪音占空比: EPROM 标定值与 f
 }
 
 void laserThermalInit(void){
+  GPIO_InitTypeDef gpio;
+
   s_thermDuty = laserThermalMinDuty();
   s_thermTrim = 0;
   s_thermHsFilt = 0.0f;
@@ -187,6 +190,15 @@ void laserThermalInit(void){
   s_thermTrimTick = HAL_GetTick();
   s_thermCalBusy = 0U;
   laserThermalLaserOff();//安全优先: 上电不保留任何台架出光状态
+  // 急停 PB1 -> EXTI1 上升沿: 正常态短接 GND(低电平), 悬空/按下被上拉为高电平。
+  // 打开内部上拉, 保证"急停线断了"也能确定性进入急停态(G5 无独立于软件的急停回路)。
+  gpio.Pin = ESTOP_NC_Pin;
+  gpio.Mode = GPIO_MODE_IT_RISING;
+  gpio.Pull = GPIO_PULLUP;
+  gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(ESTOP_NC_GPIO_Port, &gpio);
+  HAL_NVIC_SetPriority(EXTI1_IRQn, 0U, 0U);//最高优先级, ISR 只做寄存器级关断不调 RTOS API
+  HAL_NVIC_EnableIRQ(EXTI1_IRQn);
   NVRAM0[EM_FAN0_SET_SPEED] = (int16_t)s_thermDuty;
   printf("%s,%d,%s:therm min duty=%u%% (magic=%s)\n", __FILE__, __LINE__, __func__,
          (unsigned)s_thermDuty,
@@ -252,6 +264,29 @@ uint8_t laserThermalLaserIsOn(void){
   return s_thermLaserOn;
 }
 
+// 急停硬实时兜底: G5 板**没有**独立于软件的急停回路, 急停信号只经 MCU。
+// PB1 正常态是短接到 GND(低电平), 悬空/按下时被上拉到高电平 -> 上升沿进 EXTI1。
+// ISR 只做寄存器级关断(清 LD0/LD1 使能), 不调 HAL 阻塞函数/printf; DAC 清零与日志留给主循环。
+void EXTI1_IRQHandler(void){
+  if(__HAL_GPIO_EXTI_GET_IT(ESTOP_NC_Pin) != 0x00U){
+    __HAL_GPIO_EXTI_CLEAR_IT(ESTOP_NC_Pin);
+    SET_LASER_CH0_OFF;
+    SET_LASER_CH1_OFF;
+    s_thermLaserOn = 0U;
+    s_estopIsrHit = 1U;
+  }
+}
+
+// 主循环把 ISR 的硬关中断补成完整关光(清 DAC + 关 GPIO), 并留一条日志
+static void prvEstopIsrService(void){
+  if(s_estopIsrHit == 0U){
+    return;
+  }
+  s_estopIsrHit = 0U;
+  laserThermalLaserOff();
+  printf("%s,%d,%s:laser hard-off by estop EXTI (PB1 high)\n", __FILE__, __LINE__, __func__);
+}
+
 uint32_t laserThermalLaserRemainMs(void){
   int32_t left;
 
@@ -263,6 +298,7 @@ uint32_t laserThermalLaserRemainMs(void){
 }
 
 static void prvThermLaserSafety(void){//出光安全复查(250ms, 与 CLI 解耦)
+  prvEstopIsrService();//急停 EXTI 已在 ISR 里硬关光, 这里补清 DAC 并留日志
   if(s_thermLaserOn == 0U){
     return;
   }
