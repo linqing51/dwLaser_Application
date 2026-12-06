@@ -693,6 +693,9 @@ void tempControlLoop(void){//温度风扇控制循环
     }
     if(s_tecOutOverride >= 0){//CLI 台架测试: 固定电流, 覆盖闭环输出
       LaserTecOut0 = s_tecOutOverride;
+      if(LaserTecOut0 > CONFIG_TEMP_CTL_OUT_MAX){//台架覆盖值同样受占空比上限约束, 防误设超量程
+        LaserTecOut0 = CONFIG_TEMP_CTL_OUT_MAX;
+      }
     }
     NVRAM0[EM_TPID0_OUT] = LaserTecOut0;
     NVRAM0[SPREG_DAC_8] = LaserTecOut0;

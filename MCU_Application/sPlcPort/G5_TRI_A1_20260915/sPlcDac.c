@@ -42,6 +42,12 @@ void UPDAC7(void){}
 void UPDAC8(void){//立即从SPREG_DAC_8中更新DAC8(TIM9 CH2 PWM -> GP8101C-SH 模拟电压)
   uint32_t temp;
   temp = NVRAM0[SPREG_DAC_8] & 0x0FFF;
+  // 占空比硬上限: 保证 GP8101C -> R73/R10/R6 分压后的 CTRL1 <= LT3763 满量程 1.5V。
+  // 超过 1.5V 后输出电流不再随码变化(饱和在 51mV/3mR = 17A)并超出 TEC 端子额定;
+  // 本处是 DAC8 唯一写出口, 闭环 PID / "tec out" 覆盖 / 协议直写全部经由此钳制。
+  if(temp > (uint32_t)CONFIG_TEC_DAC_LIMIT_CODE){
+    temp = (uint32_t)CONFIG_TEC_DAC_LIMIT_CODE;
+  }
   __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_2, temp);
 #if CONFIG_DEBUG_DAC == 1
   printf("%s,%d,%s:SPREG_DAC_8=%d -> TIM9 CH2 CCR=%d(0x%04X)\n",__FILE__, __LINE__, __func__, (int)NVRAM0[SPREG_DAC_8], (int)temp, (unsigned int)temp);

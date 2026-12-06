@@ -377,7 +377,7 @@
 
 1. **算法事实**：本机温控**不是**经典 PID，`AppConfig.h` 中 `CONFIG_USING_CLASSIC_PID 0` / `FUZZY 0` / `SMART 0` / `NN_PID 1`，`tempCtrLoop.c` 调 `lib/nn_pid.c` 的单神经元自适应 PID。改温控参数前必须先确认这一点，禁止按 Kp/Ki/Kd 的思路解释现场现象。
 2. **默认值、板级参数、公共代码三者分离（强制）**：`lib/nn_pid.c` 内的 `k_neuron=0.050`、`eta=4/1/1`、`learn_deadband=0.1℃`、`w_max=1.0` 是**跨项目通用初始值，禁止改动，也禁止任何在用板把它当整定值**。所有温控/PID 参数（量程、节拍、CLI 台架设定范围 `TARGET_MIN10/MAX10`、HMI 操作员可设范围 `HMI_SET_MIN10/MAX10`、NN 整定、经典 PID 增益、有无硬件 DAC、预测 τ）一律集中在 `config/<板>/BoardConfig.h` 的"板级温控/PID 参数表"（`CONFIG_TEMP_CTL_*`），由 `MainApp/tempCtlParam.h` 提供契约与完整性 `#error` 自检；公共代码（`tempCtrLoop.c` / `sPlcMon.c` / `dcHmiNotifyText.c`）只许引用 `CONFIG_TEMP_CTL_*`，**不得再出现 4095、250、5.0~60.0℃、15.0~40.0℃、NN 数值等板级常量**。换板/换 TEC/换传感器必须整组重标定，禁止复制别板数值（缺陷 DEF-PID-007 / DEF-PID-008）。
-3. **TEC 电流链路（强制拓扑）**：PID 输出 ×`CONFIG_TEMP_CTL_OUT_MAX` → 钳位 `CONFIG_TEMP_CTL_OUT_MIN..OUT_MAX` → `SPREG_DAC_8/9` → `UPDAC8()` 写 **TIM9 CH2 比较值**（PSC=0/ARR=4095，168MHz 下约 41 kHz、12 位）→ **GP8101C-SH** 把 0~100% 占空比线性转成 0~10.05V 模拟电压 → TEC 驱动。**禁止再用软件 PWM 调占空比**：本板 `Y_TEC` 的门控宏是空宏，旧实现 `out/20` + 10 ms 计数器的调制对硬件无效，只会把 12 位电流设定压成约 25 档（缺陷 DEF-PID-002）。`Y_TEC` 只作 TEC 通断状态位，供 HMI 与 `mon` 显示。
+3. **TEC 电流链路（强制拓扑）**：PID 输出 ×`CONFIG_TEMP_CTL_OUT_MAX` → 钳位 `CONFIG_TEMP_CTL_OUT_MIN..OUT_MAX` → `SPREG_DAC_8/9` → `UPDAC8()` 写 **TIM9 CH2 比较值**（PSC=0/ARR=4095，168MHz 下约 41 kHz、12 位），**并在该函数内按 `CONFIG_TEC_DAC_LIMIT_CODE` 硬钳占空比**（G5 现为 2375/4096；由 R73/R10/R6 分压与 GP8101C 10V、LT3763 CTRL1 1.5V 满量程算出，改板改电阻后自动重算）→ **GP8101C-SH** 把 0~100% 占空比线性转成 0~10V 模拟电压 → TEC 驱动。**禁止再用软件 PWM 调占空比**：本板 `Y_TEC` 的门控宏是空宏，旧实现 `out/20` + 10 ms 计数器的调制对硬件无效，只会把 12 位电流设定压成约 25 档（缺陷 DEF-PID-002）。`Y_TEC` 只作 TEC 通断状态位，供 HMI 与 `mon` 显示。
    - GP8101C 输入频率范围 50Hz~50kHz，41 kHz 在范围内但已接近高频端（手册说明频率高性能略降）；若现场发现低占空比非线性，可把 TIM9 PSC 调大降到 10 kHz 量级再比对，**改动须带实测证据**。
 4. **控制节拍（强制）**：`SPCOIL_PS*` 是 FLIP 翻转位，`LDP` 只有上升沿。温控环必须写 `LDP(SPCOIL_PS250MS) || LDN(SPCOIL_PS250MS)` 才是真实 250 ms；只写 `LDP` 实际是 500 ms（缺陷 DEF-PID-001，注释"1秒间隔"是错的）。
 5. **反馈预测（强制，抵消热滞后）**：反馈量不是裸温度，而是 `T + τ·dT/dt`，τ 由板级参数表 `CONFIG_TEMP_CTL_PREDICT_S10` 给出（单位 0.1 s，G5 取 20 = 2.0 s；取 0 则该板不预测），斜率按 `1000/CONFIG_TEMP_CTL_PERIOD_MS` 换算成 K/s 后一阶滤波（0.5），抑制 0.1℃ 量化噪声。依据：不加预测时 1.5 K 阶跃反向过冲 1.8℃，加 2 s 预测后 0.1~0.3℃。修改 τ 必须重跑阶跃验证，禁止无证据调大。
@@ -393,9 +393,9 @@
    | **K=0.020，预测 2 s，250ms** | 405/4095 (9.9%) | **0.1℃** | 22.3 稳态 out 43±jitter |
    | K=0.050，预测 2 s，250ms | 613/4095 (15%) | 0.2℃ | 22.1~22.2，稳态脉冲 0..120 |
 
-7. **被控对象实测（必须知道）**：`tec out 200 25`（DAC 200/4095≈4.9%）使二极管从 24.3℃ 降到 13.6℃，约 **0.54 K/s**。说明执行器增益极大：低占空比即可显著降温，任何大 K 都会把温度打进深度过冷（且单冷无法回加热，只能等自然回温）。因此：**开环台架试验 ≤120 s、目标温度不得低于露点**，禁止为了取数据长时间满幅或大电流运行。
+7. **被控对象实测（必须知道）**：`tec out 200 25`（DAC 200 码；当时满量程 4095，现满量程 2375，200 约占有效量程 8.4%）使二极管从 24.3℃ 降到 13.6℃，约 **0.54 K/s**。说明执行器增益极大：低占空比即可显著降温，任何大 K 都会把温度打进深度过冷（且单冷无法回加热，只能等自然回温）。因此：**开环台架试验 ≤120 s、目标温度不得低于露点**，禁止为了取数据长时间满幅或大电流运行。
 8. **在线调参与台架命令（RAM only）**：`pid target/gain/weight/reset/log` 与 `tec out <0..CONFIG_TEMP_CTL_OUT_MAX> <sec> CONFIRM`（两个范围都由板级参数表给出，不写死数字）都只改运行值、不动 EPROM；`gain`/`weight`/`tec` 必须带 `CONFIRM`；`tec` 结束自动撤销覆盖并把学习状态清零；确认收敛后必须写回第 2 条的板级参数表并重新构建。无 TEC 电流 DAC 的板（`CONFIG_TEMP_CTL_HW_DAC == 0`）保留 `tec` 命令但只回提示。
-9. **未解决项**：TEC 驱动的控制电压-电流映射与量程是否与 GP8101C 0~10V 匹配仍需硬件确认（缺陷 DEF-PID-006）；前馈/速率限幅/反馈滤波三项**均未实现**——原占位宏 `CONFIG_TEC_HT_FF_GAIN`/`CONFIG_TEC_SLEW_STEP`/`CONFIG_TEC_TEMP_FILTER_ALPHA` 因零消费已于 2026-12-06 从活跃板删除（DEF-PID-003 已修），禁止在文档里宣称已具备前馈/限幅/滤波。
+9. **TEC 量程已闭环；高级执行器功能仍未实现**：TEC 控制电压-电流映射已按原理图算清（GP8101C-SH 0~10V → R73 3.3k + R10 1k 串入、R6 1.5k 对地，k=0.2586；满码 CTRL1=2.586V 超 LT3763 1.5V 满量程），软件已在 `UPDAC8()` 按 `CONFIG_TEC_DAC_LIMIT_CODE`（G5=2375）钳制，后段死区与 17A 过流一并消除（DEF-PID-006 已修；硬件量产不改，改板只改电阻/量程宏自动重算）。前馈/速率限幅/反馈滤波三项**仍均未实现**——原占位宏 `CONFIG_TEC_HT_FF_GAIN`/`CONFIG_TEC_SLEW_STEP`/`CONFIG_TEC_TEMP_FILTER_ALPHA` 因零消费已于 2026-12-06 从活跃板删除（DEF-PID-003 已修），禁止在文档里宣称已具备前馈/限幅/滤波。
 
 ## 第 24 章 激光热管理风扇联动与 cal therm 台架标定（强制）
 

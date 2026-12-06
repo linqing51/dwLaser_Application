@@ -399,7 +399,22 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_TEMP_CTL_TUNED          1   //声明本板已给全温控参数表
 #define CONFIG_TEMP_CTL_HW_DAC         1   //1=TEC 电流由硬件 DAC8(TIM9 CH2 硬件 PWM)直驱, 0=旧板软件 PWM
 #define CONFIG_TEMP_CTL_OUT_MIN        0   //输出下限(DAC 计数)
-#define CONFIG_TEMP_CTL_OUT_MAX     4095   //输出上限 = TIM9 ARR, 12 位满量程(对应 GP8101C 100% 占空比)
+// ---- TEC DAC8 占空比上限: 按 GP8101C 量程与 TEC_SET 分压网络计算, 换板只改本节 3 个电阻 + 2 个量程 ----
+// 链路: TIM9_CH2 PWM(ARR=4095, 4096 级) -> GP8101C-SH(0~10V) -> TEC_SET -> R73+R10 -> LT3763 CTRL1
+//       CTRL1 侧另有 R6 对地(VR1 未贴装, 不参与分压), 分压比 k = R6/(R6+R10+R73)
+// LT3763: CTRL1 满量程 1.5V, 超过后输出电流不再增加(强制满量程 51mV/Rsense=17A), 因此必须钳在 1.5V 以内
+// 本例: k = 1.5k/(1.5k+1k+3.3k) = 0.25862 -> 允许 TEC_SET = 1.5V/k = 5.80V -> 占空比 58.0% -> 2375 码
+// 若要按 TEC 端子额定 13A(CTRL1=1.147V)限流, 把 CONFIG_TEC_CTRL1_FS_MV 改 1147, 结果自动变 1816 码
+#define CONFIG_TEC_SET_R73_OHM        3300U   //TEC_SET 分压上臂 R73(欧姆)
+#define CONFIG_TEC_SET_R10_OHM        1000U   //与 R73 串联的 R10(欧姆)
+#define CONFIG_TEC_SET_R6_OHM         1500U   //CTRL1 对地下臂 R6(欧姆)
+#define CONFIG_TEC_SET_FS_MV         10000U   //GP8101C-SH 满量程输出(mV)
+#define CONFIG_TEC_CTRL1_FS_MV        1500U   //LT3763 CTRL1 满量程(mV)
+#define CONFIG_TEC_DAC_FULL_CODE      4096U   //TIM9 ARR+1(=4095+1)
+#define CONFIG_TEC_DAC_LIMIT_CODE \
+  (((CONFIG_TEC_CTRL1_FS_MV * (CONFIG_TEC_SET_R73_OHM + CONFIG_TEC_SET_R10_OHM + CONFIG_TEC_SET_R6_OHM) \
+    / CONFIG_TEC_SET_R6_OHM) * CONFIG_TEC_DAC_FULL_CODE) / CONFIG_TEC_SET_FS_MV)
+#define CONFIG_TEMP_CTL_OUT_MAX      CONFIG_TEC_DAC_LIMIT_CODE //输出上限 = LT3763 可接受的最大占空比, 消除饱和死区
 #define CONFIG_TEMP_CTL_PREDICT_S10   20   //反馈预测超前量 x10(0.1s): 反馈用 T+τ·dT/dt 抵消热滞后; 0=不预测
 #define CONFIG_TEMP_CTL_PERIOD_MS    250   //温控节拍(与 SPCOIL_PS250MS 对齐)
 #define CONFIG_TEMP_CTL_TARGET_MIN10  50   //设定温度下限 5.0℃(x0.1C, CLI 台架范围)
