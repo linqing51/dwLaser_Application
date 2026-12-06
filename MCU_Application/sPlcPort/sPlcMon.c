@@ -156,9 +156,11 @@ static void prv_cpuUsage(void){//依赖 prv_sampleTasks() 刚填好的任务表
 static uint16_t prvThermAdcLaserCur(void);
 static uint16_t prvThermAdcLaserLpd(void);
 
-// LD0/LD1 驱动电流码 -> mA: LT3763 ISMON(V=20xVsense, Rsense=3mR) 即 16.667A/V,
+// LD0/LD1/TEC 驱动电流码 -> mA: LT3763 ISMON(V=20xVsense, Rsense=3mR) 即 16.667A/V,
 // ADC1 为 12 位、3.3V 参考, 故每码 = 3.3/4095*16.667 = 13.43mA;
-// 该系数与第24章第10条实测(dac=1500 时 368 码约 4.9A)一致。TEC 通道检流系数未标定, 只报原始码。
+// 该系数与第24章第10条实测(dac=1500 时 368 码约 4.9A)一致。
+// 2026-12-06 原理图核对: TEC 通道 U6 的 Rsense R14 同为 3mR, ISMON 进 ADC_IN6(SPREG_ADC_16),
+// 三路检流系数相同, 可直接共用本折算(电阻公差/ISMON 增益误差合计约 ±3%)。
 #define MON_ISMON_VREF_MV    3300U
 #define MON_ISMON_MA_PER_V   16667U
 #define MON_ADC_FULL_SCALE   4095U
@@ -254,21 +256,23 @@ static void prv_drawFrame(uint32_t periodMs){
 #endif
   term_printf(" TEMP     LASER %s  HT0 %s  HT1 %s  HT2 %s  HT3 %s" TERM_CLEAR_LINE_STR "\r\n",
               laser, ht0, ht1, ht2, ht3);
-  // ---- 电流回读段(LD0/LD1 为 ISMON 折算, TEC 只报码) --------------------------
+  // ---- 电流回读段(LD0/LD1/TEC 均为 LT3763 ISMON 折算) ------------------------
   {
     uint16_t curLd0 = prvThermAdcLaserCur();
     uint16_t curLd1 = (uint16_t)NVRAM0[SPREG_ADC_1];
+    uint16_t curTec = (uint16_t)NVRAM0[SPREG_ADC_16];
     uint32_t maLd0 = prv_ismonMilliAmp(curLd0);
     uint32_t maLd1 = prv_ismonMilliAmp(curLd1);
+    uint32_t maTec = prv_ismonMilliAmp(curTec);
 
     term_printf(" CURRENT  LD0 %4u %lu.%02luA  LD1 %4u %lu.%02luA"
                 TERM_CLEAR_LINE_STR "\r\n",
                 (unsigned)curLd0, (unsigned long)(maLd0 / 1000UL), (unsigned long)((maLd0 % 1000UL) / 10UL),
                 (unsigned)curLd1, (unsigned long)(maLd1 / 1000UL), (unsigned long)((maLd1 % 1000UL) / 10UL));
-    term_printf("          TEC_I %4u code  LPD %4u  FPD %4u"
+    term_printf("          TEC_I %4u %lu.%02luA  LPD %4u  FPD %4u"
                 TERM_CLEAR_LINE_STR "\r\n",
-                (unsigned)NVRAM0[SPREG_ADC_16], (unsigned)prvThermAdcLaserLpd(),
-                (unsigned)NVRAM0[SPREG_ADC_54]);
+                (unsigned)curTec, (unsigned long)(maTec / 1000UL), (unsigned long)((maTec % 1000UL) / 10UL),
+                (unsigned)prvThermAdcLaserLpd(), (unsigned)NVRAM0[SPREG_ADC_54]);
   }
   term_printf("          AMB %s  WATER %s  HDC1080 %s" TERM_CLEAR_LINE_STR "\r\n", amb, wat, hdc);
   // 每一路风扇各自给出占空比(%), 不做求和: 求和会把"某一路被卡在 0"平均掉, 掩盖单路异常
@@ -601,8 +605,99 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                 CONFIG_TEMP_CTL_OUT_MAX);
     return pdFALSE;
   }
-  if((subLen != 3) || (strncmp(pcSub, "out", 3) != 0)){
-    term_printf("tec: unknown subcommand (out)\r\n");
+  if((subLen != 3) || ((strncmp(pcSub, "out", 3) != 0) && (strncmp(pcSub, "cal", 3) != 0))){
+    term_printf("tec: unknown subcommand (out|cal)\r\n");
+    return pdFALSE;
+  }
+  if(strncmp(pcSub, "cal", 3) == 0){
+    // tec cal: 自动扫出 DAC 码 -> TEC 电流关系。电流由板载 ISMON(SPREG_ADC_16, ADC_IN6) 折算,
+    // 不需要外部电流表; 每条一档稳定后取 5 点平均, 输出 CSV 并自动判定线性末端(饱和点)。
+    const char *pStep = FreeRTOS_CLIGetParameter(pcCommandString, 2, &subLen);
+    const char *pSet  = FreeRTOS_CLIGetParameter(pcCommandString, 3, &subLen);
+    const char *pCfm  = FreeRTOS_CLIGetParameter(pcCommandString, 4, &subLen);
+    long stepV, settleV;
+    uint32_t code, prevCode = 0U, prevMa = 0U, ma0 = 0U, d0 = 0U;
+    uint32_t maMax = 0U, codeMax = 0U, saturCode = 0U;
+    uint8_t saturFound = 0U, aborted = 0U, firstPoint = 1U;
+    uint16_t k;
+
+    if((pStep == NULL) || (pSet == NULL) || (pCfm == NULL) ||
+       (subLen != 7) || (strncmp(pCfm, "CONFIRM", 7) != 0)){
+      term_printf("tec cal <step 50..%d> <settle_ms 500..5000> CONFIRM\r\n", CONFIG_TEC_DAC_LIMIT_CODE);
+      return pdFALSE;
+    }
+    stepV   = strtol(pStep, NULL, 10);
+    settleV = strtol(pSet, NULL, 10);
+    if((stepV < 50L) || (stepV > (long)CONFIG_TEC_DAC_LIMIT_CODE) ||
+       (settleV < 500L) || (settleV > 5000L)){
+      term_printf("tec cal: step 50..%d, settle_ms 500..5000\r\n", CONFIG_TEC_DAC_LIMIT_CODE);
+      return pdFALSE;
+    }
+    term_printf("tec cal: sweep 0..%d step %ld settle %ldms; TEC keeps cooling, stay at the machine\r\n",
+                CONFIG_TEC_DAC_LIMIT_CODE, stepV, settleV);
+    term_printf("# code,ismon,ma\r\n");
+    for(code = 0U; code <= (uint32_t)CONFIG_TEC_DAC_LIMIT_CODE; code += (uint32_t)stepV){
+      uint32_t sum = 0U;
+      s_tecOutOverride = (int16_t)code;
+      vTaskDelay(pdMS_TO_TICKS((uint32_t)settleV / 5U));
+      for(k = 0U; k < 5U; k++){
+        sum += (uint32_t)NVRAM0[SPREG_ADC_16];
+        if(CliAbortRequested() != 0U){ aborted = 1U; break; }
+        vTaskDelay(pdMS_TO_TICKS((uint32_t)settleV / 5U));
+      }
+      if(aborted != 0U){ break; }
+      {
+        uint16_t codeAvg = (uint16_t)(sum / 5U);
+        uint32_t maCur = prv_ismonMilliAmp(codeAvg);
+        term_printf("%lu,%u,%lu\r\n", (unsigned long)code, (unsigned)codeAvg, (unsigned long)maCur);
+        if(firstPoint != 0U){
+          ma0 = maCur;
+          firstPoint = 0U;
+        }
+        else if(code == (uint32_t)stepV){
+          d0 = (maCur > ma0) ? (maCur - ma0) : 0U;//首段增量作为"正常斜率"基准
+        }
+        else if((saturFound == 0U) && (d0 >= 100U)){
+          if((((int32_t)maCur - (int32_t)prevMa) * 2) < (int32_t)d0){//增量掉到基准一半以下即判饱和
+            saturCode = prevCode;
+            saturFound = 1U;
+          }
+        }
+        if(maCur > maMax){
+          maMax = maCur;
+          codeMax = code;
+        }
+        prevMa = maCur;
+        prevCode = code;
+      }
+    }
+    s_tecOutOverride = TEC_OUT_OVERRIDE_NONE;
+    NNPid_A.u_prev = 0.0f;
+    NNPid_A.e1 = 0.0f;
+    NNPid_A.e2 = 0.0f;
+    NNPid_A.first_run = 1;
+    CliAbortClear();
+    term_printf("# max %lu mA @ code %lu (LT3763 full scale = 17000mA)\r\n",
+                (unsigned long)maMax, (unsigned long)codeMax);
+    term_printf("# zero %lu mA, first-step %lu mA per %ld code\r\n",
+                (unsigned long)ma0, (unsigned long)d0, stepV);
+    if(saturFound != 0U){
+      term_printf("# linear end code %lu (current stops rising above it)\r\n", (unsigned long)saturCode);
+      if(saturCode < (uint32_t)CONFIG_TEC_DAC_LIMIT_CODE){
+        term_printf("# note: measured satur point is below the formula limit %d; check R73/R10/R6 tolerance\r\n",
+                    CONFIG_TEC_DAC_LIMIT_CODE);
+      }
+    }
+    else{
+      term_printf("# linear end: not reached inside 0..%d\r\n", CONFIG_TEC_DAC_LIMIT_CODE);
+    }
+    if(maMax < 16000U){
+      term_printf("# WARNING: max current %lu mA is well below 17A, check 24V supply / TEC wiring\r\n",
+                  (unsigned long)maMax);
+    }
+    if(aborted != 0U){
+      term_printf("# aborted\r\n");
+    }
     return pdFALSE;
   }
 
@@ -2718,7 +2813,7 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
   {
     "mon",
     "\r\nmon [period_ms]:\r\n Live monitor (btop-like): sPLC scan period + CPU usage, RTOS tasks/heap,\r\n"
-    " thermal loop, laser drive currents (LD0/LD1 in A, TEC/LPD/FPD raw codes),\r\n"
+    " thermal loop, laser/TEC drive currents (LD0/LD1/TEC in A, LPD/FPD raw codes),\r\n"
     " fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
     " Exit with q or Ctrl-C/Ctrl-X/Ctrl-Z\r\n",
     prvMonCommand,
@@ -2744,9 +2839,11 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
   },
   {
     "tec",
-    "\r\ntec [out <0..OUT_MAX> <sec 1..120> CONFIRM]:\r\n"
-    " Fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n"
-    " OUT_MAX comes from the board table (CONFIG_TEMP_CTL_OUT_MAX)\r\n",
+    "\r\ntec [out <0..OUT_MAX> <sec 1..120> CONFIRM | cal <step 50..OUT_MAX> <settle_ms 500..5000> CONFIRM]:\r\n"
+    " out: fixed TEC current bench test (open loop), CSV t_ms,actual,out\r\n"
+    " cal: auto sweep DAC code -> TEC current via the on-board LT3763 ISMON (no external meter),\r\n"
+    "      prints CSV code,ismon,ma plus the measured linear end / saturation code\r\n"
+    " OUT_MAX comes from the board table (CONFIG_TEMP_CTL_OUT_MAX, itself = CONFIG_TEC_DAC_LIMIT_CODE)\r\n",
     prvTecCommand,
     -1
   },

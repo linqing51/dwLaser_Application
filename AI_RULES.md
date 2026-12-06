@@ -292,7 +292,7 @@
    - 语义：`Ctrl+C`(0x03)、`Ctrl+X`(0x18)、`Ctrl+Z`(0x1A) 均置中断标志；长循环每轮必须调 `CliAbortCheck()`，否则中断无效；每条命令执行前 `CliAbortClear()` 复位。
    - **破坏性路径不得设取消点**：写 Flash/EPROM 的命令（`boot_update`、`eprom_*`）中途不可取消，只能在命令边界响应。
 10. **常驻监控与指令自测（强制）**：
-   - `mon [period_ms]`（100..5000，默认 500）为 btop 式定点重绘监控：行数恒定、逐行清行、不滚屏，`q`/Ctrl-C/X/Z 退出；采集 `uxTaskGetSystemState` 显示任务栈水位（重名任务先由板级 `usbHostTaskTag()` 按 TCB 标成 `USBH_HS`/`USBH_FS`，其余重名条目追加 `#n` 后缀，仅作显示区分），带温控专段（target/actual/err、TEC out 与占比、NN-PID K/w/eta、deadband、各路温度、风扇转速与占空比）与**电流段**（`CURRENT`：LD0/LD1 驱动电流给出 ISMON 原始码与按 16.667 A/V、3.3 V/4095 折算的安培值；`TEC_I`/`LPD`/`FPD` 只给原始码，检流系数未标定前禁止臆造安培数）。打印浮点一律整数化（`prv_milli`/`prv_fmtTenths`），**禁止 `%f`**。
+   - `mon [period_ms]`（100..5000，默认 500）为 btop 式定点重绘监控：行数恒定、逐行清行、不滚屏，`q`/Ctrl-C/X/Z 退出；采集 `uxTaskGetSystemState` 显示任务栈水位（重名任务先由板级 `usbHostTaskTag()` 按 TCB 标成 `USBH_HS`/`USBH_FS`，其余重名条目追加 `#n` 后缀，仅作显示区分），带温控专段（target/actual/err、TEC out 与占比、NN-PID K/w/eta、deadband、各路温度、风扇转速与占空比）与**电流段**（`CURRENT`：LD0/LD1/TEC 驱动电流给出 ISMON 原始码与按 16.667 A/V、3.3 V/4095 折算的安培值——三路检流电阻均为 3 mΩ，2026-12-06 原理图核对；`LPD`/`FPD` 只给原始码，无标定前禁止臆造安培数）。打印浮点一律整数化（`prv_milli`/`prv_fmtTenths`），**禁止 `%f`**。
    - `mon` 必须同时给出 **sPLC 扫描周期**（`SPLC` 段：last/min/max/avg 耗时、扫描间隔、load、超 1 ms 次数）与 **CPU 占用率**（`CPU` 段）。扫描耗时用 DWT `CYCCNT` 在 `sPlcProcessStart/End` 首尾取差值（`sPlc/sPlc.c` 的 `sPlcScanStat*`，前 32 次扫描暖机不计入）；CPU 占用率用 FreeRTOS 运行时间统计（`configGENERATE_RUN_TIME_STATS`，计数源 TIM2 20 kHz）算 `1 - ΔIDLE/ΔTOTAL`。进入 `mon` 时清一次扫描统计窗口，最值只反映本次观察；两段都只读，不得引入写寄存器或新中断。
    - 长命令（`mon`/`pid`/测试类）退出前必须调 `CliPortDiscardInput()` 清空 CLI 接收队列，否则退出键与 type-ahead 残留会被控制台当作命令行重放，回到提示符后凭空报 `Command not recognised`。
    - `pid` 为温控在线调参命令（`target`/`gain`/`weight`/`reset`/`log`），**只改 RAM 不改 EPROM**；改增益类子命令必须带 `CONFIRM`；`pid log <s>` 输出 250 ms CSV 且在每拍调用 `CliAbortCheck()`。
@@ -394,7 +394,7 @@
    | K=0.050，预测 2 s，250ms | 613/4095 (15%) | 0.2℃ | 22.1~22.2，稳态脉冲 0..120 |
 
 7. **被控对象实测（必须知道）**：`tec out 200 25`（DAC 200 码；当时满量程 4095，现满量程 2375，200 约占有效量程 8.4%）使二极管从 24.3℃ 降到 13.6℃，约 **0.54 K/s**。说明执行器增益极大：低占空比即可显著降温，任何大 K 都会把温度打进深度过冷（且单冷无法回加热，只能等自然回温）。因此：**开环台架试验 ≤120 s、目标温度不得低于露点**，禁止为了取数据长时间满幅或大电流运行。
-8. **在线调参与台架命令（RAM only）**：`pid target/gain/weight/reset/log` 与 `tec out <0..CONFIG_TEMP_CTL_OUT_MAX> <sec> CONFIRM`（两个范围都由板级参数表给出，不写死数字）都只改运行值、不动 EPROM；`gain`/`weight`/`tec` 必须带 `CONFIRM`；`tec` 结束自动撤销覆盖并把学习状态清零；确认收敛后必须写回第 2 条的板级参数表并重新构建。无 TEC 电流 DAC 的板（`CONFIG_TEMP_CTL_HW_DAC == 0`）保留 `tec` 命令但只回提示。
+8. **在线调参与台架命令（RAM only）**：`pid target/gain/weight/reset/log` 与 `tec out <0..CONFIG_TEMP_CTL_OUT_MAX> <sec> CONFIRM`、`tec cal <step 50..OUT_MAX> <settle_ms 500..5000> CONFIRM`（范围都由板级参数表给出，不写死数字；`tec cal` 自动阶梯扫描并用板载 LT3763 ISMON 折算 mA，打印 `code,ismon,ma` 与实测饱和码，用于复核 `CONFIG_TEC_DAC_LIMIT_CODE`）都只改运行值、不动 EPROM；`gain`/`weight`/`tec` 必须带 `CONFIRM`；`tec` 结束自动撤销覆盖并把学习状态清零；确认收敛后必须写回第 2 条的板级参数表并重新构建。无 TEC 电流 DAC 的板（`CONFIG_TEMP_CTL_HW_DAC == 0`）保留 `tec` 命令但只回提示。
 9. **TEC 量程已闭环；高级执行器功能仍未实现**：TEC 控制电压-电流映射已按原理图算清（GP8101C-SH 0~10V → R73 3.3k + R10 1k 串入、R6 1.5k 对地，k=0.2586；满码 CTRL1=2.586V 超 LT3763 1.5V 满量程），软件已在 `UPDAC8()` 按 `CONFIG_TEC_DAC_LIMIT_CODE`（G5=2375）钳制，后段死区与 17A 过流一并消除（DEF-PID-006 已修；硬件量产不改，改板只改电阻/量程宏自动重算）。前馈/速率限幅/反馈滤波三项**仍均未实现**——原占位宏 `CONFIG_TEC_HT_FF_GAIN`/`CONFIG_TEC_SLEW_STEP`/`CONFIG_TEC_TEMP_FILTER_ALPHA` 因零消费已于 2026-12-06 从活跃板删除（DEF-PID-003 已修），禁止在文档里宣称已具备前馈/限幅/滤波。
 
 ## 第 24 章 激光热管理风扇联动与 cal therm 台架标定（强制）
