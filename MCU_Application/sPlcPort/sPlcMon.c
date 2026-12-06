@@ -1997,31 +1997,45 @@ static uint8_t prvPwrCalPoll(void){
   return 0U;
 }
 
-// 出光窗口内读实测功率: 1=有效值 0=空行/超时/中断 2=格式非法(可重填)
-static uint8_t prvPwrCalReadPower(uint16_t *p10){
+// 出光兜底时限的预告(只提示一次): 到点固件会自动关光, 已测点保留, 可再次 guide 续测
+static void prvPwrCalWarnBudget(uint8_t *warned){
+  uint32_t left;
+
+  if(*warned != 0U){
+    return;
+  }
+  left = laserThermalLaserRemainMs();
+  if(left <= 60000U){
+    *warned = 1U;
+    term_color_set(TERM_COLOR_YELLOW);
+    term_printf("pwr_cal: laser budget %lu s left, Ctrl-C to stop and resume later\r\n",
+                (unsigned long)(left / 1000U));
+    term_reset();
+  }
+}
+
+// 出光窗口内读实测功率. 校准要等温度和功率真稳, 因此**不设输入超时**:
+//   1=有效值 0=中断/固件已关光 2=格式非法(同一个码上重填)
+static uint8_t prvPwrCalReadPower(uint16_t *p10, uint8_t *warned){
   char buf[8];
   uint8_t n = 0U;
-  uint32_t waited = 0U;
   int key;
   uint8_t r;
 
   term_color_set(TERM_COLOR_YELLOW);
-  term_printf("power W> ");
+  term_printf("measured power W (Enter alone = stop)> ");
   term_reset();
-  while(waited < (uint32_t)CONFIG_PWR_CAL_WIN_MS){
+  for(;;){
     key = CliKeyPoll();
     if(key < 0){
-      vTaskDelay(pdMS_TO_TICKS(50));
-      waited += 50U;
+      vTaskDelay(pdMS_TO_TICKS(100));
       r = prvPwrCalPoll();
       if(r != 0U){
-        term_printf("\r\npwr_cal: %s, point void\r\n",
-                    (r == 1U) ? "aborted by key" : "laser already off");
+        term_printf("\r\npwr_cal: %s, laser off\r\n",
+                    (r == 1U) ? "aborted by key" : "laser already off (fault/time/diode limit)");
         return 0U;
       }
-      if(waited == ((uint32_t)CONFIG_PWR_CAL_WIN_MS - 5000U)){
-        term_printf("\r\npwr_cal: input window 5 s left\r\n");
-      }
+      prvPwrCalWarnBudget(warned);
       continue;
     }
     if((key == 0x03) || (key == 0x18) || (key == 0x1A)){
@@ -2057,8 +2071,6 @@ static uint8_t prvPwrCalReadPower(uint16_t *p10){
       continue;
     }
   }
-  term_printf("\r\n");
-  return 0U;
 }
 
 static void prvPwrCalOnRefused(uint8_t rc){
@@ -2066,84 +2078,39 @@ static void prvPwrCalOnRefused(uint8_t rc){
               (unsigned)rc);
 }
 
-// 单点: 出光 -> 稳定 -> 读功率 -> 先关光再校验 -> 记入暂存。返回 1=本点完成
-static uint8_t prvPwrCalPoint(uint8_t idx){
-  uint16_t code;
-  uint16_t p10 = 0U;
-  uint16_t prev = 0U;
-  uint8_t rc;
-  uint8_t tries;
-  uint8_t r;
-  uint8_t got = 0U;
+// 打开激光器前必须出现的红字安全提醒
+static void prvPwrCalLaserWarn(void){
+  term_color_set(TERM_COLOR_RED);
+  term_printf("!! LASER EMISSION - KEEP HANDS AND EYES CLEAR OF THE OPTICAL PATH !!\r\n");
+  term_printf("!! Code rises point by point; interlock/temp/diode protection stays active !!\r\n");
+  term_reset();
+}
+
+// 升码后等出光稳定: 1=ok 0=中断/固件已关光
+static uint8_t prvPwrCalSettle(uint8_t *warned){
   uint32_t held = 0U;
+  uint8_t r;
+
+  while(held < (uint32_t)CONFIG_PWR_CAL_HOLD_MS){
+    vTaskDelay(pdMS_TO_TICKS(100));
+    held += 100U;
+    r = prvPwrCalPoll();
+    if(r != 0U){
+      term_printf("pwr_cal: %s, laser off\r\n",
+                  (r == 1U) ? "aborted by key" : "laser already off (fault/time/diode limit)");
+      return 0U;
+    }
+    prvPwrCalWarnBudget(warned);
+  }
+  return 1U;
+}
+
+// 校验并记入暂存: 1=记下 0=不合格(调用者负责关光)
+static uint8_t prvPwrCalStore(uint8_t idx, uint16_t p10){
+  uint16_t prev;
   char cur[16];
   char bf[16];
 
-  code = prvPwrCalCode(idx);
-  if(prvThermCalPrecheck() == 0U){
-    return 0U;
-  }
-
-  for(tries = 0U; tries < (uint8_t)CONFIG_PWR_CAL_RETRY; tries++){
-    laserThermalCalSetBusy(1U);
-    laserThermalCalSetDuty((uint16_t)CONFIG_PWR_CAL_FAN_DUTY);
-    rc = laserBenchLaserOn(s_pwrCalCh, code, (uint16_t)CONFIG_PWR_CAL_DAC_MAX,
-                           (uint32_t)CONFIG_PWR_CAL_HOLD_MS);
-    if(rc != 0U){
-      prvPwrCalOnRefused(rc);
-      laserThermalCalSetBusy(0U);
-      laserThermalCalSetDuty(laserThermalMinDuty());
-      return 0U;
-    }
-
-    term_printf("\r\n");
-    prvPwrCalBar(idx);
-    term_color_set(TERM_COLOR_GREEN);
-    term_printf("pwr_cal");
-    term_reset();
-    term_printf(": point %u/%u  CH%u  ", (unsigned)(idx + 1U), (unsigned)PWR_CAL_POINTS,
-                (unsigned)s_pwrCalCh);
-    term_color_set(TERM_COLOR_YELLOW);
-    term_printf("%u%%  code %u", (unsigned)((idx + 1U) * PWR_CAL_PCT_STEP), (unsigned)code);
-    term_reset();
-    term_printf("  laser ON, settle %u ms\r\n", (unsigned)CONFIG_PWR_CAL_HOLD_MS);
-
-    held = 0U;
-    while(held < (uint32_t)CONFIG_PWR_CAL_HOLD_MS){
-      vTaskDelay(pdMS_TO_TICKS(100));
-      held += 100U;
-      r = prvPwrCalPoll();
-      if(r != 0U){
-        laserThermalLaserOff();
-        laserThermalCalSetBusy(0U);
-        laserThermalCalSetDuty(laserThermalMinDuty());
-        term_printf("pwr_cal: %s, laser off, point %u void\r\n",
-                    (r == 1U) ? "aborted by key" : "laser auto-off", (unsigned)(idx + 1U));
-        return 0U;
-      }
-    }
-
-    r = prvPwrCalReadPower(&p10);
-    laserThermalLaserOff();
-    laserThermalCalSetBusy(0U);
-    laserThermalCalSetDuty(laserThermalMinDuty());
-    if(r == 1U){
-      got = 1U;
-      break;
-    }
-    if(r == 0U){
-      term_printf("pwr_cal: point %u void, laser off, nothing recorded\r\n", (unsigned)(idx + 1U));
-      return 0U;
-    }
-    term_printf("pwr_cal: retry point %u (laser on again)\r\n", (unsigned)(idx + 1U));
-  }
-  if(got == 0U){
-    term_printf("pwr_cal: point %u failed %u times, giving up\r\n",
-                (unsigned)(idx + 1U), (unsigned)CONFIG_PWR_CAL_RETRY);
-    return 0U;
-  }
-
-  // 关光后再校验: 范围 -> 严格递增(表的有效性判据从这里就立住)
   if((p10 < (uint16_t)CONFIG_PWR_CAL_PMIN_10) || (p10 > (uint16_t)CONFIG_PWR_CAL_PMAX_10)){
     term_printf("pwr_cal: power %u.%u W out of %u.%u..%u.%u W, point %u not recorded\r\n",
                 (unsigned)(p10 / 10U), (unsigned)(p10 % 10U),
@@ -2167,21 +2134,165 @@ static uint8_t prvPwrCalPoint(uint8_t idx){
   s_pwrCalAct = 1U;
 
   prv_fmtTenths((int16_t)p10, cur, sizeof(cur));
-  term_printf("pwr_cal: point %u/%u code %u -> ", (unsigned)(idx + 1U),
-              (unsigned)PWR_CAL_POINTS, (unsigned)code);
   term_color_set(TERM_COLOR_GREEN);
-  term_printf("%s W", cur);
+  term_printf("pwr_cal: point %u/%u -> %s W recorded\r\n", (unsigned)(idx + 1U),
+              (unsigned)PWR_CAL_POINTS, cur);
   term_reset();
-  term_printf(" recorded (laser off, RAM only)\r\n");
+  return 1U;
+}
+
+// 单点模式: 只开这一点的光 -> 稳定 -> 读值 -> 关光 -> 校验记录
+static uint8_t prvPwrCalPoint(uint8_t idx){
+  uint16_t code;
+  uint16_t p10 = 0U;
+  uint8_t rc;
+  uint8_t tries;
+  uint8_t r = 0U;
+  uint8_t warned = 0U;
+
+  code = prvPwrCalCode(idx);
+  if(prvThermCalPrecheck() == 0U){
+    return 0U;
+  }
+  prvPwrCalLaserWarn();
+  laserThermalCalSetBusy(1U);
+  laserThermalCalSetDuty((uint16_t)CONFIG_PWR_CAL_FAN_DUTY);
+  rc = laserBenchLaserOn(s_pwrCalCh, code, (uint16_t)CONFIG_PWR_CAL_DAC_MAX,
+                         (uint32_t)CONFIG_PWR_CAL_HOLD_MS);
+  if(rc != 0U){
+    prvPwrCalOnRefused(rc);
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(laserThermalMinDuty());
+    return 0U;
+  }
+  term_printf("\r\npwr_cal: point %u/%u  CH%u  %u%%  code %u  (single point, laser ON)\r\n",
+              (unsigned)(idx + 1U), (unsigned)PWR_CAL_POINTS, (unsigned)s_pwrCalCh,
+              (unsigned)((idx + 1U) * PWR_CAL_PCT_STEP), (unsigned)code);
+  if(prvPwrCalSettle(&warned) != 0U){
+    for(tries = 0U; tries < (uint8_t)CONFIG_PWR_CAL_RETRY; tries++){
+      r = prvPwrCalReadPower(&p10, &warned);
+      if(r == 1U){
+        break;
+      }
+      if(r == 0U){
+        break;
+      }
+    }
+  }
+  laserThermalLaserOff();
+  laserThermalCalSetBusy(0U);
+  laserThermalCalSetDuty(laserThermalMinDuty());
+  CliAbortClear();
+  if(r != 1U){
+    term_printf("pwr_cal: point %u not recorded, laser off\r\n", (unsigned)(idx + 1U));
+    return 0U;
+  }
+  if(prvPwrCalStore(idx, p10) == 0U){
+    return 0U;
+  }
   if((idx + 1U) < PWR_CAL_POINTS){
     term_printf("pwr_cal: next %u%% code %u : 'pwr_cal point %u CONFIRM' or 'pwr_cal guide CONFIRM'\r\n",
-                (unsigned)((idx + 2U) * PWR_CAL_PCT_STEP), (unsigned)prvPwrCalCode((uint8_t)(idx + 1U)),
-                (unsigned)(idx + 2U));
+                (unsigned)((idx + 2U) * PWR_CAL_PCT_STEP),
+                (unsigned)prvPwrCalCode((uint8_t)(idx + 1U)), (unsigned)(idx + 2U));
   }
   else{
     term_printf("pwr_cal: all 20 points staged, 'pwr_cal save CONFIRM' writes EPROM\r\n");
   }
   return 1U;
+}
+
+// 整轮模式: 一次开光, 从小到大逐点升码, 跑完 20 点才关光(校准期间功率一直有输出)
+static uint8_t prvPwrCalGuide(void){
+  uint16_t code;
+  uint16_t lastCode;
+  uint16_t p10;
+  uint8_t i;
+  uint8_t rc;
+  uint8_t tries;
+  uint8_t r;
+  uint8_t warned = 0U;
+
+  i = s_pwrCalDone;
+  if(i >= PWR_CAL_POINTS){
+    term_printf("pwr_cal: all points already staged, 'pwr_cal save CONFIRM' or 'clear'\r\n");
+    return i;
+  }
+  if(prvThermCalPrecheck() == 0U){
+    return i;
+  }
+  code = prvPwrCalCode(i);
+  prvPwrCalLaserWarn();
+  laserThermalCalSetBusy(1U);
+  laserThermalCalSetDuty((uint16_t)CONFIG_PWR_CAL_FAN_DUTY);
+  rc = laserBenchLaserOn(s_pwrCalCh, code, (uint16_t)CONFIG_PWR_CAL_DAC_MAX,
+                         (uint32_t)CONFIG_PWR_CAL_LASER_MAX_SEC * 1000U);
+  if(rc != 0U){
+    prvPwrCalOnRefused(rc);
+    laserThermalCalSetBusy(0U);
+    laserThermalCalSetDuty(laserThermalMinDuty());
+    return i;
+  }
+  lastCode = code;
+  term_printf("pwr_cal: guide CH%u from point %u/%u, laser stays ON until point %u\r\n",
+              (unsigned)s_pwrCalCh, (unsigned)(i + 1U), (unsigned)PWR_CAL_POINTS,
+              (unsigned)PWR_CAL_POINTS);
+
+  while(i < PWR_CAL_POINTS){
+    code = prvPwrCalCode(i);
+    p10 = 0U;
+    r = 0U;
+    if(code != lastCode){
+      rc = laserBenchLaserSetDac(code);
+      if(rc != 0U){
+        term_printf("pwr_cal: raise to code %u refused (%u)\r\n", (unsigned)code, (unsigned)rc);
+        break;
+      }
+      lastCode = code;
+    }
+    term_printf("\r\n");
+    prvPwrCalBar(i);
+    term_color_set(TERM_COLOR_GREEN);
+    term_printf("pwr_cal");
+    term_reset();
+    term_printf(": point %u/%u  ", (unsigned)(i + 1U), (unsigned)PWR_CAL_POINTS);
+    term_color_set(TERM_COLOR_YELLOW);
+    term_printf("%u%%  code %u", (unsigned)((i + 1U) * PWR_CAL_PCT_STEP), (unsigned)code);
+    term_reset();
+    term_printf("  settling %u ms\r\n", (unsigned)CONFIG_PWR_CAL_HOLD_MS);
+    if(prvPwrCalSettle(&warned) == 0U){
+      break;
+    }
+    for(tries = 0U; tries < (uint8_t)CONFIG_PWR_CAL_RETRY; tries++){
+      r = prvPwrCalReadPower(&p10, &warned);
+      if(r != 2U){
+        break;
+      }
+      term_printf("pwr_cal: retype point %u (same code, laser still ON)\r\n", (unsigned)(i + 1U));
+    }
+    if(r != 1U){
+      break;
+    }
+    if(prvPwrCalStore(i, p10) == 0U){
+      break;
+    }
+    i++;
+  }
+
+  laserThermalLaserOff();
+  laserThermalCalSetBusy(0U);
+  laserThermalCalSetDuty(laserThermalMinDuty());
+  CliAbortClear();
+  term_printf("\r\n");
+  if(i >= PWR_CAL_POINTS){
+    term_color_set(TERM_COLOR_GREEN);
+    term_printf("pwr_cal: all 20 points done, laser off, 'pwr_cal save CONFIRM' writes EPROM\r\n");
+    term_reset();
+  }
+  else{
+    term_printf("pwr_cal: stopped at point %u (staged %u/%u), laser off, data kept in RAM\r\n",
+                (unsigned)(i + 1U), (unsigned)s_pwrCalDone, (unsigned)PWR_CAL_POINTS);
+  }
+  return i;
 }
 
 // 0=通过 1=点数不全 2=首点<=0 3=非严格递增; badIdx 为 1 起点的违规点号
@@ -2286,12 +2397,12 @@ static void prvPwrCalHelp(void){
   term_color_set(TERM_COLOR_YELLOW);
   term_printf("pwr_cal point <1..20> CONFIRM");
   term_reset();
-  term_printf("  measure one point\r\n");
+  term_printf("  measure one point (laser on for that code only)\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
   term_printf("pwr_cal guide CONFIRM");
   term_reset();
-  term_printf("       measure all remaining points one by one\r\n");
+  term_printf("       one laser-on run: code rises to 100%%, off at the end\r\n");
   term_printf("  ");
   term_color_set(TERM_COLOR_YELLOW);
   term_printf("pwr_cal show");
@@ -2307,11 +2418,14 @@ static void prvPwrCalHelp(void){
   term_printf("pwr_cal abort / clear");
   term_reset();
   term_printf("     laser off + drop staging (EPROM untouched)\r\n");
-  term_printf("  Per point: laser ON at the fixed code, settle %u ms, then type measured W\r\n",
+  term_printf("  guide: ONE laser-on run, code rises point by point from 5%% to 100%%, off at the end.\r\n");
+  term_printf("  point: laser on for that single code only, off right after the value is typed.\r\n");
+  term_printf("  Per point: laser ON, settle %u ms, then type measured W (no time limit; the laser\r\n",
               (unsigned)CONFIG_PWR_CAL_HOLD_MS);
-  term_printf("  within %u s (Enter = void this point, Ctrl-C/X/Z = abort). Laser is always\r\n",
-              (unsigned)(CONFIG_PWR_CAL_WIN_MS / 1000U));
-  term_printf("  switched off before the value is checked. dac <= %u, %u retries per point.\r\n",
+  term_printf("  stays on until you finish, Enter alone = stop, Ctrl-C/X/Z = stop). Safety floor:\r\n");
+  term_printf("  firmware auto-off at %u s total, 60 s warning first; staged points survive.\r\n",
+              (unsigned)CONFIG_PWR_CAL_LASER_MAX_SEC);
+  term_printf("  dac <= %u, %u retype attempts per point, values must strictly increase.\r\n",
               (unsigned)CONFIG_PWR_CAL_DAC_MAX, (unsigned)CONFIG_PWR_CAL_RETRY);
   if(s_pwrCalAct != 0U){
     term_printf("pwr_cal: staging in progress: CH%u %u/%u points, not saved yet\r\n",
@@ -2436,12 +2550,8 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     term_printf("pwr_cal: guide CH%u from point %u/%u", (unsigned)s_pwrCalCh,
                 (unsigned)(s_pwrCalDone + 1U), (unsigned)PWR_CAL_POINTS);
     term_reset();
-    term_printf(", keep hands clear, Ctrl-C aborts\r\n");
-    for(i = s_pwrCalDone; i < PWR_CAL_POINTS; i++){
-      if(prvPwrCalPoint(i) == 0U){
-        break;
-      }
-    }
+    term_printf(", keep hands clear, Ctrl-C stops the run\r\n");
+    (void)prvPwrCalGuide();
     CliAbortClear();
     term_printf("\r\n");
     prvPwrCalShow();
@@ -2518,9 +2628,13 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     "\r\npwr_cal [ch <0|1> | point <1..20> CONFIRM | guide CONFIRM | show | save CONFIRM | abort | clear]:\r\n"
     " Guided manual power calibration (bench only, a human must stay at the machine).\r\n"
     " Point k = measured power at the fixed code 5*(k+1)% of full scale (20 points, 5..100%).\r\n"
-    " Per point: laser ON at that code, settle, then type the measured power in W and press\r\n"
-    " Enter; the laser is switched off before the value is checked. Enter alone voids the point,\r\n"
-    " Ctrl-C/X/Z aborts at once. Values must be strictly increasing; staging is RAM only.\r\n"
+    " 'guide' = ONE laser-on run: code rises point by point from 5% to 100%, laser off only at\r\n"
+    " the end. 'point' = that single code only. Per point: laser ON, settle, then type the\r\n"
+    " measured W and press Enter; there is NO input timeout (wait for temperature/power to settle).\r\n"
+    " Laser emission is announced in RED before the beam turns on. Enter alone = stop the run,\r\n"
+    " Ctrl-C/X/Z = stop at once; the beam is killed before the run ends, measured points stay in RAM.\r\n"
+    " Safety floor: interlock/temp/diode auto-off every 250 ms plus a total-time auto-off\r\n"
+    " (60 s warning first). Values must be strictly increasing; staging is RAM only.\r\n"
     " 'save CONFIRM' writes all 20 points to EPROM (refused when incomplete, non-increasing,\r\n"
     " first point 0, or HMI is in treatment/verify/USB). 'abort'/'clear' drop staging.\r\n"
     " Power limits stay in the upper layer; this command only records the mapping.\r\n",

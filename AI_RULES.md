@@ -285,7 +285,7 @@
    - 长命令（`mon`/`pid`/测试类）退出前必须调 `CliPortDiscardInput()` 清空 CLI 接收队列，否则退出键与 type-ahead 残留会被控制台当作命令行重放，回到提示符后凭空报 `Command not recognised`。
    - `pid` 为温控在线调参命令（`target`/`gain`/`weight`/`reset`/`log`），**只改 RAM 不改 EPROM**；改增益类子命令必须带 `CONFIRM`；`pid log <s>` 输出 250 ms CSV 且在每拍调用 `CliAbortCheck()`。
    - `pwr [ch 0..7] [power_0.1W]` 为功率标定只读诊断：无参打印 CH0/CH1/CH2，带 `ch` 打印该通道 20 点表与 8 个代表点反查，带 `power` 打印单点码值（如 `pwr 0 125` = CH0 12.5 W）；只读 RAM，不写 EPROM、不动 DAC，无需 `CONFIRM`；`ch` 为逻辑通道号 0..7，不是位掩码。
-   - `pwr_cal` 为向导式人工功率标定（会开光 + 写 EPROM，属第 24 章第 13 条授权链）：`ch <0|1>` 选通道并清暂存、`point <1..20> CONFIRM` 测单点、`guide CONFIRM` 连续测剩余点、`show` 看暂存表与有效性、`save CONFIRM` 才落盘、`abort`/`clear` 关光丢数据。逐点交互的进度条/步骤名用 `term_color_set`/`term_reset` 着色，禁止写 SGR 字面量，7 位 ASCII。
+   - `pwr_cal` 为向导式人工功率标定（会开光 + 写 EPROM，属第 24 章第 13 条授权链）：`ch <0|1>` 选通道并清暂存、`point <1..20> CONFIRM` 测单点、`guide CONFIRM` 一次开光跑完剩余点（从小到大升码，100% 后关光）、`show` 看暂存表与有效性、`save CONFIRM` 才落盘、`abort`/`clear` 关光丢数据；输入功率**不设时间限制**，开光前必须红字警示。逐点交互的进度条/步骤名用 `term_color_set`/`term_reset` 着色，禁止写 SGR 字面量，7 位 ASCII。
    - `splc_test` 为 sPLC 指令功能自测：暂存区只用 `TMP_START+16 .. TMP_START+47`（`TMP+0..15` 已被 `TNTUC/TNTLC` 内部占用，禁止使用；`CONFIG_TMP_SIZE` 已由 32 扩到 48），位指令线圈用最后 1 字 `(TMP+47)*16` 段与 Y/SPCOIL 隔离；涉及真实 T/TD/ENA 区的 `timer` 组与 `all` 必须 `CONFIRM`，测前存原值、测后恢复；`cnt` 组只动最后一组计数器槽位（`CONFIG_CNT_COUNT-1`）并同样测前存后恢复。已知语义缺陷的用例登记为 XFAIL（计入 skip，不计 fail），不得静默删测。当前组：`move bit incdec arith16 arith32 array conv divmod cmp sel shift wtlogic cnt bmov ind q12 timer all`。
    - **新增指令的三件套（强制）**：新增任何 sPLC 指令必须同时给出 ① `sPlc/sPlcFun.c` 实现（与既有 `ADD16`/`MULT16` 同风格，参数顺序 `(Sa,Sb,D)`、单操作数 `(Sa,D)`）② `sPlc/sPlc.h` 原型与中文语义注释 ③ `sPlc/sPlcInstrTest.c` 对应用例组；缺一项不得提交。
    - **运算类错误与计数器区（强制）**：除法/取模的除零与 `INT_MIN/-1` 溢出，结果置 0 或饱和到最大值并累加 `SPREG_MATH_ERR`（`SPREG_START+114`，不复用既有槽位，只增不清）；`CNT16` 的计数器区在 `CNT_START`（`TMP_END` 之后，非保持、不进 EPROM），完成位用 `CNT_DONE_BIT(i)` 落在 `CNT_START` 的位空间，可直接被 `LD/SSET/RRES` 消费。
@@ -437,12 +437,15 @@
    - **定标与开销**：全链 `float`（F405 无 double FPU），结果 `+0.5F` 四舍五入后夹到 `[0, dacMax]`；反查在出光热路径被反复调用，**禁止**在其中打印日志。
    - **诊断只读**：`pwr [ch] [power]`（见第 18 章第 10 条）只读 RAM 里的 `deviceConfig.calibrationPwr*`，不读 EPROM、不写 DAC、不要 `CONFIRM`；INVALID 通道反查全 0 是预期行为，不是故障。
 13. **向导式人工功率标定 `pwr_cal`（强制，2026-12-06）**：这是把"码→实测功率"录进 20 点表的唯一人工入口，与 `therm_cal` 的自动扫描完全分开。
-   - **授权链**：只有 `pwr_cal point <n> CONFIRM` 与 `pwr_cal guide CONFIRM` 会开光，走 `laserBenchLaserOn(ch, code, CONFIG_PWR_CAL_DAC_MAX, CONFIG_PWR_CAL_HOLD_MS)`；开光前必须过同一个 `prvThermCalPrecheck()`（写门控、页面白名单、联锁、温度故障、治疗出光互斥），每轮出光前再执行一次；必须有人守在机旁（同第 7 条）。
+   - **授权链**：只有 `pwr_cal point <n> CONFIRM` 与 `pwr_cal guide CONFIRM` 会开光，走 `laserBenchLaserOn(ch, code, CONFIG_PWR_CAL_DAC_MAX, holdMs)`；开光前必须过同一个 `prvThermCalPrecheck()`（写门控、页面白名单、联锁、温度故障、治疗出光互斥）；必须有人守在机旁（同第 7 条）。
+   - **两种模式（2026-12-06 修订）**：`point` = 只开该单点的光，输入完即关；`guide` = **一次开光跑完整轮**——从当前进度点起，从小到大逐点升码（`laserBenchLaserSetDac()` 不关光改码），跑到 100% 才关光。校准期间激光必须持续有输出，否则温度与功率计读数每点都要重新建立，校准模型不成立。
    - **码基准（不得分叉）**：第 k 点固定取 `CONFIG_PWR_CAL_DAC_MAX × (k+1)/20`，四舍五入（`+0.5F`），20 点覆盖满量程 5%..100%；该公式与 HMI 校准页 `fitLaserToCode(..., caliEna=false)` 的"百分比→满码"分支口径一致，两套表逐点同码，禁止各算一套。
-   - **单点时序**：出光 → 稳定 `CONFIG_PWR_CAL_HOLD_MS`（2 s）→ 在 `CONFIG_PWR_CAL_WIN_MS`（20 s）窗口内等操作者输入 → **先关光再解析与校验**。出光状态受 `CONFIG_THERM_CAL_LASER_MAX_SEC`（120 s）硬上限与 250 ms 复查约束；窗口内 `laserThermalLaserIsOn()==0` 立即判定本点作废（故障/超时/管芯过温已由固件关光）。
-   - **输入防呆**：只接受最多 4 位整数 + 可选 1 位小数（0.1 W 分辨率），空行 = 放弃本点，非法格式重填（单点最多 `CONFIG_PWR_CAL_RETRY` 次，每次重新出光）；值必须在 `CONFIG_PWR_CAL_PMIN_10..CONFIG_PWR_CAL_PMAX_10`（0.1..300.0 W）内，且**严格大于前一点**（表有效性判据的根，不许"差不多"就录）。该范围只作输入防呆，**不作功率限幅**（限幅落点见第 12 条）。
-   - **不碰原表**：20 点只写在 RAM 暂存，`save CONFIRM` 之前任何路径都不改 `deviceConfig.calibrationPwr*`；`abort` / `clear` / Ctrl-C/X/Z / 超时 / 任一点作废，一律先 `laserThermalLaserOff()` 再丢暂存，EPROM 保持原值。
+   - **输入不设超时（强制）**：每点升码后等 `CONFIG_PWR_CAL_HOLD_MS`（2 s）建立，然后**一直等到操作者输入**；等待温度/功率真稳可能需要远超 20 s，禁止再加"输入窗口 N 秒后自动关光作废"这类计时。`Enter` 空行 = 主动停止本轮，Ctrl-C/X/Z = 立即停止；停止后一律先 `laserThermalLaserOff()` 再退出，已测点**保留**在 RAM（可再次 `guide` 从下一点续测）。
+   - **安全兜底**：`prvThermLaserSafety()` 每 250 ms 复查（到期/温度故障/联锁断开/管芯距高温极限不足 1.0 K 立即关光）与 `laserThermalLaserIsOn()==0` 检测全部保留；另设整轮总时长兜底 `CONFIG_PWR_CAL_LASER_MAX_SEC`（3600 s，到点前 60 s 黄字预告），它只防"忘记关光"，不得被当作输入超时使用。
+   - **出光前的红字警告（强制）**：任何分支打开激光器之前，必须用 `term_color_set(TERM_COLOR_RED)` 打印两行以上激光发射警示（hands/eyes clear of the optical path、码会逐点上升），并 `term_reset()`；不得只在日志里留 `printf` 自证。
+   - **输入防呆**：只接受最多 4 位整数 + 可选 1 位小数（0.1 W 分辨率），非法格式在同一码上重填（每点最多 `CONFIG_PWR_CAL_RETRY` 次，不重新出光）；值必须在 `CONFIG_PWR_CAL_PMIN_10..CONFIG_PWR_CAL_PMAX_10`（0.1..300.0 W）内，且**严格大于前一点**（表有效性判据的根，不许"差不多"就录）。该范围只作输入防呆，**不作功率限幅**（限幅落点见第 12 条）。任一不合格即停止本轮并关光。
+   - **不碰原表**：20 点只写在 RAM 暂存，`save CONFIRM` 之前任何路径都不改 `deviceConfig.calibrationPwr*`；只有 `abort` / `clear` 才丢弃已测暂存。
    - **落盘闸门**：`save CONFIRM` 前必须同时满足——20 点齐全、首点 > 0、20 点严格递增、`treatmentHmiDebugWriteBlock()==0`；缺一条就拒绝并指出违规点号。通过后整表覆盖 + 一次 `saveDeviceConfig()`，随后必须用 `pwrCalDump()` 回读复核 VALID。
    - **通道**：只允许 CH0/CH1 且该板有物理 DAC（`CONFIG_DAC_MAXBIT_CHn != 0xFFFF`）；`pwr_cal ch` 切通道即清暂存，禁止跨通道混录。CH2 起无物理 DAC，不得扩展（625/635 走 DAC16 的另一条链路）。
-   - **间距与记录**：连续 20 点满码出光属大电流台架作业，每点之间必须关光（命令实现已保证），不允许多点连开；整轮结果（码、实测功率、是否落盘）回写 `Doc/激光热管理风扇测试手册.md` 第 8 节记录表。
+   - **记录**：整轮结果（码、实测功率、停止点、是否落盘）回写 `Doc/激光热管理风扇测试手册.md` 第 8 节记录表；`guide` 是长时高码出光作业，操作者不得离开。**待所有者上板实测后才可写"已验证"**。
 

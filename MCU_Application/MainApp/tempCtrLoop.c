@@ -86,12 +86,14 @@ static uint8_t  s_thermLaserCh = 0U;//本次台架出光的通道(0/1), 关光�
 // 台架出光唯一实现: 调用者只能经 laserThermalLaserOn / laserBenchLaserOn 进入,
 // 两者共用同一个出光状态、同一套 250ms 独立复查与关断路径, 差别只在 DAC 上限的用途。
 // 返回 0=成功 1=已在出光 2=时长非法 3=参数/DAC 非法 4=治疗出光在跑 5=故障或联锁
-static uint8_t prvBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax, uint32_t holdMs){
+static uint8_t prvBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax,
+                               uint32_t holdMs, uint32_t maxHoldMs){
   if(s_thermLaserOn != 0U){
     return 1U;//已在出光
   }
-  if((holdMs == 0U) || (holdMs > ((uint32_t)CONFIG_THERM_CAL_LASER_MAX_SEC * 1000U))){
-    return 2U;//时长非法/超硬上限
+  if((holdMs == 0U) || (holdMs > maxHoldMs) ||
+     (maxHoldMs > ((uint32_t)CONFIG_PWR_CAL_LASER_MAX_SEC * 1000U))){
+    return 2U;//时长非法/超该用途的硬上限
   }
   if((lasCh > 1U) || (dacMax == 0U) || (dacMax > (uint16_t)CONFIG_PWR_CAL_DAC_MAX)){
     return 3U;//通道或上限本身非法
@@ -192,13 +194,36 @@ void laserThermalInit(void){
 }
 
 uint8_t laserThermalLaserOn(uint16_t dacCode, uint32_t holdMs){
-  return prvBenchLaserOn(0U, dacCode, (uint16_t)CONFIG_THERM_CAL_LASER_DAC_MAX, holdMs);
+  return prvBenchLaserOn(0U, dacCode, (uint16_t)CONFIG_THERM_CAL_LASER_DAC_MAX,
+                         holdMs, (uint32_t)CONFIG_THERM_CAL_LASER_MAX_SEC * 1000U);
 }
 
 // 功率标定(pwr_cal)专用: 与 therm_cal 共用同一个出光状态与 250ms 独立复查,
-// 唯一差别是 DAC 上限按用途传入(功率标定要走到满码), 且允许 CH0/CH1。
+// 唯一差别是 DAC 上限与出光时限按用途传入(功率标定要走到满码, 且整轮一次开光跑完再关)。
 uint8_t laserBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax, uint32_t holdMs){
-  return prvBenchLaserOn(lasCh, dacCode, dacMax, holdMs);
+  return prvBenchLaserOn(lasCh, dacCode, dacMax, holdMs,
+                         (uint32_t)CONFIG_PWR_CAL_LASER_MAX_SEC * 1000U);
+}
+
+// 出光中直接改码(不关光): 功率标定逐点升码用。只在标的出光态有效, 上限仍受 DAC 硬上限约束。
+uint8_t laserBenchLaserSetDac(uint16_t dacCode){
+  if(s_thermLaserOn == 0U){
+    return 1U;//未出光
+  }
+  if((dacCode == 0U) || (dacCode > (uint16_t)CONFIG_PWR_CAL_DAC_MAX)){
+    return 3U;
+  }
+  if(s_thermLaserCh == 0U){
+    NVRAM0[SPREG_DAC_0] = (int16_t)(dacCode & 0x0FFFU);
+    UPDAC0();
+  }
+  else{
+    NVRAM0[SPREG_DAC_1] = (int16_t)(dacCode & 0x0FFFU);
+    UPDAC1();
+  }
+  s_thermLaserDac = (uint16_t)(dacCode & 0x0FFFU);
+  printf("%s,%d,%s:bench laser code=%u\n", __FILE__, __LINE__, __func__, (unsigned)s_thermLaserDac);
+  return 0U;
 }
 
 uint8_t laserBenchLaserCh(void){
