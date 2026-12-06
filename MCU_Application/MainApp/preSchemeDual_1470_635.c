@@ -213,6 +213,17 @@ void goLastScheme(void){//切换上一个方案
   }
 }
 
+// 方案功率限幅: 设定值的量程约束归上层(本函数), 反查函数 fitLaserToCode() 只做"码->功率"映射
+static int16_t prv_schemeClampPower(int16_t value, int16_t lo, int16_t hi){
+  if(value < lo){
+    return lo;
+  }
+  if(value > hi){
+    return hi;
+  }
+  return value;
+}
+
 void loadSelectScheme(int16_t classify, int16_t index){//将方案写入EM
   int16_t tmp16;
   switch(classify){
@@ -429,6 +440,17 @@ void loadSelectScheme(int16_t classify, int16_t index){//将方案写入EM
     }
     default:break;
   }
+  // 方案带来的功率是设定值, 必须夹进本板量程(限幅属上层; 校正表只做"码->功率"映射,
+  // 见 AI_RULES.md 第 24 章第 12 条)。方案/EPROM 里的超范围旧数据在此收口,
+  // 不让它一路传到 fitLaserToCode() 变成满码。
+  NVRAM0[EM_LASER_POWER_CH0] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH0], CONFIG_MIN_LASER_POWER_CH0, CONFIG_MAX_LASER_POWER_CH0);
+  NVRAM0[EM_LASER_POWER_CH1] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH1], CONFIG_MIN_LASER_POWER_CH1, CONFIG_MAX_LASER_POWER_CH1);
+  NVRAM0[EM_LASER_POWER_CH2] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH2], CONFIG_MIN_LASER_POWER_CH2, CONFIG_MAX_LASER_POWER_CH2);
+  NVRAM0[EM_LASER_POWER_CH3] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH3], CONFIG_MIN_LASER_POWER_CH3, CONFIG_MAX_LASER_POWER_CH3);
+  NVRAM0[EM_LASER_POWER_CH4] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH4], CONFIG_MIN_LASER_POWER_CH4, CONFIG_MAX_LASER_POWER_CH4);
+  NVRAM0[EM_LASER_POWER_CH5] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH5], CONFIG_MIN_LASER_POWER_CH5, CONFIG_MAX_LASER_POWER_CH5);
+  NVRAM0[EM_LASER_POWER_CH6] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH6], CONFIG_MIN_LASER_POWER_CH6, CONFIG_MAX_LASER_POWER_CH6);
+  NVRAM0[EM_LASER_POWER_CH7] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH7], CONFIG_MIN_LASER_POWER_CH7, CONFIG_MAX_LASER_POWER_CH7);
   printf("%s,%d,%s:scheme classify:%d\n", __FILE__, __LINE__, __func__, classify);
   printf("%s,%d,%s:scheme index:%d\n", __FILE__, __LINE__, __func__, index);
   printf("%s,%d,%s:scheme name:%s\n", __FILE__, __LINE__, __func__, (char*)(&NVRAM0[EM_LASER_SCHEME_NAME]));
