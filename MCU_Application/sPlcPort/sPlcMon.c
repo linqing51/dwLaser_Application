@@ -1408,6 +1408,10 @@ static void prvThermCalTune(uint16_t dacCode, uint32_t scanMs, thermCalRes_t *ou
 #if CONFIG_THERM_CTL_ENABLE
 // 开光前置检查(therm_cal laser / tune 共用): 返回 1=允许, 0=已打印拒绝原因
 static uint8_t prvThermCalPrecheck(void){
+  if(LD(R_ESTOP)){
+    term_printf("bench: refused, emergency stop is pressed (release it first)\r\n");
+    return 0U;
+  }
   if(treatmentHmiDebugWriteBlock() != 0U){
     term_printf("therm_cal: refused, HMI busy (treatment/verify/USB)\r\n");
     return 0U;
@@ -2074,7 +2078,7 @@ static uint8_t prvPwrCalReadPower(uint16_t *p10, uint8_t *warned){
 }
 
 static void prvPwrCalOnRefused(uint8_t rc){
-  term_printf("pwr_cal: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=fault)\r\n",
+  term_printf("pwr_cal: laser refused (code %u: 1=busy 2=time 3=dac 4=treating 5=estop/fault)\r\n",
               (unsigned)rc);
 }
 
@@ -2082,7 +2086,7 @@ static void prvPwrCalOnRefused(uint8_t rc){
 static void prvPwrCalLaserWarn(void){
   term_color_set(TERM_COLOR_RED);
   term_printf("!! LASER EMISSION - KEEP HANDS AND EYES CLEAR OF THE OPTICAL PATH !!\r\n");
-  term_printf("!! Code rises point by point; interlock/temp/diode protection stays active !!\r\n");
+  term_printf("!! Code rises point by point; E-STOP then interlock/temp/diode protection stays active !!\r\n");
   term_reset();
 }
 
@@ -2422,9 +2426,10 @@ static void prvPwrCalHelp(void){
   term_printf("  point: laser on for that single code only, off right after the value is typed.\r\n");
   term_printf("  Per point: laser ON, settle %u ms, then type measured W (no time limit; the laser\r\n",
               (unsigned)CONFIG_PWR_CAL_HOLD_MS);
-  term_printf("  stays on until you finish, Enter alone = stop, Ctrl-C/X/Z = stop). Safety floor:\r\n");
-  term_printf("  firmware auto-off at %u s total, 60 s warning first; staged points survive.\r\n",
+  term_printf("  stays on until you finish, Enter alone = stop, Ctrl-C/X/Z = stop). E-STOP kills it.\r\n");
+  term_printf("  Safety floor: E-STOP/interlock/temp/diode checked every 250 ms, auto-off at %u s total\r\n",
               (unsigned)CONFIG_PWR_CAL_LASER_MAX_SEC);
+  term_printf("  (60 s warning first); staged points survive.\r\n");
   term_printf("  dac <= %u, %u retype attempts per point, values must strictly increase.\r\n",
               (unsigned)CONFIG_PWR_CAL_DAC_MAX, (unsigned)CONFIG_PWR_CAL_RETRY);
   if(s_pwrCalAct != 0U){
@@ -2633,7 +2638,7 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     " measured W and press Enter; there is NO input timeout (wait for temperature/power to settle).\r\n"
     " Laser emission is announced in RED before the beam turns on. Enter alone = stop the run,\r\n"
     " Ctrl-C/X/Z = stop at once; the beam is killed before the run ends, measured points stay in RAM.\r\n"
-    " Safety floor: interlock/temp/diode auto-off every 250 ms plus a total-time auto-off\r\n"
+    " Safety floor: E-STOP/interlock/temp/diode auto-off every 250 ms plus a total-time auto-off\r\n"
     " (60 s warning first). Values must be strictly increasing; staging is RAM only.\r\n"
     " 'save CONFIRM' writes all 20 points to EPROM (refused when incomplete, non-increasing,\r\n"
     " first point 0, or HMI is in treatment/verify/USB). 'abort'/'clear' drop staging.\r\n"
@@ -2678,7 +2683,7 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     " +NO auto laser: 'laser'/'tune' are the only branches that turn the laser ON, they need a\r\n"
     "  human-entered CONFIRM, standby page, closed interlock and no temp fault.\r\n"
     "  Hard limits: dac <= CONFIG_THERM_CAL_LASER_DAC_MAX, sec <= CONFIG_THERM_CAL_LASER_MAX_SEC,\r\n"
-    "  firmware force-off on timeout / diode near high limit / fault / interlock; Ctrl-C aborts.\r\n"
+    "  firmware force-off on E-STOP / timeout / diode near high limit / fault / interlock; Ctrl-C aborts.\r\n"
     " 'run confirm' does a no-laser baseline and writes nothing. 'abort' kills laser at once.\r\n",
     prvThermCalCommand,
     -1

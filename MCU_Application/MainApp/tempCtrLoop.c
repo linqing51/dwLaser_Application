@@ -85,7 +85,7 @@ static uint8_t  s_thermLaserCh = 0U;//本次台架出光的通道(0/1), 关光�
 
 // 台架出光唯一实现: 调用者只能经 laserThermalLaserOn / laserBenchLaserOn 进入,
 // 两者共用同一个出光状态、同一套 250ms 独立复查与关断路径, 差别只在 DAC 上限的用途。
-// 返回 0=成功 1=已在出光 2=时长非法 3=参数/DAC 非法 4=治疗出光在跑 5=故障或联锁
+// 返回 0=成功 1=已在出光 2=时长非法 3=参数/DAC 非法 4=治疗出光在跑 5=急停/故障/联锁
 static uint8_t prvBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax,
                                uint32_t holdMs, uint32_t maxHoldMs){
   if(s_thermLaserOn != 0U){
@@ -104,8 +104,8 @@ static uint8_t prvBenchLaserOn(uint8_t lasCh, uint16_t dacCode, uint16_t dacMax,
   if(sPlcLaserIsEmitting() != 0U){
     return 4U;//治疗出光流程在跑, 禁止台架叠加
   }
-  if(LD(R_TEMP_FAULT) || LD(R_INTERLOCK)){
-    return 5U;//温度故障/安全联锁已断
+  if(LD(R_ESTOP) || LD(R_TEMP_FAULT) || LD(R_INTERLOCK)){
+    return 5U;//急停按下/温度故障/安全联锁已断
   }
   if(NVRAM0[EM_LASER_A_DIODE_TEMP] >=
      (int16_t)(CONFIG_LASER_A_DIODE_TEMP_HIGH - CONFIG_THERM_LASER_SAFE_MARGIN_K10)){
@@ -269,6 +269,11 @@ static void prvThermLaserSafety(void){//出光安全复查(250ms, 与 CLI 解耦
   if((int32_t)(HAL_GetTick() - s_thermLaserDeadline) >= 0){
     laserThermalLaserOff();
     printf("%s,%d,%s:therm cal laser auto-off (time up)\n", __FILE__, __LINE__, __func__);
+    return;
+  }
+  if(LD(R_ESTOP)){
+    laserThermalLaserOff();
+    printf("%s,%d,%s:therm cal laser auto-off (estop pressed)\n", __FILE__, __LINE__, __func__);
     return;
   }
   if(LD(R_TEMP_FAULT) || LD(R_INTERLOCK)){
