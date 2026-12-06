@@ -342,7 +342,9 @@
 
 ### 5.10 待机页进入治疗引导高亮图 GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT（控件 47，强制规格，2026-12-06 新增）
 
-待机页 `GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT`（控件 47，image 类型，与 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）同位置 874,20、60×60）是“进入治疗”入口的新手引导高亮图：**开机默认显示，一旦点过控件 46 即永久隐藏，之后任何时刻（含掉电重启）都不再显示**。
+待机页 `GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT`（控件 47，**必须是 icon 图标控件，不得用 image 图片控件**，与 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）同位置 874,20、60×60）是“进入治疗”入口的新手引导高亮图：**开机默认显示，一旦点过控件 46 即永久隐藏，之后任何时刻（含掉电重启）都不再显示**。
+
+> **控件类型强制口径（2026-12-06 实测）**：image 图片控件在本屏幕固件上**不响应 B1 03 显隐指令**（先 B1 04 使能再 B1 03 隐藏同样无效，图标依旧显示）；B1 03 仅对按钮、动画、**图标(icon)** 等可动态控件生效（指令集 2.62：“可用于将某个动画/图标控件显示消失”）。故控件 47 必须建为 icon 图标控件，用 VisualTFT 的“图标生成”把高亮 PNG 做成单帧图标资源后绑定。
 
 1. **持久化标志（保持线圈）**：用 MR 保持线圈 `MR_ENTER_TREATMENT_HINT_HIDDEN`（位地址 12，MR 区随 EPROM 掉电保持）记录“是否已永久隐藏”：
    - 0（默认，新设备/EPROM 清除后）：高亮图显示；
@@ -353,7 +355,7 @@
    - 原进入列表逻辑（置 `R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN`）保持不变。
 3. **每轮收敛（强制）**：`updateStandbyDisplay()` 每次进入/返回待机页都按 `MR_ENTER_TREATMENT_HINT_HIDDEN` 收敛控件 47 可见性——`SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_PIC_ENTER_TREATMENT, LD(MR_ENTER_TREATMENT_HINT_HIDDEN) ? 0 : 1)`，冷加载/页面返回/掉电重启均以此兜底，不依赖屏幕工程默认可见状态。
 4. **只减不增、不可恢复（强制）**：该标志只允许 0→1 一次，业务代码中不得出现任何把它清零或重新显示高亮图的路径（调试用 `reg_bit_set 12 0` 除外，不进正式流程）；不提供“重新开启引导”的入口。
-5. **工程边界**：控件 47 由所有者在屏幕工程中添加（image 类型），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐一律经 `SetControlVisiable()` 下发，禁止业务代码写死协议帧。
+5. **工程边界**：控件 47 由所有者在屏幕工程中添加，且必须是 **icon 图标控件**（image 控件不支持运行时显隐，见本节强制口径），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐一律经 `SetControlVisiable()` 下发，禁止业务代码写死协议帧。固件侧 `SetControlVisiable` 调用与 MR 位逻辑不随控件类型变化，icon 控件即直接生效。
 
 ---
 
