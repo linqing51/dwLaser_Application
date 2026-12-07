@@ -1646,14 +1646,13 @@ static void enterOperatorUsbConfirmPage(void){
     //屏幕工程LOAD页只保留SUMMARY_0/1两条文案: 第三方文本(控件3)按空串下发, 避免残留旧文案
     SetTextValue(page, GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_2, (uint8_t*)"");
   }
-  else{//导出(SAVE): 文案带本次待导出的患者数/已保存治疗记录数, 屏幕页只有SUMMARY_0/1两个文本框
+  else{//导出(SAVE): 屏幕页只保留SUMMARY_0一个动态文本框; 标题与"U盘原有备份将被替换"提示已烧进背景图20_USB_SAVE_0.png,
+    //固件只下发带患者数/记录数的动态问句; 原SUMMARY_1/2/3(控件2/3/4)在屏幕工程中不存在, 宏与写入已一并删除
     page = GDDC_PAGE_OPERATOR_USB_SAVE;
     memset(dispBuf, 0x0, sizeof(dispBuf));
     sprintf(dispBuf, "Export %u patients and %u saved treatment records to USB?",
       (unsigned int)treatmentEpromGetPatientCount(), (unsigned int)listTreatmentGetCount());
     SetTextValue(page, GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0, (uint8_t*)dispBuf);
-    SetTextValue(page, GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_1,
-      (uint8_t*)"The existing patient backup in this USB will be replaced.");
   }
   //进入确认页建立"全部按键未按下且可用"基线: 先显式清零OK/CANCEL自锁键按下态(屏幕会保留
   //自锁键运行态、不随切页复位, 不主动清零会出现两键同时显示按下), 再恢复触摸使能;

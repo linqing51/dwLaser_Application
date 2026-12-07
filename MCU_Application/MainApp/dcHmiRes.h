@@ -250,9 +250,6 @@ extern "C" {
 #define GDDC_PAGE_OPERATOR_USB_KEY_CLOSE        5 //返回病历列表
 //***************************************************************************
 #define GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0 1 //信息栏
-#define GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_1 2 //信息栏
-#define GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_2 3 //信息栏
-#define GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_3 4 //信息栏
 #define GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL     10 //取消按键
 #define GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK         11 //确认按键
 #define GDDC_PAGE_OPERATOR_USB_SAVE_PROGRESS_SDISK 20 //写入进度条

@@ -102,13 +102,10 @@
 
 ### 4.2 导出 SAVE（usbOp = 1，点 GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK）
 
-1. 进入时刷新以下两个文本框（屏幕工程该页只有控件 1、2；文案为英文，中文语义见括注）：
+1. 本页只刷新一个动态文本框（屏幕工程该页只有控件 1）：标题 `Export Patient Backup?` 与提示 `Device records will be retained. Any existing patient backup on the USB drive will be replaced.` 已烧进背景图 `Images\20_USB_SAVE_0.png`，固件不得再向控件 2/3/4 写入；`GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_1/2/3` 三个宏已于 2026-12-07 随屏幕工程导出删除（当时工程内 2/3/4 已是空号），不得恢复。
    - `GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0`（控件 1，动态）：`Export X patients and Y saved treatment records to USB?`
      - “确认将共 X 位患者及共 Y 条已保存的治疗记录导出至 USB？”
      - `X` = 机内患者数 `treatmentEpromGetPatientCount()`；`Y` = 机内治疗记录数 `listTreatmentGetCount()`（即 `NVRAM0[DM_TREATMENT_NUM]`，负值防御返回 0），取**进入本页时**的机内当前值。
-   - `GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_1`（控件 2）：`The existing patient backup in this USB will be replaced.`
-     - “此 USB 中的原有患者备份将被替换。”
-   - 原 `GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_2/3` 文案作废，本页不再向控件 3/4 写入。
 2. `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL`（控件 10）：取消写入，不修改 U 盘与机内 EPROM，返回操作页 `GDDC_PAGE_OPERATOR_USB`，并**清空**该页 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（写空串）；该页 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY` 保持进入本页前显示的内容不变。
 3. `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`（控件 11）：授权把机内病历转换成 CSV 写入 U 盘，复用 `treatmentLogSaveToUdisk`，文件名由 `TREATMENTLOG_FILENAME` 宏指定（`/treatment_v1.csv`，覆盖同名文件）；实际写入在 `listTreatmentUsbLoop` 中执行一次，不在按键回调里阻塞。
 4. 写入完成后自动返回 `GDDC_PAGE_OPERATOR_USB`，并在 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（控件 2）显示本次备份概况：
