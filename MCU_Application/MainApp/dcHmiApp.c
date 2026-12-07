@@ -446,6 +446,9 @@ void updateDiagnosis(void){//更新诊断信信息
   //清空上次运行残留的自动填充结果(GDDC_PAGE_DIAGNOSIS_TEXT_INFO4): 该控件仅AUTOFILL结束时一次性写入,
   //不随updateDiagnosisInfo周期刷新, 故进入本页时主动复位, 避免显示上一次程序的FILL结果
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_INFO4, (uint8_t*)"");
+  //显式使能 OK 键: 该键在 CLEAR/SAVE/CRC/Bootload 等流程会被临时禁用, 此处不依赖屏幕默认态,
+  //防止异常中断/复位后控件停在禁用态, 导致进入诊断页无法退出
+  SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, true);
 }
 void updateDiagnosisInfoRaw(void){//更新诊断信息-RAW值
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
