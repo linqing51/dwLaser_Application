@@ -1635,9 +1635,10 @@ static void enterOperatorUsbConfirmPage(void){
   listTreatmentCtx.usbState = 6U;
   if(listTreatmentCtx.usbOp == 2U){//导入(LOAD): 屏幕页同样只保留SUMMARY_0一个动态文本框; 标题与"设备记录将被替换、不可撤销"提示已烧进背景图20_USB_LOAD_0.png,
     //固件只下发带患者数/记录数的动态问句; 原SUMMARY_1/2/3(控件2/3/4)在屏幕工程中不存在, 宏与写入已一并删除
+    //文案按控件宽度收敛: 20px等宽字体10px/字符, 控件611px约60字符上限; 该句4位数双计数也仅55字符, 不会截断
     page = GDDC_PAGE_OPERATOR_USB_LOAD;
     memset(dispBuf, 0x0, sizeof(dispBuf));
-    sprintf(dispBuf, "Replace all %u patients and %u treatment records on the device with the USB backup?",
+    sprintf(dispBuf, "Replace %u patients and %u records with USB backup?",
       (unsigned int)treatmentEpromGetPatientCount(), (unsigned int)listTreatmentGetCount());
     SetTextValue(page, GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0, (uint8_t*)dispBuf);
   }
