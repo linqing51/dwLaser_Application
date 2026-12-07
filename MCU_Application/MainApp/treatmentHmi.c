@@ -1644,9 +1644,10 @@ static void enterOperatorUsbConfirmPage(void){
   }
   else{//导出(SAVE): 屏幕页只保留SUMMARY_0一个动态文本框; 标题与"U盘原有备份将被替换"提示已烧进背景图20_USB_SAVE_0.png,
     //固件只下发带患者数/记录数的动态问句; 原SUMMARY_1/2/3(控件2/3/4)在屏幕工程中不存在, 宏与写入已一并删除
+    //文案按控件宽度收敛: 20px等宽字体10px/字符, 控件602px约59字符上限; 该句4位数双计数也仅46字符, 与导入页句式保持一致
     page = GDDC_PAGE_OPERATOR_USB_SAVE;
     memset(dispBuf, 0x0, sizeof(dispBuf));
-    sprintf(dispBuf, "Export %u patients and %u saved treatment records to USB?",
+    sprintf(dispBuf, "Export %u patients and %u records to USB?",
       (unsigned int)treatmentEpromGetPatientCount(), (unsigned int)listTreatmentGetCount());
     SetTextValue(page, GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0, (uint8_t*)dispBuf);
   }
