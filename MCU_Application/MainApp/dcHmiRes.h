@@ -254,10 +254,7 @@ extern "C" {
 #define GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK         11 //确认按键
 #define GDDC_PAGE_OPERATOR_USB_SAVE_PROGRESS_SDISK 20 //写入进度条
 //***************************************************************************
-#define GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0 1 //信息栏
-#define GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_1 2 //信息栏
-#define GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_2 3 //信息栏
-#define GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_3 4 //信息栏
+#define GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0 1 //信息栏(仅动态数量问句; 标题与替换提示已并入背景图, 2/3/4号空号不再定义)
 #define GDDC_PAGE_OPERATOR_USB_LOAD_KEY_CANCEL     10 //取消按键
 #define GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK         11 //确认按键
 #define GDDC_PAGE_OPERATOR_USB_LOAD_PROGRESS_LDISK 20 //读取进度条

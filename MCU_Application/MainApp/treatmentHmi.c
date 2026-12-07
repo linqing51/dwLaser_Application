@@ -1633,18 +1633,13 @@ static void enterOperatorUsbConfirmPage(void){
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
   uint16_t page;
   listTreatmentCtx.usbState = 6U;
-  if(listTreatmentCtx.usbOp == 2U){//导入(LOAD): 两条文案分别说明"替换范围"与"备份内容", 数量取进入确认页时的机内值
+  if(listTreatmentCtx.usbOp == 2U){//导入(LOAD): 屏幕页同样只保留SUMMARY_0一个动态文本框; 标题与"设备记录将被替换、不可撤销"提示已烧进背景图20_USB_LOAD_0.png,
+    //固件只下发带患者数/记录数的动态问句; 原SUMMARY_1/2/3(控件2/3/4)在屏幕工程中不存在, 宏与写入已一并删除
     page = GDDC_PAGE_OPERATOR_USB_LOAD;
     memset(dispBuf, 0x0, sizeof(dispBuf));
     sprintf(dispBuf, "Replace all %u patients and %u treatment records on the device with the USB backup?",
       (unsigned int)treatmentEpromGetPatientCount(), (unsigned int)listTreatmentGetCount());
     SetTextValue(page, GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0, (uint8_t*)dispBuf);
-    memset(dispBuf, 0x0, sizeof(dispBuf));
-    sprintf(dispBuf, "Backup contents: %u patients, %u treatment records.",
-      (unsigned int)treatmentEpromGetPatientCount(), (unsigned int)listTreatmentGetCount());
-    SetTextValue(page, GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_1, (uint8_t*)dispBuf);
-    //屏幕工程LOAD页只保留SUMMARY_0/1两条文案: 第三方文本(控件3)按空串下发, 避免残留旧文案
-    SetTextValue(page, GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_2, (uint8_t*)"");
   }
   else{//导出(SAVE): 屏幕页只保留SUMMARY_0一个动态文本框; 标题与"U盘原有备份将被替换"提示已烧进背景图20_USB_SAVE_0.png,
     //固件只下发带患者数/记录数的动态问句; 原SUMMARY_1/2/3(控件2/3/4)在屏幕工程中不存在, 宏与写入已一并删除
