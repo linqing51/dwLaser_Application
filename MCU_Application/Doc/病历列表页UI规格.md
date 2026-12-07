@@ -11,7 +11,7 @@
 > **强制规格（2026-11-27 制定，2026-12-02 修订，本文件交互总纲）：当前 12 个病历页面的全部按键均为瞬变按钮（`button_style = 0`，编号 13/14/15/16/17/18/19/20/21/22/23/24），不存在自锁按键；将来若确需改回自锁，必须先修改本规格、由仓库所有者明确授权，并按第 9 章在 VisualTFT 中手工改按键类型，AI 不得自行改回。** 以下两种风格的语义与释放责任作为口径定义保留，供将来授权变更时直接引用：
 > 1. 瞬变按钮（操作风格 `button_style = 0`）：手指按下上报 `state = 1`，手指松开时屏幕自身自动把按钮弹起并上报 `state = 0`；MCU 无需为“让按钮弹起”下发 `SetButtonValue(...,0)`，`state = 1` 分支执行业务动作，`state = 0` 分支用于解除按键互锁。
 > 2. 自锁按钮（屏幕不会自行补发 `state = 0`）：按键在 `NotifyButton` 的 `state = 1` 分支、功能函数调用之后无条件调用 `treatmentReleaseButton(screen, control)`，由其下发 `SetButtonValue(...,0)` 并同步解除互锁；即使功能函数因空槽位、边界或忙状态提前 return（空操作），也必须释放，严禁出现“按下后无任何路径释放”的死锁。
-> 3. 翻页键（`GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP`/`GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN`、`GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP`/`GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN`）按各页面章节口径处理，并按边界更新使能（首页禁用向前键、末页禁用向后键）。
+> 3. 翻页键（`GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP`/`GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN`、`GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP`/`GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN`）按各页面章节口径处理，并按边界收敛"显示+使能"：列表页 13 首页隐藏并禁用向前键、末页隐藏并禁用向后键（见 16.7），记录页 15 仍只禁用不隐藏。
 > 4. 校验类按键（如 `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`、`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD`/`GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD`）输入非法时，在对应提示文本框显示英文错误并停留本页；其弹起与释放按该键所属风格（瞬变/自锁）的上述口径执行。
 > 5. 三页性别选择改为"男/女两键互斥"（2026-12-01 起，2026-12-02 随核对页拆分调整页面）：`GDDC_PAGE_EDIT_PATIENT_KEY_MALE`/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`、`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`、`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE`/`GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE` 均为瞬变按钮（强制项为 `button_style = 0`；`button_type` **以屏幕工程手动配置为准**，当前为 `1`，禁止为对齐本规格反改屏幕工程按键类型），按下 `state = 1` 即由 `NotifyButton` 回写 `treatmentLog.gender`；两键的选中态由固件对选中键下发 `SetButtonValue(...,1)`、对另一键下发 `0` 表达（按下图形＝已选），互斥由固件保证。`GDDC_PAGE_VERIFY_TREATMENT_USER` 不设性别两键，性别以合并文本显示。原 `GDDC_PAGE_*_MENU_GENDER` 下拉菜单与 `GDDC_PAGE_*_TEXT_GENDER` 文本控件已废止，屏幕工程与固件均不得再引用（详见 17.4）。
 > 6. 异步确认键 `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`/`GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK` 按下只授权（`usbState` 6→7），实际 CSV 读写在 `listTreatmentUsbLoop` 完成后才释放；确认页被切走时由 loop 中止路径统一弹起（见 4.4、16.3）。
@@ -22,7 +22,7 @@
   - `MainApp/treatmentCsv.c/.h`：病历 U 盘 CSV 数据层，经 `treatmentReportProgress` 进度回调上报，**不直接调 HMI**。
   - `MainApp/treatmentHmi.c/.h`：病历全部 HMI 交互（过滤/排序/刷新/各页面与弹窗），含进度回调适配；按键通知仍在 `dcHmiNotifyButton.c`、文本输入在 `dcHmiNotifyText.c`，经本头调用。
 - 控件 ID 定义：`MainApp/dcHmiRes.h`
-- 列表页病历容量只用进度条 `GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY`（控件 50）表达，口径见第十八节；原容量文本控件 `TEXT_CAPACITY`（16）已删除，不得恢复。**控件编号已随屏幕工程顺移（2026-12-05）**：删掉 16 号容量文本后，搜索框 `GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME` 由 17 变 16、页码文本框 `GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM` 由 18 变 17；固件一律引用宏，不得写死数字。
+- 列表页病历容量只用进度条 `GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY`（控件 50）表达，口径见第十八节；原容量文本控件 `TEXT_CAPACITY`（16）已删除，不得恢复。**控件编号一律以屏幕工程 `GDDC_PAGE_LIST_TREATMENT.tft` 实测 id 为准（2026-12-07 更正）**：搜索框 `GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME` 为 **17**、页码文本框 `GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM` 为 **18**，16 号为空号——删除容量文本后屏幕工程并未顺移编号，2026-12-05 曾误按 16/17 写宏，导致页码 `PAGE x/y` 显示在搜索框里、搜索框输入无人处理；固件一律引用宏，不得写死数字。
 - 每页固定显示 `LIST_TREATMENT_WINDOW_SIZE = 5` 个患者；患者数与记录数**无任何业务硬上限**，两表按剩余空间（`FreeBytesPR`）动态致密增长，总量上限即病历区块物理容量。RAM 侧不恢复按业务上限定尺寸的整行大数组，仅保留：
   - **紧凑排序索引** `sortedIndex`（`uint16`，2 字节/患者，按物理容量 `TREATMENT_PHYSICAL_PATIENT_CAP` 定尺寸，最坏 4642 字节 = 2321 位 × 2），只存全局索引、不存整行；翻页/选择经该索引 O(1) 定位。
   - **RAM 排序键 + 患者表批量读**：重建时用 `treatmentPatientReadRows()` 分块连续批量读患者表（每块 16 行、1 次 FRAM 事务，地址自增），把命中患者的“全局索引 + 姓名”写入固定大小的 `ramKeys`（256 个），随后在 RAM 内纯 CPU 堆排序、排序过程零 FRAM 回读，再生成 `sortedIndex`。命中数超过 256 时自动回退到 FRAM 堆排序（正确、仅更慢）——这是 RAM 策略阈值，不是业务上限，不限制写入。
@@ -30,7 +30,7 @@
 
 ---
 
-## 一、页码文本框 GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM（控件 ID 17）
+## 一、页码文本框 GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM（控件 ID 18）
 
 1. 显示当前窗口在“过滤后患者视图”中的页码，**格式固定为 `PAGE 当前页/总页数`**，例如 `PAGE 2/3`。
 2. 总页数 = `ceil(filteredCount / 5)`（整数向上取整）；**空视图（0 个患者）强制按 1 页显示，输出 `PAGE 1/1`，严禁出现 `0/0`**。
@@ -41,7 +41,7 @@
 
 ---
 
-## 二、搜索框 GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME 与姓名列 TEXT_NAME_0–4
+## 二、搜索框 GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME（控件 ID 17）与姓名列 TEXT_NAME_0–4
 
 1. **前缀匹配、大小写敏感（不忽略大小写）**：搜索框输入按姓名前缀**逐位直接比较**，任一位大小写不同即不匹配，输入字母全部命中才匹配；空串 = 不过滤、显示全部患者。
    - 输入小写 `l` 只命中小写 l 开头的姓名，**不**命中大写 `L` 开头；输入 `li` 只命中 `li` 开头的姓名。
@@ -618,16 +618,16 @@
 1. 瞬变按钮（`button_style = 0`）切页重绘后默认即未按下；进入与重新进入（含从其他页返回、翻页、过滤重建）时，固件仍可在各 refresh 内对目标页按钮下发幂等 `SetButtonValue(...,0)` 作为防边界残留基线，但这不再是按钮弹起的依赖——按钮的物理弹起由屏幕在手指松开时自动完成。
 2. 选中患者不再用按钮 down 态高亮，其归属由 `selectedPatientId/Name` 保持（见第五节）。
 
-### 16.7 翻页键边界使能（强制）
+### 16.7 翻页键边界收敛（显示+使能，强制）
 
-1. 翻页键按下即翻页，并由单点 helper 按边界确定性设置使能：
-   - `GDDC_PAGE_LIST_TREATMENT` 经 `listTreatmentUpdatePageKeys()`：首页（`topIndex = 0`）禁用 `GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP`，末页（`topIndex = maxTop`）禁用 `GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN`；
-   - `GDDC_PAGE_LIST_RECORD` 经 `listTreatmentRecordUpdatePageKeys()`：首页禁用 `GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP`，末页禁用 `GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN`。
-2. 被禁用的按键不响应触摸、不产生 `state=1`；0 条或不足 1 页时两键均禁用。进入、翻页、冷加载等重渲染路径都经对应 helper 重算，离开边界自动恢复。
+1. 翻页键按下即翻页，并由单点 helper 按边界确定性收敛"显示 + 使能"（`SetControlVisiable` 与 `SetControlEnable` 同值下发，不得只下发其中一个）：
+   - `GDDC_PAGE_LIST_TREATMENT` 经 `listTreatmentUpdatePageKeys()`：首页（`topIndex = 0`）**隐藏并禁用** `GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP`，末页（`topIndex = maxTop`）**隐藏并禁用** `GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN`。该 helper 同时由 `refreshListTreatmentDisplay()` 每轮调用（进入、翻页、搜索、删除、新建、U 盘返回等全部重渲染路径），并在 `NotifyScreen(GDDC_PAGE_LIST_TREATMENT)` 冷加载中显式调用一次，避免屏幕工程默认可见把边界键重新显示出来。
+   - `GDDC_PAGE_LIST_RECORD` 经 `listTreatmentRecordUpdatePageKeys()`：首页禁用 `GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP`，末页禁用 `GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN`（记录页仍只禁用、不隐藏；如需同样隐藏，另行修订本节并同步改代码）。
+2. 被隐藏/禁用的按键既不可见、也不响应触摸、不产生 `state=1`；0 条或不足 1 页时列表页两键均隐藏禁用。离开边界后在最近一次重渲染中自动恢复显示与使能，不得等下一次交互才恢复。
 
 ### 16.8 翻页入口（瞬变，无去抖无延迟）
 
-1. `GDDC_PAGE_LIST_TREATMENT` 的 `listTreatmentPageKey(dir)` 与 `GDDC_PAGE_LIST_RECORD` 的 `listTreatmentRecordPageKey(dir)`（dir 0=向前、1=向后）是翻页键在 `state=1` 的唯一入口：按下直接移动窗口并渲染，再调用 16.7 的 helper 按新边界更新使能。
+1. `GDDC_PAGE_LIST_TREATMENT` 的 `listTreatmentPageKey(dir)` 与 `GDDC_PAGE_LIST_RECORD` 的 `listTreatmentRecordPageKey(dir)`（dir 0=向前、1=向后）是翻页键在 `state=1` 的唯一入口：按下直接移动窗口并渲染，再调用 16.7 的 helper 按新边界收敛显示与使能。
 2. 不使用任何 `*_DEBOUNCE_MS`/`*_DELAY_MS` 去抖或定时；按钮松开由屏幕自动完成，互锁由 `state=0` 经 `treatmentButtonLockAllowed` 解除。
 
 ### 16.9 数据层批量读（翻页跟手）

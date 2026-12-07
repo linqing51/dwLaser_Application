@@ -409,8 +409,8 @@ static void listTreatmentClampWindow(void){
 
 //刷新病历列表页:按窗口起始位置把过滤后患者的姓名/ID/病历数写入对应控件,并更新选中按钮状态;
 //空槽位三类文本清空, 选择/删除/编辑三个按键隐藏并禁止触摸, 有效槽位恢复显示与使能
-//翻页键(PAGE_UP/PAGE_DOWN)的使能不在本函数内管理, 统一由listTreatmentUpdatePageKeys在进入/动作完成/切页返回路径显式调用
-static void listTreatmentUpdatePageKeys(void);//前置声明: 按当前topIndex/边界设置两键使能
+//翻页键(PAGE_UP/PAGE_DOWN)的"显示+使能"在边界处需隐藏并禁用, 由本函数末尾单点收敛(与槽位按键同属每轮重发项)
+void listTreatmentUpdatePageKeys(void);//前置声明: 按当前topIndex/边界收敛两键显示与使能
 //列表页两个"非选择类"入口键的显示/使能模式(规格5.6第5条): 核对页改选患者模式(verifySelectMode=1)下
 //GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW(39)与KEY_OPERATOR_USB(40)必须同时隐藏(经SetControlVisiable下发0)并禁止触摸,
 //本页只允许SELECT已有患者, 且不允许借道USB操作页绕过; 正常进入列表页一律恢复显示与使能。
@@ -528,7 +528,8 @@ void refreshListTreatmentDisplay(void){
   pageNow = (uint16_t)(listTreatmentCtx.topIndex / LIST_TREATMENT_WINDOW_SIZE + 1U);
   sprintf(dispBuf, "PAGE %u/%u", (unsigned int)pageNow, (unsigned int)pageCount);
   SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM, (uint8_t*)dispBuf);
-  //注: 翻页键使能/禁用统一由listTreatmentUpdatePageKeys管理(动作期禁用+边界禁用), 本函数只渲染文本、不碰使能(与页面15同构)
+  //翻页键"显示+使能"按边界单点收敛: 首页隐藏并禁用PAGE_UP, 末页隐藏并禁用PAGE_DOWN, 两键都不可见时不留空白可点区域
+  listTreatmentUpdatePageKeys();
   listTreatmentApplyListKeyMode();//收敛CREATE_NEW/OPERATOR_USB的显示与使能(核对改选模式下隐藏+禁用)
 }
 
@@ -627,13 +628,16 @@ void listTreatmentMoveDown(void){
   }
 }
 
-//按当前(已钳制)topIndex/最大整页边界设置两键使能: 首页禁用PAGE_UP, 末页禁用PAGE_DOWN; 0条/不足1页时两键均禁用
-static void listTreatmentUpdatePageKeys(void){
+//按当前(已钳制)topIndex/最大整页边界收敛两键"显示+使能": 首页隐藏并禁用PAGE_UP, 末页隐藏并禁用PAGE_DOWN;
+//0条/不足1页时两键均隐藏禁用。显示与使能同值下发, 既杜绝"可见但点不动", 也杜绝"不可见仍可能收到触摸"
+void listTreatmentUpdatePageKeys(void){
   uint16_t maxTop = listTreatmentGetMaxTop();
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP,
-                   (listTreatmentCtx.topIndex > 0U) ? 1U : 0U);
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN,
-                   (listTreatmentCtx.topIndex < maxTop) ? 1U : 0U);
+  uint8_t showUp = (listTreatmentCtx.topIndex > 0U) ? 1U : 0U;
+  uint8_t showDown = (listTreatmentCtx.topIndex < maxTop) ? 1U : 0U;
+  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP, showUp);
+  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP, showUp);
+  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN, showDown);
+  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN, showDown);
 }
 
 //翻页键统一入口(由notify在state=1调用): dir 0=PAGE_UP 1=PAGE_DOWN
