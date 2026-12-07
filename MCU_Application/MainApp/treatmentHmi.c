@@ -695,8 +695,10 @@ void listTreatmentSelect(uint8_t slot){
   returnStandbyDisplay();//自动返回待机页: 内部updateStandbyDisplay会向PATIENT_NAME下发该患者名
 }
 
-//列表页"取消病人选择"键(控件41)业务入口: 清空当前已选患者, 设备立即回到"未选择任何患者"状态
-//(待机页PATIENT_NAME由listTreatmentClearSelection同步改为未选择占位串, 后续本次ready退出走核对NEW页22);
+//列表页"取消病人选择"键(控件41)业务入口: 清空当前已选患者, 设备立即回到"刚开机、未选择任何患者"状态
+//(待机页PATIENT_NAME由listTreatmentClearSelection同步改为未选择占位串, 后续本次ready退出走核对NEW页22,
+// listTreatmentPrefillSelectedPatient因selectedPatientId=0不再预填任何患者);
+//所有者口径(2026-12-07): 本键常显常亮, 不按selectedPatientId收敛显隐, 未选患者时点击为幂等空操作(规格5.11第6条);
 //只清RAM态(selectedPatientId/Name), 不写EPROM、不动患者表与治疗记录, 也不复位查找视图/窗口;
 //停留本页可继续另选患者或按CLOSE返回待机, 不清verifySelectMode(核对接管路径由本页该键隐藏+禁用阻断)
 //非static: 声明见treatmentHmi.h

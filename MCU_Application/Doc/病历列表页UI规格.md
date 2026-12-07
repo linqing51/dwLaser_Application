@@ -373,7 +373,9 @@
 3. **数据边界（强制）**：只清 RAM 态，**不写 EPROM、不删患者、不删记录、不改 `findText` 与窗口 `topIndex`**；患者表与治疗记录逐字节不变，禁止调用 `treatmentPatientDelete()`/`treatmentEpromDelete()`/`treatmentEpromClear()`。
 4. **与核对改选模式的关系（强制）**：`verifySelectMode = 1`（见 5.6 第 5 条、5.7 第 5 条）期间，本键与 `KEY_CREATE_NEW`（39）/`KEY_USB_TRANSFER`（40）同组**隐藏并禁止触摸**——由 `listTreatmentApplyListKeyMode()` 每轮收敛、`SetControlVisiable()`/`SetControlEnable()` 同值下发；`dcHmiNotifyButton` 回调再加一道 `listTreatmentIsVerifySelectMode()` 防御，命中直接丢弃。理由：核对流程必须有且仅有一个归属患者，清空选择会使 22/23 页归属悬空。退出核对模式（回列表页正常入口）后恢复显示与使能。
 5. **不切页（强制）**：点击后**停留列表页**，不返回待机、不写 `NVRAM0[EM_DC_PAGE]`；操作者可继续在本页另选患者，或按 `KEY_CLOSE`（38）返回待机。
-6. **冷加载与页面重载**：本页基线由 `refreshListTreatmentDisplay()` 每轮重发；`dcHmiApp.c` 的 `NotifyScreen(GDDC_PAGE_LIST_TREATMENT)` 冷加载分支已在调用 `listTreatmentApplyListKeyMode()`，本键随该调用一并恢复显示/使能，无需另加分支。本键为无状态瞬变键，运行期不新增 EM/EPROM 寄存器。
+6. **常显常亮（所有者口径，2026-12-07）**：本键在正常模式下**始终显示并使能**，不按 `selectedPatientId` 收敛显隐——未选患者时点击属空操作（幂等），不得因“当前无选中患者”而隐藏或置灰。
+7. **语义即“回到刚开机状态”（强制）**：点击后的设备状态必须与**刚开机、尚未选择任何患者**时等价：`selectedPatientId = 0`、`selectedPatientName` 为空、待机页 `TEXT_PATIENT_NAME` 显示 `no patient selected`、后续 ready 退出走核对 NEW 页（22）、不自动预填任何患者（见 5.7 的 `listTreatmentPrefillSelectedPatient` 只认 `selectedPatientId != 0`）。只清归属，不清患者表/治疗记录/搜索词/窗口，也不改变当前所在页面。
+8. **冷加载与页面重载**：本页基线由 `refreshListTreatmentDisplay()` 每轮重发；`dcHmiApp.c` 的 `NotifyScreen(GDDC_PAGE_LIST_TREATMENT)` 冷加载分支已在调用 `listTreatmentApplyListKeyMode()`，本键随该调用一并恢复显示/使能，无需另加分支。本键为无状态瞬变键，运行期不新增 EM/EPROM 寄存器。
 
 ---
 
