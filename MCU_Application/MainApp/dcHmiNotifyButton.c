@@ -1012,6 +1012,16 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
+        case GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT:{//取消病人选择: 清空当前已选患者(设备回到未选患者态), 停留本页可继续另选
+          if(state){
+            if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 误触一律丢弃(规格5.11第4条)
+              break;
+            }
+            listTreatmentClearSelectKey();
+            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT);//复位自锁按钮并解除互锁
+          }
+          break;
+        }
         case GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER:{//操作USB: 进入USB导入导出操作页
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 不允许借道USB页(规格5.6第5条)

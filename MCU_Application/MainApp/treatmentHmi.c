@@ -411,9 +411,10 @@ static void listTreatmentClampWindow(void){
 //空槽位三类文本清空, 选择/删除/编辑三个按键隐藏并禁止触摸, 有效槽位恢复显示与使能
 //翻页键(PAGE_UP/PAGE_DOWN)的"显示+使能"在边界处需隐藏并禁用, 由本函数末尾单点收敛(与槽位按键同属每轮重发项)
 void listTreatmentUpdatePageKeys(void);//前置声明: 按当前topIndex/边界收敛两键显示与使能
-//列表页两个"非选择类"入口键的显示/使能模式(规格5.6第5条): 核对页改选患者模式(verifySelectMode=1)下
-//GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW(39)与KEY_OPERATOR_USB(40)必须同时隐藏(经SetControlVisiable下发0)并禁止触摸,
-//本页只允许SELECT已有患者, 且不允许借道USB操作页绕过; 正常进入列表页一律恢复显示与使能。
+//列表页三个"非选择类"入口键的显示/使能模式(规格5.6第5条、5.11第4条): 核对页改选患者模式(verifySelectMode=1)下
+//GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW(39)、KEY_USB_TRANSFER(40)与KEY_CLEAR_SELECT(41)必须同时隐藏
+//(经SetControlVisiable下发0)并禁止触摸, 本页只允许SELECT已有患者, 且不允许借道USB操作页绕过;
+//正常进入列表页一律恢复显示与使能。
 //由refreshListTreatmentDisplay每轮收敛, 同时暴露给dcHmiApp.c的NotifyScreen冷加载回调重发(页面重载后仍隐藏)
 //非static: 声明见treatmentHmi.h
 void listTreatmentApplyListKeyMode(void){
@@ -422,6 +423,8 @@ void listTreatmentApplyListKeyMode(void){
   SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW, show);
   SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER, show);
   SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER, show);
+  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT, show);
+  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT, show);
 }
 void refreshListTreatmentDisplay(void){
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
@@ -690,6 +693,18 @@ void listTreatmentSelect(uint8_t slot){
   strncpy(listTreatmentCtx.selectedPatientName, pat.name, sizeof(listTreatmentCtx.selectedPatientName) - 1U);
   refreshListTreatmentDisplay();//先刷新列表选中按钮状态
   returnStandbyDisplay();//自动返回待机页: 内部updateStandbyDisplay会向PATIENT_NAME下发该患者名
+}
+
+//列表页"取消病人选择"键(控件41)业务入口: 清空当前已选患者, 设备立即回到"未选择任何患者"状态
+//(待机页PATIENT_NAME由listTreatmentClearSelection同步改为未选择占位串, 后续本次ready退出走核对NEW页22);
+//只清RAM态(selectedPatientId/Name), 不写EPROM、不动患者表与治疗记录, 也不复位查找视图/窗口;
+//停留本页可继续另选患者或按CLOSE返回待机, 不清verifySelectMode(核对接管路径由本页该键隐藏+禁用阻断)
+//非static: 声明见treatmentHmi.h
+void listTreatmentClearSelectKey(void){
+  listTreatmentClearSelection();//selectedPatientId=0, selectedPatientName清空, 待机页姓名栏立即改占位串
+  listTreatmentCtx.selectedIndex = 0U;//列表内选中位置一并复位, 与"未选择"一致
+  refreshListTreatmentDisplay();//重发各槽位文本/按键基线/翻页键/页码, 避免旧选中态残留
+  listTreatmentApplyListKeyMode();//取消选择后按键模式仍按verifySelectMode收敛(正常模式三键显示使能)
 }
 
 //删除当前选中病历: 后续病历前移并重新编号(treatment层同步DM_TREATMENT_NUM), 删完刷新列表与总数

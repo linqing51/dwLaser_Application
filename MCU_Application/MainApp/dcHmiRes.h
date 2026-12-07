@@ -188,6 +188,7 @@ extern "C" {
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE            38 //关闭
 #define GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW       39 //新建患者
 #define GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER     40 //操作USB
+#define GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT     41 //取消病人选择
 #define GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY    50 //病历存储池容量条
 #define GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG           99 //显示调试信息
 //***************************************************************************
