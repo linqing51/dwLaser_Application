@@ -996,6 +996,19 @@ static const char *const demoGivenFemalePool[] = {
 #define DEMO_SURNAME_NUM      (sizeof(demoSurnamePool)/sizeof(demoSurnamePool[0]))
 #define DEMO_GIVEN_MALE_NUM   (sizeof(demoGivenMalePool)/sizeof(demoGivenMalePool[0]))
 #define DEMO_GIVEN_FEMALE_NUM (sizeof(demoGivenFemalePool)/sizeof(demoGivenFemalePool[0]))
+//姓名去重 RAM 位图: 全名由 姓×名 组合唯一决定, 男/女名池各 20, 共 30*20*2=1200 个组合;
+//位图 150 字节, O(1) 判定, 替代逐患者扫描 FRAM 的 O(n^2) 旧实现
+#define DEMO_NAME_MALE_BASE   0U
+#define DEMO_NAME_FEMALE_BASE (DEMO_SURNAME_NUM * DEMO_GIVEN_MALE_NUM)
+#define DEMO_NAME_TOTAL       (DEMO_NAME_FEMALE_BASE + (DEMO_SURNAME_NUM * DEMO_GIVEN_FEMALE_NUM))
+#define DEMO_NAME_BITS_BYTES  ((DEMO_NAME_TOTAL + 7U) / 8U)
+static uint8_t demoNameBits[DEMO_NAME_BITS_BYTES];
+static uint8_t demoNameBitGet(uint16_t key){
+  return (uint8_t)((demoNameBits[key >> 3] >> (key & 7)) & 1U);
+}
+static void demoNameBitSet(uint16_t key){
+  demoNameBits[key >> 3] |= (uint8_t)(1U << (key & 7));
+}
 
 static uint32_t demoRandState = 1U;
 static void demoRandSeed(uint32_t seed){
@@ -1063,20 +1076,6 @@ static const demoProfile_t* demoPickProfile(void){
 #define DEMO_NAME_TRY_LIMIT 100U
 
 //姓名是否已被现有患者使用: 扫描患者表逐行比对(常量内存, 仅一个患者行变量), 替代原RAM内usedKeys
-static uint8_t demoNameExistsInStorage(const char *name){
-  uint16_t total = CntP();
-  for(uint16_t i = 0U; i < total; i++){
-    patientRecord_t row;
-    if(RowRead(PatientAddr(i), &row, PAT_BYTES) != TREATMENT_EPROM_OK){
-      continue;
-    }
-    if(strncmp(row.name, name, TREATMENT_NAME_SIZE) == 0){
-      return 1U;
-    }
-  }
-  return 0U;
-}
-
 //演示记录随机治疗时刻的完整年份范围; 下限避开2000(片上存0, 与"无时间"哨兵冲突无法回显)
 #define DEMO_RTC_YEAR_MIN 2001U
 #define DEMO_RTC_YEAR_MAX 2099U
@@ -1110,11 +1109,11 @@ static void demoStampRandomRtc(treatmentLog_t *rec){
   rec->rtcSecond = (uint8_t)demoRandRange(0U, 59U);
 }
 
-static void demoBuildRecord(uint16_t id, treatmentLog_t *rec){
+static void demoBuildRecord(uint16_t id, treatmentLog_t *rec, uint8_t commitName){
   const demoProfile_t *profile;
   int16_t power, powerCap;
   uint32_t timeSec, energy, surnameIdx, givenIdx;
-  uint16_t nameTries;
+  uint16_t nameTries, nameKey;
   uint8_t female;
 
   profile = demoPickProfile();
@@ -1156,20 +1155,27 @@ static void demoBuildRecord(uint16_t id, treatmentLog_t *rec){
   //姓名去重(无RAM表): 生成候选全名并扫描已存患者比对, 重试到未用姓名或达上限;
   //名字池共1200个全名, 达上限仍碰撞时接受最后候选(与原口径一致, 不报错)
   nameTries = 0U;
+  nameKey = 0U;
   do{
     surnameIdx = demoRandRange(0U, (uint32_t)DEMO_SURNAME_NUM - 1U);
     if(female != 0U){
       givenIdx = demoRandRange(0U, (uint32_t)DEMO_GIVEN_FEMALE_NUM - 1U);
       //西方习惯名前姓后(如"Mary Smith"), 大小写混合可验证搜索的大小写敏感口径
       (void)sprintf(rec->name, "%s %s", demoGivenFemalePool[givenIdx], demoSurnamePool[surnameIdx]);
+      nameKey = (uint16_t)(DEMO_NAME_FEMALE_BASE + (surnameIdx * DEMO_GIVEN_FEMALE_NUM) + givenIdx);
     }
     else{
       givenIdx = demoRandRange(0U, (uint32_t)DEMO_GIVEN_MALE_NUM - 1U);
       (void)sprintf(rec->name, "%s %s", demoGivenMalePool[givenIdx], demoSurnamePool[surnameIdx]);
+      nameKey = (uint16_t)(DEMO_NAME_MALE_BASE + (surnameIdx * DEMO_GIVEN_MALE_NUM) + givenIdx);
     }
     nameTries++;
   }while((nameTries < DEMO_NAME_TRY_LIMIT) &&
-         (demoNameExistsInStorage(rec->name) != 0U));
+         (demoNameBitGet(nameKey) != 0U));
+  //仅新建患者(首条)提交占用该姓名; 同患者后续记录的姓名会被覆盖, 不标记, 避免污染位图
+  if(commitName != 0U){
+    demoNameBitSet(nameKey);
+  }
   //随机附合规治疗时刻(年月日时分秒合法, 与月/闰年匹配), 使记录页显示真实格式时间而非横线
   demoStampRandomRtc(rec);
 }
@@ -1244,6 +1250,7 @@ treatmentDemoErr_t treatmentDemoGenerate(uint32_t seed, uint8_t recMin, uint8_t 
   if(recMax < recMin){ recMax = recMin; }
 
   demoRandSeed(seed);
+  memset(demoNameBits, 0, sizeof(demoNameBits));//每次生成重建姓名位图
   if(clearFirst != 0U){
     if(treatmentEpromClear() != TREATMENT_EPROM_OK){ return TREATMENT_DEMO_ERR_IO; }
   }
@@ -1268,7 +1275,7 @@ treatmentDemoErr_t treatmentDemoGenerate(uint32_t seed, uint8_t recMin, uint8_t 
     // 首条: 建立新患者(随机身份, 姓名去重由demoBuildRecord内部扫描FRAM保证)并写入第 1 条记录;
     // 调用前取 next id 即实际分配 id
     pid = treatmentGetNextPatientId();
-    demoBuildRecord(pid, &base);
+    demoBuildRecord(pid, &base, 1U);
     e = treatmentEpromAdd(&base);
     if((e == TREATMENT_EPROM_ERR_FULL) || (e == TREATMENT_EPROM_ERR_PATIENT_FULL)){ break; }
     if(e != TREATMENT_EPROM_OK){ return TREATMENT_DEMO_ERR_IO; }
@@ -1279,7 +1286,7 @@ treatmentDemoErr_t treatmentDemoGenerate(uint32_t seed, uint8_t recMin, uint8_t 
       treatmentLog_t more;
       // 第一重保险(空隙): 剩余空间不足一条记录则结束该患者
       if(FreeBytesPR(CntP(), CntR()) < REC_BYTES){ break; }
-      demoBuildRecord(pid, &more);
+      demoBuildRecord(pid, &more, 0U);
       more.id = pid;
       more.age = base.age;
       more.gender = base.gender;
