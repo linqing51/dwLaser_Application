@@ -95,7 +95,7 @@ void listTreatmentReleaseVerifyKeys(void);
 // NEW页(22)四项输入(NAME/AGE/KEY_MALE/KEY_FEMALE)使能: 0=锁定态(患者已落盘), 1=可编辑; 冷加载兜底恢复1
 void listTreatmentVerifyEnableNewInputs(uint8_t enable);
 void listTreatmentRecordEnumerate(void);
-void listTreatmentRecordUpdatePageKeys(void);
+void listTreatmentRecordUpdatePageKeys(void);//记录页翻页键按边界收敛"显示+使能"(首页隐藏PAGE_UP、末页隐藏PAGE_DOWN)
 //列表页翻页键按边界收敛"显示+使能": 首页隐藏并禁用KEY_PAGE_UP, 末页隐藏并禁用KEY_PAGE_DOWN; 冷加载与各刷新路径重发
 void listTreatmentUpdatePageKeys(void);
 //病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面38)非阻塞轮询: 主循环每拍调用, 满1秒后执行被延后的导航

@@ -1918,7 +1918,7 @@ void listTreatmentRecordEnter(uint8_t slot){
     SetButtonValue(GDDC_PAGE_LIST_RECORD, btn, 0);
   }
   refreshListRecordDisplay();
-  listTreatmentRecordUpdatePageKeys();//建立两键使能基线(首页即禁用PAGE_UP), 再切页
+  listTreatmentRecordUpdatePageKeys();//建立两键显示/使能基线(首页即隐藏禁用PAGE_UP), 再切页
   SetScreen(GDDC_PAGE_LIST_RECORD);
 }
 
@@ -2017,17 +2017,21 @@ void refreshListRecordDisplay(void){
   pageNow = (uint16_t)(listTreatmentCtx.recordTop / LIST_RECORD_WINDOW_SIZE + 1U);
   sprintf(dispBuf, "PAGE %u/%u", (unsigned int)pageNow, (unsigned int)pageCount);
   SetTextValue(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_TEXT_PAGE, (uint8_t*)dispBuf);
-  //注: 翻页键的使能/禁用统一由listTreatmentRecordUpdatePageKeys管理(动作期禁用+边界禁用), 本函数只渲染文本
+  //翻页键"显示+使能"按边界单点收敛: 首页隐藏并禁用PAGE_UP, 末页隐藏并禁用PAGE_DOWN, 与列表页13同构
+  listTreatmentRecordUpdatePageKeys();
 }
 
-//按当前(已钳制)recordTop/maxTop设置两键触摸使能: 首页禁用PAGE_UP, 末页禁用PAGE_DOWN, 0条时两键均禁用
+//按当前(已钳制)recordTop/maxTop收敛两键"显示+使能": 首页隐藏并禁用PAGE_UP, 末页隐藏并禁用PAGE_DOWN;
+//0条/不足1页时两键均隐藏禁用。显示与使能同值下发, 既杜绝"可见但点不动", 也杜绝"不可见仍可能收到触摸"
 //非static: 由dcHmiApp.c的NotifyScreen冷加载回调跨文件调用, 声明见treatmentHmi.h
 void listTreatmentRecordUpdatePageKeys(void){
   uint16_t maxTop = listTreatmentRecordMaxTop();
-  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP,
-                   (listTreatmentCtx.recordTop > 0U) ? 1U : 0U);
-  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN,
-                   (listTreatmentCtx.recordTop < maxTop) ? 1U : 0U);
+  uint8_t showUp = (listTreatmentCtx.recordTop > 0U) ? 1U : 0U;
+  uint8_t showDown = (listTreatmentCtx.recordTop < maxTop) ? 1U : 0U;
+  SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP, showUp);
+  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP, showUp);
+  SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN, showDown);
+  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN, showDown);
 }
 
 //翻页键统一入口(由notify在state=1调用): dir 0=PAGE_UP 1=PAGE_DOWN
