@@ -3,19 +3,19 @@
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
 > 维护：本文件每条事实都必须在改动后同步回写，并更新“核对日期”。发现过期立即修正，不要让这里变成第二个过期规格。
-> 核对日期：2026-12-06（A–D 类问题修复后同步）
+> 核对日期：2026-12-08（RASPI 系列按所有者定案重新纳入维护序列后同步；第四轮复核修复）
 
 ## 1. 仓库与构建
 
 | 项 | 值 |
 | --- | --- |
 | 主线 | `master`（`run_treatment` 已冻结，tag `frozen/run_treatment`） |
-| 唯一活跃工程 | `MCU_Application/targetBoard_G5_TRI_A1_20260915` |
+| 维护集合（第13章 13.1） | 主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915`；RASPI 系列 app：`targetBoard_M450_RASPI_20260106`、`targetBoard_M450_RASPI_2V0_20260703`、`targetBoard_G5_TRI_A1_rasPi`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`；bootloader：`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`.../targetBoard_6M3S_RASPI_A1_20260519`、`.../targetBoard_G9_TRI_A1_RASPI`；板级层：`sPlcPort/M450_RASPI_2V0`、`sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC` |
 | 工程文件 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/targetBoard_G5_TRI_A1_20260915.uvprojx` |
 | Keil | 开工前实时探测（注册表 Keil MDK `Path` → 安装根下逐目录找 `UV4.exe`，见 `AI_RULES` 第16章），仓库内不记录本机路径 |
 | 构建日志 | 同目录 `build_logs/`，每次构建一个新文件 |
-| 版本头 | `MCU_Application/config/version_generated.h`（git-ignored，Before Build 由 `config/gen_version.py` 生成） |
-| 基线 | 0 Error / 2 Warning（`usbh_cdc.c` #225-D 固定基线），`Code=324612 / RO=206796 / RW=1804 / ZI=122244` |
+| 版本头 | `MCU_Application/config/version_generated.h`（git-ignored，Before Build 由 `python ..\..\config\gen_version.py --target app` 生成；完整形态以 AI_RULES 第 19 章第 7 条为唯一源） |
+| 基线（仅主力板 G5，2026-12-03 时点参考基线，非判据，以最新 Keil 日志与 .map 实测为准） | 0 Error / 2 Warning（`usbh_cdc.c` #225-D 固定基线），`Code=324612 / RO=206796 / RW=1804 / ZI=122244` |
 | 端口 | 调试 USART3 115200 8N1；HMI USART1，波特率运行期可配 |
 
 构建命令（必须带 `-WorkingDirectory`，否则报 C3904U）：
@@ -76,14 +76,14 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 
 ## 6. CLI（`sPlcPort/sPlcCli.c` 等）
 
-- 分域：`sPlcCli.c` 产品命令 22 条（含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`、`eprom_*`/`rtc_*`/`bkram_clear`），`sPlcMon.c` 监控命令 5 条（`mon`/`pwr`/`pid`/`tec`/`cal`，`cal` 为 fan/therm/pwr/factory 家族入口）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关）｜`cmd_fun.c` 通用。板型目录现只剩 `sPlcAdc.c` 与 `sPlcDac.c`（DAC 绑句柄/通道/位宽，按板一份，不当公共文件）。
+- 分域：`sPlcCli.c` 产品命令 22 条（含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`、`eprom_*`/`rtc_*`/`bkram_clear`），`sPlcMon.c` 监控命令 5 条（`mon`/`pwr`/`pid`/`tec`/`cal`，`cal` 为 fan/therm/pwr/factory 家族入口）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关）｜`cmd_fun.c` 通用。板型目录：主力板 G5 板级层仅 `sPlcAdc.c`/`sPlcDac.c`（DAC 绑句柄/通道/位宽，按板一份，不当公共文件）；维护集合其他板为按板一套端口驱动层（`chip*` 等，见 AI_RULES 第 17 章第 2 条；命名归一登记待办）。
 - 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
 - 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
 - 调试命令文档：`MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md`。
 - 定时器时基：激光 `CONFIG_LASER_TIM = TIM7`、sPLC `CONFIG_SPLC_TIM = TIM14`；周期宏 `CONFIG_LASER_TIM_PERIOD_US` / `CONFIG_SPLC_TIM_PERIOD_US` 在 `BoardConfig.h`（各 1000us）。PSC/ARR 由 `sPlcPort/sPlcTimBase.c` 在 `sPlcLaserTimInit` / `sPlcScanTimInit` 里按实际时钟反算（84MHz 下 PSC=1、ARR=41999，旧 CubeMX 值 84/1000 实为 987Hz），CubeMX 参数只作初值。
 - 定时器核对：`system_info` 的 `CLK` / `TIM` / `T-BASE` 行（`T-BASE` 应为 `LASER=1000us SPLC=1000us`）、第 2 段中断表与 `irq_info`（两者同一份 `prvIrqInfoDump()`，含 `en=` NVIC 使能位）；换 TIM 只改 `BoardConfig.h` 对应实例/向量名宏 + 该 TIM 的向量由对应模块用 `CONFIG_*_TIM_ISR` 宏定义。
-- 软件定时器语义：PS 时基位是 `FLIP` 翻转位，`LDP` 上升沿 = 标称周期的 **2 倍**（PS10MS=20ms、PS100MS=200ms、PS1MIN=2min），标称周期要写 `LDP||LDN`；激光 `EM_LASER_TRIG_TIME` 按 **20ms/计数**，秒 = `/50`（禁改 /100）；`T10MS` 误差 −10…+1ms、`T100MS` −100…+100ms（只早不晚）；`TD_1MS` 只有计数无 `T1MS()` 输出。细则见 `AI_RULES.md` 第 21 章。
+- 软件定时器语义：PS 时基位是 `FLIP` 翻转位，`LDP` 上升沿 = 标称周期的 **2 倍**（PS10MS=20ms、PS100MS=200ms、PS1MIN=2min），标称周期要写 `LDP||LDN`；激光 `EM_LASER_TRIG_TIME` 按 **20ms/计数**，秒 = `/50`（禁改 /100）；`T10MS` 误差 −10…+1ms、`T100MS` −100…+1ms（最坏早 100ms、最坏晚约 1ms）；`TD_1MS` 只有计数无 `T1MS()` 输出。细则见 `AI_RULES.md` 第 21 章。
 - 软件延时只有一套：`lib/libcpu.c` 的 `softDelayUs()/softDelayMs()`（DWT CYCCNT + `SystemCoreClock`，无 DWT 自动降级）；任务里让出 CPU 用 `vTaskDelay(pdMS_TO_TICKS(ms))`；禁止 `HAL_Delay()`、禁止空循环。`delay_test`（无参跑基线，`delay_test 500 10` 跑自定义组合，输出含 `tick=`/`req=` 交叉验证）；≥1ms 档实测 ≤0.2%，<1ms 会因预抢占偏长，不得用短延时做时序判据。细则见 `AI_RULES.md` 第 22 章。
 - 激光 1ms 脉冲时基：`sPlcPort/sPlcLaserTim.c` 的 `sPlcLaserTimInit()` 程序化配置（自开时钟 + 自设 1ms + 自使能 NVIC，`main.c` 在调度前调用，`MX_TIM7_Init()` 已停用，向量 `TIM7_IRQHandler` 由该模块定义）；`sPlcLaserInit()` 已删除。上板核对看 `system_info` 的 `TLAS` 行与 `T-BASE LASER=1000us`。
 - sPLC 1ms 扫描时基：`sPlcPort/sPlcScanTim.c` 的 `sPlcScanTimInit()` 同口径（`main.c` 调度前调用；`MX_TIM14_Init()` 已停用；向量 `TIM8_TRG_COM_TIM14_IRQHandler` 由该模块定义），`sPlcTimerInit()` 只负责起表与节拍复位。TIM7/TIM14/TIM3 三个业务定时器都不在 CubeMX 里配置。
@@ -92,16 +92,18 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 - Tab 补全表容量 `CONFIG_CLI_CMD_TABLE_SIZE = 64`（`CliConfig.h`）。
 - 长命令中断：`cli_console.h` 的 `CliAbortCheck()`/`CliKeyPoll()`/`CliAbortClear()`；Ctrl+C/X/Z 置标志，长循环每轮必须查一次才可被打断，写 Flash/EPROM 路径不给取消点。
 - 常驻监控 `mon [100..5000ms]`（`sPlcPort/sPlcMon.c`，btop 式定点重绘 + 温控专段；任务表两条同名 `USBH_Queue` 由板级 `usbHostTaskTag()` 按 TCB 标成 `USBH_HS`/`USBH_FS`（`CONFIG_BOARD_HAS_USB_HOST` 守公共区，`USBH_PROCESS_STACK_SIZE` 1024 字节））、在线调参 `pid target|gain|weight|reset|log`（只改 RAM，改增益带 `CONFIRM`）、指令自测 `splc_test [group]|all CONFIRM|timer CONFIRM`（`sPlc/sPlcInstrTest.c`，TMP 暂存只用 `TMP_START+16..47`, 位指令线圈 `(TMP+47)*16`）。
-- 温控是 **NN-PID**（`lib/nn_pid.c`，`CONFIG_USING_NN_PID 1`）。**所有温控/PID 参数都在板级**：`config/<board>/BoardConfig.h` 的"板级温控/PID 参数表"（`CONFIG_TEMP_CTL_*`，G5 现值：HW_DAC=1、OUT_MAX=4095、PERIOD=250ms、设定 5.0~60.0℃、K=20/1000、eta=1/1/1、deadband=200/1000、预测 2.0s），契约与自检在 `MainApp/tempCtlParam.h`；公共代码 `tempCtrLoop.c`/`sPlcMon.c` 只引用 `CONFIG_TEMP_CTL_*`，**不许出现 4095、250、5.0~60.0 等板级数字**；旧板未声明 `CONFIG_TEMP_CTL_TUNED` 时走 `tempCtlParam.h` 的兼容默认。执行链路：PID×`OUT_MAX` → `SPREG_DAC_8` → `UPDAC8()` 写 TIM9 CH2（41kHz/12bit）→ GP8101C-SH → 0~10V → TEC；**不使用软件 PWM**，`Y_TEC` 只是通断状态位。温控节拍必须 `LDP||LDN` 才是真实 250ms；反馈用 `T+τ·dT/dt` 预测（`CONFIG_TEMP_CTL_PREDICT_S10`），实测把 1.5K 阶跃过冲从 1.8℃ 降到 0.1~0.3℃。台架定标 `tec out <0..OUT_MAX> <sec> CONFIRM`。细则见 `AI_RULES.md` 第 23 章，问题台账见 `MCU_Application/Doc/软件缺陷列表.md`。
+- 温控是 **NN-PID**（`lib/nn_pid.c`，`CONFIG_USING_NN_PID 1`）。**所有温控/PID 参数都在板级**：`config/<board>/BoardConfig.h` 的"板级温控/PID 参数表"（`CONFIG_TEMP_CTL_*`＝环路与范围，在 BoardConfig.h；`CONFIG_THERM_*`＝热管理/校准预置，在 AppConfig.h。G5 现值：HW_DAC=1、OUT_MAX=2375（范围码 2375，ARR=4095，占空比≈58%；BoardConfig.h `CONFIG_TEC_DAC_LIMIT_CODE`，R73 3.3k/R10 1k/R6 1.5k，10V→1.5V，以 BoardConfig.h 为准）、PERIOD=250ms、设定 5.0~60.0℃、K=20/1000、eta=1/1/1、deadband=200/1000、预测 2.0s），契约与自检在 `MainApp/tempCtlParam.h`；公共代码 `tempCtrLoop.c`/`sPlcMon.c` 只引用 `CONFIG_TEMP_CTL_*`，**不许出现 4095、250、5.0~60.0 等板级数字**；旧板未声明 `CONFIG_TEMP_CTL_TUNED` 时走 `tempCtlParam.h` 的兼容默认。执行链路：PID×`OUT_MAX` → `SPREG_DAC_8` → `UPDAC8()` 写 TIM9 CH2（41kHz/12bit）→ GP8101C-SH → 0~10V → TEC；**不使用软件 PWM**，`Y_TEC` 只是通断状态位。温控节拍必须 `LDP||LDN` 才是真实 250ms；反馈用 `T+τ·dT/dt` 预测（`CONFIG_TEMP_CTL_PREDICT_S10`），实测把 1.5K 阶跃过冲从 1.8℃ 降到 0.1~0.3℃。台架定标 `tec out <0..OUT_MAX> <sec> CONFIRM`。细则见 `AI_RULES.md` 第 23 章，问题台账见 `MCU_Application/Doc/软件缺陷列表.md`。
 
-## 7. 硬性风格与禁令（细则见 `AI_RULES.md`）
+## 7. 风格与禁令条款指针
 
-- 源码 UTF-8 **带 BOM**、禁 Tab、注释只用 `//`；文档（`.md`）UTF-8 **无 BOM** + CRLF（口径见 `AI_RULES` 第 4 章，归档/报告类除外）。
-- HMI 上屏文字一律 ASCII 英文；非 ASCII 符号先转换。
-- 不改大彩屏幕工程里的按键 `button_type`；`button_style` 按规格（=0）。
-- 不用虚拟桌面跑大彩虚拟屏（除专用 MCP/Skill）；HMI 行为由所有者上板验证。
-- 导出病历到 U 盘后**不清空**机内病历。
-- 分支名含 `450` 的系列停止维护，不自动处理。
+> 本节只列事实与条款指针；行为约束以 `AI_RULES.md` 为唯一权威。
+
+- 源码编码/对齐：源码 UTF-8 带 BOM、不使用 Tab、注释只用 `//`；文档（`.md`）UTF-8 无 BOM + CRLF（归档/报告类除外）；条款指针 `AI_RULES` 第 4、5 章。
+- 显示文本：HMI 上屏文字为 ASCII 英文，非 ASCII 符号先转换；条款指针 `AI_RULES` 第 1 章。
+- 按键属性：大彩屏幕工程按键 `button_type`/`button_style` 只读，不对齐规格反改屏工程；三页性别两键目标 `button_style = 2`（2026-12-08 所有者确认，承认屏工程现状）；`button_type` 数值语义与 `style = 1`（32 处）/`style = 3`（1 处）语义待所有者确认；条款指针 `AI_RULES` 第 9 章。
+- 虚拟屏验证：HMI 行为由所有者上板验证，不用虚拟桌面跑大彩虚拟屏（专用 MCP/Skill 除外）；条款指针 `AI_RULES` 第 8 章。
+- 导出病历到 U 盘后保留机内病历；条款指针 `AI_RULES` 第 17 章第 5 条与 `MCU_Application/Doc/病历列表页UI规格.md` 第八节。
+- 构建/机检实况：构建默认只对主力板 G5 生效，`tools/build.ps1:26-30` 写死 G5 工程（`-Project` 可指定他板）。机检实况（2026-12-08 本机 pwsh 7.6.4 实跑）：全项扫描根为 `MainApp`、`sPlc`、`sPlcPort`（含板级层）、`config/G5_TRI_A1_20260915`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC`；`lib/`（49 文件）、`dcHmi/`（7）、config 根 `myConfig.h` 不在全项机检内（185 个自编 `.c/.h` 中 128 个受检）。实测 128 文件 / 1222 项违规，分层：M450_RASPI_2V0 916 / LYPE_2V0_M450 153 / 6M3S_JL_FC 153 / CORE_6M3S 0，G5 范围 0；旧登记 1561 有误（脚本对 12 个 UTF-8 解码失败文件记 ENC 后早退跳过行级检查，复刻统计未模拟）。根因与收口顺序见质量门 6.1。
 
 ## 8. AI 工作方式（效率约定，质量优先）
 
@@ -136,4 +138,4 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 | `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（自编源码 14 项规则机检，0 违规退出码 0；口径见 `工程质量门检查清单.md` 第 6 节）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 14 项机检，需 PowerShell 7；口径见 §7 构建/机检实况条，当前 G5 为 0 违规、RASPI 层 1222 项待收口，见质量门 6.1）。
