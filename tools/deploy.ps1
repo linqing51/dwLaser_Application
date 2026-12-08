@@ -1,14 +1,14 @@
-# ----------------------------------------------------------------------------
+﻿# ----------------------------------------------------------------------------
 # deploy.ps1 - 构建 + SWD 烧录 + 复位一条龙, 一次往返完成, 替代分步构建/烧录
 # 用法:
-#   tools\deploy.ps1                 # 增量构建后 SWD 烧录并复位
-#   tools\deploy.ps1 -Mode Full      # 全量构建后烧录(交付用)
+#   tools\deploy.ps1                 # 完整 Rebuild 后 SWD 烧录并复位 (默认 Mode=Full, 烧录一律 Full)
+#   tools\deploy.ps1 -Mode Inc       # 增量构建后烧录 (仅排障, 非交付; 烧录应当用 Full)
 #   tools\deploy.ps1 -SkipBuild      # 不构建, 直接烧录现有 hex
 #   tools\deploy.ps1 -NoReset        # 烧录后不自动复位
 # 退出码: 0=构建0 Error 且 Download verified; 1=构建失败/烧录失败。
 # ----------------------------------------------------------------------------
 param(
-  [ValidateSet('Inc','Full')][string]$Mode = 'Inc',
+  [ValidateSet('Inc','Full')][string]$Mode = 'Full',
   [switch]$SkipBuild,
   [string]$Hex,
   [string]$Programmer,
