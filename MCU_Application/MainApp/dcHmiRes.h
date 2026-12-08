@@ -79,12 +79,15 @@ extern "C" {
 #define GDDC_PAGE_TIME_INPUT_KEY_NUM_8         8//数字键8
 #define GDDC_PAGE_TIME_INPUT_KEY_NUM_9         9//数字键9
 #define GDDC_PAGE_TIME_INPUT_KEY_NUM_0         10//数字键0
-#define GDDC_PAGE_TIME_INPUT_KEY_YEAR          11//年
-#define GDDC_PAGE_TIME_INPUT_KEY_MONTH         12//月
-#define GDDC_PAGE_TIME_INPUT_KEY_DAY           13//日
-#define GDDC_PAGE_TIME_INPUT_KEY_HOUR          14//时
-#define GDDC_PAGE_TIME_INPUT_KEY_MIN           15//分
+#define GDDC_PAGE_TIME_INPUT_KEY_CLEAR         11//清除键
+#define GDDC_PAGE_TIME_INPUT_KEY_DELETE        12//删除键
 #define GDDC_PAGE_TIME_INPUT_KEY_OK            16//确认
+
+#define GDDC_PAGE_TIME_INPUT_TEXT_YEAR         20//年显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_MONTH        21//月显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_DAY          22//日显示
+#define GDDC_PAGE_TIME_INPUT_HOUR              23//小时显示
+#define GDDC_PAGE_TIME_INPUT_MINUTE            24//分钟显示
 //GDDC页面控件编号
 #define GDDC_PAGE_PASSCODE_KEY_NUM1           1
 #define GDDC_PAGE_PASSCODE_KEY_NUM2           2
