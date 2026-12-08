@@ -34,39 +34,57 @@ extern "C" {
 #define GDDC_PAGE_POWERUP_DUAL_450_980      3 //启动页面
 #define GDDC_PAGE_POWERUP_TRI_1470_980_635  4 //启动页面
 #define GDDC_PAGE_POWERUP_TRI_1940_1470_635 5 //启动页面
-#define GDDC_PAGE_PASSCODE                  6 //密码输入页面
-#define GDDC_PAGE_NEW_PASSCODE              7 //新密码输入页面
-#define GDDC_PAGE_STANDBY_DUAL_1470_635     8 //待机页面
-#define GDDC_PAGE_STANDBY_DUAL_1940_635     9 //待机页面
-#define GDDC_PAGE_STANDBY_DUAL_450_980      10 //待机页面
-#define GDDC_PAGE_STANDBY_TRI_1470_980_635  11 //待机页面
-#define GDDC_PAGE_STANDBY_TRI_1940_1470_635 12 //待机页面
-#define GDDC_PAGE_LIST_TREATMENT            13 //显示病历列表
-#define GDDC_PAGE_DELETE_TREATMENT          14 //删除病历确认
-#define GDDC_PAGE_LIST_RECORD               15 //治疗记录页面
-#define GDDC_PAGE_DELETE_RECORD             16 //治疗记录删除页面
-#define GDDC_PAGE_EDIT_PATIENT              17 //编辑患者
-#define GDDC_PAGE_REGISTER_PATIENT          18 //添加患者
-#define GDDC_PAGE_OPERATOR_USB              19 //USB导入导出操作页面
-#define GDDC_PAGE_OPERATOR_USB_SAVE         20 //USB储存操作确认页面
-#define GDDC_PAGE_OPERATOR_USB_LOAD         21 //USB载入操作确认页面
-#define GDDC_PAGE_VERIFY_TREATMENT_NEW      22 //核对治疗记录-新建患者
-#define GDDC_PAGE_VERIFY_TREATMENT_USER     23 //核对治疗记录-已选患者
-#define GDDC_PAGE_DISCARD_TREATMENT         24 //放弃本次治疗记录
-#define GDDC_PAGE_READY                     25 //准备页面
-#define GDDC_PAGE_OPTION                    26 //选项页面
-#define GDDC_PAGE_SCHEME_CLASSIFY_DUAL      27 //方案分类页 双波长
-#define GDDC_PAGE_SCHEME_CLASSIFY_TRI       28 //方案分类页 三波长
-#define GDDC_PAGE_SCHEME_DETAIL             29 //方案分类页 自定义
-#define GDDC_PAGE_INFORMATION               30 //信息页面
-#define GDDC_PAGE_DIAGNOSIS                 31 //诊断页面
-#define GDDC_PAGE_DIAGNOSIS_RAW             32 //诊断页面-原始寄存器
-#define GDDC_PAGE_DIAGNOSIS_CALI            33 //诊断页面-功率校准
-#define GDDC_PAGE_POPUP_RENAME                    34 //SCHEME更名
-#define GDDC_PAGE_POPUP_RESTORE                   35 //弹出菜单 确认恢复默认值
-#define GDDC_PAGE_POPUP_WEAR_SAFETY               36 //弹出菜单 脚踏安全警告
-#define GDDC_PAGE_POPUP_POWEROFF_CONFIRM          37 //弹出菜单 确认关机
-#define GDDC_PAGE_POPUP_RECORD_SAVE            38 //弹出菜单 病历储存
+#define GDDC_PAGE_TIME_INPUT				6 //日期输入
+#define GDDC_PAGE_PASSCODE                  7 //密码输入页面
+#define GDDC_PAGE_NEW_PASSCODE              8 //新密码输入页面
+#define GDDC_PAGE_STANDBY_DUAL_1470_635     9 //待机页面
+#define GDDC_PAGE_STANDBY_DUAL_1940_635     10 //待机页面
+#define GDDC_PAGE_STANDBY_DUAL_450_980      11 //待机页面
+#define GDDC_PAGE_STANDBY_TRI_1470_980_635  12 //待机页面
+#define GDDC_PAGE_STANDBY_TRI_1940_1470_635 13 //待机页面
+#define GDDC_PAGE_LIST_TREATMENT            14 //显示病历列表
+#define GDDC_PAGE_DELETE_TREATMENT          15 //删除病历确认
+#define GDDC_PAGE_LIST_RECORD               16 //治疗记录页面
+#define GDDC_PAGE_DELETE_RECORD             17 //治疗记录删除页面
+#define GDDC_PAGE_EDIT_PATIENT              18 //编辑患者
+#define GDDC_PAGE_REGISTER_PATIENT          19 //添加患者
+#define GDDC_PAGE_OPERATOR_USB              20 //USB导入导出操作页面
+#define GDDC_PAGE_OPERATOR_USB_SAVE         21 //USB储存操作确认页面
+#define GDDC_PAGE_OPERATOR_USB_LOAD         22 //USB载入操作确认页面
+#define GDDC_PAGE_VERIFY_TREATMENT_NEW      23 //核对治疗记录-新建患者
+#define GDDC_PAGE_VERIFY_TREATMENT_USER     24 //核对治疗记录-已选患者
+#define GDDC_PAGE_DISCARD_TREATMENT         25 //放弃本次治疗记录
+#define GDDC_PAGE_READY                     26 //准备页面
+#define GDDC_PAGE_OPTION                    27 //选项页面
+#define GDDC_PAGE_SCHEME_CLASSIFY_DUAL      28 //方案分类页 双波长
+#define GDDC_PAGE_SCHEME_CLASSIFY_TRI       29 //方案分类页 三波长
+#define GDDC_PAGE_SCHEME_DETAIL             30 //方案分类页 自定义
+#define GDDC_PAGE_INFORMATION               31 //信息页面
+#define GDDC_PAGE_DIAGNOSIS                       32 //诊断页面
+#define GDDC_PAGE_DIAGNOSIS_RAW                   33 //诊断页面-原始寄存器
+#define GDDC_PAGE_DIAGNOSIS_CALI                  34 //诊断页面-功率校准
+#define GDDC_PAGE_POPUP_RENAME                    36 //SCHEME更名
+#define GDDC_PAGE_POPUP_RESTORE                   37 //弹出菜单 确认恢复默认值
+#define GDDC_PAGE_POPUP_WEAR_SAFETY               38 //弹出菜单 脚踏安全警告
+#define GDDC_PAGE_POPUP_POWEROFF_CONFIRM          39 //弹出菜单 确认关机
+#define GDDC_PAGE_POPUP_RECORD_SAVE            40 //弹出菜单 病历储存
+// *************************************************************
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_1         1//数字键1
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_2         2//数字键2
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_3         3//数字键3
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_4         4//数字键4
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_5         5//数字键5
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_6         6//数字键6
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_7         7//数字键7
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_8         8//数字键8
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_9         9//数字键9
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_0         10//数字键0
+#define GDDC_PAGE_TIME_INPUT_KEY_YEAR          11//年
+#define GDDC_PAGE_TIME_INPUT_KEY_MONTH         12//月
+#define GDDC_PAGE_TIME_INPUT_KEY_DAY           13//日
+#define GDDC_PAGE_TIME_INPUT_KEY_HOUR          14//时
+#define GDDC_PAGE_TIME_INPUT_KEY_MIN           15//分
+#define GDDC_PAGE_TIME_INPUT_KEY_OK            16//确认
 //GDDC页面控件编号
 #define GDDC_PAGE_PASSCODE_KEY_NUM1           1
 #define GDDC_PAGE_PASSCODE_KEY_NUM2           2
