@@ -34,7 +34,7 @@ extern "C" {
 #define GDDC_PAGE_POWERUP_DUAL_450_980      3 //启动页面
 #define GDDC_PAGE_POWERUP_TRI_1470_980_635  4 //启动页面
 #define GDDC_PAGE_POWERUP_TRI_1940_1470_635 5 //启动页面
-#define GDDC_PAGE_TIME_INPUT				6 //日期输入
+#define GDDC_PAGE_TIME_INPUT                6 //日期输入
 #define GDDC_PAGE_PASSCODE                  7 //密码输入页面
 #define GDDC_PAGE_NEW_PASSCODE              8 //新密码输入页面
 #define GDDC_PAGE_STANDBY_DUAL_1470_635     9 //待机页面
