@@ -1,14 +1,19 @@
+ï»¿// ----------------------------------------------------------------------------
+ // æ–‡ä»¶ç¼–ç çº¦å®š: æœ¬æ–‡ä»¶ä¸º UTF-8 ç¼–ç (å¸¦BOM)ã€‚
+ // æœ¬å·¥ç¨‹æºç ç»Ÿä¸€ä½¿ç”¨ UTF-8(å¸¦BOM) ä¿å­˜: æ–°å»ºæˆ–ä¿®æ”¹ä»»ä½•æºæ–‡ä»¶æ—¶,
+ // è¯·ä»¥ UTF-8 ç¼–ç ä¿å­˜, å¹¶åœ¨æ–‡ä»¶å¤´ä¿ç•™æœ¬æ³¨é‡Šã€‚
+ // ----------------------------------------------------------------------------
 #include "hdc1080.h"
 /*****************************************************************************/
-inline static void hdc1080_siic_start(void);// I2CÆğÊ¼ĞÅºÅ
-inline static void hdc1080_siic_stop(void);// I2CÍ£Ö¹ĞÅºÅ
-inline static void hdc1080_siic_ack(void);// ·¢ËÍÓ¦´ğĞÅºÅ
-inline static uint8_t hdc1080_siic_wait_ack(void);// µÈ´ıÓ¦´ğĞÅºÅ
-inline static void hdc1080_siic_nack(void);//I2C ²»ÏìÓ¦
-inline static void hdc1080_siic_send_byte(uint8_t data);// ·¢ËÍÒ»¸ö×Ö½Ú
-inline static uint8_t hdc1080_siic_read_byte(uint8_t ack);// ¶ÁÈ¡Ò»¸ö×Ö½Ú
+inline static void hdc1080_siic_start(void);// I2Cèµ·å§‹ä¿¡å·
+inline static void hdc1080_siic_stop(void);// I2Cåœæ­¢ä¿¡å·
+inline static void hdc1080_siic_ack(void);// å‘é€åº”ç­”ä¿¡å·
+inline static uint8_t hdc1080_siic_wait_ack(void);// ç­‰å¾…åº”ç­”ä¿¡å·
+inline static void hdc1080_siic_nack(void);//I2C ä¸å“åº”
+inline static void hdc1080_siic_send_byte(uint8_t data);// å‘é€ä¸€ä¸ªå­—èŠ‚
+inline static uint8_t hdc1080_siic_read_byte(uint8_t ack);// è¯»å–ä¸€ä¸ªå­—èŠ‚
 /*****************************************************************************/
-inline static void hdc1080_siic_start(void){//·¢ËÍI2CÆğÊ¼ĞÅºÅ
+inline static void hdc1080_siic_start(void){//å‘é€I2Cèµ·å§‹ä¿¡å·
 	/*    _____
 	 *SDA      \_____________
 	 *    __________
@@ -27,7 +32,7 @@ inline static void hdc1080_siic_start(void){//·¢ËÍI2CÆğÊ¼ĞÅºÅ
 	softDelayUs(HDC1080_SOFTI2C_DELAY);
 }
 
-inline static void hdc1080_siic_stop(void){//·¢ËÍI2CÍ£Ö¹ĞÅºÅ
+inline static void hdc1080_siic_stop(void){//å‘é€I2Cåœæ­¢ä¿¡å·
 	/*               _______
 	 *SDA __________/
 	 *          ____________
@@ -43,7 +48,7 @@ inline static void hdc1080_siic_stop(void){//·¢ËÍI2CÍ£Ö¹ĞÅºÅ
 	softDelayUs(HDC1080_SOFTI2C_DELAY);
 }
 
-inline static uint8_t hdc1080_siic_wait_ack(void){//µÈ´ı´Ó»úÓ¦´ğ
+inline static uint8_t hdc1080_siic_wait_ack(void){//ç­‰å¾…ä»æœºåº”ç­”
 	uint32_t timeout = 0;
 	SET_HDC1080_SDA(GPIO_PIN_SET);//SDA = 1	
 	softDelayUs(HDC1080_SOFTI2C_DELAY);
@@ -61,7 +66,7 @@ inline static uint8_t hdc1080_siic_wait_ack(void){//µÈ´ı´Ó»úÓ¦´ğ
 	return 1;
 }
 
-inline static void hdc1080_siic_ack(void){//·¢ËÍÓ¦´ğĞÅºÅ
+inline static void hdc1080_siic_ack(void){//å‘é€åº”ç­”ä¿¡å·
    /*           ____
      *SCL ______/    \______
      *    ____         _____
@@ -80,7 +85,7 @@ inline static void hdc1080_siic_ack(void){//·¢ËÍÓ¦´ğĞÅºÅ
 	SET_HDC1080_SDA(GPIO_PIN_SET);
 }
 
-inline void hdc1080_siic_nack(void){//I2C ²»ÏìÓ¦
+inline void hdc1080_siic_nack(void){//I2C ä¸å“åº”
     /*           ____
      *SCL ______/    \______
      *    __________________
@@ -97,7 +102,7 @@ inline void hdc1080_siic_nack(void){//I2C ²»ÏìÓ¦
 	softDelayUs(HDC1080_SOFTI2C_DELAY);
 }
 
-void hdc1080_siic_send_byte(uint8_t data){//·¢ËÍÒ»¸ö×Ö½Ú
+void hdc1080_siic_send_byte(uint8_t data){//å‘é€ä¸€ä¸ªå­—èŠ‚
 	uint8_t i;
 	for(i = 0; i < 8; i++){
 		if(data & 0x80){
@@ -123,7 +128,7 @@ void hdc1080_siic_send_byte(uint8_t data){//·¢ËÍÒ»¸ö×Ö½Ú
 	}
 }
 
-uint8_t hdc1080_siic_read_byte(uint8_t ack){//¶ÁÈ¡Ò»¸ö×Ö½Ú
+uint8_t hdc1080_siic_read_byte(uint8_t ack){//è¯»å–ä¸€ä¸ªå­—èŠ‚
 	uint8_t i, data = 0;
 	for(i = 0; i < 8; i++ ){
 		data <<= 1;
@@ -140,74 +145,74 @@ uint8_t hdc1080_siic_read_byte(uint8_t ack){//¶ÁÈ¡Ò»¸ö×Ö½Ú
 	return data;
 }
 
-uint8_t hdc1080_init(void){//³õÊ¼»¯HDC1080
+uint8_t hdc1080_init(void){//åˆå§‹åŒ–HDC1080
 	uint8_t config = 0x00;
-	// ·¢ËÍÆğÊ¼ĞÅºÅ
+	// å‘é€èµ·å§‹ä¿¡å·
 	hdc1080_siic_start();
-	// ·¢ËÍÉè±¸µØÖ·+Ğ´ÃüÁî
+	// å‘é€è®¾å¤‡åœ°å€+å†™å‘½ä»¤
 	hdc1080_siic_send_byte(HDC1080_ADDR);
 	if(hdc1080_siic_wait_ack()){ 
 		return true;
 	}
-	// ·¢ËÍÅäÖÃ¼Ä´æÆ÷µØÖ·
+	// å‘é€é…ç½®å¯„å­˜å™¨åœ°å€
 	hdc1080_siic_send_byte(HDC1080_CONFIG_REG);
 	hdc1080_siic_wait_ack();
 
-	// ÅäÖÃ¼Ä´æÆ÷¸ß×Ö½Ú£¨14Î»·Ö±æÂÊ£¬Í¬Ê±²âÁ¿ÎÂÊª¶È£©
-	config = 0x10;  // BIT4=1£ºÍ¬Ê±²âÁ¿ÎÂ¶ÈºÍÊª¶È
+	// é…ç½®å¯„å­˜å™¨é«˜å­—èŠ‚ï¼ˆ14ä½åˆ†è¾¨ç‡ï¼ŒåŒæ—¶æµ‹é‡æ¸©æ¹¿åº¦ï¼‰
+	config = 0x10;  // BIT4=1ï¼šåŒæ—¶æµ‹é‡æ¸©åº¦å’Œæ¹¿åº¦
 	hdc1080_siic_send_byte(config);
 	hdc1080_siic_wait_ack();
 
-	// ÅäÖÃ¼Ä´æÆ÷µÍ×Ö½Ú
+	// é…ç½®å¯„å­˜å™¨ä½å­—èŠ‚
 	hdc1080_siic_send_byte(0x00);
 	hdc1080_siic_wait_ack();
 
-	// ·¢ËÍÍ£Ö¹ĞÅºÅ
+	// å‘é€åœæ­¢ä¿¡å·
 	hdc1080_siic_stop();
-	softDelayUs(20);// µÈ´ıÅäÖÃÉúĞ§
+	softDelayUs(20);// ç­‰å¾…é…ç½®ç”Ÿæ•ˆ
 	return 0;
 }
 
-void hdc1080_read(int16_t *temp, int16_t *humi){//¶ÁÈ¡ÎÂÊª¶ÈÊı¾İ
+void hdc1080_read(int16_t *temp, int16_t *humi){//è¯»å–æ¸©æ¹¿åº¦æ•°æ®
 	uint8_t buf[4];
 	uint16_t temp_raw, humi_raw;
 
-	// ·¢ËÍÆğÊ¼ĞÅºÅ
+	// å‘é€èµ·å§‹ä¿¡å·
 	hdc1080_siic_start();
-	// ·¢ËÍÉè±¸µØÖ·+Ğ´ÃüÁî
+	// å‘é€è®¾å¤‡åœ°å€+å†™å‘½ä»¤
 	hdc1080_siic_send_byte(HDC1080_ADDR);
 	hdc1080_siic_wait_ack();
-	// ·¢ËÍÎÂ¶È¼Ä´æÆ÷µØÖ·£¨´¥·¢²âÁ¿£©
+	// å‘é€æ¸©åº¦å¯„å­˜å™¨åœ°å€ï¼ˆè§¦å‘æµ‹é‡ï¼‰
 	hdc1080_siic_send_byte(HDC1080_TEMP_REG);
 	hdc1080_siic_wait_ack();
-	// ·¢ËÍÍ£Ö¹ĞÅºÅ
+	// å‘é€åœæ­¢ä¿¡å·
 	hdc1080_siic_stop();
-	HAL_Delay(20);  // µÈ´ı²âÁ¿Íê³É£¨HDC1080×ª»»Ê±¼ä×î´ó14ms£©
-	// ·¢ËÍÆğÊ¼ĞÅºÅ
+	HAL_Delay(20);  // ç­‰å¾…æµ‹é‡å®Œæˆï¼ˆHDC1080è½¬æ¢æ—¶é—´æœ€å¤§14msï¼‰
+	// å‘é€èµ·å§‹ä¿¡å·
 	hdc1080_siic_start();
-	// ·¢ËÍÉè±¸µØÖ·+¶ÁÃüÁî
+	// å‘é€è®¾å¤‡åœ°å€+è¯»å‘½ä»¤
 	hdc1080_siic_send_byte(HDC1080_ADDR | 0x01);
 	hdc1080_siic_wait_ack();
 
-	// ¶ÁÈ¡ÎÂ¶È¸ß×Ö½Ú
+	// è¯»å–æ¸©åº¦é«˜å­—èŠ‚
 	buf[0] = hdc1080_siic_read_byte(0);
 	hdc1080_siic_ack();
-	// ¶ÁÈ¡ÎÂ¶ÈµÍ×Ö½Ú
+	// è¯»å–æ¸©åº¦ä½å­—èŠ‚
 	buf[1] = hdc1080_siic_read_byte(0);
 	hdc1080_siic_ack();
-	// ¶ÁÈ¡Êª¶È¸ß×Ö½Ú
+	// è¯»å–æ¹¿åº¦é«˜å­—èŠ‚
 	buf[2] = hdc1080_siic_read_byte(0);
 	hdc1080_siic_ack();
-	// ¶ÁÈ¡Êª¶ÈµÍ×Ö½Ú
+	// è¯»å–æ¹¿åº¦ä½å­—èŠ‚
 	buf[3] = hdc1080_siic_read_byte(1);
 	hdc1080_siic_nack();
-	// ·¢ËÍÍ£Ö¹ĞÅºÅ
+	// å‘é€åœæ­¢ä¿¡å·
 	hdc1080_siic_stop();
 
-	// ×ª»»ÎªÊµ¼ÊÎÂ¶ÈºÍÊª¶È
+	// è½¬æ¢ä¸ºå®é™…æ¸©åº¦å’Œæ¹¿åº¦
 	temp_raw = ((uint16_t)buf[0] << 8) | buf[1];
 	humi_raw = ((uint16_t)buf[2] << 8) | buf[3];
 
-	*temp = (int16_t)(((temp_raw / 65536.0) * 165.0 - 40.0) * 10);  // ÎÂ¶È¼ÆËã¹«Ê½
-	*humi = (int16_t)((humi_raw / 65536.0) * 1000.0);         // Êª¶È¼ÆËã¹«Ê½
+	*temp = (int16_t)(((temp_raw / 65536.0) * 165.0 - 40.0) * 10);  // æ¸©åº¦è®¡ç®—å…¬å¼
+	*humi = (int16_t)((humi_raw / 65536.0) * 1000.0);         // æ¹¿åº¦è®¡ç®—å…¬å¼
 }

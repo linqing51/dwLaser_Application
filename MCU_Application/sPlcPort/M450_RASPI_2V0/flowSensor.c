@@ -1,10 +1,15 @@
-#include "sPlc_flow_sensor.h"
+ï»¿// ----------------------------------------------------------------------------
+ // æ–‡ä»¶ç¼–ç çº¦å®š: æœ¬æ–‡ä»¶ä¸º UTF-8 ç¼–ç (å¸¦BOM)ã€‚
+ // æœ¬å·¥ç¨‹æºç ç»Ÿä¸€ä½¿ç”¨ UTF-8(å¸¦BOM) ä¿å­˜: æ–°å»ºæˆ–ä¿®æ”¹ä»»ä½•æºæ–‡ä»¶æ—¶,
+ // è¯·ä»¥ UTF-8 ç¼–ç ä¿å­˜, å¹¶åœ¨æ–‡ä»¶å¤´ä¿ç•™æœ¬æ³¨é‡Šã€‚
+ // ----------------------------------------------------------------------------
+#include "flowSensor.h"
 
 FlowSensorTypeDef flow_sensor = {0};
 static volatile uint32_t pulse_buf = 0;
 
 /**
- * @brief Á÷Á¿´«¸ĞÆ÷³õÊ¼»¯£¬ÇåÁã¼ÆÊı
+ * @brief æµé‡ä¼ æ„Ÿå™¨åˆå§‹åŒ–ï¼Œæ¸…é›¶è®¡æ•°
  */
 void FlowSensor_Init(void)
 {
@@ -16,8 +21,8 @@ void FlowSensor_Init(void)
 }
 
 /**
- * @brief TIM12 CH2 ²¶»ñÖĞ¶Ï»Øµ÷£¬Âö³åµ½À´µ÷ÓÃ
- * @note ÔÚ HAL_TIM_IC_CaptureCallback ÀïÃæµ÷ÓÃ
+ * @brief TIM12 CH2 æ•è·ä¸­æ–­å›è°ƒï¼Œè„‰å†²åˆ°æ¥è°ƒç”¨
+ * @note åœ¨ HAL_TIM_IC_CaptureCallback é‡Œé¢è°ƒç”¨
  */
 void FlowSensor_TimCaptureCallback(void)
 {
@@ -25,12 +30,12 @@ void FlowSensor_TimCaptureCallback(void)
 }
 
 /**
- * @brief ¶¨Ê±²ÉÑù²¢¼ÆËãÁ÷Á¿
- * @param sample_ms ²ÉÑùÖÜÆÚ(ms)£¬Ê¾Àı100ms
+ * @brief å®šæ—¶é‡‡æ ·å¹¶è®¡ç®—æµé‡
+ * @param sample_ms é‡‡æ ·å‘¨æœŸ(ms)ï¼Œç¤ºä¾‹100ms
  */
 void FlowSensor_CalcPeriod(uint32_t sample_ms)
 {
-    // ¹Ø±ÕÖĞ¶Ï£¬¿½±´Âö³å£¬·ÀÖ¹Êı¾İËºÁÑ
+    // å…³é—­ä¸­æ–­ï¼Œæ‹·è´è„‰å†²ï¼Œé˜²æ­¢æ•°æ®æ’•è£‚
     __disable_irq();
     uint32_t tmp_pulse = pulse_buf;
     pulse_buf = 0;
@@ -39,11 +44,11 @@ void FlowSensor_CalcPeriod(uint32_t sample_ms)
     flow_sensor.pulse_period = tmp_pulse;
     flow_sensor.pulse_total += tmp_pulse;
 
-    // Ë²Ê±Á÷Á¿ L/min
+    // ç¬æ—¶æµé‡ L/min
     float pulse_per_min = (float)tmp_pulse * (60000.0f / sample_ms);
     flow_sensor.flow_rate = pulse_per_min / FLOW_PULSE_PER_LITER;
 
-    // ÀÛ¼ÆÌå»ı
+    // ç´¯è®¡ä½“ç§¯
     flow_sensor.volume_total = (float)flow_sensor.pulse_total / FLOW_PULSE_PER_LITER;
 }
 
@@ -64,7 +69,7 @@ void FlowSensor_CalcPeriod(uint32_t sample_ms)
 //void MX_TIM12_Init(void)
 //{
 //  htim12.Instance = TIM12;
-//  htim12.Init.Prescaler = 83;        // 84MHz/(83+1)=1MHz¶¨Ê±Æ÷¼ÆÊıÊ±ÖÓ
+//  htim12.Init.Prescaler = 83;        // 84MHz/(83+1)=1MHzå®šæ—¶å™¨è®¡æ•°æ—¶é’Ÿ
 //  htim12.Init.CounterMode = TIM_COUNTERMODE_UP;
 //  htim12.Init.Period = 0xFFFF;
 //  htim12.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
@@ -74,10 +79,10 @@ void FlowSensor_CalcPeriod(uint32_t sample_ms)
 //  }
 
 //  TIM_IC_InitTypeDef sConfigIC = {0};
-//  sConfigIC.ICPolarity = TIM_INPUTCHANNELPOLARITY_RISING;  //ÉÏÉıÑØ²¶»ñ
+//  sConfigIC.ICPolarity = TIM_INPUTCHANNELPOLARITY_RISING;  //ä¸Šå‡æ²¿æ•è·
 //  sConfigIC.ICSelection = TIM_ICSELECTION_DIRECTTI;
 //  sConfigIC.ICPrescaler = TIM_ICPSC_DIV1;
-//  sConfigIC.ICFilter = 0;  // ÂË²¨Æ÷0£¬ÎŞÂË²¨£»ÓĞ¸ÉÈÅ¿ÉÉèÖÃ0~15
+//  sConfigIC.ICFilter = 0;  // æ»¤æ³¢å™¨0ï¼Œæ— æ»¤æ³¢ï¼›æœ‰å¹²æ‰°å¯è®¾ç½®0~15
 //  if (HAL_TIM_IC_ConfigChannel(&htim12, &sConfigIC, TIM_CHANNEL_2) != HAL_OK)
 //  {
 //    Error_Handler();
@@ -103,7 +108,7 @@ void FlowSensor_CalcPeriod(uint32_t sample_ms)
 //extern TIM_HandleTypeDef htim12;
 //extern TIM_HandleTypeDef htim6;
 
-//// TIM6 ÖÜÆÚÖĞ¶Ï»Øµ÷£º100ms´¥·¢Ò»´Î£¬¼ÆËãÁ÷Á¿
+//// TIM6 å‘¨æœŸä¸­æ–­å›è°ƒï¼š100msè§¦å‘ä¸€æ¬¡ï¼Œè®¡ç®—æµé‡
 //void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 //{
 //    if(htim->Instance == TIM6)
@@ -122,14 +127,14 @@ void FlowSensor_CalcPeriod(uint32_t sample_ms)
 
 //    FlowSensor_Init();
 
-//    HAL_TIM_IC_Start_IT(&htim12, TIM_CHANNEL_2);  // Æô¶¯TIM12 CH2²¶»ñÖĞ¶Ï
-//    HAL_TIM_Base_Start_IT(&htim6);                // Æô¶¯TIM6ÖÜÆÚÖĞ¶Ï
+//    HAL_TIM_IC_Start_IT(&htim12, TIM_CHANNEL_2);  // å¯åŠ¨TIM12 CH2æ•è·ä¸­æ–­
+//    HAL_TIM_Base_Start_IT(&htim6);                // å¯åŠ¨TIM6å‘¨æœŸä¸­æ–­
 
 //    while (1)
 //    {
-//        // flow_sensor.flow_rate    Ë²Ê±Á÷Á¿ L/min
-//        // flow_sensor.volume_total ×ÜÁ÷Á¿ L
-//        // ¿ÉÔÚÕâÀï´®¿Ú´òÓ¡Á÷Á¿Êı¾İ
+//        // flow_sensor.flow_rate    ç¬æ—¶æµé‡ L/min
+//        // flow_sensor.volume_total æ€»æµé‡ L
+//        // å¯åœ¨è¿™é‡Œä¸²å£æ‰“å°æµé‡æ•°æ®
 //        HAL_Delay(50);
 //    }
 //}

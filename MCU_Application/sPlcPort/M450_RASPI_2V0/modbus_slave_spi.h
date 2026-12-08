@@ -146,3 +146,5 @@ void Modbus_SPI_RxCplt_Callback(void);  // SPI接收完成回调
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MODBUS_SLAVE_SPI_H

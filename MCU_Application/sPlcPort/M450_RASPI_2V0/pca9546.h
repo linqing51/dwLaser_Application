@@ -1,3 +1,8 @@
+﻿// ----------------------------------------------------------------------------
+ // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+ // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
+ // 请以 UTF-8 编码保存, 并在文件头保留本注释。
+ // ----------------------------------------------------------------------------
 #ifndef __PCA9546_H__ 
 #define __PCA9546_H__
 /*****************************************************************************/
@@ -7,9 +12,9 @@ extern "C" {
 /*****************************************************************************/
 #include "sPlc.h"
 /*****************************************************************************/
-// PCA9546 I2C �豸��ַ��A0/A1/A2�ӵأ�7λ��ַ0x70��HAL������1λ��
-#define PCA9546_DEV_ADDR    0x70 << 1  // ����ͨ�ŵ�ַ��0xE0
-typedef enum{// PCA9546ͨ��ö��
+// PCA9546 I2C 设备地址（A0/A1/A2接地，7位地址0x70，HAL库左移1位）
+#define PCA9546_DEV_ADDR    0x70 << 1  // 最终通信地址：0xE0
+typedef enum{// PCA9546通道枚举
 	PCA9546_CHANNEL_0 = 0x01,
 	PCA9546_CHANNEL_1 = 0x02,
 	PCA9546_CHANNEL_2 = 0x04,
@@ -18,10 +23,10 @@ typedef enum{// PCA9546ͨ��ö��
 	PCA9546_CHANNEL_NONE = 0x00
 } PCA9546_ChannelTypeDef;
 /*****************************************************************************/
-HAL_StatusTypeDef pca9546_Init(void);// �����ʼ��������λ��
-HAL_StatusTypeDef pca9546_HardwareReset(void);         // Ӳ����λ
-HAL_StatusTypeDef pca9546_SelectChannel(uint8_t channel); // ѡ��ͨ��
-HAL_StatusTypeDef pca9546_ReadChannel(uint8_t *pChannel);  // ��ȡͨ��״̬
+HAL_StatusTypeDef pca9546_Init(void);// 整体初始化（含复位）
+HAL_StatusTypeDef pca9546_HardwareReset(void);         // 硬件复位
+HAL_StatusTypeDef pca9546_SelectChannel(uint8_t channel); // 选择通道
+HAL_StatusTypeDef pca9546_ReadChannel(uint8_t *pChannel);  // 读取通道状态
 /*****************************************************************************/
 #ifdef __cplusplus
 }

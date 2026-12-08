@@ -1,23 +1,28 @@
+ï»¿// ----------------------------------------------------------------------------
+ // æ–‡ä»¶ç¼–ç çº¦å®š: æœ¬æ–‡ä»¶ä¸º UTF-8 ç¼–ç (å¸¦BOM)ã€‚
+ // æœ¬å·¥ç¨‹æºç ç»Ÿä¸€ä½¿ç”¨ UTF-8(å¸¦BOM) ä¿å­˜: æ–°å»ºæˆ–ä¿®æ”¹ä»»ä½•æºæ–‡ä»¶æ—¶,
+ // è¯·ä»¥ UTF-8 ç¼–ç ä¿å­˜, å¹¶åœ¨æ–‡ä»¶å¤´ä¿ç•™æœ¬æ³¨é‡Šã€‚
+ // ----------------------------------------------------------------------------
 #ifndef __FLOW_SENSOR_H
 #define __FLOW_SENSOR_H
 
 #include "stm32f4xx_hal.h"
 
-/* Á÷Á¿¼Æ²ÎÊı£¬ĞŞ¸ÄÎªÄãµÄ»ô¶ûÁ÷Á¿¼ÆÂö³åÏµÊı */
-#define FLOW_PULSE_PER_LITER    596.0f   // Ã¿Éı¶ÔÓ¦Âö³åÊı£¬Àı£º596Âö³å/L
+/* æµé‡è®¡å‚æ•°ï¼Œä¿®æ”¹ä¸ºä½ çš„éœå°”æµé‡è®¡è„‰å†²ç³»æ•° */
+#define FLOW_PULSE_PER_LITER    596.0f   // æ¯å‡å¯¹åº”è„‰å†²æ•°ï¼Œä¾‹ï¼š596è„‰å†²/L
 
 typedef struct
 {
-    uint64_t pulse_total;       // ÀÛ¼Æ×ÜÂö³å
-    uint32_t pulse_period;      // ±¾´Î²ÉÑùÖÜÆÚÂö³åÊı
-    float    flow_rate;         // Ë²Ê±Á÷Á¿ L/min
-    float    volume_total;      // ÀÛ¼Æ×ÜÁ÷Á¿ L
+    uint64_t pulse_total;       // ç´¯è®¡æ€»è„‰å†²
+    uint32_t pulse_period;      // æœ¬æ¬¡é‡‡æ ·å‘¨æœŸè„‰å†²æ•°
+    float    flow_rate;         // ç¬æ—¶æµé‡ L/min
+    float    volume_total;      // ç´¯è®¡æ€»æµé‡ L
 }FlowSensorTypeDef;
 
 extern FlowSensorTypeDef flow_sensor;
 
 void FlowSensor_Init(void);
-void FlowSensor_TimCaptureCallback(void);  // TIM12 CH2²¶»ñÖĞ¶Ï»Øµ÷
-void FlowSensor_CalcPeriod(uint32_t sample_ms); // ¶¨Ê±¼ÆËãÁ÷Á¿
+void FlowSensor_TimCaptureCallback(void);  // TIM12 CH2æ•è·ä¸­æ–­å›è°ƒ
+void FlowSensor_CalcPeriod(uint32_t sample_ms); // å®šæ—¶è®¡ç®—æµé‡
 
 #endif

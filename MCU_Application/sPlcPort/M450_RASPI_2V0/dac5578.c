@@ -1,6 +1,11 @@
+ï»¿// ----------------------------------------------------------------------------
+ // æ–‡ä»¶ç¼–ç çº¦å®š: æœ¬æ–‡ä»¶ä¸º UTF-8 ç¼–ç (å¸¦BOM)ã€‚
+ // æœ¬å·¥ç¨‹æºç ç»Ÿä¸€ä½¿ç”¨ UTF-8(å¸¦BOM) ä¿å­˜: æ–°å»ºæˆ–ä¿®æ”¹ä»»ä½•æºæ–‡ä»¶æ—¶,
+ // è¯·ä»¥ UTF-8 ç¼–ç ä¿å­˜, å¹¶åœ¨æ–‡ä»¶å¤´ä¿ç•™æœ¬æ³¨é‡Šã€‚
+ // ----------------------------------------------------------------------------
 #include "dac5578.h"
 /*****************************************************************************/
-static DAC5578_StatusTypeDef dac5578_I2C_Write(uint8_t *pBuf, uint16_t len){//µ×²ãI2CĞ´Êı¾İ£¨Ë½ÓĞº¯Êı£©
+static DAC5578_StatusTypeDef dac5578_I2C_Write(uint8_t *pBuf, uint16_t len){//åº•å±‚I2Cå†™æ•°æ®ï¼ˆç§æœ‰å‡½æ•°ï¼‰
 	HAL_StatusTypeDef hal_sta;
 	hal_sta = HAL_I2C_Master_Transmit(&CONFIG_I2CMUX_BUS, DAC5578_WR_ADDR, pBuf, len, DAC5578_I2C_TIMEOUT);
 	if(hal_sta == HAL_OK){
@@ -18,12 +23,12 @@ static DAC5578_StatusTypeDef dac5578_I2C_Read(uint8_t *pBuf, uint16_t len){
 	return DAC5578_ERROR;
 }
 
-DAC5578_StatusTypeDef dac5578_Init(void){//DAC5578 ³õÊ¼»¯
-	// 1. I2CÉè±¸×Ô¼ì
+DAC5578_StatusTypeDef dac5578_Init(void){//DAC5578 åˆå§‹åŒ–
+	// 1. I2Cè®¾å¤‡è‡ªæ£€
 	if(HAL_I2C_IsDeviceReady(&CONFIG_I2CMUX_BUS, DAC5578_WR_ADDR, 2U, DAC5578_I2C_TIMEOUT) != HAL_OK){
 		return DAC5578_ERROR;
 	}
-	// 2. Èí¼ş¸´Î»£¬»Ö¸´Ä¬ÈÏ×´Ì¬
+	// 2. è½¯ä»¶å¤ä½ï¼Œæ¢å¤é»˜è®¤çŠ¶æ€
 	if(dac5578_SoftReset() != DAC5578_OK){
 		return DAC5578_ERROR;
 	}
@@ -39,19 +44,19 @@ DAC5578_StatusTypeDef dac5578_Init(void){//DAC5578 ³õÊ¼»¯
 	return DAC5578_OK;
 }
 
-DAC5578_StatusTypeDef dac5578_SetChannel(DAC5578_ChannelTypeDef ch, uint8_t data){//ÉèÖÃµ¥Í¨µÀÊä³ö
+DAC5578_StatusTypeDef dac5578_SetChannel(DAC5578_ChannelTypeDef ch, uint8_t data){//è®¾ç½®å•é€šé“è¾“å‡º
 	uint8_t tx_buf[3] = {0U};
-	// ·Ç·¨Í¨µÀÀ¹½Ø
+	// éæ³•é€šé“æ‹¦æˆª
 	if(ch > DAC5578_CH_H){
 		return DAC5578_ERROR;
 	}
 	tx_buf[0] = DAC_CMD_WRITE_IN_UPDATE(ch);
-	tx_buf[1] = data;    // DAC5578Ö»ÓÃµÍ8bit
+	tx_buf[1] = data;    // DAC5578åªç”¨ä½8bit
 	tx_buf[2] = 0x00;
 	return dac5578_I2C_Write(tx_buf, 3U);	
 }
 
-DAC5578_StatusTypeDef dac5578_SoftReset(void){//Èí¼ş¸´Î»
+DAC5578_StatusTypeDef dac5578_SoftReset(void){//è½¯ä»¶å¤ä½
 	uint8_t tx_buf[3] = {0U};
 	tx_buf[0] = CMD_SOFT_RESET;
 	tx_buf[1] = 0x00U;
@@ -60,8 +65,8 @@ DAC5578_StatusTypeDef dac5578_SoftReset(void){//Èí¼ş¸´Î»
 }
 
 
-//1¿ªÊ¼
-//Ë®±Ã CH3 
-//ÀäË®ÅÅ·çÉÈ CH7 CH8 
-//Ç°·çÉÈ CH1 CH2 
+//1å¼€å§‹
+//æ°´æ³µ CH3 
+//å†·æ°´æ’é£æ‰‡ CH7 CH8 
+//å‰é£æ‰‡ CH1 CH2 
 
