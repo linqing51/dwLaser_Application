@@ -1,6 +1,6 @@
 # CLI 调试命令：病历区、sPLC 寄存器与 HMI 串口（G5_TRI_A1_20260915）
 
-> 适用范围：唯一活跃工程 `MCU_Application/targetBoard_G5_TRI_A1_20260915`。
+> 适用范围：`AI_RULES.md` 第 13 章 13.1 维护集合内的工程（现为主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915` 与 RASPI 系列）；文中地址与命令行为以主力板 G5 实测为准，其他板按各自 `sPlcConfig.h`/`BoardConfig.h` 对照。
 > 实现位置：`MCU_Application/sPlcPort/sPlcCli.c`（产品级命令，经 `CliProductInit` 注册）。
 > 调试串口：USART3，固定 115200 8N1，VT100 终端；命令名支持 Tab 补全（`CliConfig.h` 补全表已由 32 提升到 64）。
 > 与 HMI 串口（USART1）相互独立：因此即使把 HMI 波特率设错、屏幕链路失联，仍可从调试串口用 `hmi_baud default confirm` 改回。
