@@ -5,9 +5,11 @@
 #   tools\audit_rules.ps1 -ShowPass   # 额外打印通过的检查项
 #   tools\audit_rules.ps1 -Json out.json
 # 说明:
-#   - 范围只含活跃工程自编源码: MainApp / sPlc / sPlcPort / config 板级配置;
-#     排除停维护板工程(M450_RASPI_2V0 / 6M3S_JL_FC / LYPE_2V0_M450)、
-#     第三方库(Drivers / Middlewares / CMSIS)与 CubeMX 生成文件;
+#   - 范围 = AI_RULES 第 13 章 13.1 维护集合内的自编源码:
+#     主力板 G5(MainApp / sPlc / sPlcPort 根与其板级层 / config\G5_TRI_A1_20260915)
+#     + RASPI 板级层(M450_RASPI_2V0 与 CORE_6M3S_JL_FC_1470_1940 已在 sPlcPort 递归内;
+#       config\LYPE_2V0_M450 与 config\6M3S_JL_FC 单列): 2026-12-08 所有者定案纳入 14 项机检;
+#     第三方库(Drivers / Middlewares / CMSIS)与 CubeMX 生成文件仍不纳入;
 #   - 只能判"可机检项"（编码、字符、缩进、注释形态、未完成标记、CLI 基线命令）,
 #     页面流程、门控放行集合、时序与断电原子性仍需上板/人工复核, 本脚本不替代;
 #   - 退出码: 0=全部通过, 1=存在违规, 2=环境/参数错误。
@@ -31,10 +33,14 @@ $scanDirs = @(
   'MCU_Application\MainApp',
   'MCU_Application\sPlc',
   'MCU_Application\sPlcPort',
-  'MCU_Application\config\G5_TRI_A1_20260915'
+  'MCU_Application\config\G5_TRI_A1_20260915',
+  'MCU_Application\config\LYPE_2V0_M450',
+  'MCU_Application\config\6M3S_JL_FC'
 )
-# 停维护板工程按“独立目录段”排除, 不能误伤 CORE_6M3S_JL_FC_1470_1940 这类活跃共用目录
-$excludeSegments = @('\M450_RASPI_2V0\', '\6M3S_JL_FC\', '\LYPE_2V0_M450\')
+# 2026-12-08: 维护集合内的 RASPI 板级层不再排除(所有者定案: 纳入 14 项机检)。
+# 需要排除时只按“独立路径段”追加停维护板层, 并同步登记到工程质量门 6.1;
+# 不要写目录名前缀, 以免误伤 CORE_6M3S_JL_FC_1470_1940 这类共用名目录。
+$excludeSegments = @()
 
 $files = New-Object System.Collections.Generic.List[object]
 foreach ($d in $scanDirs) {
