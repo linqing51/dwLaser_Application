@@ -70,9 +70,9 @@
             <nStopU2X>0</nStopU2X>
           </BeforeCompile>
           <BeforeMake>
-            <RunUserProg1>0</RunUserProg1>
+            <RunUserProg1>1</RunUserProg1>
             <RunUserProg2>0</RunUserProg2>
-            <UserProg1Name></UserProg1Name>
+            <UserProg1Name>python ..\..\config\gen_version.py --target app</UserProg1Name>
             <UserProg2Name></UserProg2Name>
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>
             <UserProg2Dos16Mode>0</UserProg2Dos16Mode>
@@ -80,9 +80,9 @@
             <nStopB2X>0</nStopB2X>
           </BeforeMake>
           <AfterMake>
-            <RunUserProg1>0</RunUserProg1>
+            <RunUserProg1>1</RunUserProg1>
             <RunUserProg2>0</RunUserProg2>
-            <UserProg1Name></UserProg1Name>
+            <UserProg1Name>cmd /c convert.bat</UserProg1Name>
             <UserProg2Name></UserProg2Name>
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>
             <UserProg2Dos16Mode>0</UserProg2Dos16Mode>
@@ -338,9 +338,9 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls></MiscControls>
-              <Define>USE_HAL_DRIVER,ARM_MATH_CM4,LYPE_MCU_1V0_20260106,STM32F407xx,USER_VECT_TAB_ADDRESS,LYPE_MCU_2V0_TEST1,LYPE_MCU_2V0_TEST3</Define>
+              <Define>USE_HAL_DRIVER,ARM_MATH_CM4,LYPE_MCU_1V0_20260106,STM32F407xx,USER_VECT_TAB_ADDRESS,LYPE_MCU_2V0_TEST1,LYPE_MCU_2V0_TEST3,LYPE_2V0_20260703_M450</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../FATFS/Target;../FATFS/App;../USB_HOST/App;../USB_HOST/Target;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FatFs/src;../Middlewares/ST/STM32_USB_Host_Library/Core/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/AUDIO/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/CDC/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/HID/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MTP/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../../dcHmi;../../lib;../../MainApp;../../sPlc;../../sPlcPort;../Drivers/CMSIS/DSP/Include</IncludePath>
+              <IncludePath>../Core/Inc;../FATFS/Target;../FATFS/App;../USB_HOST/App;../USB_HOST/Target;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FatFs/src;../Middlewares/ST/STM32_USB_Host_Library/Core/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/AUDIO/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/CDC/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/HID/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MTP/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../../dcHmi;../../lib;../../MainApp;../../sPlc;../../sPlcPort;../Drivers/CMSIS/DSP/Include;../../config;../../config/LYPE_2V0_M450;../../sPlcPort/M450_RASPI_2V0;../../lib/cli;../../lib/EasyLogger;../../lib/term</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -875,39 +875,89 @@
           <GroupName>sPlcPort</GroupName>
           <Files>
             <File>
-              <FileName>dcHmiLanguage.c</FileName>
+              <FileName>chipAdc.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\dcHmiLanguage.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipAdc.c</FilePath>
             </File>
             <File>
-              <FileName>sPlc_SMBUS.c</FileName>
+              <FileName>chipDac.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlc_SMBUS.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipDac.c</FilePath>
             </File>
             <File>
-              <FileName>sPlc_SMBUS_DAC5578.c</FileName>
+              <FileName>chipIoIn.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlc_SMBUS_DAC5578.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipIoIn.c</FilePath>
             </File>
             <File>
-              <FileName>sPlc_SMBUS_PCA9546.c</FileName>
+              <FileName>chipIoOut.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlc_SMBUS_PCA9546.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipIoOut.c</FilePath>
             </File>
             <File>
-              <FileName>sPlc_SMBUS_LM75A.c</FileName>
+              <FileName>chipLaser.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlc_SMBUS_LM75A.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipLaser.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcAdc.c</FileName>
+              <FileName>chipTimer.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcAdc.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipTimer.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcDac.c</FileName>
+              <FileName>dac5578.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcDac.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\dac5578.c</FilePath>
+            </File>
+            <File>
+              <FileName>dac8568.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\dac8568.c</FilePath>
+            </File>
+            <File>
+              <FileName>eprom.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\eprom.c</FilePath>
+            </File>
+            <File>
+              <FileName>fanSpeed.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\fanSpeed.c</FilePath>
+            </File>
+            <File>
+              <FileName>flowSensor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\flowSensor.c</FilePath>
+            </File>
+            <File>
+              <FileName>hdc1080.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\hdc1080.c</FilePath>
+            </File>
+            <File>
+              <FileName>modbus_slave_spi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\modbus_slave_spi.c</FilePath>
+            </File>
+            <File>
+              <FileName>pca9546.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\pca9546.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcPort.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcPort.c</FilePath>
+            </File>
+            <File>
+              <FileName>tpl0501.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\tpl0501.c</FilePath>
+            </File>
+            <File>
+              <FileName>chipCompat.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipCompat.c</FilePath>
             </File>
             <File>
               <FileName>sPlcEprom.c</FileName>
@@ -915,49 +965,9 @@
               <FilePath>..\..\sPlcPort\sPlcEprom.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcEprom_I2C.c</FileName>
+              <FileName>sPlcPMU.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcEprom_I2C.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcEprom_SPI.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcEprom_SPI.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcI2C_HDC1080.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcI2C_HDC1080.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcIoIn.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcIoIn.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcIoOut.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcIoOut.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcLaser.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcLaser.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcMisc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcMisc.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcPMU_LTC2955.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcPMU_LTC2955.c</FilePath>
-            </File>
-            <File>
-              <FileName>sPlcPMU_STM32.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcPMU_STM32.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcPMU.c</FilePath>
             </File>
             <File>
               <FileName>sPlcRtc.c</FileName>
@@ -970,29 +980,84 @@
               <FilePath>..\..\sPlcPort\sPlcSpeaker.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcTimer.c</FileName>
+              <FileName>sPlcEpromSelfTest.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcTimer.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcEpromSelfTest.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcSPI_DAC8568.c</FileName>
+              <FileName>sPlcFanCtrl.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcSPI_DAC8568.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcFanCtrl.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcSPI_LCM3000.c</FileName>
+              <FileName>sPlcDeviceCfg.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcSPI_LCM3000.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcDeviceCfg.c</FilePath>
             </File>
             <File>
-              <FileName>modbus_slave_spi.c</FileName>
+              <FileName>sPlcCli.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\modbus_slave_spi.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcCli.c</FilePath>
             </File>
             <File>
-              <FileName>sPlc_ONEWIRE_DHT11.c</FileName>
+              <FileName>sPlcDisk.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlc_ONEWIRE_DHT11.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcDisk.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcUsbLock.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcUsbLock.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcBoot.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcBoot.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcWatchdog.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcWatchdog.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcTimBase.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcTimBase.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcFanTim.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcFanTim.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcLaserTim.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcLaserTim.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcScanTim.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcScanTim.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcCliPort.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcCliPort.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcMon.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcMon.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcDiskPort.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcDiskPort.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcTerm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcTerm.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1000,9 +1065,19 @@
           <GroupName>MainApp</GroupName>
           <Files>
             <File>
+              <FileName>MainApp.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\MainApp.c</FilePath>
+            </File>
+            <File>
               <FileName>dcHmiApp.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\MainApp\dcHmiApp.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiLanguage.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiLanguage.c</FilePath>
             </File>
             <File>
               <FileName>dcHmiNotifyButton.c</FileName>
@@ -1025,34 +1100,9 @@
               <FilePath>..\..\MainApp\dcHmiNotifyText.c</FilePath>
             </File>
             <File>
-              <FileName>MainApp.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\MainApp\MainApp.c</FilePath>
-            </File>
-            <File>
               <FileName>MainAppLib.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\MainApp\MainAppLib.c</FilePath>
-            </File>
-            <File>
-              <FileName>preSchemeDual_450.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_450.c</FilePath>
-            </File>
-            <File>
-              <FileName>preSchemeDual_1470.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_1470.c</FilePath>
-            </File>
-            <File>
-              <FileName>preSchemeDual_1940.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_1940.c</FilePath>
-            </File>
-            <File>
-              <FileName>preSchemeTrip.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeTrip.c</FilePath>
             </File>
             <File>
               <FileName>statusLoop.c</FileName>
@@ -1069,30 +1119,55 @@
               <FileType>1</FileType>
               <FilePath>..\..\MainApp\wfswLoop.c</FilePath>
             </File>
+            <File>
+              <FileName>preSchemeDual_450_980.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\preSchemeDual_450_980.c</FilePath>
+            </File>
+            <File>
+              <FileName>preSchemeDual_1470_635.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\preSchemeDual_1470_635.c</FilePath>
+            </File>
+            <File>
+              <FileName>preSchemeDual_1940_635.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\preSchemeDual_1940_635.c</FilePath>
+            </File>
+            <File>
+              <FileName>preSchemeTrip_1470_980_635.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\preSchemeTrip_1470_980_635.c</FilePath>
+            </File>
+            <File>
+              <FileName>preSchemeTrip_1940_1470_635.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\preSchemeTrip_1940_1470_635.c</FilePath>
+            </File>
+            <File>
+              <FileName>treatmentCsv.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\treatmentCsv.c</FilePath>
+            </File>
+            <File>
+              <FileName>treatmentHmi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\treatmentHmi.c</FilePath>
+            </File>
+            <File>
+              <FileName>treatment.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\treatment.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
           <GroupName>lib</GroupName>
           <Files>
             <File>
-              <FileName>classic_pid.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\lib\classic_pid.c</FilePath>
-            </File>
-            <File>
-              <FileName>fan_controller.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\lib\fan_controller.c</FilePath>
-            </File>
-            <File>
               <FileName>flash_if.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\lib\flash_if.c</FilePath>
-            </File>
-            <File>
-              <FileName>fuzzy_pid.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\lib\fuzzy_pid.c</FilePath>
             </File>
             <File>
               <FileName>libcpu.c</FileName>
@@ -1110,9 +1185,99 @@
               <FilePath>..\..\lib\libdbg.c</FilePath>
             </File>
             <File>
+              <FileName>elog.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\EasyLogger\elog.c</FilePath>
+            </File>
+            <File>
+              <FileName>elog_port.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\EasyLogger\elog_port.c</FilePath>
+            </File>
+            <File>
+              <FileName>elog_utils.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\EasyLogger\elog_utils.c</FilePath>
+            </File>
+            <File>
+              <FileName>fuzzy_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\fuzzy_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>fan_controller.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\fan_controller.c</FilePath>
+            </File>
+            <File>
+              <FileName>classic_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\classic_pid.c</FilePath>
+            </File>
+            <File>
               <FileName>smart_pid.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\lib\smart_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>nn_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\nn_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>rls_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\rls_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>adrc_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\adrc_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>mpc_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\mpc_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>imc_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\imc_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>ilc_pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\ilc_pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>FreeRTOS_CLI.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\cli\FreeRTOS_CLI.c</FilePath>
+            </File>
+            <File>
+              <FileName>cmd_fun.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\cli\cmd_fun.c</FilePath>
+            </File>
+            <File>
+              <FileName>cli_console.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\cli\cli_console.c</FilePath>
+            </File>
+            <File>
+              <FileName>cli_utf8.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\cli\cli_utf8.c</FilePath>
+            </File>
+            <File>
+              <FileName>term.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\term\term.c</FilePath>
+            </File>
+            <File>
+              <FileName>minicsv.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\lib\minicsv.c</FilePath>
             </File>
           </Files>
         </Group>
