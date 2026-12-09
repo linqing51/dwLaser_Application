@@ -41,6 +41,7 @@ extern "C" {
 #define FSMSTEP_PASSCODE_NEW0       302 //密码更改状态第一次输入
 #define FSMSTEP_PASSCODE_NEW1       303 //密码更改状态第二次输入
 #define FSMSTEP_TIME_INPUT          304 //RTC电池掉电后的时间设置状态(先于密码输入)
+#define FSMSTEP_TIME_INPUT_DONE     305 //时间保存成功提示停留状态(满CONFIG_TIME_INPUT_OK_HOLD_MS后回密码流程)
 //STNADBY状态
 #define FSMSTEP_STANDBY            400 //等待状态
 #define FSMSTEP_READY_LOAD_PARA    401 //载入参数

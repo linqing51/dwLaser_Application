@@ -94,8 +94,9 @@ extern "C" {
 #define GDDC_PAGE_TIME_INPUT_TEXT_YEAR         20//年显示
 #define GDDC_PAGE_TIME_INPUT_TEXT_MONTH        21//月显示
 #define GDDC_PAGE_TIME_INPUT_TEXT_DAY          22//日显示
-#define GDDC_PAGE_TIME_INPUT_HOUR              23//小时显示
-#define GDDC_PAGE_TIME_INPUT_MINUTE            24//分钟显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_HOUR         23//小时显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_MINUTE       24//分钟显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_SUMMART      25//结果显示
 //GDDC页面控件编号
 #define GDDC_PAGE_PASSCODE_KEY_NUM1           1
 #define GDDC_PAGE_PASSCODE_KEY_NUM2           2

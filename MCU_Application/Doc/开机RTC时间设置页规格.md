@@ -16,8 +16,9 @@
 | 年显示 | 20 | `GDDC_PAGE_TIME_INPUT_TEXT_YEAR` | 4 位补零 |
 | 月显示 | 21 | `GDDC_PAGE_TIME_INPUT_TEXT_MONTH` | 2 位补零 |
 | 日显示 | 22 | `GDDC_PAGE_TIME_INPUT_TEXT_DAY` | 2 位补零 |
-| 时显示 | 23 | `GDDC_PAGE_TIME_INPUT_HOUR` | 2 位补零 |
-| 分显示 | 24 | `GDDC_PAGE_TIME_INPUT_MINUTE` | 2 位补零 |
+| 时显示 | 23 | `GDDC_PAGE_TIME_INPUT_TEXT_HOUR` | 2 位补零 |
+| 分显示 | 24 | `GDDC_PAGE_TIME_INPUT_TEXT_MINUTE` | 2 位补零 |
+| 结果显示 | 25 | `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART` | 操作结果提示（白字绿底，居中） |
 | 选择年 | 13 | `GDDC_PAGE_TIME_INPUT_KEY_SEL_YEAR` | 选中“年” |
 | 选择月 | 14 | `GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH` | 选中“月” |
 | 选择日 | 15 | `GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA` | 选中“日” |
@@ -37,7 +38,12 @@
 - 数字键：在选中字段内左移追加一位；满位（年 4 位、其余 2 位）后忽略后续数字；显示按字段位数补零。
 - `CLEAR`：选中字段清零（年显示 `0000`，其余显示 `00`）。
 - `DELETE`：退掉选中字段最后一位；未输入过时保持预置值不变。
-- `OK`：校验通过后写 RTC（秒固定写 `0`，星期由 `RtcSetDateTime()` 计算），清空密码输入缓存，切回 `GDDC_PAGE_PASSCODE` 并按原密码流程继续。
+- `OK`：调用 `RtcSetUserDateTime()` 校验并写 RTC（秒固定写 `0`，星期由 `RtcSetDateTime()` 计算），结果写入 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`：
+  - 成功：显示 `TIME SET OK`，进入 `FSMSTEP_TIME_INPUT_DONE` 停留 `CONFIG_TIME_INPUT_OK_HOLD_MS`（默认 1000 毫秒），满后清空密码输入缓存并切到 `GDDC_PAGE_PASSCODE`，按原密码流程继续。
+  - 早于构建时刻：显示 `EARLIER THAN BUILD TIME`，留在本页可重新输入。
+  - 日期/时间非法或写入失败：显示 `INVALID DATE/TIME`，留在本页可重新输入。
+- 结果提示停留期间（`FSMSTEP_TIME_INPUT_DONE`）屏蔽本页按键；若停留期间页面被软关机确认等流程切走，则不再执行切页。
+- 进入页面时清空 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`，避免残留上次结果。
 - 页面只处理按下（`state=1`），不做长按/连发。
 
 ## 4. 校验规则（`RtcSetUserDateTime()`）
@@ -45,16 +51,17 @@
 - 24 小时制：时 `0`~`23`，分 `0`~`59`。
 - 日期必须存在：年 `2000`~`2099`，月 `1`~`12`，日按当月天数（含闰年）。
 - 输入时刻不得早于固件构建时刻（按年/月/日/时/分逐级比较，同一分钟允许）。
-- 校验失败：留在本页，不改 RTC，仅输出串口日志；本页无提示控件，若需界面提示须改屏幕工程另行授权。
+- 校验失败：留在本页，不改 RTC，结果文字写入 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`，同时输出串口日志。
 
 ## 5. 实现位置
 
 - `sPlcPort/sPlcRtc.c`：`RtcMarkBackupLostAtBoot()` / `RtcBackupLostAtBoot()` / `RtcGetBuildDateTime()` / `RtcSetUserDateTime()`；`RtcInitTimeDefault()` 与预置值共用 `prvGetBuildDateTime()`。
 - `sPlc/sPlc.h`：上述接口声明。
 - `targetBoard_G5_TRI_A1_20260915/Core/Src/rtc.c`：`Check_RTC_BKUP` 内标记掉电。
-- `MainApp/dcHmiApp.c`：页面状态、显示、输入、校验、切页；`FSMSTEP_WAIT_ENTER_PASSCODE` 分支与 `FSMSTEP_TIME_INPUT` 等待分支；`NotifyScreen` 冷加载补发。
+- `MainApp/dcHmiApp.c`：页面状态、显示、输入、校验、结果提示、切页；`FSMSTEP_WAIT_ENTER_PASSCODE` 分支、`FSMSTEP_TIME_INPUT` 等待分支、`FSMSTEP_TIME_INPUT_DONE` 停留分支；`NotifyScreen` 冷加载补发。
 - `MainApp/dcHmiNotifyButton.c`：`GDDC_PAGE_TIME_INPUT` 按键分发到 `timeInputHandleKey()`。
-- `MainApp/dcHmiApp.h`：`FSMSTEP_TIME_INPUT = 304` 与接口声明。
+- `MainApp/dcHmiApp.h`：`FSMSTEP_TIME_INPUT = 304`、`FSMSTEP_TIME_INPUT_DONE = 305` 与接口声明。
+- `config/G5_TRI_A1_20260915/AppConfig.h`：`CONFIG_TIME_INPUT_OK_HOLD_MS`（默认 `1000` 毫秒）。
 
 ## 6. 其他维护板现状
 
@@ -63,3 +70,4 @@
 ## 7. 变更记录
 
 - 2026-12-09：新建本页规格并落地固件实现；`Full` 构建 0 error（2 条 USB 基线 warning），行为待上板验证（掉电/未掉电/边界时间/写入后回密码流程）。
+- 2026-12-09（追加）：新增结果显示框 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`（`25`）——成功显示 `TIME SET OK` 并停留 `CONFIG_TIME_INPUT_OK_HOLD_MS`（1000 毫秒）后回密码页，失败分别显示 `EARLIER THAN BUILD TIME` / `INVALID DATE/TIME`；`RtcSetUserDateTime()` 返回值细化为 `1/2/0`；新增 `FSMSTEP_TIME_INPUT_DONE`。

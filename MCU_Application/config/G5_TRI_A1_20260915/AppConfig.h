@@ -92,6 +92,8 @@ extern "C" {
 #define CONFIG_USB_DONE_HOLD_MS 1000
 //病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 39)显示时长(毫秒): 写盘成功后先显示姓名+编号, 满此时长再执行原导航
 #define CONFIG_SAVE_POPUP_HOLD_MS 1000
+//RTC时间设置页(GDDC_PAGE_TIME_INPUT, 6)保存成功的"操作正常"提示停留时长(毫秒), 满后才回密码页
+#define CONFIG_TIME_INPUT_OK_HOLD_MS 1000
 //病历领域参数: 患者姓名最大字符数(不含结束符), 改此值即改变EPROM患者行尺寸(存量病历随固件CRC清空)
 #define CONFIG_TREATMENT_NAME_LEN 18
 //病历demo虚拟数据生成: 诊断打印开关(0=不打印, 1=打印), 由sPlcConfig.h迁移, 保持原生效值1

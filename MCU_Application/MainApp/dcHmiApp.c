@@ -3181,13 +3181,14 @@ static const uint16_t timeInputFieldModulus[TIME_INPUT_FIELD_COUNT] = {10000U, 1
 static uint16_t timeInputValue[TIME_INPUT_FIELD_COUNT];//各字段当前值
 static uint8_t timeInputDigitCount[TIME_INPUT_FIELD_COUNT];//各字段本次已输入位数(0=沿用预置值)
 static uint8_t timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;//当前选中字段
+static uint32_t timeInputOkTick;//保存成功"操作正常"提示的起显时刻(HAL_GetTick毫秒)
 
 static void updateTimeInputDisplay(void){//刷新五个显示框(补零显示)
   SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_YEAR, (uint32_t)timeInputValue[TIME_INPUT_FIELD_YEAR], 0U, 4U);
   SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_MONTH, (uint32_t)timeInputValue[TIME_INPUT_FIELD_MONTH], 0U, 2U);
   SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_DAY, (uint32_t)timeInputValue[TIME_INPUT_FIELD_DAY], 0U, 2U);
-  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_HOUR, (uint32_t)timeInputValue[TIME_INPUT_FIELD_HOUR], 0U, 2U);
-  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_MINUTE, (uint32_t)timeInputValue[TIME_INPUT_FIELD_MINUTE], 0U, 2U);
+  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_HOUR, (uint32_t)timeInputValue[TIME_INPUT_FIELD_HOUR], 0U, 2U);
+  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_MINUTE, (uint32_t)timeInputValue[TIME_INPUT_FIELD_MINUTE], 0U, 2U);
 }
 
 static void timeInputEnter(void){//进入时间设置页: 以固件构建时刻为预置值
@@ -3207,6 +3208,7 @@ static void timeInputEnter(void){//进入时间设置页: 以固件构建时刻�
   timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_TIME_INPUT;
   updateTimeInputDisplay();//先下发一次, 冷加载窗口的丢帧由NotifyScreen补发
+  SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, "");//清空上次的操作结果
   SetScreen(NVRAM0[EM_DC_PAGE]);
 }
 
@@ -3264,29 +3266,40 @@ static void timeInputClearField(void){//CLEAR: 清空选中字段
   updateTimeInputDisplay();
 }
 
-static void timeInputConfirm(void){//OK: 校验(24小时制, 不早于固件构建时刻)后写入RTC并回密码流程
+static void timeInputConfirm(void){//OK: 校验后写RTC; 结果写入结果显示框, 成功后停留1秒再回密码流程
   uint16_t year = timeInputValue[TIME_INPUT_FIELD_YEAR];
   uint8_t month = (uint8_t)timeInputValue[TIME_INPUT_FIELD_MONTH];
   uint8_t day = (uint8_t)timeInputValue[TIME_INPUT_FIELD_DAY];
   uint8_t hour = (uint8_t)timeInputValue[TIME_INPUT_FIELD_HOUR];
   uint8_t minute = (uint8_t)timeInputValue[TIME_INPUT_FIELD_MINUTE];
+  uint8_t result;
 
-  if(RtcSetUserDateTime(year, month, day, hour, minute) == 0U){//非法日期或早于构建时刻: 留在本页重新输入
-    printf("%s,%d,%s:time input rejected, %04u-%02u-%02u %02u:%02u (not a valid time or earlier than build time)\n",
+  result = RtcSetUserDateTime(year, month, day, hour, minute);
+  if(result == 2U){//早于固件构建时刻: 界面提示并留在本页
+    SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, "EARLIER THAN BUILD TIME");
+    printf("%s,%d,%s:time input rejected, %04u-%02u-%02u %02u:%02u earlier than build time\n",
            __FILE__, __LINE__, __func__,
            (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
     return;
   }
-  //保存成功: 清空密码输入缓存, 回到原有密码输入流程
+  if(result == 0U){//日期不存在/时>23/分>59或RTC写入失败: 界面提示并留在本页
+    SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, "INVALID DATE/TIME");
+    printf("%s,%d,%s:time input rejected, %04u-%02u-%02u %02u:%02u invalid date/time\n",
+           __FILE__, __LINE__, __func__,
+           (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
+    return;
+  }
+  //保存成功: 显示"操作正常"并停留CONFIG_TIME_INPUT_OK_HOLD_MS, 由主循环切回密码流程
+  SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, "TIME SET OK");
+  timeInputOkTick = HAL_GetTick();
+  //清空密码输入缓存, 回到原有密码输入流程
   NVRAM0[EM_DC_NEW_PASSCODE0] = 0;
   NVRAM0[EM_DC_NEW_PASSCODE1] = 0;
   NVRAM0[EM_DC_NEW_PASSCODE2] = 0;
   NVRAM0[EM_DC_NEW_PASSCODE3] = 0;
   NVRAM0[EM_DC_PASSCODE_INDEX] = 0;
-  NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_INPUT;
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_PASSCODE;
-  SetScreen(NVRAM0[EM_DC_PAGE]);
-  printf("%s,%d,%s:time set to %04u-%02u-%02u %02u:%02u, back to passcode input\n",
+  NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_TIME_INPUT_DONE;
+  printf("%s,%d,%s:time set to %04u-%02u-%02u %02u:%02u, hold result then back to passcode input\n",
          __FILE__, __LINE__, __func__,
          (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
 }
@@ -3296,6 +3309,9 @@ void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按
     return;
   }
   if(NVRAM0[EM_DC_PAGE] != GDDC_PAGE_TIME_INPUT){
+    return;
+  }
+  if(NVRAM0[EM_HMI_OPERA_STEP] != FSMSTEP_TIME_INPUT){//结果提示停留期间(FSMSTEP_TIME_INPUT_DONE)屏蔽按键
     return;
   }
   if((control_id >= (uint16_t)GDDC_PAGE_TIME_INPUT_KEY_NUM_1) &&
@@ -3453,7 +3469,17 @@ void dcHmiLoop(void){//HMI轮训程序
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_PASSCODE_INPUT){//输入开机密码
     return;
   }
-  if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_TIME_INPUT){//时间设置页等待按键(保存成功由按键处理切回密码流程)
+  if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_TIME_INPUT){//时间设置页等待按键(保存成功由按键处理切到提示停留)
+    return;
+  }
+  if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_TIME_INPUT_DONE){//保存成功提示停留: 满1秒后回密码输入流程
+    if((HAL_GetTick() - timeInputOkTick) >= (uint32_t)CONFIG_TIME_INPUT_OK_HOLD_MS){
+      if(NVRAM0[EM_DC_PAGE] == GDDC_PAGE_TIME_INPUT){//期间页面未被软关机确认等切走才执行导航
+        NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_INPUT;
+        NVRAM0[EM_DC_PAGE] = GDDC_PAGE_PASSCODE;
+        SetScreen(NVRAM0[EM_DC_PAGE]);
+      }
+    }
     return;
   }
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_PASSCODE_NEW0){//等待输入新密码

@@ -252,7 +252,7 @@ static uint8_t prvDateTimeEarlier(uint16_t year, uint8_t month, uint8_t day, uin
 }
 
 // 功能: 用户在HMI时间设置页GDDC_PAGE_TIME_INPUT输入的当前时刻(年/月/日/时/分), 秒固定写0
-// 约束: 输入时刻不得早于固件构建时刻(第14章14.5); 参数非法或早于构建时刻返回0, 成功返回1
+// 返回: 1成功, 2早于固件构建时刻(第14章14.5), 0日期/时间非法或写入失败
 uint8_t RtcSetUserDateTime(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute){
   uint16_t buildYear;
   uint8_t buildMonth, buildDay, buildHour, buildMinute, buildSecond;
@@ -266,7 +266,7 @@ uint8_t RtcSetUserDateTime(uint16_t year, uint8_t month, uint8_t day, uint8_t ho
            (unsigned)buildYear, (unsigned)buildMonth, (unsigned)buildDay, (unsigned)buildHour, (unsigned)buildMinute,
            (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
 #endif
-    return 0;
+    return 2;
   }
   return RtcSetDateTime(year, month, day, hour, minute, 0);
 }
