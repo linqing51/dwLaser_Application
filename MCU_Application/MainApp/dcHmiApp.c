@@ -3182,6 +3182,11 @@ static uint16_t timeInputValue[TIME_INPUT_FIELD_COUNT];//各字段当前值
 static uint8_t timeInputDigitCount[TIME_INPUT_FIELD_COUNT];//各字段本次已输入位数(0=沿用预置值)
 static uint8_t timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;//当前选中字段
 static uint32_t timeInputOkTick;//保存成功"操作正常"提示的起显时刻(HAL_GetTick毫秒)
+static volatile uint8_t timeInputPageRequest = 0U;//外部(CLI time_input)进入时间设置页的请求, 由主循环消费
+
+void timeInputRequestPage(void){//请求进入时间设置页: 仅置位, 由dcHmiLoop在开机密码阶段消费
+  timeInputPageRequest = 1U;
+}
 
 static void updateTimeInputDisplay(void){//刷新五个显示框(补零显示)
   SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_YEAR, (uint32_t)timeInputValue[TIME_INPUT_FIELD_YEAR], 0U, 4U);
@@ -3360,9 +3365,24 @@ void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按
   }
 }
 
+static void timeInputRequestLoop(void){//消费时间设置页请求: 仅开机密码阶段放行, 其他状态忽略
+  uint8_t step;
+
+  if(timeInputPageRequest == 0U){
+    return;
+  }
+  timeInputPageRequest = 0U;
+  step = NVRAM0[EM_HMI_OPERA_STEP];
+  if((step == FSMSTEP_WAIT_ENTER_PASSCODE) || (step == FSMSTEP_PASSCODE_INPUT)){
+    NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_TIME_INPUT;
+    timeInputEnter();
+  }
+}
+
 void dcHmiLoop(void){//HMI轮训程序
   uint8_t tmp8;
   hmiProcessResetRequest();//CLI投递的HMI复位请求, 由主循环统一串行发送
+  timeInputRequestLoop();//CLI投递的时间设置页请求: 仅开机密码阶段切页, 不打断治疗流程
   powerManagementLoop();
 #if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
   wfswLoop(&APP_CONFIG_WFSW_PORT);//试验性USB无线脚踏

@@ -16,6 +16,7 @@
 #include "sPlcInstrTest.h"//splc_test: sPLC 指令功能测试命令
 #include "treatment.h"    //病历区调试命令(患者/记录读写与校验)依赖
 #include "treatmentHmi.h" //写命令固件门控(treatmentHmiDebugWriteBlock: 治疗/核对/USB流程中禁止写)
+#include "dcHmiApp.h"     //time_input: 开机密码阶段强制进入RTC时间设置页(页面6)
 #include "tempCtrLoop.h"  //cal fan: 标定结果接入风扇闭环(fanCalApply)与控制器实例
 #include "hmiLib.h"       //HMI串口运行期波特率(hmiUartGetBaud/hmiUartSetBaud)
 #include "sPlcWatchdog.h" //独立看门狗状态查询与使能开关(watchdog 命令)
@@ -44,6 +45,8 @@ static BaseType_t prvBkramClearCommand(char *pcWriteBuffer, size_t xWriteBufferL
                                        const char *pcCommandString);
 static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString);
+static BaseType_t prvTimeInputCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString);
 static BaseType_t prvEpromTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                       const char *pcCommandString);
 // 病历区调试命令
@@ -122,6 +125,12 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "rtc_reset",
     "\r\nrtc_reset:\r\n Resets the RTC to the default time\r\n",
     prvRtcResetCommand,
+    0
+  },
+  {
+    "time_input",
+    "\r\ntime_input:\r\n Forces HMI RTC time-setting page (page 6); only at boot passcode stage\r\n",
+    prvTimeInputCommand,
     0
   },
   {
@@ -370,6 +379,29 @@ static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   (void)pcCommandString;
   RtcInitTimeDefault();
   sprintf(pcWriteBuffer, "RTC reset to default time.\r\n");
+
+  return pdFALSE;
+}
+
+// time_input 命令实现: 开机密码阶段强制进入RTC时间设置页(不依赖电池掉电判据, 供测试板复现页面6流程)
+// 仅在开机密码阶段放行, 避免打断治疗/密码修改等其他状态
+static BaseType_t prvTimeInputCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                      const char *pcCommandString){
+  uint8_t step;
+
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+  step = (uint8_t)NVRAM0[EM_HMI_OPERA_STEP];
+  if(step == (uint8_t)FSMSTEP_TIME_INPUT){
+    sprintf(pcWriteBuffer, "time_input: already active (step=%u)\r\n", (unsigned)step);
+    return pdFALSE;
+  }
+  if((step != (uint8_t)FSMSTEP_WAIT_ENTER_PASSCODE) && (step != (uint8_t)FSMSTEP_PASSCODE_INPUT)){
+    sprintf(pcWriteBuffer, "time_input: rejected, only at boot passcode stage (step=%u)\r\n", (unsigned)step);
+    return pdFALSE;
+  }
+  timeInputRequestPage();
+  sprintf(pcWriteBuffer, "time_input: request queued, page 6 opens on next HMI loop\r\n");
 
   return pdFALSE;
 }

@@ -53,12 +53,20 @@
 - 输入时刻不得早于固件构建时刻（按年/月/日/时/分逐级比较，同一分钟允许）。
 - 校验失败：留在本页，不改 RTC，结果文字写入 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`，同时输出串口日志。
 
+### CLI 强制触发（测试/产线）
+
+- 命令：`time_input`（无参数），实现于 `sPlcPort/sPlcCli.c`，只置位 `timeInputRequestPage()` 请求，由 `dcHmiLoop` 下一拍消费。
+- 放行条件：仅开机密码阶段（`FSMSTEP_WAIT_ENTER_PASSCODE` = 300 或 `FSMSTEP_PASSCODE_INPUT` = 301）；已在页内返回 `already active`；其他状态（待机、治疗、密码修改、提示停留等）返回 `rejected` 并带当前 `step`，不切页、不打断流程。
+- 不修改 RTC 备份域魔法字、不写时间：时间仍由本页 `OK` 校验后经 `RtcSetUserDateTime()` 写入。
+- 用途：有电池且持续通电的测试板无法自然出现掉电路径时，复现页面 6 的输入、校验、结果提示与跳转流程。
+
 ## 5. 实现位置
 
 - `sPlcPort/sPlcRtc.c`：`RtcMarkBackupLostAtBoot()` / `RtcBackupLostAtBoot()` / `RtcGetBuildDateTime()` / `RtcSetUserDateTime()`；`RtcInitTimeDefault()` 与预置值共用 `prvGetBuildDateTime()`。
 - `sPlc/sPlc.h`：上述接口声明。
 - `targetBoard_G5_TRI_A1_20260915/Core/Src/rtc.c`：`Check_RTC_BKUP` 内标记掉电。
-- `MainApp/dcHmiApp.c`：页面状态、显示、输入、校验、结果提示、切页；`FSMSTEP_WAIT_ENTER_PASSCODE` 分支、`FSMSTEP_TIME_INPUT` 等待分支、`FSMSTEP_TIME_INPUT_DONE` 停留分支；`NotifyScreen` 冷加载补发。
+- `MainApp/dcHmiApp.c`：页面状态、显示、输入、校验、结果提示、切页；`FSMSTEP_WAIT_ENTER_PASSCODE` 分支、`FSMSTEP_TIME_INPUT` 等待分支、`FSMSTEP_TIME_INPUT_DONE` 停留分支；`NotifyScreen` 冷加载补发；`timeInputRequestPage()`（置位请求）与 `timeInputRequestLoop()`（主循环消费）。
+- `sPlcPort/sPlcCli.c`：`time_input` 命令（阶段校验与拒绝反馈）。
 - `MainApp/dcHmiNotifyButton.c`：`GDDC_PAGE_TIME_INPUT` 按键分发到 `timeInputHandleKey()`。
 - `MainApp/dcHmiApp.h`：`FSMSTEP_TIME_INPUT = 304`、`FSMSTEP_TIME_INPUT_DONE = 305` 与接口声明。
 - `config/G5_TRI_A1_20260915/AppConfig.h`：`CONFIG_TIME_INPUT_OK_HOLD_MS`（默认 `1000` 毫秒）。
@@ -71,3 +79,4 @@
 
 - 2026-12-09：新建本页规格并落地固件实现；`Full` 构建 0 error（2 条 USB 基线 warning），行为待上板验证（掉电/未掉电/边界时间/写入后回密码流程）。
 - 2026-12-09（追加）：新增结果显示框 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`（`25`）——成功显示 `TIME SET OK` 并停留 `CONFIG_TIME_INPUT_OK_HOLD_MS`（1000 毫秒）后回密码页，失败分别显示 `EARLIER THAN BUILD TIME` / `INVALID DATE/TIME`；`RtcSetUserDateTime()` 返回值细化为 `1/2/0`；新增 `FSMSTEP_TIME_INPUT_DONE`。
+- 2026-12-09（追加）：新增 CLI `time_input`，在开机密码阶段强制进入本页，供有电池/未掉电的测试板复现页面流程；只置位请求、不改掉电判据、不写 RTC，非密码阶段拒绝执行。
