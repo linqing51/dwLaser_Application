@@ -98,7 +98,7 @@ void listTreatmentRecordEnumerate(void);
 void listTreatmentRecordUpdatePageKeys(void);//记录页翻页键按边界收敛"显示+使能"(首页隐藏PAGE_UP、末页隐藏PAGE_DOWN)
 //列表页翻页键按边界收敛"显示+使能": 首页隐藏并禁用KEY_PAGE_UP, 末页隐藏并禁用KEY_PAGE_DOWN; 冷加载与各刷新路径重发
 void listTreatmentUpdatePageKeys(void);
-//病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面38)非阻塞轮询: 主循环每拍调用, 满1秒后执行被延后的导航
+//病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面39)非阻塞轮询: 主循环每拍调用, 满1秒后执行被延后的导航
 void listTreatmentSavePopupLoop(void);
 //列表页CREATE_NEW/OPERATOR_USB/CLEAR_SELECT的显示与使能收敛: 核对改选模式(verifySelectMode)下隐藏+禁用, 否则恢复
 void listTreatmentApplyListKeyMode(void);

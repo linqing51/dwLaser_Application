@@ -63,11 +63,12 @@ extern "C" {
 #define GDDC_PAGE_DIAGNOSIS                       32 //诊断页面
 #define GDDC_PAGE_DIAGNOSIS_RAW                   33 //诊断页面-原始寄存器
 #define GDDC_PAGE_DIAGNOSIS_CALI                  34 //诊断页面-功率校准
-#define GDDC_PAGE_POPUP_RENAME                    36 //SCHEME更名
-#define GDDC_PAGE_POPUP_RESTORE                   37 //弹出菜单 确认恢复默认值
-#define GDDC_PAGE_POPUP_WEAR_SAFETY               38 //弹出菜单 脚踏安全警告
-#define GDDC_PAGE_POPUP_POWEROFF_CONFIRM          39 //弹出菜单 确认关机
-#define GDDC_PAGE_POPUP_RECORD_SAVE            40 //弹出菜单 病历储存
+//注意: 本段页号必须与屏幕工程 dwLaser.tftprj 的页序(从0起)逐一相等, 否则弹窗页整体错位
+#define GDDC_PAGE_POPUP_RENAME                    35 //SCHEME更名
+#define GDDC_PAGE_POPUP_RESTORE                   36 //弹出菜单 确认恢复默认值
+#define GDDC_PAGE_POPUP_WEAR_SAFETY               37 //弹出菜单 脚踏安全警告
+#define GDDC_PAGE_POPUP_POWEROFF_CONFIRM          38 //弹出菜单 确认关机
+#define GDDC_PAGE_POPUP_RECORD_SAVE               39 //弹出菜单 病历储存
 // *************************************************************
 #define GDDC_PAGE_TIME_INPUT_KEY_NUM_1         1//数字键1
 #define GDDC_PAGE_TIME_INPUT_KEY_NUM_2         2//数字键2
@@ -428,8 +429,7 @@ extern "C" {
 #define GDDC_PAGE_DIAGNOSIS_TEXT_INFO4         17
 #define GDDC_PAGE_DIAGNOSIS_TEXT_INFO5         22
 #define GDDC_PAGE_DIAGNOSIS_TEXT_INFO6         23
-#define GDDC_PAGE_DIAGNOSIS_TEXT_INFO7         24
-#define GDDC_PAGE_DIAGNOSIS_TEXT_INFO8         25
+//INFO7/INFO8(原 24/25)与 TEXT_RTC_HOURS(24) 重号且屏幕工程无对应控件, 2026-12-09 已删除
 #define GDDC_PAGE_DIAGNOSIS_TEXT_YEAR          140
 #define GDDC_PAGE_DIAGNOSIS_TEXT_MONTH         141
 #define GDDC_PAGE_DIAGNOSIS_TEXT_DAY           142

@@ -33,17 +33,17 @@ tools\rtos_guard.ps1
 
 ## 2. HMI 页面 ID（`MainApp/dcHmiRes.h`）
 
-`0` START｜`6` PASSCODE｜`8`~`12` STANDBY（按激光配置，TRI_1470_980_635 = `11`）｜`13` LIST_TREATMENT｜`14` DELETE_TREATMENT｜`15` LIST_RECORD｜`16` DELETE_RECORD｜`17` EDIT_PATIENT｜`18` REGISTER_PATIENT｜`19` OPERATOR_USB｜`20` USB_SAVE｜`21` USB_LOAD｜`22` VERIFY_TREATMENT_NEW｜`23` VERIFY_TREATMENT_USER｜`24` DISCARD_TREATMENT｜`25` READY｜`26` OPTION｜`27`~`29` SCHEME_*｜`30` INFORMATION｜`31`~`33` DIAGNOSIS_*｜`34` RENAME｜`35` RESTORE｜`36` WEAR_SAFETY｜`37` POWEROFF_CONFIRM｜`38` POPUP_RECORD_SAVE
+`0` START｜`6` TIME_INPUT｜`7` PASSCODE｜`9`~`13` STANDBY（按激光配置，TRI_1470_980_635 = `12`）｜`14` LIST_PATIENT｜`15` DELETE_PATIENT｜`16` LIST_RECORD｜`17` DELETE_RECORD｜`18` EDIT_PATIENT｜`19` REGISTER_PATIENT｜`20` OPERATOR_USB｜`21` USB_SAVE｜`22` USB_LOAD｜`23` REVIEW_TREATMENT_NEW｜`24` REVIEW_TREATMENT_USER｜`25` DISCARD_TREATMENT｜`26` READY｜`27` OPTION｜`28`~`30` SCHEME_*｜`31` INFORMATION｜`32`~`34` DIAGNOSIS_*｜`35` RENAME｜`36` RESTORE｜`37` WEAR_SAFETY｜`38` POWEROFF_CONFIRM｜`39` POPUP_RECORD_SAVE
 
 - 当前页存在 `NVRAM0[EM_DC_PAGE]`；判断“现在在哪一页”读它，别自己维护状态变量。
-- 核对页双页模型：`22` 未选患者（本页建患者并存记录）、`23` 已选患者（只读展示，记录归其名下）。
+- 核对页双页模型：`23` 未选患者（本页建患者并存记录）、`24` 已选患者（只读展示，记录归其名下）。
 
 ## 3. 关键控件 ID
 
-- 列表页 `13`：`1`~`5` 姓名｜`6`~`10` 编号｜`11`~`15` 记录数｜`17` 搜索｜`18` 页号｜`20`~`24` 选择患者｜`25`~`29` 删除｜`31`~`35` 编辑记录｜`36` 上页｜`37` 下页｜`38` 关闭｜`39` 新建｜`40` USB｜`50` 容量进度条（0–100）｜`99` 调试
-- 核对页 `22`：`1` 编号｜`2` 姓名｜`3` 年龄｜`4` 日期｜`5` 能量｜`6` 输出时长｜`7` 功率｜`8` 方案｜`10` MSG｜`20` 保存｜`21` 放弃｜`22` 选择治疗｜`23` 男｜`24` 女
-- 核对页 `23`：`1` 姓名｜`2` 编号-年龄-性别｜`3` 日期｜`4` 能量｜`5` 输出时长｜`6` 功率｜`7` 方案｜`8` MSG｜`20` 保存｜`21` 放弃｜`22` 选择治疗｜`23` 管理病历
-- 待机页 `8`：`46` KEY_ENTER_TREATMENT（常驻进入治疗，底层）｜`47` KEY_HIGHLIGHT_TREATMENT（**button 最上层引导键，点击后本次运行禁用并隐藏，开机/复位重新显示**）｜`39` TEXT_PATIENT_NAME（未选显示 `no patient selected`）
+- 列表页 `14`：`1`~`5` 姓名｜`6`~`10` 编号｜`11`~`15` 记录数｜`16` 搜索｜`17` 页号｜`20`~`24` 选择患者｜`25`~`29` 删除｜`31`~`35` 编辑记录｜`36` 上页｜`37` 下页｜`38` 关闭｜`39` 新建｜`40` USB｜`50` 容量进度条（0–100）｜`99` 调试
+- 核对页 `23`：`1` 编号｜`2` 姓名｜`3` 年龄｜`4` 日期｜`5` 能量｜`6` 输出时长｜`7` 功率｜`8` 方案｜`10` MSG｜`20` 保存｜`21` 放弃｜`22` 选择治疗｜`23` 男｜`24` 女
+- 核对页 `24`：`1` 姓名｜`2` 编号-年龄-性别｜`3` 日期｜`4` 能量｜`5` 输出时长｜`6` 功率｜`7` 方案｜`8` MSG｜`20` 保存｜`21` 放弃｜`22` 选择治疗｜`23` 管理病历
+- 待机页 `9`：`46` KEY_ENTER_TREATMENT（常驻进入治疗，底层）｜`47` KEY_HIGHLIGHT_TREATMENT（**button 最上层引导键，点击后本次运行禁用并隐藏，开机/复位重新显示**）｜`39` TEXT_PATIENT_NAME（未选显示 `no patient selected`）
 
 ## 4. 病历数据模型
 

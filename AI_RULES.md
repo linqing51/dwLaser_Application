@@ -68,8 +68,8 @@
 
 1. **适用范围**：`dcHmiRes.h` 中全部 HMI 控件宏（含当前及将来新增页面、新增控件），以及任何引用这些宏的自编代码。
 2. **统一命名形式**：`GDDC_PAGE_<页面名>_<控件类型>_<控件具体名称>`。其中“控件类型”为全大写英文单词，是该控件类型的**唯一权威标识**，必须与屏幕工程中控件的真实类型一一对应：
-   - `KEY`：**按钮**控件，如 `GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD`；
-   - `TEXT`：**文本输入与显示**控件，如 `GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_ENERGY`；
+   - `KEY`：**按钮**控件，如 `GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD`；
+   - `TEXT`：**文本输入与显示**控件，如 `GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_ENERGY`；
    - `MENU`：**菜单（下拉）**控件，如 `GDDC_PAGE_<页面名>_MENU_<控件名>`（当前无在用菜单控件；将来新增菜单控件仍按此类型词命名，原三页性别菜单的删除缘由见 `AI_RULES历史叙述归档.md` H2）；
    - `ICON`：**图标**控件，如 `GDDC_PAGE_STANDBY_ICON_MPKEY`；
    - `PROGRESS`：**拖动条（滑块）**控件，如 `GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_SEL`。
@@ -82,15 +82,15 @@
 
 1. **适用范围**：全部自编代码注释、规格/设计文档、诊断输出说明，以及与维护者的需求沟通中，凡指代任一 HMI 页面或控件。
 2. **规则内容**：提到页面或控件时，必须写出 `dcHmiRes.h` 中定义的**完整宏名**，不得只用数字控件 ID、截断的局部名称或口语简称：
-   - 页面：用完整页面宏，如 `GDDC_PAGE_LIST_RECORD`，禁止只写“页面15”“记录页”作为正式指代；
+   - 页面：用完整页面宏，如 `GDDC_PAGE_LIST_RECORD`，禁止只写“页面16”“记录页”作为正式指代；
    - 控件：用完整控件宏，如 `GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT`，禁止只写“EDIT_PATIENT”“28 号键”。
 3. **必要性**：控件数字 ID 按页面内编号、跨页面重复（如多个页面的 `GDDC_PAGE_*_KEY_OK` / `GDDC_PAGE_*_KEY_CANCEL` 同为 20/21），仅用数字或简称会产生歧义；完整宏名自带页面与控件类型，是唯一无歧义的指代。
 4. **使用规则**：
    - 代码中引用控件一律使用宏名（本就禁止裸数字），注释与文档同步使用完整宏名；
-   - 首次出现可在完整宏名后用括号补充页面编号或功能说明（如 `GDDC_PAGE_LIST_RECORD`（页面15）），但不得用括号内容替代宏名；
+   - 首次出现可在完整宏名后用括号补充页面编号或功能说明（如 `GDDC_PAGE_LIST_RECORD`（页面16）），但不得用括号内容替代宏名；
    - 重命名宏时文档与注释全工程同步替换，禁止新旧名称并存。
    - 允许引用 `config/<板>/AppConfig.h` 定义的板级页面别名（如 `GDDC_PAGE_STANDBY`），引用时须注明映射目标（如 `GDDC_PAGE_STANDBY`（G5 映射 `GDDC_PAGE_STANDBY_DUAL_1470_635`））；其余仍须 `dcHmiRes.h` 宏名（2026-12-08 所有者确认）。
-   - 范围指代允许两种写法：`NAME_0..NAME_4` 显式区间（两端宏名完整），或「完整前缀＋下划线」族指代（如 `GDDC_PAGE_LIST_TREATMENT_TEXT_NAME_` 表示该前缀下全部编号宏）；两者都必须能无歧义解析到 `dcHmiRes.h` 的完整宏名集合，禁止把截断名当作单个宏引用（2026-12-08 所有者确认）。
+   - 范围指代允许两种写法：`NAME_0..NAME_4` 显式区间（两端宏名完整），或「完整前缀＋下划线」族指代（如 `GDDC_PAGE_LIST_PATIENT_TEXT_NAME_` 表示该前缀下全部编号宏）；两者都必须能无歧义解析到 `dcHmiRes.h` 的完整宏名集合，禁止把截断名当作单个宏引用（2026-12-08 所有者确认）。
 
 ## 第 4 章 源码编码
 - 自编源码（`.c`/`.h`，含中文注释与字符串）一律以 **UTF-8** 保存；严禁 GBK、ANSI、Latin-1。
@@ -165,7 +165,7 @@
 2. **授权要求（强制）**：
    - 所有者的授权必须明确到“改哪个文件、改什么内容”；模糊或一次性的默许不构成对其他文件或后续改动的授权；
    - 授权范围之外的文件保持只读，AI 不得借任务之名顺手改动；授权任务结束后，未列入授权的改动一律不得保留。
-   - **按键属性不得改（强制）**：无论是否获得改图授权，AI 均不得改动屏幕工程中任何按键的 `button_type` 与 `button_style`；`button_type` 数值语义（当前 0×2 / 1×282 / 2×69）**待所有者确认、只读**，禁止依据手册、类比或推测推断；大彩手册与实机行为存在出入时，以现行屏幕工程配置为准，需要变更按键属性必须由所有者手工在 VisualTFT 中完成。文档凡出现「瞬变/自锁」须注明所指属性（`button_type` 或 `button_style`）。
+   - **按键属性不得改（强制）**：无论是否获得改图授权，AI 均不得改动屏幕工程中任何按键的 `button_type` 与 `button_style`；`button_type` 数值语义（当前 0×2 / 1×283 / 2×69）**待所有者确认、只读**，禁止依据手册、类比或推测推断；大彩手册与实机行为存在出入时，以现行屏幕工程配置为准，需要变更按键属性必须由所有者手工在 VisualTFT 中完成。文档凡出现「瞬变/自锁」须注明所指属性（`button_type` 或 `button_style`）。
    - **按键样式 `button_style` 语义以所有者口径为准（强制）**：大彩手册对此存在错误，一律不采信；未获所有者确认前，以下表为唯一依据：
      - `button_style="0"` = 瞬变按钮：按下自动弹起，发出 `state=1` 后即回弹（如工程模式仿真脚踏键）；
      - `button_style="2"` = 操作风格"按下置位"：按下保持置位，须由程序下发清零帧或再次点击才复位（如诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL`，设计规则为按下置 1、自动填充完成后由程序置 0）；
@@ -290,8 +290,8 @@
    - 导出采用“临时文件写完后改名”的原子提交，失败只清理临时文件，不得把半成品留在正式文件名上；导出不得清空机内病历。下次导出挂载成功后必须先恢复上次断电遗留的 `.bak`（正式文件缺失时），不得让旧数据因断电改名窗口丢失。
    - U 盘拔插/换盘时由 `fatfs.c` 失效挂载缓存，下一次挂载强制重新枚举；任何命令不得因缓存命中而继续使用已拔出的卷。
 6. **验证口径**：按第 12 章完成 AC5 完整 Rebuild（0 Error、自编代码零警告、出 hex）；实际收发、热拔插、进度显示与命令副作用按第 0 章 0.4 由所有者上板实测，AI 仅可称编译级验证。
-7. **破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区、整片 EPROM 或引导区的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`watchdog`、`eprom_clear`、`eprom_test`、`bkram_clear`、`cal fan`（`run`/`clear` 写 EPROM 配置区）、`cal therm`（`laser` 分支开激光、`clear` 写 EPROM 配置区）、`cal pwr`（`save` 写 EPROM 配置区）、`cal factory`（`clear` 写 EPROM 配置区，主流程含两次激光）、`boot_update` 的 `backup/update/restore` 三种写模式）执行前**必须**调用固件守卫：病历/寄存器类调用 `treatmentHmiDebugWriteBlock()`，引导区类调用 `treatmentHmiBootUpdateBlock()`。拒绝清单只有两类：①当前页为 READY（可出光）、核对页（`VERIFY_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_TREATMENT`/`DELETE_RECORD`）；②USB 导入导出流程在途或位于 USB 操作页（`OPERATOR_USB`/`_SAVE`/`_LOAD`）。**诊断三屏（`DIAGNOSIS` 31、`DIAGNOSIS_RAW` 32、`DIAGNOSIS_CALI` 33）必须放行**：它是 boot 更新的 HMI 唯一入口，不得因加严门控使其按键永久失效。病历/寄存器类的放行集合 = 拒绝清单之外的全部页面（待机页、选项页、信息页、方案页、病历列表/记录/编辑页、诊断三屏等；本句仅描述 `treatmentHmiDebugWriteBlock()` 单层判定，开光类命令另受第 24 章第 5 条页面白名单约束，最终放行＝两层交集，纯病历/寄存器写命令只过本层）；引导区类的放行集合更窄，仅待机五页（8–12）、选项页（26）与诊断三屏（31–33），并**追加工程模式要求**（`R_ENGINEER_MODE`），防止现场误触擦除。守卫属产品级能力，按第 17 章第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
-8. **引导区维护的单一实现（强制）**：擦除/写入 bootloader 只允许经 `sPlcPort/sPlcBoot.c` 的 `sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`，CLI `boot_update` 与诊断页 `updateBootloadReq/confirmBootloadUpdate` 必须共用该实现，禁止再出现第二套擦写循环。固定顺序为“校验镜像 → 备份当前引导区到 U 盘并回读校验 → 擦写 → 回读整片 CRC 复核 → 失败按备份回滚”，备份失败不得进入擦写。诊断页交互流程不得改动：REQ → 人工 YES/NO 确认 → 执行；回滚成功或校验失败一律不得 `REBOOT()`，只有整片 CRC 复核通过才允许重启。诊断三屏（31/32/33）为 boot 更新的 HMI 入口，门控必须对其放行（含工程模式要求），不得以“仅待机页可写”之名把入口收窄到待机页。
+7. **破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区、整片 EPROM 或引导区的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`watchdog`、`eprom_clear`、`eprom_test`、`bkram_clear`、`cal fan`（`run`/`clear` 写 EPROM 配置区）、`cal therm`（`laser` 分支开激光、`clear` 写 EPROM 配置区）、`cal pwr`（`save` 写 EPROM 配置区）、`cal factory`（`clear` 写 EPROM 配置区，主流程含两次激光）、`boot_update` 的 `backup/update/restore` 三种写模式）执行前**必须**调用固件守卫：病历/寄存器类调用 `treatmentHmiDebugWriteBlock()`，引导区类调用 `treatmentHmiBootUpdateBlock()`。拒绝清单只有两类：①当前页为 READY（可出光）、核对页（`REVIEW_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_PATIENT`/`DELETE_RECORD`）；②USB 导入导出流程在途或位于 USB 操作页（`OPERATOR_USB`/`_SAVE`/`_LOAD`）。**诊断三屏（`DIAGNOSIS` 32、`DIAGNOSIS_RAW` 33、`DIAGNOSIS_CALI` 34）必须放行**：它是 boot 更新的 HMI 唯一入口，不得因加严门控使其按键永久失效。病历/寄存器类的放行集合 = 拒绝清单之外的全部页面（待机页、选项页、信息页、方案页、病历列表/记录/编辑页、诊断三屏等；本句仅描述 `treatmentHmiDebugWriteBlock()` 单层判定，开光类命令另受第 24 章第 5 条页面白名单约束，最终放行＝两层交集，纯病历/寄存器写命令只过本层）；引导区类的放行集合更窄，仅待机五页（9–13）、选项页（27）与诊断三屏（32–34），并**追加工程模式要求**（`R_ENGINEER_MODE`），防止现场误触擦除。守卫属产品级能力，按第 17 章第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
+8. **引导区维护的单一实现（强制）**：擦除/写入 bootloader 只允许经 `sPlcPort/sPlcBoot.c` 的 `sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`，CLI `boot_update` 与诊断页 `updateBootloadReq/confirmBootloadUpdate` 必须共用该实现，禁止再出现第二套擦写循环。固定顺序为“校验镜像 → 备份当前引导区到 U 盘并回读校验 → 擦写 → 回读整片 CRC 复核 → 失败按备份回滚”，备份失败不得进入擦写。诊断页交互流程不得改动：REQ → 人工 YES/NO 确认 → 执行；回滚成功或校验失败一律不得 `REBOOT()`，只有整片 CRC 复核通过才允许重启。诊断三屏（32/33/34）为 boot 更新的 HMI 入口，门控必须对其放行（含工程模式要求），不得以“仅待机页可写”之名把入口收窄到待机页。
 9. **独立看门狗（强制）**：
    - **实现位置与不依赖 CubeMX**：IWDG 由 `sPlcPort/sPlcWatchdog.c` 以寄存器级方式自管理（直接写 `IWDG->KR/PR/RLR/SR`），**禁止**依赖 STM32CubeMX 的 `.ioc`/`MX_IWDG_Init`，也**禁止**为此打开 `HAL_IWDG_MODULE_ENABLED`；重新生成 CubeMX 代码不得导致看门狗能力丢失或被改回固定配置。
    - **软件可配置**：是否启用由 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START+17`，0=下次上电不启动 / 1=启动）决定，板级默认值取 `CONFIG_WATCHDOG_DEFAULT_ENABLE`（当前 0，即默认不启动，须 `watchdog on confirm` 显式开启）；窗口由 `CONFIG_WATCHDOG_PRESCALER`/`CONFIG_WATCHDOG_RELOAD` 决定（当前 /64 + 4000 ≈ 8s 标称）。CLI `watchdog status` 只读展示 `cfg/running/timeout/pr/reload/feeds/lastreset`，`watchdog on|off confirm` 写配置并落盘、纳入第 17 章第 7 条写门控。
@@ -445,7 +445,7 @@
 4. **参数与存储分离**：热管理风扇/激光标定预置值在 `config/<板>/AppConfig.h` 的 `CONFIG_THERM_*`（预设值，供无标定/全清后使用；与 `BoardConfig.h` `CONFIG_TEMP_CTL_*` 的分工见第 23 章第 2 条）；实测标定值在 EPROM 配置区 `deviceConfig.therm*`（`thermCalMagic`/`thermMinDuty`/`thermCalTecPct`/`thermCalLaserDac`/`thermCalDiodeTempK10`/`thermCalFlags`）与 `thermPid*`（`thermPidMagic`/`thermPidKMilli`/`thermPidEta1..3Milli`/`thermPidDeadbandMilli`）。`deviceConfig_t` 大小必须是 4 的整倍数（CRC 按 `sizeof/4` 个字计算，`sPlcDeviceCfg.c` 有编译期守卫），新增字段不得破坏该约束。
 5. **开激光的授权链（最高优先级，不得为任何便利放宽）**：
    - 固件**任何**自动流程（上电、温控环、HMI、自动标定）都**不得**打开激光；`laserThermalLaserOn()` 只允许 `cal therm laser ... CONFIRM` 与 `cal therm tune ... CONFIRM` 两个分支调用；`laserBenchLaserOn()` 只允许 `cal pwr point/guide ... CONFIRM` 调用（见第 24 章第 13 条）。两者共用同一个出光状态、同一套 `prvThermLaserSafety()` 250 ms 独立复查与关断路径（入口与复查均含急停 `R_ESTOP`），差别只在 DAC 上限按用途传入。
-   - `cal therm laser` 必须同时满足：`R_ESTOP` 未按下、`treatmentHmiDebugWriteBlock()==0`、页面不在治疗流程（放行 0..12 与信息页 30 及诊断三屏 31..33，拒绝 13..29 及弹窗）、`R_INTERLOCK` 未断开、`R_TEMP_FAULT` 未置位、`sPlcLaserIsEmitting()==0`、管芯温度未接近高温极限；参数必须人工输入 `CONFIRM`，DAC ≤ `CONFIG_THERM_CAL_LASER_DAC_MAX`，时长 ≤ `CONFIG_THERM_CAL_LASER_MAX_SEC`（默认 120 s，与第 23 章第 7 条台架 ≤120 s 一致）。
+   - `cal therm laser` 必须同时满足：`R_ESTOP` 未按下、`treatmentHmiDebugWriteBlock()==0`、页面不在治疗流程（放行 0..13 与信息页 31 及诊断三屏 32..34，拒绝 14..30 及弹窗）、`R_INTERLOCK` 未断开、`R_TEMP_FAULT` 未置位、`sPlcLaserIsEmitting()==0`、管芯温度未接近高温极限；参数必须人工输入 `CONFIRM`，DAC ≤ `CONFIG_THERM_CAL_LASER_DAC_MAX`，时长 ≤ `CONFIG_THERM_CAL_LASER_MAX_SEC`（默认 120 s，与第 23 章第 7 条台架 ≤120 s 一致）。
    - **多重独立关光**：`prvThermLaserSafety()` 在温控环每 250 ms 复查（到期 / 温度故障 / 联锁断开 / 管芯距 `CONFIG_LASER_A_DIODE_TEMP_HIGH` 不足 `CONFIG_THERM_LASER_SAFE_MARGIN_K10` 立即关光），与 CLI 是否还在跑无关；CLI 每 250 ms 切片轮询 `CliAbortRequested()`，Ctrl-C/X/Z 立即关光；扫描结束、拒绝、异常一律先 `laserThermalLaserOff()` 再退出；`laserThermalInit()` 上电即关光并把 DAC0 清 0。
 6. **cal therm 子命令**：`cal therm` 只读状态；`cal therm run confirm` 无激光基线（100% 与最低噪音档各停 `2×CONFIG_THERM_CAL_DWELL_MS`，只打印温升与 TEC，**不写 EPROM**）；`cal therm laser <dac> <sec> CONFIRM` 唯一开光入口（稳定 `CONFIG_THERM_CAL_SETTLE_MS` 后从 `CONFIG_THERM_CAL_DUTY_START` 按 `CONFIG_THERM_CAL_DUTY_STEP` 下扫到 `CONFIG_THERM_CAL_DUTY_MIN`，每档 `CONFIG_THERM_CAL_DWELL_MS`，打印 CSV `duty,diode,tec_pct,hs,remain_ms`，剩余时间不足 `DWELL+4 s` 提前收尾）；判据 = 管芯 ≤ 设定+`DIODE_TOL_K10` 且 `tecPct ≤ CONFIG_THERM_CAL_TEC_LIMIT_PCT`，在多档里取**满足判据的最小占空比**写 EPROM；`cal therm clear confirm` 清标定回预设；`cal therm abort` 不需 confirm，立即关光并把风扇拉到 100%。
    - `cal therm tune <dac 1..DAC_MAX> <sec 40..MAX_SEC> CONFIRM`：一次同时整定"最低噪音风扇档 + 温控 NN-PID"，需人工执行、开两次光（A 段扫描 ≤`sec`，B 段 hold+阶跃约 77 s），两段各自受 120 s 硬上限与 250 ms 独立复查保护。A 段选档判据额外要求 `tecPct ≤ CONFIG_THERM_CAL_TEC_TARGET_PCT`（默认 50%，**降噪不得吃掉 TEC 调节余量**），不满足才退回"只看管芯"的旧判据并打印 warning。B 段按 `t90`/过冲对 K 做 ±20% 缩放（非均匀缩放 eta 会破坏 K/eta 比，禁止），改 K 后必须复测同一阶跃，变差立即回滚。

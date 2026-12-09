@@ -75,7 +75,7 @@ void updateListTreatmentDisplay(void){//病历储存页面:显示当前治疗记
 #define LIST_TREATMENT_WINDOW_SIZE 5
 //患者历史记录页单页可显示的记录数量(对应GDDC_PAGE_LIST_RECORD各5行控件)
 #define LIST_RECORD_WINDOW_SIZE 5
-//病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面38)满1秒后要执行的导航目标(规格5.8)
+//病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面39)满1秒后要执行的导航目标(规格5.8)
 #define LIST_SAVE_POPUP_NAV_NONE    0U//无待执行导航(弹出页未在显示)
 #define LIST_SAVE_POPUP_NAV_EDIT    1U//回保存前记录的返回页(editReturnPage, 通常为记录页15)
 #define LIST_SAVE_POPUP_NAV_LIST    2U//回病历列表页13(手动新建患者)
@@ -903,7 +903,7 @@ void listTreatmentRegisterNewPatient(void){
   listTreatmentEnterRegisterPage();
 }
 
-// ===== 病历储存弹出提示页(38, GDDC_PAGE_POPUP_RECORD_SAVE): 写盘成功后先显示1秒再执行原导航 =====
+// ===== 病历储存弹出提示页(39, GDDC_PAGE_POPUP_RECORD_SAVE): 写盘成功后先显示1秒再执行原导航 =====
 // 设计要点(规格5.8): 写盘先行(新患者ID只有落盘成功后才知道), 成功才弹窗; 校验失败/写盘失败不弹窗,
 // 留在原页立即报错(规格5.5第5条)。弹出页无按键, 且不改EM_DC_PAGE(不打断各流程的页面守卫);
 // 1秒停留由listTreatmentSavePopupLoop非阻塞轮询判定(与U盘完成态同一范式, 禁止阻塞延时)
@@ -1460,7 +1460,7 @@ void listTreatmentDiscardCancel(void){
 
 //***************************************************************************
 //U盘操作确认页流程(非阻塞): SAVE/LOAD按键先进入确认页, 按CONFIRM才在轮询中执行一次整块读写, 按CANCEL直接回操作页
-//导出与导入共用GDDC_PAGE_OPERATOR_USB_CONFIRM页面, 由usbOp区分(1=导出, 2=导入); 导入必须先确认, 避免未授权就覆盖机内病历
+//导出走 GDDC_PAGE_OPERATOR_USB_SAVE(21)、导入走 GDDC_PAGE_OPERATOR_USB_LOAD(22), 由usbOp区分(1=导出, 2=导入); 导入必须先确认, 避免未授权就覆盖机内病历
 
 //触摸放行判断: 写入期间屏蔽一切触摸; 确认页只放行本页的确认与取消按键
 //============================================================================
@@ -2112,7 +2112,7 @@ void listTreatmentRecordClose(void){
 }
 
 //DELETE键统一入口(由notify在state=1调用): 先禁用5个DELETE键关闭触摸窗口, 再进删除确认页, 并解除本页互锁。
-//不在手指仍触摸时立即清零(必被活动触摸压过而卡按下); 按下视觉在确认页返回时由NotifyScreen(15)统一清零
+//不在手指仍触摸时立即清零(必被活动触摸压过而卡按下); 按下视觉在确认页返回时由NotifyScreen(GDDC_PAGE_LIST_RECORD)统一清零
 void listTreatmentRecordDeleteKey(uint8_t slot){
   uint16_t recPos;
   uint8_t d;

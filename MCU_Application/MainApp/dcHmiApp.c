@@ -213,7 +213,7 @@ void optionKeyEnable(uint8_t enable){//选项界面按键锁定
 }
 void standbyDebugInfoVisiable(int8_t enable){//Standby调试信息可见
   SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_DEBUG, enable);
-  SetControlVisiable(GDDC_PAGE_READY, GDDC_PAGE_STANDBY_TEXT_DEBUG, enable);
+  SetControlVisiable(GDDC_PAGE_READY, GDDC_PAGE_READY_TEXT_DEBUG, enable);
   SetControlVisiable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, enable);
   //患者注册/编辑页不再设置调试文本控件, 无需切换可见性
 }

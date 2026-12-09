@@ -266,6 +266,46 @@ Get-ChildItem -LiteralPath $pubDir -File | Where-Object { $_.Extension -in '.c',
   }
 }
 
+# 15) HMI 页号与屏幕工程页序一致(AI_RULES 第 9 章): dcHmiRes.h 页面宏数值必须等于
+#     dwLaser.tftprj 里该页的序号(从 0 起), 否则 SetScreen 会跳到别的页或越界。
+#     2026-12 回归: TIME_INPUT 插入页 6 后弹窗页被写成 36~40(实为 35~39), 五个弹窗整体错位。
+$hmiResPath = Join-Path $repoRoot 'MCU_Application\MainApp\dcHmiRes.h'
+$prjPath = Join-Path $repoRoot 'vTFT_HMI\dwLaser.tftprj'
+$pageNameAlias = @{ 'GDDC_PAGE_POWERUP_DUAL_1940_635' = 'GDDC_PAGE_POWERUP_DUAL_1940_636' }
+if ((Test-Path -LiteralPath $hmiResPath) -and (Test-Path -LiteralPath $prjPath)) {
+  $prjText = [System.IO.File]::ReadAllText($prjPath)
+  $pageOrder = New-Object System.Collections.Generic.List[string]
+  foreach ($m in [regex]::Matches($prjText, '<Page\s+RelativePath="([^"]+)"')) {
+    $name = $m.Groups[1].Value -replace '\.tft$', ''
+    $pageOrder.Add($name)
+  }
+  $hdrLines = [System.IO.File]::ReadAllLines($hmiResPath)
+  $inPageBlock = $false
+  for ($i = 0; $i -lt $hdrLines.Count; $i++) {
+    $ln = $hdrLines[$i]
+    if (-not $inPageBlock) {
+      if ($ln.Contains('HMI页面编号')) { $inPageBlock = $true }
+      continue
+    }
+    if ($ln.Trim().StartsWith('// ***')) { break }
+    if ($ln -match '^\s*#define\s+(GDDC_PAGE_\w+)\s+([0-9]+)') {
+      $pageMacro = $Matches[1]
+      $pageVal = [int]$Matches[2]
+      $idx = $pageOrder.IndexOf($pageMacro)
+      if ($idx -lt 0) {
+        # 已登记的页名分叉(工程质量门 6.1 / 审核报告 R4-31): tft 名 _636 / 宏名 _635, 收口方向待授权
+        $prjName = $pageNameAlias[$pageMacro]
+        if ($prjName) { $idx = $pageOrder.IndexOf($prjName) }
+      }
+      if ($idx -lt 0) {
+        Add-Finding 'PAGEMAP' 'MCU_Application\MainApp\dcHmiRes.h' ($i + 1) ("页宏 {0}={1} 在屏幕工程 dwLaser.tftprj 中无对应页面" -f $pageMacro, $pageVal)
+      } elseif ($idx -ne $pageVal) {
+        Add-Finding 'PAGEMAP' 'MCU_Application\MainApp\dcHmiRes.h' ($i + 1) ("页号错位 {0}: 宏={1}, 屏幕工程页序={2}" -f $pageMacro, $pageVal, $idx)
+      }
+    }
+  }
+}
+
 # ---------------------------- 输出 ----------------------------
 $checkNames = [ordered]@{
   'BOM'          = '编码 BOM'
@@ -282,6 +322,7 @@ $checkNames = [ordered]@{
   'CLI'          = 'CLI 基线命令'
   'DELAY'        = '软件延时统一'
   'PUBLIC'       = '公共区跨板可用'
+  'PAGEMAP'      = 'HMI页号与屏幕工程一致'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)
