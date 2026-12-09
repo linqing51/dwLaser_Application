@@ -384,6 +384,10 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
+    case GDDC_PAGE_TIME_INPUT:{//RTC电池掉电后的时间设置页
+      timeInputHandleKey(control_id, state);//内部按state过滤, 只处理按下并按选中字段校验/更新
+      break;
+    }
     case GDDC_PAGE_NEW_PASSCODE:{//新密码输入页面
       dispBuf[4] = 0x0;
       switch(control_id){

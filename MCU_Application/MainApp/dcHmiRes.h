@@ -82,7 +82,14 @@ extern "C" {
 #define GDDC_PAGE_TIME_INPUT_KEY_NUM_0         10//数字键0
 #define GDDC_PAGE_TIME_INPUT_KEY_CLEAR         11//清除键
 #define GDDC_PAGE_TIME_INPUT_KEY_DELETE        12//删除键
-#define GDDC_PAGE_TIME_INPUT_KEY_OK            16//确认
+
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_YEAR      13//选择年输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH     14//选择月输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA       15//选择日输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_HOUR      16//选择时输入
+#define GDDC_PAGE_TIME_INPUT_KEY_MINUTE        17//选择分钟输入
+
+#define GDDC_PAGE_TIME_INPUT_KEY_OK            18//确认
 
 #define GDDC_PAGE_TIME_INPUT_TEXT_YEAR         20//年显示
 #define GDDC_PAGE_TIME_INPUT_TEXT_MONTH        21//月显示

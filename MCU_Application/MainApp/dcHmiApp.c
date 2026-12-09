@@ -3162,6 +3162,188 @@ static void powerManagementLoop(void){//电源管理轮询程序
   }
 }
 
+// ***************************************************************************
+// RTC电池掉电后的开机时间设置页 GDDC_PAGE_TIME_INPUT(页面6)
+// 流程: 开机检测到备份域掉电 -> 先输入年月日时分(不早于固件构建时刻) -> 保存后回密码输入流程
+// 交互: 五个SEL键选择输入字段; 数字键在选中字段内左移追加(首键替换预置值);
+//       CLEAR清空选中字段, DELETE退掉选中字段最后一位; OK校验并写入RTC
+enum{
+  TIME_INPUT_FIELD_YEAR = 0,//年
+  TIME_INPUT_FIELD_MONTH,//月
+  TIME_INPUT_FIELD_DAY,//日
+  TIME_INPUT_FIELD_HOUR,//时
+  TIME_INPUT_FIELD_MINUTE,//分
+  TIME_INPUT_FIELD_COUNT//字段数
+};
+//各字段显示位数(年4位, 其余2位)与数值取模上限
+static const uint8_t timeInputFieldLength[TIME_INPUT_FIELD_COUNT] = {4U, 2U, 2U, 2U, 2U};
+static const uint16_t timeInputFieldModulus[TIME_INPUT_FIELD_COUNT] = {10000U, 100U, 100U, 100U, 100U};
+static uint16_t timeInputValue[TIME_INPUT_FIELD_COUNT];//各字段当前值
+static uint8_t timeInputDigitCount[TIME_INPUT_FIELD_COUNT];//各字段本次已输入位数(0=沿用预置值)
+static uint8_t timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;//当前选中字段
+
+static void updateTimeInputDisplay(void){//刷新五个显示框(补零显示)
+  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_YEAR, (uint32_t)timeInputValue[TIME_INPUT_FIELD_YEAR], 0U, 4U);
+  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_MONTH, (uint32_t)timeInputValue[TIME_INPUT_FIELD_MONTH], 0U, 2U);
+  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_DAY, (uint32_t)timeInputValue[TIME_INPUT_FIELD_DAY], 0U, 2U);
+  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_HOUR, (uint32_t)timeInputValue[TIME_INPUT_FIELD_HOUR], 0U, 2U);
+  SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_MINUTE, (uint32_t)timeInputValue[TIME_INPUT_FIELD_MINUTE], 0U, 2U);
+}
+
+static void timeInputEnter(void){//进入时间设置页: 以固件构建时刻为预置值
+  uint16_t buildYear;
+  uint8_t buildMonth, buildDay, buildHour, buildMinute;
+  uint8_t i;
+
+  RtcGetBuildDateTime(&buildYear, &buildMonth, &buildDay, &buildHour, &buildMinute);
+  timeInputValue[TIME_INPUT_FIELD_YEAR] = buildYear;
+  timeInputValue[TIME_INPUT_FIELD_MONTH] = buildMonth;
+  timeInputValue[TIME_INPUT_FIELD_DAY] = buildDay;
+  timeInputValue[TIME_INPUT_FIELD_HOUR] = buildHour;
+  timeInputValue[TIME_INPUT_FIELD_MINUTE] = buildMinute;
+  for(i = 0U; i < (uint8_t)TIME_INPUT_FIELD_COUNT; i++){
+    timeInputDigitCount[i] = 0U;
+  }
+  timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_TIME_INPUT;
+  updateTimeInputDisplay();//先下发一次, 冷加载窗口的丢帧由NotifyScreen补发
+  SetScreen(NVRAM0[EM_DC_PAGE]);
+}
+
+static void timeInputSelectField(uint8_t field){//选择输入字段: 本次已输入位数归零, 首键替换预置值
+  if(field >= (uint8_t)TIME_INPUT_FIELD_COUNT){
+    return;
+  }
+  timeInputSelectedField = field;
+  timeInputDigitCount[field] = 0U;
+}
+
+static void timeInputAppendDigit(uint8_t digit){//数字键: 选中字段内左移追加一位
+  uint8_t field = timeInputSelectedField;
+  uint8_t count = timeInputDigitCount[field];
+
+  if(digit > 9U){
+    return;
+  }
+  if(count >= timeInputFieldLength[field]){//该字段已满位, 忽略后续数字
+    return;
+  }
+  if(count == 0U){//本次选字段后第一键: 替换预置值
+    timeInputValue[field] = digit;
+  }
+  else{//追加一位并按字段位数取模
+    timeInputValue[field] = (uint16_t)(((uint32_t)timeInputValue[field] * 10U + digit) % timeInputFieldModulus[field]);
+  }
+  timeInputDigitCount[field] = (uint8_t)(count + 1U);
+  updateTimeInputDisplay();
+}
+
+static void timeInputDeleteDigit(void){//DELETE: 退掉选中字段最后一位
+  uint8_t field = timeInputSelectedField;
+  uint8_t count = timeInputDigitCount[field];
+
+  if(count == 0U){//尚未输入过, 保持预置值
+    return;
+  }
+  count = (uint8_t)(count - 1U);
+  timeInputDigitCount[field] = count;
+  if(count == 0U){
+    timeInputValue[field] = 0U;
+  }
+  else{
+    timeInputValue[field] = (uint16_t)(timeInputValue[field] / 10U);
+  }
+  updateTimeInputDisplay();
+}
+
+static void timeInputClearField(void){//CLEAR: 清空选中字段
+  uint8_t field = timeInputSelectedField;
+
+  timeInputValue[field] = 0U;
+  timeInputDigitCount[field] = 0U;
+  updateTimeInputDisplay();
+}
+
+static void timeInputConfirm(void){//OK: 校验(24小时制, 不早于固件构建时刻)后写入RTC并回密码流程
+  uint16_t year = timeInputValue[TIME_INPUT_FIELD_YEAR];
+  uint8_t month = (uint8_t)timeInputValue[TIME_INPUT_FIELD_MONTH];
+  uint8_t day = (uint8_t)timeInputValue[TIME_INPUT_FIELD_DAY];
+  uint8_t hour = (uint8_t)timeInputValue[TIME_INPUT_FIELD_HOUR];
+  uint8_t minute = (uint8_t)timeInputValue[TIME_INPUT_FIELD_MINUTE];
+
+  if(RtcSetUserDateTime(year, month, day, hour, minute) == 0U){//非法日期或早于构建时刻: 留在本页重新输入
+    printf("%s,%d,%s:time input rejected, %04u-%02u-%02u %02u:%02u (not a valid time or earlier than build time)\n",
+           __FILE__, __LINE__, __func__,
+           (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
+    return;
+  }
+  //保存成功: 清空密码输入缓存, 回到原有密码输入流程
+  NVRAM0[EM_DC_NEW_PASSCODE0] = 0;
+  NVRAM0[EM_DC_NEW_PASSCODE1] = 0;
+  NVRAM0[EM_DC_NEW_PASSCODE2] = 0;
+  NVRAM0[EM_DC_NEW_PASSCODE3] = 0;
+  NVRAM0[EM_DC_PASSCODE_INDEX] = 0;
+  NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_INPUT;
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_PASSCODE;
+  SetScreen(NVRAM0[EM_DC_PAGE]);
+  printf("%s,%d,%s:time set to %04u-%02u-%02u %02u:%02u, back to passcode input\n",
+         __FILE__, __LINE__, __func__,
+         (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
+}
+
+void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按键处理: 只处理按下(state=1)
+  if(state == 0U){
+    return;
+  }
+  if(NVRAM0[EM_DC_PAGE] != GDDC_PAGE_TIME_INPUT){
+    return;
+  }
+  if((control_id >= (uint16_t)GDDC_PAGE_TIME_INPUT_KEY_NUM_1) &&
+     (control_id <= (uint16_t)GDDC_PAGE_TIME_INPUT_KEY_NUM_9)){//数字键1-9与控件ID同号
+    timeInputAppendDigit((uint8_t)control_id);
+    return;
+  }
+  switch(control_id){
+    case GDDC_PAGE_TIME_INPUT_KEY_NUM_0:{//数字键0
+      timeInputAppendDigit(0U);
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_CLEAR:{//清空当前输入框
+      timeInputClearField();
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_DELETE:{//退掉当前位数值
+      timeInputDeleteDigit();
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_SEL_YEAR:{//选择年
+      timeInputSelectField((uint8_t)TIME_INPUT_FIELD_YEAR);
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH:{//选择月
+      timeInputSelectField((uint8_t)TIME_INPUT_FIELD_MONTH);
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA:{//选择日
+      timeInputSelectField((uint8_t)TIME_INPUT_FIELD_DAY);
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_SEL_HOUR:{//选择时
+      timeInputSelectField((uint8_t)TIME_INPUT_FIELD_HOUR);
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_MINUTE:{//选择分
+      timeInputSelectField((uint8_t)TIME_INPUT_FIELD_MINUTE);
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT_KEY_OK:{//确认并写入RTC
+      timeInputConfirm();
+      break;
+    }
+    default:break;
+  }
+}
+
 void dcHmiLoop(void){//HMI轮训程序
   uint8_t tmp8;
   hmiProcessResetRequest();//CLI投递的HMI复位请求, 由主循环统一串行发送
@@ -3252,9 +3434,15 @@ void dcHmiLoop(void){//HMI轮训程序
     if(LD(T_100MS_START * 16 + T100MS_ENTER_PASSCODE_DELAY)){
       RRES(SPCOIL_BEEM_ENABLE);//关闭蜂鸣器
       T100MS(T100MS_ENTER_PASSCODE_DELAY, false, CONFIG_WAIT_PASSWORD_DELAY_TIME);
-      NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_INPUT;
-      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_PASSCODE;
-      SetScreen(NVRAM0[EM_DC_PAGE]);
+      if(RtcBackupLostAtBoot() != 0U){//RTC电池掉电: 先进入时间设置页, 保存后自动回密码流程
+        NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_TIME_INPUT;
+        timeInputEnter();
+      }
+      else{//未掉电: 保持原流程直接进入密码输入
+        NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_INPUT;
+        NVRAM0[EM_DC_PAGE] = GDDC_PAGE_PASSCODE;
+        SetScreen(NVRAM0[EM_DC_PAGE]);
+      }
     }
     else{
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_WAIT_ENTER_PASSCODE;
@@ -3263,6 +3451,9 @@ void dcHmiLoop(void){//HMI轮训程序
   }
 
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_PASSCODE_INPUT){//输入开机密码
+    return;
+  }
+  if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_TIME_INPUT){//时间设置页等待按键(保存成功由按键处理切回密码流程)
     return;
   }
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_PASSCODE_NEW0){//等待输入新密码
@@ -4687,6 +4878,10 @@ static void NotifyScreen(uint16_t screen_id){
     }
     case GDDC_PAGE_DIAGNOSIS_CALI:{
       updateDiagnosisCali();
+      break;
+    }
+    case GDDC_PAGE_TIME_INPUT:{
+      updateTimeInputDisplay();//冷加载完成后重发年月日时分的显示值
       break;
     }
     case GDDC_PAGE_LIST_PATIENT:{

@@ -40,6 +40,7 @@ extern "C" {
 #define FSMSTEP_PASSCODE_INPUT      301 //密码输入状态
 #define FSMSTEP_PASSCODE_NEW0       302 //密码更改状态第一次输入
 #define FSMSTEP_PASSCODE_NEW1       303 //密码更改状态第二次输入
+#define FSMSTEP_TIME_INPUT          304 //RTC电池掉电后的时间设置状态(先于密码输入)
 //STNADBY状态
 #define FSMSTEP_STANDBY            400 //等待状态
 #define FSMSTEP_READY_LOAD_PARA    401 //载入参数
@@ -69,6 +70,7 @@ extern "C" {
 // ***************************************************************************
 void dcHmiLoop(void);//HMI轮训程序
 void dcHmiLoopInit(void);
+void timeInputHandleKey(uint16_t control_id, uint8_t state);//RTC时间设置页按键处理(仅按下)
 void statusLoop(void);
 void tempControlLoop(void);//温度风扇控制循环
 void updateStandbyDisplay(void);

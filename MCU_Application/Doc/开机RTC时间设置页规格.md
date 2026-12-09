@@ -1,0 +1,65 @@
+# 开机 RTC 时间设置页规格（`GDDC_PAGE_TIME_INPUT`）
+
+> 范围：主力板 `G5_TRI_A1_20260915` 开机流程。事实源为代码与本文件；与 `AI_RULES.md` 冲突时以后者为准。
+
+## 1. 触发与判据
+
+- 页面 ID `6`；开机自检通过、等待密码输入延时结束后判定。
+- 判据：本次上电 RTC 备份域魔法字丢失（`BKP_DR19` 不等于 `0x52544346`）即视为 RTC 电池掉电，由 `RtcMarkBackupLostAtBoot()` 记账；HMI 用 `RtcBackupLostAtBoot()` 查询。
+- 掉电：进入本页输入年月日时分；未掉电：保持原流程直接进入 `GDDC_PAGE_PASSCODE`（`7`）。
+- 检测点在板级 `Core/Src/rtc.c` 的 `Check_RTC_BKUP`，位于 `MX_RTC_Init` 写入默认时间之前；备份域未掉电时不改写任何时间。
+
+## 2. 控件（与 `vTFT_HMI/GDDC_PAGE_TIME_INPUT.tft` 一致）
+
+| 控件 | ID | 名称 | 作用 |
+| --- | --- | --- | --- |
+| 年显示 | 20 | `GDDC_PAGE_TIME_INPUT_TEXT_YEAR` | 4 位补零 |
+| 月显示 | 21 | `GDDC_PAGE_TIME_INPUT_TEXT_MONTH` | 2 位补零 |
+| 日显示 | 22 | `GDDC_PAGE_TIME_INPUT_TEXT_DAY` | 2 位补零 |
+| 时显示 | 23 | `GDDC_PAGE_TIME_INPUT_HOUR` | 2 位补零 |
+| 分显示 | 24 | `GDDC_PAGE_TIME_INPUT_MINUTE` | 2 位补零 |
+| 选择年 | 13 | `GDDC_PAGE_TIME_INPUT_KEY_SEL_YEAR` | 选中“年” |
+| 选择月 | 14 | `GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH` | 选中“月” |
+| 选择日 | 15 | `GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA` | 选中“日” |
+| 选择时 | 16 | `GDDC_PAGE_TIME_INPUT_KEY_SEL_HOUR` | 选中“时” |
+| 选择分 | 17 | `GDDC_PAGE_TIME_INPUT_KEY_MINUTE` | 选中“分” |
+| 确认 | 18 | `GDDC_PAGE_TIME_INPUT_KEY_OK` | 校验并写入 RTC |
+| 数字 | 1~9、10 | `GDDC_PAGE_TIME_INPUT_KEY_NUM_1`~`NUM_9`、`NUM_0` | 输入数字 |
+| 清空 | 11 | `GDDC_PAGE_TIME_INPUT_KEY_CLEAR` | 清空当前选中输入框 |
+| 退格 | 12 | `GDDC_PAGE_TIME_INPUT_KEY_DELETE` | 清除当前位数值 |
+
+- 屏幕工程须与固件同版本烧录：`OK=18`、SEL 键 `13`~`17` 为本页新增编号，旧屏幕工程会错位。
+
+## 3. 交互规则
+
+- 进入页面：预置值取固件构建时刻（`RtcGetBuildDateTime()`），当前选中字段为“年”，五个字段“本次已输入位数”清零。
+- `SEL`：切换选中字段；该字段保留当前显示值，但本次已输入位数清零，下一次数字键从头输入（首键替换预置值）。
+- 数字键：在选中字段内左移追加一位；满位（年 4 位、其余 2 位）后忽略后续数字；显示按字段位数补零。
+- `CLEAR`：选中字段清零（年显示 `0000`，其余显示 `00`）。
+- `DELETE`：退掉选中字段最后一位；未输入过时保持预置值不变。
+- `OK`：校验通过后写 RTC（秒固定写 `0`，星期由 `RtcSetDateTime()` 计算），清空密码输入缓存，切回 `GDDC_PAGE_PASSCODE` 并按原密码流程继续。
+- 页面只处理按下（`state=1`），不做长按/连发。
+
+## 4. 校验规则（`RtcSetUserDateTime()`）
+
+- 24 小时制：时 `0`~`23`，分 `0`~`59`。
+- 日期必须存在：年 `2000`~`2099`，月 `1`~`12`，日按当月天数（含闰年）。
+- 输入时刻不得早于固件构建时刻（按年/月/日/时/分逐级比较，同一分钟允许）。
+- 校验失败：留在本页，不改 RTC，仅输出串口日志；本页无提示控件，若需界面提示须改屏幕工程另行授权。
+
+## 5. 实现位置
+
+- `sPlcPort/sPlcRtc.c`：`RtcMarkBackupLostAtBoot()` / `RtcBackupLostAtBoot()` / `RtcGetBuildDateTime()` / `RtcSetUserDateTime()`；`RtcInitTimeDefault()` 与预置值共用 `prvGetBuildDateTime()`。
+- `sPlc/sPlc.h`：上述接口声明。
+- `targetBoard_G5_TRI_A1_20260915/Core/Src/rtc.c`：`Check_RTC_BKUP` 内标记掉电。
+- `MainApp/dcHmiApp.c`：页面状态、显示、输入、校验、切页；`FSMSTEP_WAIT_ENTER_PASSCODE` 分支与 `FSMSTEP_TIME_INPUT` 等待分支；`NotifyScreen` 冷加载补发。
+- `MainApp/dcHmiNotifyButton.c`：`GDDC_PAGE_TIME_INPUT` 按键分发到 `timeInputHandleKey()`。
+- `MainApp/dcHmiApp.h`：`FSMSTEP_TIME_INPUT = 304` 与接口声明。
+
+## 6. 其他维护板现状
+
+- 仅主力板 `G5_TRI_A1_20260915` 的 `rtc.c` 已接入掉电标记；其余维护板未接入，`RtcBackupLostAtBoot()` 恒为 `0`，开机流程保持原样、不进入本页。多板推广时按板补 `Check_RTC_BKUP` 标记即可，HMI 层无需改动。
+
+## 7. 变更记录
+
+- 2026-12-09：新建本页规格并落地固件实现；`Full` 构建 0 error（2 条 USB 基线 warning），行为待上板验证（掉电/未掉电/边界时间/写入后回密码流程）。

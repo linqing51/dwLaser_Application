@@ -77,6 +77,8 @@ void MX_RTC_Init(void)
   if(READ_REG(RTC_BKP_REG_(RTC_FLAG_BKP_REG_)) == RTC_VALID_FLAG_){
     return;
   }
+  //备份域掉电(电池丢失/首次上电): 通知开机流程先进入时间设置页GDDC_PAGE_TIME_INPUT
+  RtcMarkBackupLostAtBoot();
 
   /* USER CODE END Check_RTC_BKUP */
 

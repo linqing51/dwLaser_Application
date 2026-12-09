@@ -245,6 +245,10 @@ extern void RtcSetDate(uint8_t tmp);
 extern void RtcSetHours(uint8_t tmp);
 extern void RtcSetMinutes(uint8_t tmp);
 extern void RtcSetSeconds(uint8_t tmp);
+extern void RtcMarkBackupLostAtBoot(void);//标记本次上电检测到RTC电池掉电
+extern uint8_t RtcBackupLostAtBoot(void);//查询本次上电是否RTC电池掉电(1=掉电, 0=未掉电)
+extern void RtcGetBuildDateTime(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute);//取固件构建时刻
+extern uint8_t RtcSetUserDateTime(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute);//用户输入时间: 不早于固件构建时刻, 成功返回1
 // ***************************************************************************
 extern void REBOOT(void) ;//复位
 extern void ORG(uint16_t A) ;//程序起点(母线标记, 无内部状态)

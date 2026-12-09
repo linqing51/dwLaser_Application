@@ -19,6 +19,9 @@
 
 RTC_TimeTypeDef sTime;
 RTC_DateTypeDef sDate;
+// 备份域掉电标记: 本次上电检测到RTC电池掉电(备份寄存器魔法字丢失)时置1,
+// 供开机流程判断是否需要先进入时间设置页GDDC_PAGE_TIME_INPUT; 仅本次运行有效, 不落盘
+static uint8_t s_rtcBackupLostAtBoot = 0U;
 // ***************************************************************************
 //内部工具: 根据公历日期计算星期(蔡勒公式) 返回 1=周一 ... 7=周日
 static uint8_t RtcCalcWeekDay(uint16_t year, uint8_t month, uint8_t day){
@@ -65,25 +68,40 @@ static uint8_t RtcCheckDate(uint16_t year, uint8_t month, uint8_t day){
   return 1;
 }
 // ***************************************************************************
-// 首次上电/备份域掉电(无电池)的初始时间: 取固件构建时刻(FW_BUILD_*, 由 gen_version.py 每次构建生成)
+// 内部工具: 取固件构建时刻(FW_BUILD_*, 由 gen_version.py 每次构建生成)
 // 不再使用 STM32CubeMX 在 rtc.c 里写死的固定日期, 也不依赖任何人工维护的常量;
 // 构建时刻无效(生成文件缺失/被改坏)时退回固定日期, 保证 RTC 仍能走时。
-void RtcInitTimeDefault(void){
-  uint16_t year  = (uint16_t)FW_BUILD_YEAR;
-  uint8_t  month = (uint8_t)FW_BUILD_MONTH;
-  uint8_t  day   = (uint8_t)FW_BUILD_DAY;
-  uint8_t  hour  = (uint8_t)FW_BUILD_HOUR;
-  uint8_t  min   = (uint8_t)FW_BUILD_MIN;
-  uint8_t  sec   = (uint8_t)FW_BUILD_SEC;
+static void prvGetBuildDateTime(uint16_t *year, uint8_t *month, uint8_t *day,
+                                uint8_t *hour, uint8_t *minute, uint8_t *second){
+  uint16_t y  = (uint16_t)FW_BUILD_YEAR;
+  uint8_t  mo = (uint8_t)FW_BUILD_MONTH;
+  uint8_t  d  = (uint8_t)FW_BUILD_DAY;
+  uint8_t  h  = (uint8_t)FW_BUILD_HOUR;
+  uint8_t  mi = (uint8_t)FW_BUILD_MIN;
+  uint8_t  s  = (uint8_t)FW_BUILD_SEC;
 
-  if((RtcCheckDate(year, month, day) == 0U) || (hour > 23U) || (min > 59U) || (sec > 59U)){
-    year  = 2026U;
-    month = 4U;
-    day   = 23U;
-    hour  = 12U;
-    min   = 0U;
-    sec   = 0U;
+  if((RtcCheckDate(y, mo, d) == 0U) || (h > 23U) || (mi > 59U) || (s > 59U)){
+    y  = 2026U;
+    mo = 4U;
+    d  = 23U;
+    h  = 12U;
+    mi = 0U;
+    s  = 0U;
   }
+  if(year){ *year = y; }
+  if(month){ *month = mo; }
+  if(day){ *day = d; }
+  if(hour){ *hour = h; }
+  if(minute){ *minute = mi; }
+  if(second){ *second = s; }
+}
+
+// 首次上电/备份域掉电(无电池)的初始时间: 取固件构建时刻
+void RtcInitTimeDefault(void){
+  uint16_t year;
+  uint8_t month, day, hour, min, sec;
+
+  prvGetBuildDateTime(&year, &month, &day, &hour, &min, &sec);
   sTime.Hours           = hour;
   sTime.Minutes         = min;
   sTime.Seconds         = sec;
@@ -102,6 +120,22 @@ void RtcInitTimeDefault(void){
          (unsigned)year, (unsigned)month, (unsigned)day,
          (unsigned)hour, (unsigned)min, (unsigned)sec);
 #endif
+}
+
+// 取固件构建时刻(供HMI时间设置页作预置值与合法性下限)
+void RtcGetBuildDateTime(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute){
+  uint8_t sec;
+  prvGetBuildDateTime(year, month, day, hour, minute, &sec);
+}
+
+// 备份域掉电标记: 由板级rtc.c在检测到魔法字丢失(MX_RTC_Init)或RtcCheckAndInit时调用
+void RtcMarkBackupLostAtBoot(void){
+  s_rtcBackupLostAtBoot = 1U;
+}
+
+// 本次上电是否检测到RTC电池掉电: 1=掉电(开机需先输入时间) 0=未掉电(直接进入密码流程)
+uint8_t RtcBackupLostAtBoot(void){
+  return s_rtcBackupLostAtBoot;
 }
 
 void RtcCheckAndInit(void){//RTC掉电检测与防锁死初始化
@@ -124,6 +158,7 @@ void RtcCheckAndInit(void){//RTC掉电检测与防锁死初始化
   }
   //6.首次上电或电池掉电(备份域被清空):重新初始化RTC并写入有效标志
   //  若RTC句柄尚未初始化(在MX_RTC_Init之前调用),交由后续MX_RTC_Init完成初始化
+  RtcMarkBackupLostAtBoot();//备份域已掉电: 通知开机流程先进入时间设置页
   if(CONFIG_BOARD_RTC_HANDLE.Instance == 0){
 #if (CONFIG_DEBUG_RTC == 1)
     printf("%s,%d,%s:RTC handle not ready, init deferred to MX_RTC_Init\n",__FILE__, __LINE__, __func__);
@@ -203,6 +238,37 @@ uint8_t RtcSetDateTime(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, 
   printf("%s,%d,%s:Set RTC YYYY-MM-DD:%d-%d-%d,HH-MM-SS:%d-%d-%d\n", __FILE__, __LINE__, __func__, year, month, day, hour, min, sec);
 #endif
   return 1;
+}
+
+// 内部工具: 判断输入时刻是否早于固件构建时刻(按年/月/日/时/分逐级比较)
+static uint8_t prvDateTimeEarlier(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute,
+                                  uint16_t buildYear, uint8_t buildMonth, uint8_t buildDay,
+                                  uint8_t buildHour, uint8_t buildMinute){
+  if(year != buildYear){ return (uint8_t)(year < buildYear); }
+  if(month != buildMonth){ return (uint8_t)(month < buildMonth); }
+  if(day != buildDay){ return (uint8_t)(day < buildDay); }
+  if(hour != buildHour){ return (uint8_t)(hour < buildHour); }
+  return (uint8_t)(minute < buildMinute);
+}
+
+// 功能: 用户在HMI时间设置页GDDC_PAGE_TIME_INPUT输入的当前时刻(年/月/日/时/分), 秒固定写0
+// 约束: 输入时刻不得早于固件构建时刻(第14章14.5); 参数非法或早于构建时刻返回0, 成功返回1
+uint8_t RtcSetUserDateTime(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute){
+  uint16_t buildYear;
+  uint8_t buildMonth, buildDay, buildHour, buildMinute, buildSecond;
+
+  prvGetBuildDateTime(&buildYear, &buildMonth, &buildDay, &buildHour, &buildMinute, &buildSecond);
+  if(prvDateTimeEarlier(year, month, day, hour, minute,
+                        buildYear, buildMonth, buildDay, buildHour, buildMinute) != 0U){
+#if (CONFIG_DEBUG_RTC == 1)
+    printf("%s,%d,%s:reject time earlier than build time %04u-%02u-%02u %02u:%02u (input %04u-%02u-%02u %02u:%02u)\n",
+           __FILE__, __LINE__, __func__,
+           (unsigned)buildYear, (unsigned)buildMonth, (unsigned)buildDay, (unsigned)buildHour, (unsigned)buildMinute,
+           (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
+#endif
+    return 0;
+  }
+  return RtcSetDateTime(year, month, day, hour, minute, 0);
 }
 
 // 功能：设置 RTC 日期和时间(兼容接口:year为后两位)
