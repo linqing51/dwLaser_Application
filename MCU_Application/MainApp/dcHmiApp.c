@@ -3208,7 +3208,7 @@ static void timeInputEnter(void){//进入时间设置页: 以固件构建时刻�
   timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_TIME_INPUT;
   updateTimeInputDisplay();//先下发一次, 冷加载窗口的丢帧由NotifyScreen补发
-  SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, "");//清空上次的操作结果
+  SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, " ");//清空上次的操作结果(与全工程清文本同用单空格)
   SetScreen(NVRAM0[EM_DC_PAGE]);
 }
 
