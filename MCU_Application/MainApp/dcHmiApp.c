@@ -214,7 +214,7 @@ void optionKeyEnable(uint8_t enable){//选项界面按键锁定
 void standbyDebugInfoVisiable(int8_t enable){//Standby调试信息可见
   SetControlVisiable(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_DEBUG, enable);
   SetControlVisiable(GDDC_PAGE_READY, GDDC_PAGE_STANDBY_TEXT_DEBUG, enable);
-  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG, enable);
+  SetControlVisiable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, enable);
   //患者注册/编辑页不再设置调试文本控件, 无需切换可见性
 }
 
@@ -296,8 +296,8 @@ void updateDebugInfo(void){//更新调试栏信息(Standby/Ready/List共用同�
       SetTextValue(GDDC_PAGE_READY, GDDC_PAGE_READY_TEXT_DEBUG, (uint8_t*)dispBuf);
       break;
     }
-    case GDDC_PAGE_LIST_TREATMENT:{
-      SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG, (uint8_t*)dispBuf);
+    case GDDC_PAGE_LIST_PATIENT:{
+      SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, (uint8_t*)dispBuf);
       break;
     }
     //患者注册/编辑页无调试文本控件, 不在此更新
@@ -3720,13 +3720,13 @@ void dcHmiLoop(void){//HMI轮训程序
       RRES(R_STANDBY_KEY_SCHEME_LAST_DOWN);
     }
     if(LD(R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN)){
-      //切换到GDDC_PAGE_LIST_TREATMENT页面: 患者按EPROM储存顺序排列, 每页5人(NAME/ID/RECORD_COUNT_0-4)
+      //切换到GDDC_PAGE_LIST_PATIENT页面: 患者按EPROM储存顺序排列, 每页5人(NAME/ID/RECORD_COUNT_0-4)
       //KEY_PAGE_UP/KEY_PAGE_DOWN为整页翻页: 按一次向前/向后翻5个患者, 到第一页/最后一页时不再移动
       //KEY_SELECT_PATIENT_0-4选择当前页对应位置的患者; SEARCH_NAME输入字母时按姓名前缀实时过滤
       //PAGE_NUM显示当前页/总页数, CAPACITY显示全局去重患者数与记录数
 
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_LIST_TREATMENT;
-      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_TREATMENT;
+      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT;
       //先重建患者视图并显示第一页, 再切页避免上一页控件残留
       enterListTreatmentPage();
       SetScreen(NVRAM0[EM_DC_PAGE]);//再切换页面,避免上一页控件残留
@@ -4689,7 +4689,7 @@ static void NotifyScreen(uint16_t screen_id){
       updateDiagnosisCali();
       break;
     }
-    case GDDC_PAGE_LIST_TREATMENT:{
+    case GDDC_PAGE_LIST_PATIENT:{
       listTreatmentApplyListKeyMode();//冷加载后重发CREATE_NEW/OPERATOR_USB显示与使能(核对改选模式下隐藏)
       refreshListTreatmentDisplay();//冷加载后重发5个槽位的文本与三类按键显示/使能(空槽位必须隐藏, 规格第十节)
       listTreatmentUpdatePageKeys();//冷加载后按边界重发翻页键显示/使能(屏工程默认可见, 边界页必须隐藏)
@@ -4728,7 +4728,7 @@ static void NotifyScreen(uint16_t screen_id){
       refreshOperatorUsbDisplay();//页面冷加载完成后再下发一次摘要与U盘状态
       break;
     }
-    case GDDC_PAGE_VERIFY_TREATMENT_NEW:{
+    case GDDC_PAGE_REVIEW_TREATMENT_NEW:{
       //冷加载完成后重新清空并按当前treatmentLog渲染, 保证新患者姓名/年龄/性别空白、不残留旧控件值
       listTreatmentRefreshVerifyDisplay();
       //冷加载可能恢复切页前的按下态, 重发三键弹起兜底, 保证SAVE等键不卡按下
@@ -4737,7 +4737,7 @@ static void NotifyScreen(uint16_t screen_id){
       //(新进入id==0解锁; 锁定态从放弃页RETURN回来仍锁死, 见规格5.5第5条/5.6第6条)
       break;
     }
-    case GDDC_PAGE_VERIFY_TREATMENT_USER:{
+    case GDDC_PAGE_REVIEW_TREATMENT_USER:{
       //USER页为只读: 重新渲染姓名/ID-年龄-性别/摘要与MSG
       listTreatmentRefreshVerifyDisplay();
       listTreatmentReleaseVerifyKeys();//四键弹起兜底(SAVE/DISCARD/SELECT/MANAGE)

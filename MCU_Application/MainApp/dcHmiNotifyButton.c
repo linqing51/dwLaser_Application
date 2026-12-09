@@ -976,21 +976,21 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       break;
     }
 
-    case GDDC_PAGE_LIST_TREATMENT:{//显示病历列表
+    case GDDC_PAGE_LIST_PATIENT:{//显示病历列表
       switch(control_id){
-        case GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP:{//向前翻一整页: 瞬变按钮按下即翻页, 无去抖无延迟(规格16.8.2); 两键使能按边界重算, 互锁由state=0经treatmentButtonLockAllowed解除, 故本分支不做释放
+        case GDDC_PAGE_LIST_PATIENT_KEY_PAGE_UP:{//向前翻一整页: 瞬变按钮按下即翻页, 无去抖无延迟(规格16.8.2); 两键使能按边界重算, 互锁由state=0经treatmentButtonLockAllowed解除, 故本分支不做释放
           if(state){
             listTreatmentPageKey(0U);
           }
           break;
         }
-        case GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN:{//向后翻一整页: 瞬变按钮按下即翻页, 无去抖无延迟(规格16.8.2); 两键使能按边界重算, 互锁由state=0经treatmentButtonLockAllowed解除, 故本分支不做释放
+        case GDDC_PAGE_LIST_PATIENT_KEY_PAGE_DOWN:{//向后翻一整页: 瞬变按钮按下即翻页, 无去抖无延迟(规格16.8.2); 两键使能按边界重算, 互锁由state=0经treatmentButtonLockAllowed解除, 故本分支不做释放
           if(state){
             listTreatmentPageKey(1U);
           }
           break;
         }
-        case GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE:{//返回STANDBY状态
+        case GDDC_PAGE_LIST_PATIENT_KEY_CLOSE:{//返回STANDBY状态
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对选择模式: 不回待机, 回核对页
               listTreatmentVerifySelectCancel();
@@ -998,58 +998,58 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
             else{
               returnStandbyDisplay();//统一返回待机页面
             }
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CLOSE);//切页后释放源按键
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLOSE);//切页后释放源按键
           }
           break;
         }
-        case GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW:{//手动新建患者: 直接进入注册页(不要求本次发射激光)
+        case GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW:{//手动新建患者: 直接进入注册页(不要求本次发射激光)
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 误触一律丢弃(规格5.6第5条)
               break;
             }
             listTreatmentRegisterNewPatient();
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW);//复位自锁按钮并解除互锁
           }
           break;
         }
-        case GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT:{//取消病人选择: 清空当前已选患者(设备回到未选患者态), 停留本页可继续另选
+        case GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT:{//取消病人选择: 清空当前已选患者(设备回到未选患者态), 停留本页可继续另选
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 误触一律丢弃(规格5.11第4条)
               break;
             }
             listTreatmentClearSelectKey();
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT);//复位自锁按钮并解除互锁
           }
           break;
         }
-        case GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER:{//操作USB: 进入USB导入导出操作页
+        case GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER:{//操作USB: 进入USB导入导出操作页
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 不允许借道USB页(规格5.6第5条)
               break;
             }
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER);//先释放再切页: 当前页仍在时下发清零
             enterOperatorUsbPage();
           }
           break;
         }
         default:{
           //KEY_SELECT_PATIENT_0-4:选择当前页对应位置的患者
-          if(state && (control_id >= GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_0)
-             && (control_id <= GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_4)){
-            listTreatmentSelect((uint8_t)(control_id - GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_0));
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, control_id);//切页后释放源按键(选中高亮在重新进入时由refresh恢复)
+          if(state && (control_id >= GDDC_PAGE_LIST_PATIENT_KEY_SELECT_PATIENT_0)
+             && (control_id <= GDDC_PAGE_LIST_PATIENT_KEY_SELECT_PATIENT_4)){
+            listTreatmentSelect((uint8_t)(control_id - GDDC_PAGE_LIST_PATIENT_KEY_SELECT_PATIENT_0));
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, control_id);//切页后释放源按键(选中高亮在重新进入时由refresh恢复)
           }
           //KEY_DELETE_0-4:进入删除确认页(不立即删除), 确认后才级联删除该患者
-          else if(state && (control_id >= GDDC_PAGE_LIST_TREATMENT_KEY_DELETE_0)
-             && (control_id <= GDDC_PAGE_LIST_TREATMENT_KEY_DELETE_4)){
-            listTreatmentDeleteStart((uint8_t)(control_id - GDDC_PAGE_LIST_TREATMENT_KEY_DELETE_0));
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, control_id);//切页后释放源按键
+          else if(state && (control_id >= GDDC_PAGE_LIST_PATIENT_KEY_DELETE_0)
+             && (control_id <= GDDC_PAGE_LIST_PATIENT_KEY_DELETE_4)){
+            listTreatmentDeleteStart((uint8_t)(control_id - GDDC_PAGE_LIST_PATIENT_KEY_DELETE_0));
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, control_id);//切页后释放源按键
           }
           //KEY_EDIT_RECORD_0-4:进入该患者的历史治疗记录页(15)
-          else if(state && (control_id >= GDDC_PAGE_LIST_TREATMENT_KEY_EDIT_RECORD_0)
-             && (control_id <= GDDC_PAGE_LIST_TREATMENT_KEY_EDIT_RECORD_4)){
-            listTreatmentRecordEnter((uint8_t)(control_id - GDDC_PAGE_LIST_TREATMENT_KEY_EDIT_RECORD_0));
-            treatmentReleaseButton(GDDC_PAGE_LIST_TREATMENT, control_id);//切页后释放源按键
+          else if(state && (control_id >= GDDC_PAGE_LIST_PATIENT_KEY_EDIT_RECORD_0)
+             && (control_id <= GDDC_PAGE_LIST_PATIENT_KEY_EDIT_RECORD_4)){
+            listTreatmentRecordEnter((uint8_t)(control_id - GDDC_PAGE_LIST_PATIENT_KEY_EDIT_RECORD_0));
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, control_id);//切页后释放源按键
           }
           break;
         }
@@ -1118,19 +1118,19 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_DELETE_TREATMENT:{//删除患者确认页: 确认删除或取消返回列表页
+    case GDDC_PAGE_DELETE_PATIENT:{//删除患者确认页: 确认删除或取消返回列表页
       switch(control_id){
-        case GDDC_PAGE_DELETE_TREATMENT_KEY_OK:{
+        case GDDC_PAGE_DELETE_PATIENT_KEY_OK:{
           if(state){
             listTreatmentDeleteConfirm();
-            treatmentReleaseButton(GDDC_PAGE_DELETE_TREATMENT, GDDC_PAGE_DELETE_TREATMENT_KEY_OK);//notify无条件释放: 含守卫空操作也弹起
+            treatmentReleaseButton(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_KEY_OK);//notify无条件释放: 含守卫空操作也弹起
           }
           break;
         }
-        case GDDC_PAGE_DELETE_TREATMENT_KEY_CANCEL:{
+        case GDDC_PAGE_DELETE_PATIENT_KEY_CANCEL:{
           if(state){
             listTreatmentDeleteCancel();
-            treatmentReleaseButton(GDDC_PAGE_DELETE_TREATMENT, GDDC_PAGE_DELETE_TREATMENT_KEY_CANCEL);//notify无条件释放
+            treatmentReleaseButton(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_KEY_CANCEL);//notify无条件释放
           }
           break;
         }
@@ -1243,43 +1243,43 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_VERIFY_TREATMENT_NEW:{//激光核对NEW页(22): 未选患者, 本页录入并新建患者
+    case GDDC_PAGE_REVIEW_TREATMENT_NEW:{//激光核对NEW页(22): 未选患者, 本页录入并新建患者
       switch(control_id){
-        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD:{
+        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD:{
           if(state){
             //瞬变按钮: 按下执行落盘, 松开屏幕自动弹起; 校验失败停留本页也不卡按下
             listTreatmentVerifySaveRecord();
             //规格16.2.4: 功能函数返回后无条件解除互锁(落盘成功已切弹出页, 失败停留本页均不遗留锁)
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW,
-                                   GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_NEW,
+                                   GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD);
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_DISCARD_RECORD:{
+        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_DISCARD_RECORD:{
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_DISCARD_RECORD);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_DISCARD_RECORD);
             listTreatmentVerifyDiscard();
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT:{
+        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SELECT_TREATMENT:{
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SELECT_TREATMENT);
             listTreatmentVerifySelect();
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE:{//性别男: 瞬变按钮, 回写MALE并置两键互斥; 锁定态(患者已建)函数内忽略
+        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE:{//性别男: 瞬变按钮, 回写MALE并置两键互斥; 锁定态(患者已建)函数内忽略
           if(state){
-            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT_NEW, (uint8_t)MALE);
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE);
+            listTreatmentGenderSelect(GDDC_PAGE_REVIEW_TREATMENT_NEW, (uint8_t)MALE);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE);
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE:{//性别女: 瞬变按钮, 回写FEMALE并置两键互斥; 锁定态(患者已建)函数内忽略
+        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE:{//性别女: 瞬变按钮, 回写FEMALE并置两键互斥; 锁定态(患者已建)函数内忽略
           if(state){
-            listTreatmentGenderSelect(GDDC_PAGE_VERIFY_TREATMENT_NEW, (uint8_t)FEMALE);
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE);
+            listTreatmentGenderSelect(GDDC_PAGE_REVIEW_TREATMENT_NEW, (uint8_t)FEMALE);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE);
           }
           break;
         }
@@ -1287,34 +1287,34 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       }
       break;
     }
-    case GDDC_PAGE_VERIFY_TREATMENT_USER:{//激光核对USER页(23): 已选患者只读, 记录归其名下
+    case GDDC_PAGE_REVIEW_TREATMENT_USER:{//激光核对USER页(23): 已选患者只读, 记录归其名下
       switch(control_id){
-        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD:{
+        case GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD:{
           if(state){
             listTreatmentVerifySaveRecord();
             //规格16.2.4: 功能函数返回后无条件解除互锁(落盘成功已切弹出页, 失败停留本页均不遗留锁)
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER,
-                                   GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_USER,
+                                   GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD);
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_DISCARD_RECORD:{
+        case GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_DISCARD_RECORD:{
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_DISCARD_RECORD);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_DISCARD_RECORD);
             listTreatmentVerifyDiscard();
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SELECT_TREATMENT:{
+        case GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SELECT_TREATMENT:{
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SELECT_TREATMENT);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SELECT_TREATMENT);
             listTreatmentVerifySelect();
           }
           break;
         }
-        case GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_MANAGE_RECORD:{
+        case GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_MANAGE_RECORD:{
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_MANAGE_RECORD);
+            treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_MANAGE_RECORD);
             listTreatmentVerifyManage();
           }
           break;

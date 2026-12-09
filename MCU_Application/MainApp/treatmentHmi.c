@@ -71,7 +71,7 @@ void updateListTreatmentDisplay(void){//病历储存页面:显示当前治疗记
   dcHmiShowTreatmentCommon(NVRAM0[EM_DC_PAGE], "NEW", &treatmentLog);
 }
 
-//病历列表页单页可显示的患者数量(对应GDDC_PAGE_LIST_TREATMENT_TEXT_NAME_0-4)
+//病历列表页单页可显示的患者数量(对应GDDC_PAGE_LIST_PATIENT_TEXT_NAME_0-4)
 #define LIST_TREATMENT_WINDOW_SIZE 5
 //患者历史记录页单页可显示的记录数量(对应GDDC_PAGE_LIST_RECORD各5行控件)
 #define LIST_RECORD_WINDOW_SIZE 5
@@ -121,10 +121,10 @@ typedef struct{
   //EDIT_PATIENT编辑页(17)返回目标页: 记录页进入=15, 正常新建流程=13; OK/CANCEL后显式回到该页, 不依赖隐式状态
   uint16_t editReturnPage;
   //GDDC_PAGE_REGISTER_PATIENT注册页: registerReturnPage为进入该页之前的来源页(2026-11-25起仅
-  //GDDC_PAGE_LIST_TREATMENT(页面13)的CREATE_NEW手动新建; 核对页(22/23)已改为本页录入、
+  //GDDC_PAGE_LIST_PATIENT(页面13)的CREATE_NEW手动新建; 核对页(22/23)已改为本页录入、
   //不再跳GDDC_PAGE_REGISTER_PATIENT), CANCEL/完成后返回该页;
-  //verifySelectMode=1表示GDDC_PAGE_LIST_TREATMENT正被核对页用来选择已有患者,
-  //选中后回GDDC_PAGE_VERIFY_TREATMENT_USER(23)而非待机页; 核对流程禁CREATE_NEW, 只允许SELECT
+  //verifySelectMode=1表示GDDC_PAGE_LIST_PATIENT正被核对页用来选择已有患者,
+  //选中后回GDDC_PAGE_REVIEW_TREATMENT_USER(23)而非待机页; 核对流程禁CREATE_NEW, 只允许SELECT
   uint16_t registerReturnPage;
   uint8_t verifySelectMode;
   //核对页流程页(22=NEW新患者录入, 23=USER已选患者只读): 放弃页RETURN与选择取消按此返回, 不依赖EM_DC_PAGE
@@ -412,19 +412,19 @@ static void listTreatmentClampWindow(void){
 //翻页键(PAGE_UP/PAGE_DOWN)的"显示+使能"在边界处需隐藏并禁用, 由本函数末尾单点收敛(与槽位按键同属每轮重发项)
 void listTreatmentUpdatePageKeys(void);//前置声明: 按当前topIndex/边界收敛两键显示与使能
 //列表页三个"非选择类"入口键的显示/使能模式(规格5.6第5条、5.11第4条): 核对页改选患者模式(verifySelectMode=1)下
-//GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW(39)、KEY_USB_TRANSFER(40)与KEY_CLEAR_SELECT(41)必须同时隐藏
+//GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW(39)、KEY_USB_TRANSFER(40)与KEY_CLEAR_SELECT(41)必须同时隐藏
 //(经SetControlVisiable下发0)并禁止触摸, 本页只允许SELECT已有患者, 且不允许借道USB操作页绕过;
 //正常进入列表页一律恢复显示与使能。
 //由refreshListTreatmentDisplay每轮收敛, 同时暴露给dcHmiApp.c的NotifyScreen冷加载回调重发(页面重载后仍隐藏)
 //非static: 声明见treatmentHmi.h
 void listTreatmentApplyListKeyMode(void){
   uint8_t show = (listTreatmentCtx.verifySelectMode != 0U) ? 0U : 1U;
-  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW, show);
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CREATE_NEW, show);
-  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER, show);
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER, show);
-  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT, show);
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_CLEAR_SELECT, show);
+  SetControlVisiable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW, show);
+  SetControlEnable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW, show);
+  SetControlVisiable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER, show);
+  SetControlEnable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER, show);
+  SetControlVisiable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT, show);
+  SetControlEnable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT, show);
 }
 void refreshListTreatmentDisplay(void){
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
@@ -465,46 +465,46 @@ void refreshListTreatmentDisplay(void){
   }
   //进入/重进本页先建立"全部按键未按下"基线: 显式清零页面13全部20个按钮(20-29, 31-40),
   //不依赖切页前后无应答的逐个复位; 选中患者仍由selectedPatientId/Name记录, 不再用按钮down态高亮
-  for(uint16_t btn = GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_0;
-      btn <= GDDC_PAGE_LIST_TREATMENT_KEY_DELETE_4; btn++){
-    SetButtonValue(GDDC_PAGE_LIST_TREATMENT, btn, 0);
+  for(uint16_t btn = GDDC_PAGE_LIST_PATIENT_KEY_SELECT_PATIENT_0;
+      btn <= GDDC_PAGE_LIST_PATIENT_KEY_DELETE_4; btn++){
+    SetButtonValue(GDDC_PAGE_LIST_PATIENT, btn, 0);
   }
-  for(uint16_t btn = GDDC_PAGE_LIST_TREATMENT_KEY_EDIT_RECORD_0;
-      btn <= GDDC_PAGE_LIST_TREATMENT_KEY_USB_TRANSFER; btn++){
-    SetButtonValue(GDDC_PAGE_LIST_TREATMENT, btn, 0);
+  for(uint16_t btn = GDDC_PAGE_LIST_PATIENT_KEY_EDIT_RECORD_0;
+      btn <= GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER; btn++){
+    SetButtonValue(GDDC_PAGE_LIST_PATIENT, btn, 0);
   }
   //第三步: 按预读结果渲染各槽位(渲染循环内不再产生FRAM访问)
   for(uint8_t i = 0; i < LIST_TREATMENT_WINDOW_SIZE; i++){
-    uint16_t nameCtrl = (uint16_t)(GDDC_PAGE_LIST_TREATMENT_TEXT_NAME_0 + i);
-    uint16_t idCtrl = (uint16_t)(GDDC_PAGE_LIST_TREATMENT_TEXT_ID_0 + i);
-    uint16_t countCtrl = (uint16_t)(GDDC_PAGE_LIST_TREATMENT_TEXT_RECORD_COUNT_0 + i);
-    uint16_t selectCtrl = (uint16_t)(GDDC_PAGE_LIST_TREATMENT_KEY_SELECT_PATIENT_0 + i);
-    uint16_t deleteCtrl = (uint16_t)(GDDC_PAGE_LIST_TREATMENT_KEY_DELETE_0 + i);
-    uint16_t editCtrl = (uint16_t)(GDDC_PAGE_LIST_TREATMENT_KEY_EDIT_RECORD_0 + i);
+    uint16_t nameCtrl = (uint16_t)(GDDC_PAGE_LIST_PATIENT_TEXT_NAME_0 + i);
+    uint16_t idCtrl = (uint16_t)(GDDC_PAGE_LIST_PATIENT_TEXT_ID_0 + i);
+    uint16_t countCtrl = (uint16_t)(GDDC_PAGE_LIST_PATIENT_TEXT_RECORD_COUNT_0 + i);
+    uint16_t selectCtrl = (uint16_t)(GDDC_PAGE_LIST_PATIENT_KEY_SELECT_PATIENT_0 + i);
+    uint16_t deleteCtrl = (uint16_t)(GDDC_PAGE_LIST_PATIENT_KEY_DELETE_0 + i);
+    uint16_t editCtrl = (uint16_t)(GDDC_PAGE_LIST_PATIENT_KEY_EDIT_RECORD_0 + i);
     uint8_t slotOccupied = (windowPat[i].id != 0U) ? 1U : 0U;
     memset(dispBuf, 0x0, sizeof(dispBuf));
     if(slotOccupied != 0U){
       //列表只显示患者姓名: 患者信息存在即显示, 同一患者只出现一次, 与其病历数量无关(含0个病历)
       strncpy(dispBuf, windowPat[i].name, sizeof(windowPat[i].name));
       dispBuf[sizeof(windowPat[i].name) - 1U] = '\0';
-      SetTextValue(GDDC_PAGE_LIST_TREATMENT, nameCtrl, (uint8_t*)dispBuf);
+      SetTextValue(GDDC_PAGE_LIST_PATIENT, nameCtrl, (uint8_t*)dispBuf);
       sprintf(dispBuf, "AR %04u", (unsigned int)windowPat[i].id);//患者ID(AR编号)
-      SetTextValue(GDDC_PAGE_LIST_TREATMENT, idCtrl, (uint8_t*)dispBuf);
+      SetTextValue(GDDC_PAGE_LIST_PATIENT, idCtrl, (uint8_t*)dispBuf);
       sprintf(dispBuf, "Records: %u", (unsigned int)windowRecCount[i]);//该患者已有病历数, 0条时显示"Records: 0"
-      SetTextValue(GDDC_PAGE_LIST_TREATMENT, countCtrl, (uint8_t*)dispBuf);
+      SetTextValue(GDDC_PAGE_LIST_PATIENT, countCtrl, (uint8_t*)dispBuf);
     }
     else{//视图外空槽位: 三类文本全部清空
-      SetTextValue(GDDC_PAGE_LIST_TREATMENT, nameCtrl, (uint8_t*)"");
-      SetTextValue(GDDC_PAGE_LIST_TREATMENT, idCtrl, (uint8_t*)"");
-      SetTextValue(GDDC_PAGE_LIST_TREATMENT, countCtrl, (uint8_t*)"");
+      SetTextValue(GDDC_PAGE_LIST_PATIENT, nameCtrl, (uint8_t*)"");
+      SetTextValue(GDDC_PAGE_LIST_PATIENT, idCtrl, (uint8_t*)"");
+      SetTextValue(GDDC_PAGE_LIST_PATIENT, countCtrl, (uint8_t*)"");
     }
     //有效槽位三个按键显示并允许触摸, 空槽位三个按键隐藏并禁止触摸; 过滤/翻页/重进后槽位状态变化也按此显式恢复
-    SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, selectCtrl, slotOccupied);
-    SetControlEnable(GDDC_PAGE_LIST_TREATMENT, selectCtrl, slotOccupied);
-    SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, deleteCtrl, slotOccupied);
-    SetControlEnable(GDDC_PAGE_LIST_TREATMENT, deleteCtrl, slotOccupied);
-    SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, editCtrl, slotOccupied);
-    SetControlEnable(GDDC_PAGE_LIST_TREATMENT, editCtrl, slotOccupied);
+    SetControlVisiable(GDDC_PAGE_LIST_PATIENT, selectCtrl, slotOccupied);
+    SetControlEnable(GDDC_PAGE_LIST_PATIENT, selectCtrl, slotOccupied);
+    SetControlVisiable(GDDC_PAGE_LIST_PATIENT, deleteCtrl, slotOccupied);
+    SetControlEnable(GDDC_PAGE_LIST_PATIENT, deleteCtrl, slotOccupied);
+    SetControlVisiable(GDDC_PAGE_LIST_PATIENT, editCtrl, slotOccupied);
+    SetControlEnable(GDDC_PAGE_LIST_PATIENT, editCtrl, slotOccupied);
   }
   memset(dispBuf, 0x0, sizeof(dispBuf));
   //CAPACITY进度条: 病历区块已用百分比(0=全空, 100=全满), 只反映物理占用, 不受当前过滤影响;
@@ -521,7 +521,7 @@ void refreshListTreatmentDisplay(void){
         usedPercent = 100U;//防御: 异常空闲值不允许越界
       }
     }
-    SetProgressValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_PROGRESS_CAPACITY, usedPercent);
+    SetProgressValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY, usedPercent);
   }
   //PAGE_NUM: 当前页/总页数(空视图按1页显示, 避免出现0/0)
   pageCount = (listTreatmentCtx.filteredCount + LIST_TREATMENT_WINDOW_SIZE - 1U) / LIST_TREATMENT_WINDOW_SIZE;
@@ -530,7 +530,7 @@ void refreshListTreatmentDisplay(void){
   }
   pageNow = (uint16_t)(listTreatmentCtx.topIndex / LIST_TREATMENT_WINDOW_SIZE + 1U);
   sprintf(dispBuf, "PAGE %u/%u", (unsigned int)pageNow, (unsigned int)pageCount);
-  SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_PAGE_NUM, (uint8_t*)dispBuf);
+  SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_PAGE_NUM, (uint8_t*)dispBuf);
   //翻页键"显示+使能"按边界单点收敛: 首页隐藏并禁用PAGE_UP, 末页隐藏并禁用PAGE_DOWN, 两键都不可见时不留空白可点区域
   listTreatmentUpdatePageKeys();
   listTreatmentApplyListKeyMode();//收敛CREATE_NEW/OPERATOR_USB的显示与使能(核对改选模式下隐藏+禁用)
@@ -557,7 +557,7 @@ void enterListTreatmentPage(void){
   listTreatmentCtx.topIndex = 0U;
   listTreatmentCtx.selectedIndex = 0U;
   listTreatmentCtx.findText[0] = '\0';
-  SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_SEARCH_NAME, (uint8_t*)"");
+  SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_SEARCH_NAME, (uint8_t*)"");
   listTreatmentRebuildFilter();
   refreshListTreatmentDisplay();
   listTreatmentUpdatePageKeys();//进入页面: 建立两键使能基线(首页即禁用PAGE_UP), 再由后续切屏显示
@@ -610,8 +610,8 @@ void listTreatmentOperatorUsbBack(void){
   refreshListTreatmentDisplay();
   listTreatmentUpdatePageKeys();//USB返回: 切屏前按重建后视图恢复两键使能
   NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_LIST_TREATMENT;
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_TREATMENT;
-  SetScreen(GDDC_PAGE_LIST_TREATMENT);
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT;
+  SetScreen(GDDC_PAGE_LIST_PATIENT);
   //CANCEL自锁键释放已上移到notify层(无条件)
 }
 
@@ -637,10 +637,10 @@ void listTreatmentUpdatePageKeys(void){
   uint16_t maxTop = listTreatmentGetMaxTop();
   uint8_t showUp = (listTreatmentCtx.topIndex > 0U) ? 1U : 0U;
   uint8_t showDown = (listTreatmentCtx.topIndex < maxTop) ? 1U : 0U;
-  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP, showUp);
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_UP, showUp);
-  SetControlVisiable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN, showDown);
-  SetControlEnable(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_KEY_PAGE_DOWN, showDown);
+  SetControlVisiable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_PAGE_UP, showUp);
+  SetControlEnable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_PAGE_UP, showUp);
+  SetControlVisiable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_PAGE_DOWN, showDown);
+  SetControlEnable(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_PAGE_DOWN, showDown);
 }
 
 //翻页键统一入口(由notify在state=1调用): dir 0=PAGE_UP 1=PAGE_DOWN
@@ -719,7 +719,7 @@ void listTreatmentDelete(void){
   if(count == 0U){//没有病历可删
     memset(dispBuf, 0x0, sizeof(dispBuf));
     sprintf(dispBuf, "NO RECORD");
-    SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG, (uint8_t*)dispBuf);
+    SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, (uint8_t*)dispBuf);
     return;
   }
   if(listTreatmentCtx.selectedIndex >= count){//选中索引越界时退到最后一条
@@ -732,12 +732,12 @@ void listTreatmentDelete(void){
   else{
     sprintf(dispBuf, "DEL...");
   }
-  SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG, (uint8_t*)dispBuf);
+  SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, (uint8_t*)dispBuf);
   err = treatmentEpromDelete(listTreatmentCtx.selectedIndex);//删除(后续病历前移, 各患者ID保持不变)
   if(err != TREATMENT_EPROM_OK){
     memset(dispBuf, 0x0, sizeof(dispBuf));
     sprintf(dispBuf, "DEL ERR:%d", (int)err);
-    SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG, (uint8_t*)dispBuf);
+    SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, (uint8_t*)dispBuf);
     return;
   }
   count--;//有效病历数量-1
@@ -760,7 +760,7 @@ void listTreatmentDelete(void){
   listTreatmentUpdatePageKeys();//删除记录后窗口可能已夹取, 按新位置重算两键使能
   memset(dispBuf, 0x0, sizeof(dispBuf));
   sprintf(dispBuf, "DEL OK, NUM:%d", NVRAM0[DM_TREATMENT_NUM]);
-  SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG, (uint8_t*)dispBuf);
+  SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, (uint8_t*)dispBuf);
 }
 
 //***************************************************************************
@@ -847,8 +847,8 @@ static void listTreatmentGoListPage(void){
   refreshListTreatmentDisplay();
   listTreatmentUpdatePageKeys();//注册/核对/放弃流程返回: 切屏前恢复两键使能
   NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_LIST_TREATMENT;
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_TREATMENT;
-  SetScreen(GDDC_PAGE_LIST_TREATMENT);
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT;
+  SetScreen(GDDC_PAGE_LIST_PATIENT);
 }
 
 // 注册页四项输入使能: 0=锁死(患者已建、本次记录未存, 与5.5第5条锁定态同理, 见规格17.2), 1=恢复可编辑
@@ -899,7 +899,7 @@ void listTreatmentRegisterNewPatient(void){
   treatmentLog.age = 0U;
   treatmentLog.gender = (GENDER_ENUM)0;
   memset(treatmentLog.name, 0, sizeof(treatmentLog.name));
-  listTreatmentCtx.registerReturnPage = GDDC_PAGE_LIST_TREATMENT;
+  listTreatmentCtx.registerReturnPage = GDDC_PAGE_LIST_PATIENT;
   listTreatmentEnterRegisterPage();
 }
 
@@ -1011,10 +1011,10 @@ void listTreatmentRegisterConfirm(void){
 
 // 注册页CANCEL: 不写入, 按来源页返回(核对NEW页22/核对USER页23/列表页13), 激光待存记录保留
 void listTreatmentRegisterCancel(void){
-  if(listTreatmentCtx.registerReturnPage == GDDC_PAGE_VERIFY_TREATMENT_USER){
+  if(listTreatmentCtx.registerReturnPage == GDDC_PAGE_REVIEW_TREATMENT_USER){
     listTreatmentEnterVerifyUserPage();
   }
-  else if(listTreatmentCtx.registerReturnPage == GDDC_PAGE_VERIFY_TREATMENT_NEW){
+  else if(listTreatmentCtx.registerReturnPage == GDDC_PAGE_REVIEW_TREATMENT_NEW){
     listTreatmentEnterVerifyNewPage();
   }
   else{
@@ -1028,7 +1028,7 @@ void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender){
   if((gender != (uint8_t)MALE) && (gender != (uint8_t)FEMALE)){
     return;
   }
-  if((screenId == GDDC_PAGE_VERIFY_TREATMENT_NEW) && (treatmentLog.id != 0U)){
+  if((screenId == GDDC_PAGE_REVIEW_TREATMENT_NEW) && (treatmentLog.id != 0U)){
     return;//锁定态: 患者已落盘, 性别不可再改
   }
   treatmentLog.gender = (GENDER_ENUM)gender;
@@ -1040,9 +1040,9 @@ void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender){
     dcHmiGenderKeysShow(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE,
                         GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE, treatmentLog.gender);
   }
-  else if(screenId == GDDC_PAGE_VERIFY_TREATMENT_NEW){
-    dcHmiGenderKeysShow(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE,
-                        GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE, treatmentLog.gender);
+  else if(screenId == GDDC_PAGE_REVIEW_TREATMENT_NEW){
+    dcHmiGenderKeysShow(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE,
+                        GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE, treatmentLog.gender);
   }
   else{
     //其他页面不涉及性别两键: 只回写数据, 不下发控件(当前无此路径)
@@ -1051,25 +1051,25 @@ void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender){
 
 // 核对NEW页(22)可编辑四项使能: 0=锁死(患者已建、记录未存, 见规格5.5第5条/5.6第7条), 1=恢复可编辑
 void listTreatmentVerifyEnableNewInputs(uint8_t enable){
-  SetControlEnable(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_NAME, enable);
-  SetControlEnable(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_AGE, enable);
-  SetControlEnable(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE, enable);
-  SetControlEnable(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE, enable);
+  SetControlEnable(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME, enable);
+  SetControlEnable(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_AGE, enable);
+  SetControlEnable(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE, enable);
+  SetControlEnable(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE, enable);
 }
 
 // 进入核对NEW页(22)前清空可残留控件(姓名/年龄/提示/性别两键), 随后由渲染按treatmentLog回填
 static void listTreatmentClearVerifyNewFields(void){
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_NAME, (uint8_t*)"");
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_AGE, (uint8_t*)"");
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG, (uint8_t*)"");
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME, (uint8_t*)"");
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_AGE, (uint8_t*)"");
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG, (uint8_t*)"");
   //性别两键先复位为弹起(未选择), 随后由渲染按treatmentLog置位
-  dcHmiGenderKeysShow(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE,
-                      GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE, (GENDER_ENUM)0);
+  dcHmiGenderKeysShow(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE,
+                      GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE, (GENDER_ENUM)0);
 }
 
 // 进入核对USER页(23)前清空提示栏; 本页无输入控件, 姓名/信息行/摘要由渲染按treatmentLog回填
 static void listTreatmentClearVerifyUserFields(void){
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_MSG, (uint8_t*)"");
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_MSG, (uint8_t*)"");
 }
 
 // 进入注册页前清空本页可残留的显示控件(姓名/年龄/性别两键/提示), 防止上一次数据残留
@@ -1146,8 +1146,8 @@ static void listTreatmentRefreshVerifyNewDisplay(void){
   else{
     sprintf(idBuf, "----");
   }
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_ID, (uint8_t*)idBuf);
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_NAME,
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_ID, (uint8_t*)idBuf);
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME,
                (uint8_t*)treatmentLog.name);
   if(treatmentLog.age != 0U){
     sprintf(dispBuf, "%u", (unsigned int)treatmentLog.age);
@@ -1155,18 +1155,18 @@ static void listTreatmentRefreshVerifyNewDisplay(void){
   else{
     sprintf(dispBuf, "");
   }
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_AGE, (uint8_t*)dispBuf);
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_AGE, (uint8_t*)dispBuf);
   //性别两键互斥显示(规格17.4); 患者已建但记录未存(id!=0)时四项输入锁死, 只允许重试保存(规格5.5第5条)
-  dcHmiGenderKeysShow(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_MALE,
-                      GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_FEMALE, treatmentLog.gender);
+  dcHmiGenderKeysShow(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE,
+                      GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE, treatmentLog.gender);
   listTreatmentVerifyEnableNewInputs((uint8_t)((treatmentLog.id == 0U) ? 1U : 0U));
-  listTreatmentRenderVerifySummary(GDDC_PAGE_VERIFY_TREATMENT_NEW,
-                                   GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_TIME,
-                                   GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_ENERGY,
-                                   GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_OUTTIME,
-                                   GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_POWER,
-                                   GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_SUMMARY_SCHEME);
-  // GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG进入时保持空白(已在清空函数置空), 仅校验或落盘失败时才显示
+  listTreatmentRenderVerifySummary(GDDC_PAGE_REVIEW_TREATMENT_NEW,
+                                   GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_SUMMARY_TIME,
+                                   GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_SUMMARY_ENERGY,
+                                   GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_SUMMARY_OUTTIME,
+                                   GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_SUMMARY_POWER,
+                                   GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_SUMMARY_SCHEME);
+  // GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG进入时保持空白(已在清空函数置空), 仅校验或落盘失败时才显示
 }
 
 // 核对USER页(23)渲染: 姓名/患者信息行/摘要/提示; 本页只读, 资料完整性由NEW页必填保证
@@ -1175,7 +1175,7 @@ static void listTreatmentRefreshVerifyUserDisplay(void){
   char ageBuf[8];
   const char *genderText;
   listTreatmentClearVerifyUserFields();
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_NAME,
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_NAME,
                (uint8_t*)treatmentLog.name);
   if(treatmentLog.age != 0U){
     sprintf(ageBuf, "%u", (unsigned int)treatmentLog.age);
@@ -1198,20 +1198,20 @@ static void listTreatmentRefreshVerifyUserDisplay(void){
   else{
     sprintf(dispBuf, "----");
   }
-  SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_ID_YEAR,
+  SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_ID_YEAR,
                (uint8_t*)dispBuf);
-  listTreatmentRenderVerifySummary(GDDC_PAGE_VERIFY_TREATMENT_USER,
-                                   GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_TIME,
-                                   GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_ENERGY,
-                                   GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_OUTTIME,
-                                   GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_POWER,
-                                   GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_SUMMARY_SCHEME);
+  listTreatmentRenderVerifySummary(GDDC_PAGE_REVIEW_TREATMENT_USER,
+                                   GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_TIME,
+                                   GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_ENERGY,
+                                   GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_OUTTIME,
+                                   GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_POWER,
+                                   GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_SCHEME);
 }
 
 // 核对页渲染总入口: 按当前核对页分派到NEW(22)/USER(23)
 // 非static: 由dcHmiApp.c的NotifyScreen冷加载回调跨文件调用, 声明见treatmentHmi.h
 void listTreatmentRefreshVerifyDisplay(void){
-  if(NVRAM0[EM_DC_PAGE] == GDDC_PAGE_VERIFY_TREATMENT_USER){
+  if(NVRAM0[EM_DC_PAGE] == GDDC_PAGE_REVIEW_TREATMENT_USER){
     listTreatmentRefreshVerifyUserDisplay();
   }
   else{
@@ -1222,35 +1222,35 @@ void listTreatmentRefreshVerifyDisplay(void){
 // 核对页按键弹起基线: 切页前/冷加载后重发, 防止屏幕恢复切页前的按下态;
 // NEW页三键(SAVE/DISCARD/SELECT), USER页四键(另加MANAGE), 性别两键不列入(见规格5.6第7条)
 void listTreatmentReleaseVerifyKeys(void){
-  if(NVRAM0[EM_DC_PAGE] == GDDC_PAGE_VERIFY_TREATMENT_USER){
-    SetButtonValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SAVE_RECORD, 0);
-    SetButtonValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_DISCARD_RECORD, 0);
-    SetButtonValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_SELECT_TREATMENT, 0);
-    SetButtonValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_KEY_MANAGE_RECORD, 0);
+  if(NVRAM0[EM_DC_PAGE] == GDDC_PAGE_REVIEW_TREATMENT_USER){
+    SetButtonValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD, 0);
+    SetButtonValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_DISCARD_RECORD, 0);
+    SetButtonValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SELECT_TREATMENT, 0);
+    SetButtonValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_MANAGE_RECORD, 0);
   }
   else{
-    SetButtonValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SAVE_RECORD, 0);
-    SetButtonValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_DISCARD_RECORD, 0);
-    SetButtonValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_KEY_SELECT_TREATMENT, 0);
+    SetButtonValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD, 0);
+    SetButtonValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_DISCARD_RECORD, 0);
+    SetButtonValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SELECT_TREATMENT, 0);
   }
 }
 
 // 进入核对NEW页(22): 建立按键基线 -> 置页号 -> 渲染 -> 切页
 static void listTreatmentEnterVerifyNewPage(void){
-  listTreatmentCtx.verifyPage = (uint8_t)GDDC_PAGE_VERIFY_TREATMENT_NEW;
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_VERIFY_TREATMENT_NEW;
+  listTreatmentCtx.verifyPage = (uint8_t)GDDC_PAGE_REVIEW_TREATMENT_NEW;
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_REVIEW_TREATMENT_NEW;
   listTreatmentReleaseVerifyKeys();//切页前先建立按键未按下基线
   listTreatmentRefreshVerifyDisplay();
-  SetScreen(GDDC_PAGE_VERIFY_TREATMENT_NEW);
+  SetScreen(GDDC_PAGE_REVIEW_TREATMENT_NEW);
 }
 
 // 进入核对USER页(23): 建立按键基线 -> 置页号 -> 渲染 -> 切页
 static void listTreatmentEnterVerifyUserPage(void){
-  listTreatmentCtx.verifyPage = (uint8_t)GDDC_PAGE_VERIFY_TREATMENT_USER;
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_VERIFY_TREATMENT_USER;
+  listTreatmentCtx.verifyPage = (uint8_t)GDDC_PAGE_REVIEW_TREATMENT_USER;
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_REVIEW_TREATMENT_USER;
   listTreatmentReleaseVerifyKeys();
   listTreatmentRefreshVerifyDisplay();
-  SetScreen(GDDC_PAGE_VERIFY_TREATMENT_USER);
+  SetScreen(GDDC_PAGE_REVIEW_TREATMENT_USER);
 }
 
 // 核对页预填已选患者: 选中患者仍存在则把id/年龄/性别/姓名填入treatmentLog并返回1;
@@ -1297,17 +1297,17 @@ void listTreatmentVerifySaveRecord(void){
   patientRecord_t pat;
   uint16_t newId = 0U;
   treatmentEpromErr_t ce;
-  if(NVRAM0[EM_DC_PAGE] == GDDC_PAGE_VERIFY_TREATMENT_USER){
+  if(NVRAM0[EM_DC_PAGE] == GDDC_PAGE_REVIEW_TREATMENT_USER){
     // USER页: 患者资料只读, 只追加治疗记录, 患者主表24字节不变(规格5.7第4条)
     if(treatmentLog.id == 0U){//防御: 本页不应出现无患者
-      SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_MSG,
+      SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_MSG,
                    (uint8_t*)"No patient selected.");
       return;
     }
     ce = treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog);
     if(ce != TREATMENT_EPROM_OK){
       // 记录落盘失败: 保留待存与当前页, 提示重试(不回待机、不清待存)
-      SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_USER, GDDC_PAGE_VERIFY_TREATMENT_USER_TEXT_MSG,
+      SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_USER, GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_MSG,
                    (uint8_t*)"Save failed, please retry!");
       return;
     }
@@ -1320,7 +1320,7 @@ void listTreatmentVerifySaveRecord(void){
   if(treatmentLog.id != 0U){
     ce = treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog);
     if(ce != TREATMENT_EPROM_OK){
-      SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG,
+      SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG,
                    (uint8_t*)"Save failed, please retry!");
       return;
     }
@@ -1336,17 +1336,17 @@ void listTreatmentVerifySaveRecord(void){
   }
   // 新患者: 逐字段校验, 每个失败在本页给出具体原因(不切页不写盘), 直接定位是哪个字段未回写
   if(listTreatmentNameValid(treatmentLog.name) == 0U){
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG,
+    SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG,
                  (uint8_t*)"Invalid name: please enter the patient name.");
     return;
   }
   if((treatmentLog.gender != MALE) && (treatmentLog.gender != FEMALE)){
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG,
+    SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG,
                  (uint8_t*)"Invalid gender: please select Male or Female.");
     return;
   }
   if((treatmentLog.age == 0U) || (treatmentLog.age > PATIENT_AGE_LIMIT)){
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG,
+    SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG,
                  (uint8_t*)"Invalid age: please enter a value from 1 to 150.");
     return;
   }
@@ -1356,7 +1356,7 @@ void listTreatmentVerifySaveRecord(void){
   memcpy(pat.name, treatmentLog.name, TREATMENT_NAME_SIZE);
   ce = treatmentPatientCreate(&pat, &newId);
   if(ce != TREATMENT_EPROM_OK){
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG,
+    SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG,
                  (uint8_t*)"Save failed, please retry!");
     return;
   }
@@ -1368,7 +1368,7 @@ void listTreatmentVerifySaveRecord(void){
     // 患者已真实落盘, 其资料即最终资料, 故锁死姓名/年龄/性别四项输入, 只允许重试保存(规格5.5第5条);
     // treatmentLog.id已为newId, 重试走"患者已建"分支, 不会重复建患者
     listTreatmentVerifyEnableNewInputs(0U);
-    SetTextValue(GDDC_PAGE_VERIFY_TREATMENT_NEW, GDDC_PAGE_VERIFY_TREATMENT_NEW_TEXT_MSG,
+    SetTextValue(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_MSG,
                  (uint8_t*)"Save failed, please retry!");
     return;
   }
@@ -1387,7 +1387,7 @@ void listTreatmentVerifySaveRecord(void){
 // 核对页SELECT_TREATMENT: 列表页进入"选择已有患者"模式; 选中后进USER页(23)
 void listTreatmentVerifySelect(void){
   // NEW页锁定态(本次新建患者但记录未存, 0条记录)改选前先删掉该患者, 杜绝"0条记录患者"(规格5.5第5条)
-  if((NVRAM0[EM_DC_PAGE] == GDDC_PAGE_VERIFY_TREATMENT_NEW) && (treatmentLog.id != 0U)
+  if((NVRAM0[EM_DC_PAGE] == GDDC_PAGE_REVIEW_TREATMENT_NEW) && (treatmentLog.id != 0U)
      && (treatmentGetRecordCountForPatient(treatmentLog.id) == 0U)){
     (void)treatmentPatientDelete(treatmentLog.id);//删除失败不阻断切页, 残留留待管理流程手工删除
     treatmentLog.id = 0U;
@@ -1395,8 +1395,8 @@ void listTreatmentVerifySelect(void){
   }
   listTreatmentCtx.verifySelectMode = 1U;
   enterListTreatmentPage();//内部按verifySelectMode禁用CREATE_NEW, 核对流程只允许SELECT(规格5.6第5条)
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_TREATMENT;
-  SetScreen(GDDC_PAGE_LIST_TREATMENT);
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT;
+  SetScreen(GDDC_PAGE_LIST_PATIENT);
 }
 
 // 核对USER页MANAGE_RECORD: 进入该患者历史记录页(15), CLOSE回USER页(23)
@@ -1439,7 +1439,7 @@ void listTreatmentVerifyDiscard(void){
 
 // 放弃页RETURN: 不放弃, 按核对页流程页返回(22/23)
 void listTreatmentDiscardReturn(void){
-  if(listTreatmentCtx.verifyPage == (uint8_t)GDDC_PAGE_VERIFY_TREATMENT_USER){
+  if(listTreatmentCtx.verifyPage == (uint8_t)GDDC_PAGE_REVIEW_TREATMENT_USER){
     listTreatmentEnterVerifyUserPage();
   }
   else{
@@ -1449,7 +1449,7 @@ void listTreatmentDiscardReturn(void){
 
 // 放弃页CANCEL: 确认放弃本次记录; NEW页锁定态下先删掉本次新建的0记录患者, 再清待存回待机
 void listTreatmentDiscardCancel(void){
-  if((listTreatmentCtx.verifyPage == (uint8_t)GDDC_PAGE_VERIFY_TREATMENT_NEW) && (treatmentLog.id != 0U)
+  if((listTreatmentCtx.verifyPage == (uint8_t)GDDC_PAGE_REVIEW_TREATMENT_NEW) && (treatmentLog.id != 0U)
      && (treatmentGetRecordCountForPatient(treatmentLog.id) == 0U)){
     (void)treatmentPatientDelete(treatmentLog.id);//删除失败不阻断回待机, 残留留待管理流程手工删除
   }
@@ -1473,8 +1473,8 @@ static uint16_t g_btnLockControl = 0U;//在途按键控件ID
 //画面是否属于需要按键互锁的12个病历相关页面
 static uint8_t treatmentIsLockPage(uint16_t screen){
   switch(screen){
-    case GDDC_PAGE_LIST_TREATMENT:
-    case GDDC_PAGE_DELETE_TREATMENT:
+    case GDDC_PAGE_LIST_PATIENT:
+    case GDDC_PAGE_DELETE_PATIENT:
     case GDDC_PAGE_LIST_RECORD:
     case GDDC_PAGE_DELETE_RECORD:
     case GDDC_PAGE_EDIT_PATIENT:
@@ -1482,8 +1482,8 @@ static uint8_t treatmentIsLockPage(uint16_t screen){
     case GDDC_PAGE_OPERATOR_USB:
     case GDDC_PAGE_OPERATOR_USB_SAVE:
     case GDDC_PAGE_OPERATOR_USB_LOAD:
-    case GDDC_PAGE_VERIFY_TREATMENT_NEW:
-    case GDDC_PAGE_VERIFY_TREATMENT_USER:
+    case GDDC_PAGE_REVIEW_TREATMENT_NEW:
+    case GDDC_PAGE_REVIEW_TREATMENT_USER:
     case GDDC_PAGE_DISCARD_TREATMENT:
       return 1U;
     default:
@@ -1549,11 +1549,11 @@ void treatmentReleaseButton(uint16_t screen, uint16_t control){
 uint8_t listTreatmentUsbButtonAllowed(uint16_t screen_id, uint16_t control_id){
   //删除确认页等待期间: 只放行本页DELETE/CANCEL, 其余控件与页面一律屏蔽(与USB流程互斥)
   if(listTreatmentCtx.deletePatientId != 0U){
-    if(screen_id != GDDC_PAGE_DELETE_TREATMENT){
+    if(screen_id != GDDC_PAGE_DELETE_PATIENT){
       return 0U;
     }
-    if((control_id == GDDC_PAGE_DELETE_TREATMENT_KEY_OK) ||
-       (control_id == GDDC_PAGE_DELETE_TREATMENT_KEY_CANCEL)){
+    if((control_id == GDDC_PAGE_DELETE_PATIENT_KEY_OK) ||
+       (control_id == GDDC_PAGE_DELETE_PATIENT_KEY_CANCEL)){
       return 1U;
     }
     return 0U;
@@ -1592,10 +1592,10 @@ uint8_t treatmentHmiDebugWriteBlock(void){
   }
   switch(page){
     case GDDC_PAGE_READY://准备页即处于可出光状态, 一律禁止写
-    case GDDC_PAGE_VERIFY_TREATMENT_NEW://核对页有未落盘的治疗记录
-    case GDDC_PAGE_VERIFY_TREATMENT_USER:
+    case GDDC_PAGE_REVIEW_TREATMENT_NEW://核对页有未落盘的治疗记录
+    case GDDC_PAGE_REVIEW_TREATMENT_USER:
     case GDDC_PAGE_DISCARD_TREATMENT:
-    case GDDC_PAGE_DELETE_TREATMENT://删除确认页有 pending 患者, 写会打乱其后确认动作
+    case GDDC_PAGE_DELETE_PATIENT://删除确认页有 pending 患者, 写会打乱其后确认动作
     case GDDC_PAGE_DELETE_RECORD:
       return 1U;
     default:
@@ -1775,21 +1775,21 @@ void listTreatmentDeleteStart(uint8_t slot){
     return;
   }
   listTreatmentCtx.deletePatientId = pat.id;//缓存待删除患者编号(非0=进入删除确认流程)
-  SetTextValue(GDDC_PAGE_DELETE_TREATMENT, GDDC_PAGE_DELETE_TREATMENT_TEXT_NAME_ID,
+  SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_NAME_ID,
     (uint8_t*)"Delete Patient?");
   memset(dispBuf, 0x0, sizeof(dispBuf));
   sprintf(dispBuf, "Delete patient %s and all their treatment records?", pat.name);
-  SetTextValue(GDDC_PAGE_DELETE_TREATMENT, GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_0,
+  SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_SUMMARY_0,
     (uint8_t*)dispBuf);
   memset(dispBuf, 0x0, sizeof(dispBuf));
   sprintf(dispBuf, "This patient has %u treatment record(s).",
     (unsigned int)treatmentGetRecordCountForPatient(pat.id));
-  SetTextValue(GDDC_PAGE_DELETE_TREATMENT, GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_1,
+  SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_SUMMARY_1,
     (uint8_t*)dispBuf);
-  SetTextValue(GDDC_PAGE_DELETE_TREATMENT, GDDC_PAGE_DELETE_TREATMENT_TEXT_SUMMARY_2,
+  SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_SUMMARY_2,
     (uint8_t*)"This action cannot be undone.");
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DELETE_TREATMENT;
-  SetScreen(GDDC_PAGE_DELETE_TREATMENT);
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DELETE_PATIENT;
+  SetScreen(GDDC_PAGE_DELETE_PATIENT);
 }
 
 //删除确认页KEY_DELETE: 确认后级联删除患者及其全部病历, 再重建视图返回列表页
@@ -1818,9 +1818,9 @@ void listTreatmentDeleteConfirm(void){
   else{
     sprintf(dispBuf, "DEL ERR:%d", (int)err);
   }
-  SetTextValue(GDDC_PAGE_LIST_TREATMENT, GDDC_PAGE_LIST_TREATMENT_TEXT_DEBUG, (uint8_t*)dispBuf);
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_TREATMENT;
-  SetScreen(GDDC_PAGE_LIST_TREATMENT);
+  SetTextValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG, (uint8_t*)dispBuf);
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT;
+  SetScreen(GDDC_PAGE_LIST_PATIENT);
 }
 
 //删除确认页KEY_CANCEL: 不删除, 清除待删除id并返回列表页
@@ -1832,8 +1832,8 @@ void listTreatmentDeleteCancel(void){
   listTreatmentCtx.deletePatientId = 0U;
   refreshListTreatmentDisplay();
   listTreatmentUpdatePageKeys();//删除取消返回: 切屏前恢复两键使能
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_TREATMENT;
-  SetScreen(GDDC_PAGE_LIST_TREATMENT);
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT;
+  SetScreen(GDDC_PAGE_LIST_PATIENT);
 }
 
 // ***************************************************************************
@@ -2107,8 +2107,8 @@ void listTreatmentRecordClose(void){
   }
   refreshListTreatmentDisplay();
   listTreatmentUpdatePageKeys();//记录页关闭返回: 切屏前恢复两键使能
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_TREATMENT;
-  SetScreen(GDDC_PAGE_LIST_TREATMENT);
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT;
+  SetScreen(GDDC_PAGE_LIST_PATIENT);
 }
 
 //DELETE键统一入口(由notify在state=1调用): 先禁用5个DELETE键关闭触摸窗口, 再进删除确认页, 并解除本页互锁。
@@ -2321,7 +2321,7 @@ uint8_t listTreatmentIsVerifySelectMode(void){
 //核对选择模式下不选择而关闭列表: 取消该模式, 按流程页回核对NEW页(22)/USER页(23)
 void listTreatmentVerifySelectCancel(void){
   listTreatmentCtx.verifySelectMode = 0U;
-  if(listTreatmentCtx.verifyPage == (uint8_t)GDDC_PAGE_VERIFY_TREATMENT_USER){
+  if(listTreatmentCtx.verifyPage == (uint8_t)GDDC_PAGE_REVIEW_TREATMENT_USER){
     listTreatmentEnterVerifyUserPage();
   }
   else{

@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 // ***************************************************************************
-// 病历列表页(GDDC_PAGE_LIST_TREATMENT)
+// 病历列表页(GDDC_PAGE_LIST_PATIENT)
 void listTreatmentSetFindText(const char *text);
 void enterListTreatmentPage(void);
 void updateListTreatmentDisplay(void);
@@ -36,7 +36,7 @@ void listTreatmentRegisterCancel(void);
 void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender);
 
 // ***************************************************************************
-// 核对页GDDC_PAGE_VERIFY_TREATMENT_NEW(22)/_USER(23) + 丢弃页GDDC_PAGE_DISCARD_TREATMENT(24)
+// 核对页GDDC_PAGE_REVIEW_TREATMENT_NEW(22)/_USER(23) + 丢弃页GDDC_PAGE_DISCARD_TREATMENT(24)
 // NEW: 未选患者, 本页录入姓名/年龄/性别后建患者并保存记录; USER: 已选患者只读展示并归其名下追加记录
 void listTreatmentVerifyAfterLaser(void);
 void listTreatmentVerifySaveRecord(void);
