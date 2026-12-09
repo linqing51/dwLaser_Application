@@ -10,7 +10,7 @@
 # 说明:
 #   - 端点按 本机 127.0.0.1 -> 内网 192.168.11.125 -> 公网 47.122.104.97 顺序探测, 取首个 /health 为 200 的
 #   - 服务窗口 524288; 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 524288
-#   - 并发 2 槽位, 第 3 路排队; 默认超时 600 s(满 32K 输出约 7~8 min)
+#   - 并发 2 槽位, 第 3 路排队; 默认超时 900 s(480K 输入 prefill 约 191 s + 32K 满输出约 468 s ~= 660 s, 600 s 会先超时)
 #   - 密钥严禁入库(公开仓库): 读取顺序 -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 退出码: 0=成功 1=服务返回错误 2=参数/环境错误
 # ----------------------------------------------------------------------------
@@ -23,7 +23,7 @@ param(
   [double]$TopP = 0.9,
   [string]$Model = 'qwen3.8-flash-next-iq3_s',
   [string]$BaseUrl,
-  [int]$TimeoutSec = 600,
+  [int]$TimeoutSec = 900,
   [string]$ApiKey,
   [switch]$Probe,
   [switch]$KeepReasoning
