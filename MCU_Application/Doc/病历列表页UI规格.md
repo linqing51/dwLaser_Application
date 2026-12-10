@@ -360,21 +360,22 @@
    - 冷启动与热复位（仅 MCU 复位）统一执行，保证 HMI 控件状态确定、控件 47 每次开机都按工程默认显示。
 6. **工程边界**：控件 47 由所有者在屏幕工程中添加（button 类型，最上层），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐/使能/复位一律经 `SetControlVisiable()`/`SetControlEnable()`/`resetGddcHmi()` 下发，禁止业务代码写死协议帧。
 
-### 5.11 列表页取消病人选择 GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT（控件 30，强制规格，2026-12-07 新增）
+### 5.11 列表页取消病人选择 GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT（控件 30，强制规格，2026-12-07 新增；2026-12-10 改为“清选择后退出待机”）
 
-`GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，button、瞬变键 `button_style = 0`，底图 “Clear Select”，位于页底 190,533、212×44，夹在 `KEY_CLOSE`（38）与 `KEY_PAGE_UP`（36）之间）用于在列表页**取消当前已选定的患者**：点一次即把设备恢复为“未选择任何患者”，本次 ready 退出后改走核对 NEW 页（23）现场录入，不再沿用上一位患者。
+`GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，button、瞬变键 `button_style = 0`，底图 “Clear Select”，位于页底 190,533、212×44，夹在 `KEY_CLOSE`（38）与 `KEY_PAGE_UP`（36）之间）用于在列表页**取消当前已选定的患者并立即退出到待机页**：点一次即把设备恢复为“未选择任何患者”、返回 `GDDC_PAGE_STANDBY`，本次 ready 退出后改走核对 NEW 页（23）现场录入，不再沿用上一位患者（2026-12-10 所有者口径变更：清选择后不再停留列表页）。
 
 1. **控件编号核对**：屏幕工程 `vTFT_HMI/GDDC_PAGE_LIST_PATIENT.tft` 实测 id = 30，宏 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT = 30` 由 VisualTFT 导出生成，两者必须一致；不得手改序号（同第 25 条口径）。
-2. **点击行为（强制）**：`state = 1` 时唯一入口 `listTreatmentClearSelectKey()`，依次：
+2. **点击行为（强制，2026-12-10 变更）**：`state = 1` 时唯一入口 `listTreatmentClearSelectKey()`，随后由回调退出待机，依次：
    - `listTreatmentClearSelection()`：`selectedPatientId = 0`、`selectedPatientName` 清空，并立即把待机页 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 改写为占位串 `no patient selected`（见 5.3）；
    - `selectedIndex = 0`：列表内选中位置复位；
    - `refreshListTreatmentDisplay()`：重发各槽位姓名/ID/病历数、槽位三键、页码、翻页键边界与按键模式，杜绝旧选中态残留；
-   - 回调内随后 `treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, 控件 30)` 解除互锁（同 16.6）。
+   - 回调内随后 `treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, 控件 30)` 解除互锁（切页前完成，同 16.6）；
+   - 回调内最后调用 `returnStandbyDisplay()`：统一置 `FSMSTEP_STANDBY`、`EM_DC_PAGE = GDDC_PAGE_STANDBY`、刷新待机页并 `SetScreen` 切页；因选择已清，待机页姓名栏为占位串。
 3. **数据边界（强制）**：只清 RAM 态，**不写 EPROM、不删患者、不删记录、不改 `findText` 与窗口 `topIndex`**；患者表与治疗记录逐字节不变，禁止调用 `treatmentPatientDelete()`/`treatmentEpromDelete()`/`treatmentEpromClear()`。
 4. **与核对改选模式的关系（强制）**：`verifySelectMode = 1`（见 5.6 第 5 条、5.7 第 5 条）期间，本键与 `KEY_CREATE_NEW`（39）/`KEY_USB_TRANSFER`（40）同组**隐藏并禁止触摸**——由 `listTreatmentApplyListKeyMode()` 每轮收敛、`SetControlVisiable()`/`SetControlEnable()` 同值下发；`dcHmiNotifyButton` 回调再加一道 `listTreatmentIsVerifySelectMode()` 防御，命中直接丢弃。理由：核对流程必须有且仅有一个归属患者，清空选择会使 22/23 页归属悬空。退出核对模式（回列表页正常入口）后恢复显示与使能。
-5. **不切页（强制）**：点击后**停留列表页**，不返回待机、不写 `NVRAM0[EM_DC_PAGE]`；操作者可继续在本页另选患者，或按 `KEY_CLOSE`（38）返回待机。
-6. **常显常亮（所有者口径，2026-12-07）**：本键在正常模式下**始终显示并使能**，不按 `selectedPatientId` 收敛显隐——未选患者时点击属空操作（幂等），不得因“当前无选中患者”而隐藏或置灰。
-7. **语义即“回到刚开机状态”（强制）**：点击后的设备状态必须与**刚开机、尚未选择任何患者**时等价：`selectedPatientId = 0`、`selectedPatientName` 为空、待机页 `TEXT_PATIENT_NAME` 显示 `no patient selected`、后续 ready 退出走核对 NEW 页（23）、不自动预填任何患者（见 5.7 的 `listTreatmentPrefillSelectedPatient` 只认 `selectedPatientId != 0`）。只清归属，不清患者表/治疗记录/搜索词/窗口，也不改变当前所在页面。
+5. **点击后退出到待机页（强制，2026-12-10 所有人口径，替代原“不切页”）**：点击后不再停留列表页，按第 2 条顺序清选择、释放按键后调用 `returnStandbyDisplay()` 统一退出到 `GDDC_PAGE_STANDBY`（状态机 `FSMSTEP_STANDBY`，页面地址由该函数写入 `NVRAM0[EM_DC_PAGE]`）；禁止只清选择留在本页，也禁止由回调自行拼 `SetScreen` 或直接写页面寄存器绕过统一返回函数。操作者如需另选患者，须从待机页重新进入列表页。
+6. **常显常亮（所有者口径，2026-12-07；2026-12-10 补充）**：本键在正常模式下**始终显示并使能**，不按 `selectedPatientId` 收敛显隐——未选患者时点击不改变任何数据（幂等），但仍按第 5 条退出到待机页；不得因“当前无选中患者”而隐藏或置灰。
+7. **语义即“回到刚开机状态”（强制）**：点击后的设备状态必须与**刚开机、尚未选择任何患者**时等价：`selectedPatientId = 0`、`selectedPatientName` 为空、待机页 `TEXT_PATIENT_NAME` 显示 `no patient selected`、后续 ready 退出走核对 NEW 页（23）、不自动预填任何患者（见 5.7 的 `listTreatmentPrefillSelectedPatient` 只认 `selectedPatientId != 0`）。只清归属，不清患者表/治疗记录/搜索词/窗口；点击后设备停留在待机页（不再停在列表页），与“刚开机”一致。
 8. **冷加载与页面重载**：本页基线由 `refreshListTreatmentDisplay()` 每轮重发；`dcHmiApp.c` 的 `NotifyScreen(GDDC_PAGE_LIST_PATIENT)` 冷加载分支已在调用 `listTreatmentApplyListKeyMode()`，本键随该调用一并恢复显示/使能，无需另加分支。本键为无状态瞬变键，运行期不新增 EM/EPROM 寄存器。
 
 ---

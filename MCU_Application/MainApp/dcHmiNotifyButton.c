@@ -1016,13 +1016,14 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
-        case GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT:{//取消病人选择: 清空当前已选患者(设备回到未选患者态), 停留本页可继续另选
+        case GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT:{//取消病人选择: 清空当前已选患者(设备回到未选患者态)并退出到待机页
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 误触一律丢弃(规格5.11第4条)
               break;
             }
-            listTreatmentClearSelectKey();
-            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT);//复位自锁按钮并解除互锁
+            listTreatmentClearSelectKey();//先清选择(待机页姓名栏随updateStandbyDisplay改占位串)
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT);//切页前释放自锁按钮并解除互锁
+            returnStandbyDisplay();//统一返回待机页: 状态机+页面+SetScreen+刷新(规格5.11第5条)
           }
           break;
         }
