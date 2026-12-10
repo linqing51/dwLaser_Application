@@ -134,6 +134,9 @@ typedef struct{
 }listTreatmentCtx_t;
 static listTreatmentCtx_t listTreatmentCtx;//病历页相关运行状态(开机全为0, 全部放ZI段)
 
+static void listTreatmentRecordUpdateEditPatientKey(void);//记录页EDIT_PATIENT键按来源收敛
+static void listTreatmentRecordShowPage(void);//冻结切到记录页并在解冻前下发按键显示/使能
+
 //待机页PATIENT_NAME访问器: 已选患者显示其姓名, 未选择(开机selectedPatientId=0)显示固定占位串
 //"no patient selected", 保证任何路径回待机页显示一致
 //占位串语义(强制): 它只是"尚未选择患者"的显示提示, 不是患者姓名, 不得写入任何患者字段
@@ -913,9 +916,14 @@ static void listTreatmentSavePopupFinish(uint8_t nav, uint16_t backPage){
   switch(nav){
     case LIST_SAVE_POPUP_NAV_EDIT://编辑患者保存: 冻结切回保存前的目标页(防闪烁, 与KEY_CANCEL同口径)
       NVRAM0[EM_DC_PAGE] = backPage;
-      SetScreenUpdateEnable(0U);
-      SetScreen(backPage);
-      SetScreenUpdateEnable(1U);
+      if(backPage == (uint16_t)GDDC_PAGE_LIST_RECORD){
+        listTreatmentRecordShowPage();//回记录页: 解冻前按来源重下发EDIT_PATIENT键状态
+      }
+      else{
+        SetScreenUpdateEnable(0U);
+        SetScreen(backPage);
+        SetScreenUpdateEnable(1U);
+      }
       break;
     case LIST_SAVE_POPUP_NAV_LIST://手动新建患者: 回列表页(内部按选中患者重渲染)
       listTreatmentGoListPage();
@@ -1419,7 +1427,7 @@ void listTreatmentVerifyManage(void){
   }
   refreshListRecordDisplay();
   listTreatmentRecordUpdatePageKeys();
-  SetScreen(GDDC_PAGE_LIST_RECORD);
+  listTreatmentRecordShowPage();//核对USER页进入: 冻结切页并隐藏EDIT_PATIENT
 }
 
 // 核对页DISCARD_RECORD: 进入放弃页(24)
@@ -1936,7 +1944,7 @@ void listTreatmentRecordEnter(uint8_t slot){
   }
   refreshListRecordDisplay();
   listTreatmentRecordUpdatePageKeys();//建立两键显示/使能基线(首页即隐藏禁用PAGE_UP), 再切页
-  SetScreen(GDDC_PAGE_LIST_RECORD);
+  listTreatmentRecordShowPage();//列表页进入: 冻结切页并显示/使能EDIT_PATIENT
 }
 
 //记录页EDIT_PATIENT键策略: 列表页正常进入时显示并使能; 激光后核对USER页MANAGE_RECORD进入时隐藏并禁用
@@ -1944,6 +1952,16 @@ static void listTreatmentRecordUpdateEditPatientKey(void){
   uint8_t allowed = (listTreatmentCtx.recordReturnVerify == 0U) ? 1U : 0U;
   SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT, allowed);
   SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT, allowed);
+}
+
+//冻结切到记录页: 屏幕在画面加载时会把控件恢复成默认可见, 因此必须在解冻前重新下发
+//翻页键与EDIT_PATIENT键状态, 否则隐藏命令会被画面初始化覆盖
+static void listTreatmentRecordShowPage(void){
+  SetScreenUpdateEnable(0U);
+  SetScreen(GDDC_PAGE_LIST_RECORD);
+  listTreatmentRecordUpdatePageKeys();
+  listTreatmentRecordUpdateEditPatientKey();
+  SetScreenUpdateEnable(1U);
 }
 
 //记录页显示刷新: 姓名行 + 5个记录槽(空槽隐藏) + 页码
@@ -2242,7 +2260,7 @@ void listTreatmentDeleteRecordConfirm(void){
   refreshListRecordDisplay();//重渲染: 剩余记录上移回缩, 空槽文本隐藏、DELETE键隐藏并禁用
   listTreatmentRecordUpdatePageKeys();//恢复翻页键使能
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_RECORD;
-  SetScreen(GDDC_PAGE_LIST_RECORD);
+  listTreatmentRecordShowPage();//冻结切回记录页: 解冻前按来源重下发EDIT_PATIENT键状态
 }
 
 //删除确认页CANCEL: 不删除, 切页前同样清零/重渲染/恢复使能, 再回记录页(15)
@@ -2255,7 +2273,7 @@ void listTreatmentDeleteRecordCancel(void){
   refreshListRecordDisplay();
   listTreatmentRecordUpdatePageKeys();
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_RECORD;
-  SetScreen(GDDC_PAGE_LIST_RECORD);
+  listTreatmentRecordShowPage();//冻结切回记录页: 解冻前按来源重下发EDIT_PATIENT键状态
 }
 
 // ===== 患者信息编辑页(由GDDC_PAGE_LIST_RECORD的GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT进入) =====
@@ -2322,9 +2340,13 @@ void listTreatmentEditPatientConfirm(void){
 void listTreatmentEditPatientCancel(void){
   listTreatmentCtx.editPatientMode = 0U;
   NVRAM0[EM_DC_PAGE] = listTreatmentCtx.editReturnPage;
-  //冻结画面: 切页过程不可见, 解冻后一次性重绘记录页(防闪烁)
-  SetScreenUpdateEnable(0U);
   //KEY_CANCEL互锁已由 NotifyButton 无条件释放(规格16.2.4), 此处不再重复
+  if(listTreatmentCtx.editReturnPage == (uint16_t)GDDC_PAGE_LIST_RECORD){
+    listTreatmentRecordShowPage();//回记录页: 冻结切页并在解冻前重下发EDIT_PATIENT键状态
+    return;
+  }
+  //冻结画面: 切页过程不可见, 解冻后一次性重绘目标页(防闪烁)
+  SetScreenUpdateEnable(0U);
   SetScreen(listTreatmentCtx.editReturnPage);
   SetScreenUpdateEnable(1U);
 }
