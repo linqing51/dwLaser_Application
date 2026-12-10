@@ -32,15 +32,15 @@ static const uint16_t diagnosisKeyList[] = {
 };
 
 //诊断页按键锁定: enable=0禁用本页按键(自动填充期间防误触), enable=1恢复
-//AUTOFILL(316)自身跳过: 保持可点按状态, 结束后由SetButtonValue复位;
+//AUTOFILL(316)也随整页禁用, 避免阻塞期间排队的触摸在填充结束后再次触发整轮填充;
+//填充完成后先恢复使能, 再由SetButtonValue把自锁键复位为弹起
 //UPDATE_BOOTLOAD_YES/NO(312/313)页面初始化时默认隐藏且禁用, 恢复时跳过以保持禁用原状
+static uint8_t s_diagnosisDemoBusy = 0U;//自动填充在途标志, 忽略重复的AUTOFILL通知
+
 static void diagnosisKeysSetEnable(uint8_t enable) {
   uint16_t i;
   for(i = 0U; i < (uint16_t)(sizeof(diagnosisKeyList) / sizeof(diagnosisKeyList[0])); i++) {
     uint16_t key = diagnosisKeyList[i];
-    if(key == GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL) {
-      continue;
-    }
     if((enable != 0U) &&
        ((key == GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES) ||
         (key == GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO))) {
@@ -49,6 +49,14 @@ static void diagnosisKeysSetEnable(uint8_t enable) {
     SetControlEnable(GDDC_PAGE_DIAGNOSIS, key, enable);
     softDelayMs(1);
   }
+}
+
+//丢弃自动填充期间积压的触摸帧: 主循环被填充占用时HMI接收队列仍会继续收帧,
+//若不清空, 填充结束后这些旧帧会再次触发本页动作(尤其重复的AUTOFILL会启动第二轮填充)
+static void diagnosisDiscardQueuedTouches(void) {
+  uint32_t irqState = sPlcIrqLockLow();
+  queue_reset();
+  sPlcIrqUnlockLow(irqState);
 }
 // ***************************************************************************
 //按钮控件通知当按钮状态改变(或调用GetControlValue)时，执行此函数
@@ -2076,10 +2084,15 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           if(state){
             uint16_t demoPatients = 0U, demoRecords = 0U;
             uint8_t demoErr;
+            if(s_diagnosisDemoBusy != 0U){//阻塞期间排队的AUTOFILL通知(含重复按)一律丢弃, 不再启动第二轮填充
+              break;
+            }
+            s_diagnosisDemoBusy = 1U;
             //种子固定传0: 每次按键按运行时刻(滴答+芯片UID+上次PRNG状态)取新种子,
             //保证姓名/性别/年龄/治疗方案/治疗参数均随机; 患者数无上限, 完全由剩余空间决定
             //记录数范围传 0,0 = 默认 5..19; 双重越界保险(FreeBytesPR+InRegion)在填充函数内部保证
-            diagnosisKeysSetEnable(0U);//生成期间先禁用本页其他按键, 防止阻塞期间排队触摸误触
+            diagnosisDiscardQueuedTouches();//清掉按键按下前已排队的本页触摸, 防止残留动作先于填充执行
+            diagnosisKeysSetEnable(0U);//生成期间整页禁用(含AUTOFILL自身), 防止阻塞期间排队触摸误触
             demoErr = (uint8_t)treatmentDemoGenerate(0U,
                                                      0U, 0U, 1U,
                                                      &demoPatients, &demoRecords);
@@ -2090,9 +2103,13 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
             else{
               sprintf(dispBuf, "DEMO FILL ERR:%d", (int)demoErr);
             }
-            SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_INFO4, (uint8_t*)dispBuf);
+            diagnosisDiscardQueuedTouches();//丢弃填充期间积压的触摸帧, 避免结束后重复触发AUTOFILL
+            //先恢复按键使能, 再显示结果: 操作者看到结果时ENTER_OK已经可点, 不留"文字已出、按键未恢复"的窗口
             diagnosisKeysSetEnable(1U);//生成结束恢复按键(312/313保持默认隐藏禁用, 不随恢复开放)
+            diagnosisDiscardQueuedTouches();//清掉恢复使能期间屏幕仍在回传的旧触摸帧, 只保留结果文本之后的新操作
+            SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_INFO4, (uint8_t*)dispBuf);
             SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL, 0);//按钮为自锁型, 填充完成后复位为弹起, 文字回到Fill Demo
+            s_diagnosisDemoBusy = 0U;
           }
           break;
         }
