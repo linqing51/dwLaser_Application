@@ -185,13 +185,13 @@ static uint8_t treatmentCsvParseRecord(const char *line, treatmentLog_t *rec){
   if(treatmentCsvFieldText(&treatmentCsvRow, 6U, tmp, (uint16_t)sizeof(tmp)) == 0U){
     return 0U;
   }
-  for(i = (uint16_t)ePhlebology; i <= (uint16_t)eCustiom; i++){
+  for(i = (uint16_t)ePhlebology; i <= (uint16_t)eEndolift; i++){
     if(strcmp(tmp, treatmentProtocolName((PROTOCOL_ENUM)i)) == 0){
       rec->protocol = (PROTOCOL_ENUM)i;
       break;
     }
   }
-  if(i > (uint16_t)eCustiom){
+  if(i > (uint16_t)eEndolift){
     return 0U;//方案名称不认识
   }
   if((treatmentCsvFieldLong(&treatmentCsvRow, 7U, &v) == 0U) || (v < 1L) || (v > 2147483647L)){

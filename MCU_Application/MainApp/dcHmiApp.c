@@ -2598,9 +2598,19 @@ void updateReadyDisplay(void){//更新READY显示
   memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
   sprintf(dispBuf, "%3.1f W\n", displayPower);
   treatmentLog.laserPower = (int16_t)(displayPower + 0.5F);//复制实际功率(四舍五入为整数W)
-  treatmentLog.protocol = eCustiom;//复制方案类别(自定义)
-  if((NVRAM0[DM_SCHEME_CLASSIFY] >= SCHEME_PHLEBOLOGY) && (NVRAM0[DM_SCHEME_CLASSIFY] <= SCHMEM_THERAPY)){
-    treatmentLog.protocol = (PROTOCOL_ENUM)(NVRAM0[DM_SCHEME_CLASSIFY] - SCHEME_PHLEBOLOGY);
+  treatmentLog.protocol = eCustiom;//默认自定义; 预设分类按 SCHEME_* 显式映射
+  switch(NVRAM0[DM_SCHEME_CLASSIFY]){
+    case SCHEME_PHLEBOLOGY:   treatmentLog.protocol = ePhlebology;   break;
+    case SCHEME_PROCTOLOGY:   treatmentLog.protocol = eProctology;   break;
+    case SCHEME_GYNECOLOGY:   treatmentLog.protocol = eGynecology;   break;
+    case SCHEME_ENT:          treatmentLog.protocol = eENT;          break;
+    case SCHEME_NEUROSURGERY: treatmentLog.protocol = eNeurosurgery; break;
+    case SCHEME_DERMATOLOGY:  treatmentLog.protocol = eDermatology;  break;
+    case SCHEME_LIPOSUCTION:  treatmentLog.protocol = eLiposuction;  break;
+    case SCHEME_DENTISTRY:    treatmentLog.protocol = eDentistry;    break;
+    case SCHMEM_THERAPY:      treatmentLog.protocol = eTherapy;      break;
+    case SCHEME_ENDOLIFT:     treatmentLog.protocol = eEndolift;     break;
+    default:                                                         break;
   }
   //脉冲参数快照来源: 发射模式/方案编号/正负脉宽随治疗记录落盘(停光快照会保留这些值)
   treatmentLog.pulseMode = (uint8_t)NVRAM0[EM_LASER_PULSE_MODE];

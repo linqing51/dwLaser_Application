@@ -1094,7 +1094,7 @@ static BaseType_t prvRecCheckCommand(char *pcWriteBuffer, size_t xWriteBufferLen
       if((rr->magic != ROW_MAGIC_COMMIT) || (rr->patientId == 0U) ||
          (rr->patientId == CONFIG_EPROM_TREATMENT_SLOT_EMPTY) ||
          (wave < (uint8_t)WAVE_450) || (wave > (uint8_t)WAVE_1470_980) ||
-         (proto > (uint8_t)eCustiom)){
+         (proto > (uint8_t)eEndolift)){
         badR++;
       }
     }

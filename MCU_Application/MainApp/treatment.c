@@ -22,6 +22,7 @@ const char* treatmentProtocolName(PROTOCOL_ENUM protocol){
     case eLiposuction: return "Liposuction";
     case eDentistry: return "Dentistry";
     case eTherapy: return "Therapy";
+    case eEndolift: return "Endolift";
     default: return "Custom";
   }
 }
@@ -124,7 +125,7 @@ static uint8_t RecordContentValid(const treatmentRecord_t *r){
   return (r->patientId != 0U) && (r->patientId != CONFIG_EPROM_TREATMENT_SLOT_EMPTY) &&
          (r->recSeq != 0U) && (r->recSeq != CONFIG_EPROM_TREATMENT_SLOT_EMPTY) &&
          (wave >= (uint8_t)WAVE_450) && (wave <= (uint8_t)WAVE_1470_980) &&
-         (proto <= (uint8_t)eCustiom);
+         (proto <= (uint8_t)eEndolift);
 }
 
 //============================================================================
@@ -1194,7 +1195,7 @@ static uint8_t demoRecordValid(const treatmentLog_t *rec){
   if((rec->laserPower < 1) || (rec->laserPower > demoPowerCap())){ return 0U; }
   if(rec->releaseTime <= 0){ return 0; }
   if((rec->laserWave < WAVE_450) || (rec->laserWave > WAVE_1470_980)){ return 0; }
-  if(rec->protocol > eCustiom){ return 0U; }
+  if(rec->protocol > eEndolift){ return 0U; }
   //能量上界按0.1J计(原整数J口径×10): 110%留抖动余量
   maxEnergy = (int32_t)rec->laserPower * rec->releaseTime * 110 / 10;
   if((rec->releaseEnergy <= 0) || (rec->releaseEnergy > maxEnergy)){ return 0U; }

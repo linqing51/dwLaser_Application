@@ -65,7 +65,8 @@ typedef enum{
   eLiposuction,
   eDentistry,
   eTherapy,
-  eCustiom
+  eCustiom,                         //自定义(值9, 与既有记录存储兼容)
+  eEndolift                         //Endolift(值10, 追加在末尾, 不改既有值)
 }PROTOCOL_ENUM;
 // ***************************************************************************
 // RAM 内复合视图(仅内存使用; 存储层负责与片上结构 split/join)
@@ -105,7 +106,7 @@ typedef struct {
 //----------------------------------------------------------------------------
 // 片上结构: 治疗记录行 (28B, 自然对齐)
 //  recSeq: 稳定唯一记录序列(压缩/掉电去重依据), 开机扫描重建游标;
-//  waveProto: 高 nibble=laserWave, 低 nibble=protocol(各自取值 ≤9);
+//  waveProto: 高 nibble=laserWave, 低 nibble=protocol(0..10, 4bit可容纳);
 //  magic: 行状态机(见 ROW_MAGIC_*);
 //  rtc*: 治疗时刻(停光瞬间)RTC, rtcYear存年份后两位(实际年=+2000), 0=未记录;
 //  modeScheme: bit0-4=schemeIndex(0..31), bit5-6=pulseMode(LASER_MODE_CW/MP);
