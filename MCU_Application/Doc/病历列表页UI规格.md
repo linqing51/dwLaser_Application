@@ -178,6 +178,9 @@
    目的：机内只允许“完整旧数据”或“完整新数据”或“空病历”三种状态，禁止半写入态进入列表与后续治疗。
 5. **全部写完但核对失败**：若 `written == validCount` 且计数一致，导入数据完整；随后 `treatmentLogVerifyUdisk()` 因拔盘/文件不可读失败时**不得回滚清空**，保留完整导入数据并提示 `Backup verification failed. Please retry the import.`。
 6. **进度条**：中止时停在当前百分比，不强行置 100%；错误提示与实际机内状态以本条为准。
+7. **卷访问互斥（2026-12-10 加固）**：导入 `treatmentLogLoadFromUdisk` 与核对 `treatmentLogVerifyUdisk` 的公开入口都必须先取 `sPlcUsbLock`（最多等 3 秒），与 CLI `disk`/`dir`/`copy` 等磁盘命令共用同一把锁；等锁超时按 `IO` 返回，不得无锁并发访问同一 `USBHFatFS`（FatFs 非可重入）。
+8. **挂载等待上限（2026-12-10 加固）**：`USBH_FatFsMount()` 等待其他任务释放 `s_usbhMountBusy` 的循环增加 20 秒上限，超时返回 `FR_NOT_READY`，调用方按 `MOUNT`/`IO` 提示；禁止无限等锁导致主循环永久卡死。
+9. **最坏阻塞边界**：底层 `USBH_MSC_Read/Write` 对每次传输有 `10000 ms × 扇区数` 超时，且 U 盘拔出会置 `PortEnabled=0` 立即返回；FatFs 单次调用有界，导入/导出循环在每次记录前后还会检查在位。因此任何 USB 异常最终都会返回错误码并回到操作页，不会永久挂死。
 
 ---
 

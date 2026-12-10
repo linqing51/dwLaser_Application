@@ -60,6 +60,7 @@ DWORD get_fattime(void)
 FRESULT USBH_FatFsMount(void){
   FRESULT fr;
   uint32_t gen;
+  TickType_t start = xTaskGetTickCount();
 
   for(;;){
     taskENTER_CRITICAL();
@@ -74,6 +75,9 @@ FRESULT USBH_FatFsMount(void){
       break;
     }
     taskEXIT_CRITICAL();
+    if((xTaskGetTickCount() - start) > pdMS_TO_TICKS(20000)){//另一任务挂载卡死/长时间占用: 有界退出, 不永久等锁
+      return FR_NOT_READY;
+    }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 

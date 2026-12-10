@@ -462,7 +462,7 @@ static uint8_t treatmentUsbImportRollback(void){
 }
 
 //读取U盘CSV覆盖机内病历: 先整份预检, 通过后才清空并写入(避免坏文件把机内数据抹掉)
-treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
+static treatmentUsbErr_t prvTreatmentLogLoadFromUdisk(uint16_t *loaded){
   FIL file;
   FRESULT fr;
   uint16_t capacity, validCount = 0U, written = 0U;
@@ -611,8 +611,23 @@ static uint8_t treatmentRecordEqual(const treatmentLog_t *a, const treatmentLog_
   return 1U;
 }
 
+//公开导入入口: 与 CLI disk/dir/copy 命令共用 sPlcUsbLock, 避免两个任务并发访问同一 FATFS
+treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
+  treatmentUsbErr_t err;
+
+  if(sPlcUsbLockTake(3000U) == 0U){//等锁超时: 不阻塞主循环, 直接按IO类失败返回
+    if(loaded != NULL){
+      *loaded = 0U;
+    }
+    return TREATMENT_USB_ERR_IO;
+  }
+  err = prvTreatmentLogLoadFromUdisk(loaded);
+  sPlcUsbLockGive();
+  return err;
+}
+
 //载入后核对: 重新读U盘CSV, 与本机当前病历按索引逐条逐字段比较; 条数与内容全部相同返回1, 任一差异/读取失败返回0
-uint8_t treatmentLogVerifyUdisk(void){
+static uint8_t prvTreatmentLogVerifyUdisk(void){
   FIL file;
   FRESULT fr;
   uint16_t localCount, i = 0U;
@@ -653,6 +668,18 @@ uint8_t treatmentLogVerifyUdisk(void){
     result = 1U;
   }
   printf("%s,%d,%s:verify %u/%u records, equal=%u\n", __FILE__, __LINE__, __func__, i, localCount, result);
+  return result;
+}
+
+//公开核对入口: 同样持卷锁, 防止与 CLI 磁盘命令/下一次导入并发读同一 FATFS
+uint8_t treatmentLogVerifyUdisk(void){
+  uint8_t result;
+
+  if(sPlcUsbLockTake(3000U) == 0U){
+    return 0U;
+  }
+  result = prvTreatmentLogVerifyUdisk();
+  sPlcUsbLockGive();
   return result;
 }
 
