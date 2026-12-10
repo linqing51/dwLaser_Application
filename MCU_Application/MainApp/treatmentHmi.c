@@ -1727,6 +1727,7 @@ void listTreatmentUsbConfirm(void){//确认页"OK"(导出/导入通用): 授权�
   }
   //OK按键保持按下: 待listTreatmentUsbLoop中功能执行完毕后再弹起
   listTreatmentCtx.usbState = 7U;
+  //读写同步占用主循环, 期间允许整页UI锁死直至完成/错误返回(规格4.6第10条): 不改为异步任务
   //注册进度回调: 此后数据层读写/处理进度经treatmentHmiProgressCb驱动对应进度条, 不直接调HMI
   treatmentSetProgressCallback(treatmentHmiProgressCb);
   //U盘读写期间本页OK/CANCEL全部物理禁用(SetControlEnable 0): 按键触摸不产生任何通知,
