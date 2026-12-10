@@ -387,16 +387,16 @@ static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen
 // 仅在开机密码阶段放行, 避免打断治疗/密码修改等其他状态
 static BaseType_t prvTimeInputCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                       const char *pcCommandString){
-  uint8_t step;
+  uint16_t step;
 
   (void)xWriteBufferLen;
   (void)pcCommandString;
-  step = (uint8_t)NVRAM0[EM_HMI_OPERA_STEP];
-  if(step == (uint8_t)FSMSTEP_TIME_INPUT){
+  step = NVRAM0[EM_HMI_OPERA_STEP];
+  if(step == (uint16_t)FSMSTEP_TIME_INPUT){
     sprintf(pcWriteBuffer, "time_input: already active (step=%u)\r\n", (unsigned)step);
     return pdFALSE;
   }
-  if((step != (uint8_t)FSMSTEP_WAIT_ENTER_PASSCODE) && (step != (uint8_t)FSMSTEP_PASSCODE_INPUT)){
+  if((step != (uint16_t)FSMSTEP_WAIT_ENTER_PASSCODE) && (step != (uint16_t)FSMSTEP_PASSCODE_INPUT)){
     sprintf(pcWriteBuffer, "time_input: rejected, only at boot passcode stage (step=%u)\r\n", (unsigned)step);
     return pdFALSE;
   }

@@ -3366,7 +3366,7 @@ void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按
 }
 
 static void timeInputRequestLoop(void){//消费时间设置页请求: 仅开机密码阶段放行, 其他状态忽略
-  uint8_t step;
+  uint16_t step;
 
   if(timeInputPageRequest == 0U){
     return;

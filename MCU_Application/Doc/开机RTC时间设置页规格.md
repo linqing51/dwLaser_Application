@@ -80,3 +80,4 @@
 - 2026-12-09：新建本页规格并落地固件实现；`Full` 构建 0 error（2 条 USB 基线 warning），行为待上板验证（掉电/未掉电/边界时间/写入后回密码流程）。
 - 2026-12-09（追加）：新增结果显示框 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`（`25`）——成功显示 `TIME SET OK` 并停留 `CONFIG_TIME_INPUT_OK_HOLD_MS`（1000 毫秒）后回密码页，失败分别显示 `EARLIER THAN BUILD TIME` / `INVALID DATE/TIME`；`RtcSetUserDateTime()` 返回值细化为 `1/2/0`；新增 `FSMSTEP_TIME_INPUT_DONE`。
 - 2026-12-09（追加）：新增 CLI `time_input`，在开机密码阶段强制进入本页，供有电池/未掉电的测试板复现页面流程；只置位请求、不改掉电判据、不写 RTC，非密码阶段拒绝执行。
+- 2026-12-10（上板验证）：CLI `time_input` 首版把 16 位 FSM 状态读进 `uint8_t`，300/301 比较恒不成立、切页不生效；改为 `uint16_t` 后实测——首条 `request queued`、第二条 `already active (step=304)`、`EM_HMI_OPERA_STEP=304`、`EM_DC_PAGE=6`；复位后回 `301`/`7`。页面内 `OK` 写 RTC 与成功停留 1 秒仍待屏幕按键人工验证。
