@@ -25,7 +25,8 @@ typedef enum{
   TREATMENT_USB_ERR_MOUNT,//挂载U盘失败
   TREATMENT_USB_ERR_OPEN,//打开文件失败
   TREATMENT_USB_ERR_IO,//读写文件失败
-  TREATMENT_USB_ERR_FORMAT//文件格式/字段内容非法
+  TREATMENT_USB_ERR_FORMAT,//文件格式/字段内容非法
+  TREATMENT_USB_ERR_WRITE_ABORT//导入写入段中断: 已回滚清空机内病历, 需重新导入
 }treatmentUsbErr_t;
 
 treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved);//把机内全部病历原子写入U盘CSV(临时文件+改名覆盖同名文件)

@@ -112,7 +112,11 @@
 4. 写入完成后自动返回 `GDDC_PAGE_OPERATOR_USB`，并在 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（控件 2）显示本次备份概况：
    - 成功：`USB backup: X patients, Y treatment records`
      - `X` = 机内患者数 `treatmentEpromGetPatientCount()`；`Y` = 本次实际写入 U 盘的治疗记录数 `listTreatmentCtx.usbCount`。
-   - 失败按错误码：`NO UDISK` / `NO RECORDS` / `USB OPEN FAILED` / `USB BACKUP FAILED`
+   - 失败按错误码显示完整英文句（2026-12-10 起，替代 `NO UDISK` / `NO RECORDS` / `USB OPEN FAILED` / `USB BACKUP FAILED` 缩写）：
+     - `TREATMENT_USB_ERR_MOUNT`（无盘/挂载失败/写中途拔出）：`USB disk not detected or removed. Export cancelled.`
+     - `TREATMENT_USB_ERR_EMPTY`（机内无病历）：`No device records to export.`
+     - `TREATMENT_USB_ERR_OPEN`（U 盘上无法创建临时文件）：`Cannot create the backup file on the USB disk.`
+     - 其他 `IO`/`FORMAT`（写入或改名失败）：`Export failed. Existing USB backup was preserved.`
 5. 结果栏内容统一保存在 `listTreatmentCtx.usbText`，由 `refreshOperatorUsbDisplay()` 下发；因此回到操作页后的页面冷加载刷新不会把结果覆盖成在位状态提示。重新从列表页进入操作页时，`usbText` 恢复为 U 盘在位状态（`USB disk ready for patient record transfer.` / `No USB disk detected.`）。
 6. 导出流程**只写 U 盘、不删除机内病历**（强制规格，见第八节，优先于任何功能改动）；确认页只提示 U 盘原有备份将被替换，**不得出现任何“设备档案将被清除”的文案**，也不得据此实现清空。
 
@@ -129,12 +133,13 @@
    - 载入成功**且**回读比较完全相同：`Backup imported from USB. Device records have been replaced.`（“已从 USB 导入备份，设备档案已替换。”）
    - 已写入但回读比较存在差异（行数不一致、任一字段不同、U 盘拔出）：`Backup verification failed. Please retry the import.`
    - 按失败原因显示明确英文提示（2026-12-10 替代原统一 `USB backup import failed!`，便于操作者区分“无盘 / 无文件 / 文件非法 / 读写中断”）：
-     - `TREATMENT_USB_ERR_MOUNT`（U 盘不在位/挂载失败）：`No USB disk detected. Import cancelled.`
+     - `TREATMENT_USB_ERR_MOUNT`（U 盘不在位/挂载失败/预检或写中途拔出）：`No USB disk detected. Import cancelled.`（预检阶段返回，机内病历不变）
      - `TREATMENT_USB_ERR_OPEN`（U 盘无 `TREATMENTLOG_FILENAME` 指定文件）：`No backup file found on the USB disk.`
      - `TREATMENT_USB_ERR_FORMAT`（文件存在但无有效数据行、表头/字段非法）：`Invalid backup file. Import cancelled.`
-     - `TREATMENT_USB_ERR_IO`（读取失败或写入中断）：`Import interrupted. Check the USB disk and retry.`
+     - `TREATMENT_USB_ERR_WRITE_ABORT`（已清空机内区块后，写入段因拔盘/读失败/写失败/行非法/计数不符中断）：`Import failed. Device records were cleared; retry.`（已回滚为空病历，计数与 EPROM 一致）
+     - `TREATMENT_USB_ERR_IO`（预检读错误；或清空/回滚本身失败，无法保证空病历一致态）：`Import failed. Check the USB disk and retry.`
      - 其他未分类错误：`USB backup import failed!`
-   - **机内数据边界（强制）**：`OPEN`/`FORMAT` 均在整份预检阶段返回，此时尚未执行 `treatmentEpromClear()`，机内病历逐字节不变；`IO` 若发生在写入段，机内可能只写入部分记录，提示语不得声称“数据未变”，操作者应按提示检查 U 盘后重试。
+   - **机内数据边界（强制）**：`OPEN`/`FORMAT`/`MOUNT`（预检前）与预检 `IO` 均在执行 `treatmentEpromClear()` 之前返回，机内病历逐字节不变；进入写入段后发生任何中断统一返回 `WRITE_ABORT`，并在数据层把机内区块再次清空、`DM_TREATMENT_NUM=0`，杜绝“旧数据已清空 + 部分新数据”的半写入态；若回滚清空本身失败则返回 `IO`，此时界面只提示检查 U 盘后重试，不声称数据未变。若全部记录写完但回读核对因拔盘失败，则保留完整导入数据并按核对失败提示，不回滚。
    - 旧缩写文案（`NO FILE` / `BAD FILE` / `USB IMPORT FAILED` 等）不再使用；不得回到单一笼统提示，也不得中英文混排。
 5. 结果栏内容同样存入 `listTreatmentCtx.usbText`，由 `refreshOperatorUsbDisplay()` 下发，回到操作页后的冷加载刷新不会覆盖结果；返回时操作页 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY` 按载入后的机内数量刷新。
 
@@ -160,6 +165,19 @@
    - 核对段（70–100%，`treatmentLogVerifyUdisk` 重新挂载 U 盘、逐行回读并与机内 EPROM 逐字段比较）：每核对一条按 `i / localCount` 映射（`70 + i * 30 / localCount`），最后一条核对完到 100%。此段把原本无进度反馈的软件核对纳入进度条，消除“到 100% 后仍长时间等待”的空档。
 3. 100% 完成停留：状态 7 执行完毕（进度条到 100%）后，`listTreatmentUsbLoop` 记录 `usbDoneTick = HAL_GetTick()` 并切到状态 8（完成态），不立即切页；状态 8 非阻塞轮询，经过 `CONFIG_USB_DONE_HOLD_MS`（默认 1000 毫秒）后，才恢复 `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK` / `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL` 使能并 `SetScreen` 切回 `GDDC_PAGE_OPERATOR_USB`。停留期间触摸保持屏蔽（状态非 0），导入/导出统一走该停留；若停留期间页面被别处切走，函数开头的中止分支同样弹起按键、恢复使能并复位状态。
 4. 进度条仅在确认页可见期间更新；流程结束切回操作页后，下次进入确认页由 `enterOperatorUsbConfirmPage` 重新清零，不残留上一次的 100%。错误中止时进度条停在当前值，随页面切走并在下次进入时清零，不影响错误提示。
+
+### 4.6 读/写阶段 U 盘异常处理（强制规格，2026-12-10 新增）
+
+1. **在位轮询**：`treatmentLogSaveToUdisk` 的写记录循环与 `treatmentLogLoadFromUdisk` 的写机内循环，每处理一条前调用 `treatmentUsbDiskPresent()`；返回 0 立即中止。拔盘不等同于普通 `IO`，导出/导入分别按 `MOUNT`（预检/写入中止）与 `WRITE_ABORT`（清空后写入中止）上报。
+2. **预检真错误判定（强制）**：导入第一遍 `f_gets` 返回 NULL 可能是正常 EOF，也可能是拔盘/读错误；必须在该循环结束后检查 `f_error(&file)` 与 `treatmentUsbDiskPresent()`。任一项异常即中止，**不得执行 `treatmentEpromClear()`**，防止把半份文件当完整备份覆盖机内数据。
+3. **导出原子性**：导出始终写临时文件 `TREATMENTLOG_TEMP_FILENAME`，全部写完关闭后才 `treatmentUsbReplaceExport()` 原子改名。写表头/写记录/关闭/改名任一步失败或中途拔盘：删除临时文件、不触碰正式文件与机内 EPROM，结果栏按 4.2 第 4 条提示 `Export failed. Existing USB backup was preserved.` 或 `USB disk not detected or removed. Export cancelled.`。
+4. **导入回滚**：`treatmentEpromClear()` 成功后进入写入段，此后任何中断（拔盘、`f_gets` 读失败、`f_write`/`treatmentEpromWriteAt` 失败、行解析防御失败、写入条数少于预检 `validCount`、写完后 `treatmentEpromGetCount()` 与条数不符）统一执行：
+   - `NVRAM0[DM_TREATMENT_NUM] = 0`；
+   - 再次调用 `treatmentEpromClear()`，把已写入的部分记录清掉；
+   - 返回 `TREATMENT_USB_ERR_WRITE_ABORT`，结果栏显示 `Import failed. Device records were cleared; retry.`。
+   目的：机内只允许“完整旧数据”或“完整新数据”或“空病历”三种状态，禁止半写入态进入列表与后续治疗。
+5. **全部写完但核对失败**：若 `written == validCount` 且计数一致，导入数据完整；随后 `treatmentLogVerifyUdisk()` 因拔盘/文件不可读失败时**不得回滚清空**，保留完整导入数据并提示 `Backup verification failed. Please retry the import.`。
+6. **进度条**：中止时停在当前百分比，不强行置 100%；错误提示与实际机内状态以本条为准。
 
 ---
 

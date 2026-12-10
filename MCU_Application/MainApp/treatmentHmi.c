@@ -2388,8 +2388,11 @@ void listTreatmentUsbLoop(void){//USB确认页轮询(非阻塞): 确认页等待
     else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_FORMAT){//文件存在但无有效数据行/字段非法
       sprintf(dispBuf, "Invalid backup file. Import cancelled.");
     }
-    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_IO){//写入中断/读失败, 机内可能只写入部分
-      sprintf(dispBuf, "Import interrupted. Check the USB disk and retry.");
+    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_WRITE_ABORT){//写入段中断: 已回滚为空病历
+      sprintf(dispBuf, "Import failed. Device records were cleared; retry.");
+    }
+    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_IO){//预检读错误或清空/回滚失败: 状态不能保证"未变"
+      sprintf(dispBuf, "Import failed. Check the USB disk and retry.");
     }
     else{
       sprintf(dispBuf, "USB backup import failed!");
@@ -2399,16 +2402,16 @@ void listTreatmentUsbLoop(void){//USB确认页轮询(非阻塞): 确认页等待
     listTreatmentCtx.usbErr = (uint8_t)treatmentLogSaveToUdisk(&listTreatmentCtx.usbCount);
     if(listTreatmentCtx.usbErr != (uint8_t)TREATMENT_USB_OK){//失败: 按错误码填结果栏; 成功文案在下方统一生成
       if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_MOUNT){
-        sprintf(dispBuf, "NO UDISK");
+        sprintf(dispBuf, "USB disk not detected or removed. Export cancelled.");
       }
       else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_EMPTY){
-        sprintf(dispBuf, "NO RECORDS");
+        sprintf(dispBuf, "No device records to export.");
       }
       else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_OPEN){
-        sprintf(dispBuf, "USB OPEN FAILED");
+        sprintf(dispBuf, "Cannot create the backup file on the USB disk.");
       }
       else{
-        sprintf(dispBuf, "USB BACKUP FAILED");
+        sprintf(dispBuf, "Export failed. Existing USB backup was preserved.");
       }
     }
   }

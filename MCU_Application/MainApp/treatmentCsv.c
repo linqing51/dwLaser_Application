@@ -384,7 +384,7 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   treatmentCsvLineBuf[strlen(treatmentCsvHeader)] = '\r';
   treatmentCsvLineBuf[strlen(treatmentCsvHeader) + 1U] = '\n';
   if((f_write(&file, treatmentCsvLineBuf, outLen, &bw) != FR_OK) || (bw != outLen)){
-    err = TREATMENT_USB_ERR_IO;
+    err = (treatmentUsbDiskPresent() == 0U) ? TREATMENT_USB_ERR_MOUNT : TREATMENT_USB_ERR_IO;
     goto cleanup;
   }
   //写入表头完成, 校验段到写入段交界
@@ -392,6 +392,12 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   for(i = 0U; i < count; i++){
     treatmentLog_t rec;
     uint8_t percent;
+    if(treatmentUsbDiskPresent() == 0U){//写中途拔出: 立即中止, 临时文件丢弃, 旧正式文件保持
+      printf("%s,%d,%s:udisk lost during export at record %u/%u\n", __FILE__, __LINE__, __func__,
+             (unsigned)written, (unsigned)count);
+      err = TREATMENT_USB_ERR_MOUNT;
+      goto cleanup;
+    }
     if(treatmentEpromGet(i, &rec) != TREATMENT_EPROM_OK){
       err = TREATMENT_USB_ERR_IO;//读失败: 临时文件丢弃, 旧正式文件保持
       goto cleanup;
@@ -402,7 +408,7 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
       goto cleanup;
     }
     if((f_write(&file, treatmentCsvLineBuf, outLen, &bw) != FR_OK) || (bw != outLen)){
-      err = TREATMENT_USB_ERR_IO;
+      err = (treatmentUsbDiskPresent() == 0U) ? TREATMENT_USB_ERR_MOUNT : TREATMENT_USB_ERR_IO;
       goto cleanup;
     }
     written++;
@@ -416,14 +422,18 @@ treatmentUsbErr_t treatmentLogSaveToUdisk(uint16_t *saved){
   }
 
   if(f_close(&file) != FR_OK){
-    err = TREATMENT_USB_ERR_IO;//关闭失败: 由 cleanup 再尝试关闭后删除临时文件
-    goto cleanup;
+    err = (treatmentUsbDiskPresent() == 0U) ? TREATMENT_USB_ERR_MOUNT : TREATMENT_USB_ERR_IO;
+    goto cleanup;//fileOpened仍为1: cleanup先重试关闭再删临时文件
   }
   fileOpened = 0U;
+  if(treatmentUsbDiskPresent() == 0U){//关闭后、改名提交前拔出: 不提交, 旧正式文件保持
+    err = TREATMENT_USB_ERR_MOUNT;
+    goto cleanup;
+  }
   fr = treatmentUsbReplaceExport();
   if(fr != FR_OK){
     printf("%s,%d,%s:rename %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_TEMP_FILENAME, (int)fr);
-    err = TREATMENT_USB_ERR_IO;
+    err = (treatmentUsbDiskPresent() == 0U) ? TREATMENT_USB_ERR_MOUNT : TREATMENT_USB_ERR_IO;
     goto cleanup;
   }
   treatmentReportProgress(100);
@@ -445,6 +455,12 @@ cleanup:
   return err;
 }
 
+//导入中断回滚: 计数置0并再次清空区块; 返回1=回滚成功(空病历一致态), 0=清空仍失败(需按不一致态提示)
+static uint8_t treatmentUsbImportRollback(void){
+  NVRAM0[DM_TREATMENT_NUM] = 0;
+  return (treatmentEpromClear() == TREATMENT_EPROM_OK) ? 1U : 0U;
+}
+
 //读取U盘CSV覆盖机内病历: 先整份预检, 通过后才清空并写入(避免坏文件把机内数据抹掉)
 treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
   FIL file;
@@ -464,6 +480,7 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
   if(treatmentUsbMount() == 0U){
     return TREATMENT_USB_ERR_MOUNT;
   }
+  treatmentUsbRecoverExportFiles();//上次导出在改名中途拔盘时, 先恢复正式文件再导入
   fr = f_open(&file, TREATMENTLOG_FILENAME, FA_OPEN_EXISTING | FA_READ);
   if(fr != FR_OK){
     printf("%s,%d,%s:open %s fail,code=%d\n", __FILE__, __LINE__, __func__, TREATMENTLOG_FILENAME, (int)fr);
@@ -499,19 +516,37 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
     f_close(&file);
     return TREATMENT_USB_ERR_FORMAT;//文件里没有有效病历
   }
+  //预检读到中途U盘拔出/读错误时 f_gets 返回 NULL 与正常EOF无法区分; 必须用 f_error 判真错误,
+  //否则会把"半份文件"当成完整文件继续清空并写入。此阶段机内病历尚未改动。
+  if(treatmentUsbDiskPresent() == 0U){
+    printf("%s,%d,%s:udisk lost during precheck\n", __FILE__, __LINE__, __func__);
+    f_close(&file);
+    return TREATMENT_USB_ERR_MOUNT;//预检阶段拔出: 机内病历不变
+  }
+  if(f_error(&file) != FR_OK){
+    printf("%s,%d,%s:read error during precheck,code=%d\n", __FILE__, __LINE__, __func__, (int)f_error(&file));
+    f_close(&file);
+    return TREATMENT_USB_ERR_IO;
+  }
 
   //预检通过: 清空区块后按索引逐条写入(索引顺序即列表顺序)
   if(treatmentEpromClear() != TREATMENT_EPROM_OK){
     f_close(&file);
-    return TREATMENT_USB_ERR_IO;
+    return (treatmentUsbImportRollback() != 0U) ? TREATMENT_USB_ERR_WRITE_ABORT : TREATMENT_USB_ERR_IO;
   }
   fr = f_lseek(&file, 0);
   if(fr != FR_OK){
     f_close(&file);
-    return TREATMENT_USB_ERR_IO;
+    return (treatmentUsbImportRollback() != 0U) ? TREATMENT_USB_ERR_WRITE_ABORT : TREATMENT_USB_ERR_IO;
   }
   pass = 0U;
   while((f_gets(treatmentCsvReadBuf, (int)sizeof(treatmentCsvReadBuf), &file) != NULL) && (written < validCount)){
+    if(treatmentUsbDiskPresent() == 0U){//写入段拔出: 立即中止并回滚
+      printf("%s,%d,%s:udisk lost during import write at %u/%u\n", __FILE__, __LINE__, __func__,
+             (unsigned)written, (unsigned)validCount);
+      pass = 2U;
+      break;
+    }
     if(treatmentCsvReadBuf[0] == '\0'){
       continue;
     }
@@ -519,7 +554,8 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
       continue;//与预检(528)一致: 数据行以"AR "开头, 旧格式以数字开头
     }
     if(treatmentCsvParseRecord(treatmentCsvReadBuf, &rec) == 0U){
-      continue;//预检已保证不会到这里
+      pass = 3U;//预检已保证不会到这里; 防御: 整段回滚
+      break;
     }
     if(treatmentEpromWriteAt(written, &rec) != TREATMENT_EPROM_OK){
       pass = 1U;
@@ -531,13 +567,18 @@ treatmentUsbErr_t treatmentLogLoadFromUdisk(uint16_t *loaded){
       + (uint32_t)written * (TREATMENT_USB_PROGRESS_WRITE_END - TREATMENT_USB_PROGRESS_PRECHECK_END) / validCount));
   }
   f_close(&file);
-  if(pass != 0U){
-    NVRAM0[DM_TREATMENT_NUM] = (int16_t)written;//写入中断: 数量与实际已写入条数保持一致
-    return TREATMENT_USB_ERR_IO;
+  if((pass != 0U) || (written < validCount)){
+    //写入段任何中断(拔出/读失败/写失败/行非法): 机内已是"旧数据被清空+部分新数据", 
+    //统一回滚清空并置0条, 保证列表/计数/EPROM三者一致; 由调用方提示操作者重新导入。
+    uint8_t rolledBack;
+    rolledBack = treatmentUsbImportRollback();
+    printf("%s,%d,%s:import aborted, written=%u/%u pass=%u rollback=%u\n", __FILE__, __LINE__, __func__,
+           (unsigned)written, (unsigned)validCount, (unsigned)pass, (unsigned)rolledBack);
+    return (rolledBack != 0U) ? TREATMENT_USB_ERR_WRITE_ABORT : TREATMENT_USB_ERR_IO;
   }
   NVRAM0[DM_TREATMENT_NUM] = (int16_t)written;//同步有效病历数量
   if(treatmentEpromGetCount() != written){
-    return TREATMENT_USB_ERR_IO;
+    return (treatmentUsbImportRollback() != 0U) ? TREATMENT_USB_ERR_WRITE_ABORT : TREATMENT_USB_ERR_IO;
   }
   if(loaded != NULL){
     *loaded = written;
