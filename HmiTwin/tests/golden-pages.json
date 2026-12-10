@@ -1,0 +1,282 @@
+﻿[
+    {
+        "id":  0,
+        "name":  "GDDC_PAGE_START",
+        "w":  1024,
+        "h":  600,
+        "controls":  0
+    },
+    {
+        "id":  1,
+        "name":  "GDDC_PAGE_POWERUP_DUAL_1470_635",
+        "w":  1024,
+        "h":  600,
+        "controls":  0
+    },
+    {
+        "id":  2,
+        "name":  "GDDC_PAGE_POWERUP_DUAL_1940_636",
+        "w":  800,
+        "h":  600,
+        "controls":  0
+    },
+    {
+        "id":  3,
+        "name":  "GDDC_PAGE_POWERUP_DUAL_450_980",
+        "w":  1024,
+        "h":  600,
+        "controls":  1
+    },
+    {
+        "id":  4,
+        "name":  "GDDC_PAGE_POWERUP_TRI_1470_980_635",
+        "w":  1024,
+        "h":  600,
+        "controls":  0
+    },
+    {
+        "id":  5,
+        "name":  "GDDC_PAGE_POWERUP_TRI_1940_1470_635",
+        "w":  1024,
+        "h":  600,
+        "controls":  0
+    },
+    {
+        "id":  6,
+        "name":  "GDDC_PAGE_TIME_INPUT",
+        "w":  1024,
+        "h":  600,
+        "controls":  24
+    },
+    {
+        "id":  7,
+        "name":  "GDDC_PAGE_PASSCODE",
+        "w":  800,
+        "h":  600,
+        "controls":  15
+    },
+    {
+        "id":  8,
+        "name":  "GDDC_PAGE_NEW_PASSCODE",
+        "w":  800,
+        "h":  600,
+        "controls":  15
+    },
+    {
+        "id":  9,
+        "name":  "GDDC_PAGE_STANDBY_DUAL_1470_635",
+        "w":  800,
+        "h":  600,
+        "controls":  34
+    },
+    {
+        "id":  10,
+        "name":  "GDDC_PAGE_STANDBY_DUAL_1940_635",
+        "w":  1024,
+        "h":  600,
+        "controls":  34
+    },
+    {
+        "id":  11,
+        "name":  "GDDC_PAGE_STANDBY_DUAL_450_980",
+        "w":  1024,
+        "h":  600,
+        "controls":  34
+    },
+    {
+        "id":  12,
+        "name":  "GDDC_PAGE_STANDBY_TRI_1470_980_635",
+        "w":  1024,
+        "h":  600,
+        "controls":  36
+    },
+    {
+        "id":  13,
+        "name":  "GDDC_PAGE_STANDBY_TRI_1940_1470_635",
+        "w":  1024,
+        "h":  600,
+        "controls":  35
+    },
+    {
+        "id":  14,
+        "name":  "GDDC_PAGE_LIST_PATIENT",
+        "w":  1024,
+        "h":  600,
+        "controls":  44
+    },
+    {
+        "id":  15,
+        "name":  "GDDC_PAGE_DELETE_PATIENT",
+        "w":  1024,
+        "h":  600,
+        "controls":  6
+    },
+    {
+        "id":  16,
+        "name":  "GDDC_PAGE_LIST_RECORD",
+        "w":  1024,
+        "h":  600,
+        "controls":  21
+    },
+    {
+        "id":  17,
+        "name":  "GDDC_PAGE_DELETE_RECORD",
+        "w":  1024,
+        "h":  600,
+        "controls":  4
+    },
+    {
+        "id":  18,
+        "name":  "GDDC_PAGE_EDIT_PATIENT",
+        "w":  1024,
+        "h":  600,
+        "controls":  8
+    },
+    {
+        "id":  19,
+        "name":  "GDDC_PAGE_REGISTER_PATIENT",
+        "w":  1024,
+        "h":  600,
+        "controls":  8
+    },
+    {
+        "id":  20,
+        "name":  "GDDC_PAGE_OPERATOR_USB",
+        "w":  1024,
+        "h":  600,
+        "controls":  5
+    },
+    {
+        "id":  21,
+        "name":  "GDDC_PAGE_OPERATOR_USB_SAVE",
+        "w":  1024,
+        "h":  600,
+        "controls":  4
+    },
+    {
+        "id":  22,
+        "name":  "GDDC_PAGE_OPERATOR_USB_LOAD",
+        "w":  1024,
+        "h":  600,
+        "controls":  4
+    },
+    {
+        "id":  23,
+        "name":  "GDDC_PAGE_REVIEW_TREATMENT_NEW",
+        "w":  1024,
+        "h":  600,
+        "controls":  14
+    },
+    {
+        "id":  24,
+        "name":  "GDDC_PAGE_REVIEW_TREATMENT_USER",
+        "w":  1024,
+        "h":  600,
+        "controls":  12
+    },
+    {
+        "id":  25,
+        "name":  "GDDC_PAGE_DISCARD_TREATMENT",
+        "w":  1024,
+        "h":  600,
+        "controls":  4
+    },
+    {
+        "id":  26,
+        "name":  "GDDC_PAGE_READY",
+        "w":  1024,
+        "h":  600,
+        "controls":  15
+    },
+    {
+        "id":  27,
+        "name":  "GDDC_PAGE_OPTION",
+        "w":  800,
+        "h":  600,
+        "controls":  13
+    },
+    {
+        "id":  28,
+        "name":  "GDDC_PAGE_SCHEME_CLASSIFY_DUAL",
+        "w":  1024,
+        "h":  600,
+        "controls":  9
+    },
+    {
+        "id":  29,
+        "name":  "GDDC_PAGE_SCHEME_CLASSIFY_TRI",
+        "w":  1024,
+        "h":  600,
+        "controls":  11
+    },
+    {
+        "id":  30,
+        "name":  "GDDC_PAGE_SCHEME_DETAIL",
+        "w":  800,
+        "h":  600,
+        "controls":  40
+    },
+    {
+        "id":  31,
+        "name":  "GDDC_PAGE_INFORMATION",
+        "w":  800,
+        "h":  600,
+        "controls":  10
+    },
+    {
+        "id":  32,
+        "name":  "GDDC_PAGE_DIAGNOSIS",
+        "w":  800,
+        "h":  600,
+        "controls":  66
+    },
+    {
+        "id":  33,
+        "name":  "GDDC_PAGE_DIAGNOSIS_RAW",
+        "w":  1024,
+        "h":  600,
+        "controls":  16
+    },
+    {
+        "id":  34,
+        "name":  "GDDC_PAGE_DIAGNOSIS_CALI",
+        "w":  1024,
+        "h":  600,
+        "controls":  310
+    },
+    {
+        "id":  35,
+        "name":  "GDDC_PAGE_POPUP_RENAME",
+        "w":  800,
+        "h":  600,
+        "controls":  44
+    },
+    {
+        "id":  36,
+        "name":  "GDDC_PAGE_POPUP_RESTORE",
+        "w":  1024,
+        "h":  600,
+        "controls":  3
+    },
+    {
+        "id":  37,
+        "name":  "GDDC_PAGE_POPUP_WEAR_SAFETY",
+        "w":  1024,
+        "h":  600,
+        "controls":  1
+    },
+    {
+        "id":  38,
+        "name":  "GDDC_PAGE_POPUP_POWEROFF_CONFIRM",
+        "w":  1024,
+        "h":  600,
+        "controls":  4
+    },
+    {
+        "id":  39,
+        "name":  "GDDC_PAGE_POPUP_RECORD_SAVE",
+        "w":  1024,
+        "h":  600,
+        "controls":  1
+    }
+]

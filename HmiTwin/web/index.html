@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dwLaser HMI Twin</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">HMI</span>
+    <div>
+      <h1>dwLaser HMI Twin</h1>
+      <div class="sub">大彩 DC10600M101 · 1024×600 · 协议孪生模拟器</div>
+    </div>
+  </div>
+  <div class="statusline">
+    <span id="dot" class="dot off"></span>
+    <span id="connText">未连接</span>
+    <span class="sep">|</span>
+    <span id="portText">COM1</span>
+    <span class="sep">|</span>
+    <span id="hsText">握手等待</span>
+    <span class="sep">|</span>
+    <span id="pageText">页面 --</span>
+    <span class="sep">|</span>
+    <span id="frozenText">运行</span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="left">
+    <div class="screen-card">
+      <div class="screen-toolbar">
+        <div class="screen-title">
+          <span id="pageTitle">GDDC_PAGE_START</span>
+          <span id="pageMeta" class="muted">1024×600</span>
+        </div>
+        <div class="toolbar-actions">
+          <label class="toggle"><input type="checkbox" id="followPage" checked> 跟随设备</label>
+          <button id="snapshotBtn" class="ghost">截图 PNG</button>
+          <button id="fitBtn" class="ghost">适应窗口</button>
+        </div>
+      </div>
+      <div id="screenWrap" class="screen-wrap">
+        <canvas id="screen" width="1024" height="600"></canvas>
+        <div id="screenHint" class="screen-hint">等待 /api/state …</div>
+      </div>
+      <div class="screen-foot">
+        <div id="frameInfo" class="muted">帧计数 0</div>
+        <div class="legend">
+          <span><i class="swatch key"></i>可点击按钮</span>
+          <span><i class="swatch press"></i>按下态</span>
+          <span><i class="swatch disabled"></i>禁用/隐藏</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>页面</h2>
+        <span id="pageCount" class="muted">40</span>
+      </div>
+      <div id="pageList" class="page-list"></div>
+    </div>
+  </main>
+
+  <aside class="right">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>串口 / 目标板</h2>
+        <span id="serialBadge" class="badge">OFF</span>
+      </div>
+      <div class="form-row">
+        <label>端口</label>
+        <input id="portInput" value="COM1" spellcheck="false">
+        <label>波特</label>
+        <input id="baudInput" value="115200" spellcheck="false">
+      </div>
+      <div class="btn-row">
+        <button id="connectBtn" class="primary">连接</button>
+        <button id="disconnectBtn" class="ghost">断开</button>
+        <button id="handshakeBtn" class="ghost">握手</button>
+        <button id="reloadBtn" class="ghost">重载模型</button>
+      </div>
+      <div id="serialError" class="error muted"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>故障注入</h2>
+        <span class="muted">P2</span>
+      </div>
+      <div class="btn-row wrap">
+        <button id="freezeBtn" class="ghost">冻结画面</button>
+        <button id="dropBtn" class="ghost">丢 1 帧</button>
+        <button id="delayBtn" class="ghost">延迟 300ms</button>
+        <button id="injectDisconnectBtn" class="ghost">拔线</button>
+      </div>
+      <div class="muted small">冻结用于复现 SetScreenUpdateEnable(0)；拔线后可用“连接”恢复。</div>
+    </section>
+
+    <section class="panel grow">
+      <div class="panel-head">
+        <h2>当前页控件</h2>
+        <span id="ctrlCount" class="muted">0</span>
+      </div>
+      <div class="filter-row">
+        <input id="ctrlFilter" placeholder="按控件名过滤…" spellcheck="false">
+      </div>
+      <div id="controlList" class="control-list"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>协议帧</h2>
+        <button id="clearLogBtn" class="ghost tiny">清空</button>
+      </div>
+      <div id="frameLog" class="log"></div>
+    </section>
+  </aside>
+</main>
+
+<div id="toast" class="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>
