@@ -1925,6 +1925,7 @@ void listTreatmentRecordEnter(uint8_t slot){
   listTreatmentCtx.recordTop = 0U;
   listTreatmentCtx.deleteRecordGlobalIndex = 0xFFFFU;
   listTreatmentCtx.editPatientMode = 0U;
+  listTreatmentCtx.recordReturnVerify = 0U;//列表页KEY_EDIT_RECORD进入: 记录页允许EDIT_PATIENT
   listTreatmentRecordEnumerate();
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_RECORD;
   //先建立"全部按键未按下"基线并渲染, 再切页(与页面13/19进入路径一致); 不依赖屏幕冷加载
@@ -1936,6 +1937,13 @@ void listTreatmentRecordEnter(uint8_t slot){
   refreshListRecordDisplay();
   listTreatmentRecordUpdatePageKeys();//建立两键显示/使能基线(首页即隐藏禁用PAGE_UP), 再切页
   SetScreen(GDDC_PAGE_LIST_RECORD);
+}
+
+//记录页EDIT_PATIENT键策略: 列表页正常进入时显示并使能; 激光后核对USER页MANAGE_RECORD进入时隐藏并禁用
+static void listTreatmentRecordUpdateEditPatientKey(void){
+  uint8_t allowed = (listTreatmentCtx.recordReturnVerify == 0U) ? 1U : 0U;
+  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT, allowed);
+  SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT, allowed);
 }
 
 //记录页显示刷新: 姓名行 + 5个记录槽(空槽隐藏) + 页码
@@ -2035,6 +2043,8 @@ void refreshListRecordDisplay(void){
   SetTextValue(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_TEXT_PAGE, (uint8_t*)dispBuf);
   //翻页键"显示+使能"按边界单点收敛: 首页隐藏并禁用PAGE_UP, 末页隐藏并禁用PAGE_DOWN, 与列表页13同构
   listTreatmentRecordUpdatePageKeys();
+  //EDIT_PATIENT键按进入来源收敛: 列表页进入可用, 激光核对后管理记录进入不可用且隐藏
+  listTreatmentRecordUpdateEditPatientKey();
 }
 
 //按当前(已钳制)recordTop/maxTop收敛两键"显示+使能": 首页隐藏并禁用PAGE_UP, 末页隐藏并禁用PAGE_DOWN;
@@ -2257,6 +2267,9 @@ static void listTreatmentDoEditPatient(void){
   uint16_t patientIndex;
   patientRecord_t pat;
   char idBuf[16];
+  if(listTreatmentCtx.recordReturnVerify != 0U){//激光核对后管理记录进入: 本页只浏览记录, 禁止改患者资料
+    return;
+  }
   if((treatmentPatientFind(listTreatmentCtx.recordPatientId, &patientIndex) != TREATMENT_EPROM_OK)
      || (treatmentPatientGetByIndex(patientIndex, &pat) != TREATMENT_EPROM_OK)){
     return;
