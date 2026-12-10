@@ -595,7 +595,9 @@ void refreshOperatorUsbDisplay(void){
 //列表页"操作USB"按键: 进入USB导入导出操作页(保存/载入的U盘检测与读写沿用既有流程)
 void enterOperatorUsbPage(void){
   //重新进入操作页: SUMMARY_USB回到U盘在位状态, 覆盖上一次残留的导出/导入结果
-  setOperatorUsbText((treatmentUsbDiskPresent() != 0U) ? "UDISK OK" : "NO UDISK");
+  setOperatorUsbText((treatmentUsbDiskPresent() != 0U)
+    ? "USB disk ready for patient record transfer."
+    : "No USB disk detected.");
   NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_LIST_TREATMENT;
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_OPERATOR_USB;
   refreshOperatorUsbDisplay();//先刷新本页控件, 再切页避免上一页控件残留
@@ -2369,10 +2371,25 @@ void listTreatmentUsbLoop(void){//USB确认页轮询(非阻塞): 确认页等待
   }
   //状态7: 已确认, 执行一次导出或导入(完成后切状态8, 停留1秒再切页)
   memset(dispBuf, 0x0, sizeof(dispBuf));
-  if(listTreatmentCtx.usbOp == 2U){//导入: 读U盘CSV覆盖机内EPROM, 再回读本机与U盘逐条比较; 载入失败或比较不一致统一按失败提示
+  if(listTreatmentCtx.usbOp == 2U){//导入: 读U盘CSV覆盖机内EPROM, 再回读本机与U盘逐条比较; 按失败原因给操作者明确英文提示
     listTreatmentCtx.usbErr = (uint8_t)treatmentLogLoadFromUdisk(&listTreatmentCtx.usbCount);
     if((listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_OK) && (treatmentLogVerifyUdisk() != 0U)){
       sprintf(dispBuf, "Backup imported from USB. Device records have been replaced.");
+    }
+    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_OK){//数据已写入但回读核对不一致
+      sprintf(dispBuf, "Backup verification failed. Please retry the import.");
+    }
+    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_MOUNT){
+      sprintf(dispBuf, "No USB disk detected. Import cancelled.");
+    }
+    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_OPEN){//U盘无 TREATMENTLOG_FILENAME 指定文件
+      sprintf(dispBuf, "No backup file found on the USB disk.");
+    }
+    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_FORMAT){//文件存在但无有效数据行/字段非法
+      sprintf(dispBuf, "Invalid backup file. Import cancelled.");
+    }
+    else if(listTreatmentCtx.usbErr == (uint8_t)TREATMENT_USB_ERR_IO){//写入中断/读失败, 机内可能只写入部分
+      sprintf(dispBuf, "Import interrupted. Check the USB disk and retry.");
     }
     else{
       sprintf(dispBuf, "USB backup import failed!");
