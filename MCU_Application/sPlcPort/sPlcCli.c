@@ -129,9 +129,10 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
   },
   {
     "time_input",
-    "\r\ntime_input:\r\n Forces HMI RTC time-setting page (page 6); only at boot passcode stage\r\n",
+    "\r\ntime_input:\r\n Forces HMI RTC time-setting page (page 6); only at boot passcode stage\r\n"
+    " time_input set <yyyy> <mm> <dd> <hh> <mi>: submit values via the page OK path\r\n",
     prvTimeInputCommand,
-    0
+    -1
   },
   {
     "eprom_test",
@@ -383,26 +384,103 @@ static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   return pdFALSE;
 }
 
-// time_input 命令实现: 开机密码阶段强制进入RTC时间设置页(不依赖电池掉电判据, 供测试板复现页面6流程)
-// 仅在开机密码阶段放行, 避免打断治疗/密码修改等其他状态
+// time_input 命令实现:
+//   time_input                         开机密码阶段强制进入页面6(不依赖电池掉电判据)
+//   time_input set <yyyy> <mm> <dd> <hh> <mi>  在页面6按OK路径提交一组时间值, 回显校验结果
+// set 子命令与屏幕OK键走完成同一函数(timeInputConfirm), 用于脚本化验证成功/早于构建/非法三类分支
 static BaseType_t prvTimeInputCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                       const char *pcCommandString){
+  const char *p;
+  BaseType_t len;
   uint16_t step;
+  int year, month, day, hour, minute;
+  int8_t result;
+  TickType_t t0;
 
   (void)xWriteBufferLen;
-  (void)pcCommandString;
-  step = NVRAM0[EM_HMI_OPERA_STEP];
-  if(step == (uint16_t)FSMSTEP_TIME_INPUT){
-    sprintf(pcWriteBuffer, "time_input: already active (step=%u)\r\n", (unsigned)step);
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if(p == NULL){//无参数: 仅请求切页
+    step = NVRAM0[EM_HMI_OPERA_STEP];
+    if(step == (uint16_t)FSMSTEP_TIME_INPUT){
+      sprintf(pcWriteBuffer, "time_input: already active (step=%u)\r\n", (unsigned)step);
+      return pdFALSE;
+    }
+    if((step != (uint16_t)FSMSTEP_WAIT_ENTER_PASSCODE) && (step != (uint16_t)FSMSTEP_PASSCODE_INPUT)){
+      sprintf(pcWriteBuffer, "time_input: rejected, only at boot passcode stage (step=%u)\r\n", (unsigned)step);
+      return pdFALSE;
+    }
+    timeInputRequestPage();
+    sprintf(pcWriteBuffer, "time_input: request queued, page 6 opens on next HMI loop\r\n");
     return pdFALSE;
   }
-  if((step != (uint16_t)FSMSTEP_WAIT_ENTER_PASSCODE) && (step != (uint16_t)FSMSTEP_PASSCODE_INPUT)){
-    sprintf(pcWriteBuffer, "time_input: rejected, only at boot passcode stage (step=%u)\r\n", (unsigned)step);
+  if((len != 3) || (strncmp(p, "set", 3) != 0)){
+    sprintf(pcWriteBuffer, "usage: time_input | time_input set <yyyy> <mm> <dd> <hh> <mi>\r\n");
     return pdFALSE;
   }
-  timeInputRequestPage();
-  sprintf(pcWriteBuffer, "time_input: request queued, page 6 opens on next HMI loop\r\n");
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+  if(p == NULL){
+    sprintf(pcWriteBuffer, "usage: time_input set <yyyy> <mm> <dd> <hh> <mi>\r\n");
+    return pdFALSE;
+  }
+  year = prvParamToInt(p, len);
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 3, &len);
+  if(p == NULL){
+    sprintf(pcWriteBuffer, "usage: time_input set <yyyy> <mm> <dd> <hh> <mi>\r\n");
+    return pdFALSE;
+  }
+  month = prvParamToInt(p, len);
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 4, &len);
+  if(p == NULL){
+    sprintf(pcWriteBuffer, "usage: time_input set <yyyy> <mm> <dd> <hh> <mi>\r\n");
+    return pdFALSE;
+  }
+  day = prvParamToInt(p, len);
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 5, &len);
+  if(p == NULL){
+    sprintf(pcWriteBuffer, "usage: time_input set <yyyy> <mm> <dd> <hh> <mi>\r\n");
+    return pdFALSE;
+  }
+  hour = prvParamToInt(p, len);
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 6, &len);
+  if(p == NULL){
+    sprintf(pcWriteBuffer, "usage: time_input set <yyyy> <mm> <dd> <hh> <mi>\r\n");
+    return pdFALSE;
+  }
+  minute = prvParamToInt(p, len);
 
+  step = NVRAM0[EM_HMI_OPERA_STEP];
+  if((step != (uint16_t)FSMSTEP_TIME_INPUT) ||
+     (NVRAM0[EM_DC_PAGE] != (uint16_t)GDDC_PAGE_TIME_INPUT)){
+    sprintf(pcWriteBuffer, "time_input set: rejected, page 6 not active (step=%u page=%u)\r\n",
+            (unsigned)step, (unsigned)NVRAM0[EM_DC_PAGE]);
+    return pdFALSE;
+  }
+  if(timeInputRequestApply((uint16_t)year, (uint8_t)month, (uint8_t)day,
+                           (uint8_t)hour, (uint8_t)minute) != 0U){
+    sprintf(pcWriteBuffer, "time_input set: busy, previous request pending\r\n");
+    return pdFALSE;
+  }
+  t0 = xTaskGetTickCount();
+  while((timeInputApplyStatus() < 0) &&
+        ((xTaskGetTickCount() - t0) < pdMS_TO_TICKS(600))){
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+  result = timeInputApplyStatus();
+  switch(result){
+    case 1:
+      sprintf(pcWriteBuffer, "time_input set: OK, RTC set to %04d-%02d-%02d %02d:%02d, back to passcode in 1s\r\n",
+              year, month, day, hour, minute);
+      break;
+    case 2:
+      sprintf(pcWriteBuffer, "time_input set: rejected, earlier than build time\r\n");
+      break;
+    case 0:
+      sprintf(pcWriteBuffer, "time_input set: rejected, invalid date/time\r\n");
+      break;
+    default:
+      sprintf(pcWriteBuffer, "time_input set: no HMI response (timeout)\r\n");
+      break;
+  }
   return pdFALSE;
 }
 

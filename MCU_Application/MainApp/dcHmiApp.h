@@ -73,6 +73,8 @@ void dcHmiLoop(void);//HMI轮训程序
 void dcHmiLoopInit(void);
 void timeInputHandleKey(uint16_t control_id, uint8_t state);//RTC时间设置页按键处理(仅按下)
 void timeInputRequestPage(void);//请求进入RTC时间设置页(仅开机密码阶段生效, CLI time_input 使用)
+uint8_t timeInputRequestApply(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute);//提交时间值(0已排队/2忙)
+int8_t timeInputApplyStatus(void);//回读提交结果(-1等待, 0非法, 1成功, 2早于构建时刻, 0x7F页面不在)
 void statusLoop(void);
 void tempControlLoop(void);//温度风扇控制循环
 void updateStandbyDisplay(void);

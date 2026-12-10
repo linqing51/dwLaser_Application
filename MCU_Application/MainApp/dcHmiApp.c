@@ -3183,9 +3183,30 @@ static uint8_t timeInputDigitCount[TIME_INPUT_FIELD_COUNT];//各字段本次已�
 static uint8_t timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;//当前选中字段
 static uint32_t timeInputOkTick;//保存成功"操作正常"提示的起显时刻(HAL_GetTick毫秒)
 static volatile uint8_t timeInputPageRequest = 0U;//外部(CLI time_input)进入时间设置页的请求, 由主循环消费
+static volatile uint8_t timeInputApplyPending = 0U;//外部(CLI time_input set)提交数值的请求
+static volatile int8_t timeInputApplyResult = -1;//提交结果: -1等待, 0非法, 1成功, 2早于构建时刻, 0x7F页面不在
+static uint16_t timeInputApplyValue[TIME_INPUT_FIELD_COUNT];//外部提交的年月日时分
 
 void timeInputRequestPage(void){//请求进入时间设置页: 仅置位, 由dcHmiLoop在开机密码阶段消费
   timeInputPageRequest = 1U;
+}
+
+uint8_t timeInputRequestApply(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute){
+  if(timeInputApplyPending != 0U){//上一条提交尚未被主循环处理
+    return 2U;
+  }
+  timeInputApplyValue[TIME_INPUT_FIELD_YEAR] = year;
+  timeInputApplyValue[TIME_INPUT_FIELD_MONTH] = (uint16_t)month;
+  timeInputApplyValue[TIME_INPUT_FIELD_DAY] = (uint16_t)day;
+  timeInputApplyValue[TIME_INPUT_FIELD_HOUR] = (uint16_t)hour;
+  timeInputApplyValue[TIME_INPUT_FIELD_MINUTE] = (uint16_t)minute;
+  timeInputApplyResult = -1;
+  timeInputApplyPending = 1U;
+  return 0U;
+}
+
+int8_t timeInputApplyStatus(void){//最近一次外部提交的结果(-1表示主循环尚未处理)
+  return timeInputApplyResult;
 }
 
 static void updateTimeInputDisplay(void){//刷新五个显示框(补零显示)
@@ -3280,6 +3301,7 @@ static void timeInputConfirm(void){//OK: 校验后写RTC; 结果写入结果显�
   uint8_t result;
 
   result = RtcSetUserDateTime(year, month, day, hour, minute);
+  timeInputApplyResult = (int8_t)result;//供CLI time_input set回读本次校验结果
   if(result == 2U){//早于固件构建时刻: 界面提示并留在本页
     SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, "EARLIER THAN BUILD TIME");
     printf("%s,%d,%s:time input rejected, %04u-%02u-%02u %02u:%02u earlier than build time\n",
@@ -3307,6 +3329,27 @@ static void timeInputConfirm(void){//OK: 校验后写RTC; 结果写入结果显�
   printf("%s,%d,%s:time set to %04u-%02u-%02u %02u:%02u, hold result then back to passcode input\n",
          __FILE__, __LINE__, __func__,
          (unsigned)year, (unsigned)month, (unsigned)day, (unsigned)hour, (unsigned)minute);
+}
+
+static void timeInputApplyPendingLoop(void){//消费CLI提交的数值: 仅在本页可交互时按OK路径校验, 结果供CLI回读
+  uint8_t i;
+  uint16_t step;
+
+  if(timeInputApplyPending == 0U){
+    return;
+  }
+  timeInputApplyPending = 0U;
+  step = NVRAM0[EM_HMI_OPERA_STEP];
+  if((step != FSMSTEP_TIME_INPUT) || (NVRAM0[EM_DC_PAGE] != GDDC_PAGE_TIME_INPUT)){
+    timeInputApplyResult = (int8_t)0x7F;//页面不在, CLI按"无响应"处理
+    return;
+  }
+  for(i = 0U; i < (uint8_t)TIME_INPUT_FIELD_COUNT; i++){
+    timeInputValue[i] = timeInputApplyValue[i];
+    timeInputDigitCount[i] = timeInputFieldLength[i];//视为已按满位数输入, 与屏幕显示一致
+  }
+  updateTimeInputDisplay();
+  timeInputConfirm();//校验/写RTC/结果提示/状态切换与OK键完全同一路径
 }
 
 void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按键处理: 只处理按下(state=1)
@@ -3368,15 +3411,15 @@ void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按
 static void timeInputRequestLoop(void){//消费时间设置页请求: 仅开机密码阶段放行, 其他状态忽略
   uint16_t step;
 
-  if(timeInputPageRequest == 0U){
-    return;
+  if(timeInputPageRequest != 0U){
+    timeInputPageRequest = 0U;
+    step = NVRAM0[EM_HMI_OPERA_STEP];
+    if((step == FSMSTEP_WAIT_ENTER_PASSCODE) || (step == FSMSTEP_PASSCODE_INPUT)){
+      NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_TIME_INPUT;
+      timeInputEnter();
+    }
   }
-  timeInputPageRequest = 0U;
-  step = NVRAM0[EM_HMI_OPERA_STEP];
-  if((step == FSMSTEP_WAIT_ENTER_PASSCODE) || (step == FSMSTEP_PASSCODE_INPUT)){
-    NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_TIME_INPUT;
-    timeInputEnter();
-  }
+  timeInputApplyPendingLoop();//处理CLI提交的数值(若本拍已切页则同拍生效)
 }
 
 void dcHmiLoop(void){//HMI轮训程序

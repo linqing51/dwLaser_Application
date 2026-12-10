@@ -56,6 +56,8 @@
 ### CLI 强制触发（测试/产线）
 
 - 命令：`time_input`（无参数），实现于 `sPlcPort/sPlcCli.c`，只置位 `timeInputRequestPage()` 请求，由 `dcHmiLoop` 下一拍消费。
+- 命令：`time_input set <yyyy> <mm> <dd> <hh> <mi>`（5 个十进制参数），仅当页面已激活（`FSMSTEP_TIME_INPUT`=304 且 `EM_DC_PAGE`=6）时生效；值经 `timeInputRequestApply()` 排队，由主循环填入本页输入缓存、刷新显示并调用与屏幕 `OK` 完全相同的 `timeInputConfirm()`，再回读 `timeInputApplyStatus()` 给 CLI（`1` 成功 / `2` 早于构建时刻 / `0` 非法或写入失败 / 超时无响应）。用于脚本化验证成功、早于构建、非法三类分支；成功同样显示 `TIME SET OK`、停留 1 秒后回密码流程。
+- 两条命令均只走页面 `OK` 的既有校验路径，不绕过 `RtcSetUserDateTime()`，不修改 RTC 备份域掉电魔法字。
 - 放行条件：仅开机密码阶段（`FSMSTEP_WAIT_ENTER_PASSCODE` = 300 或 `FSMSTEP_PASSCODE_INPUT` = 301）；已在页内返回 `already active`；其他状态（待机、治疗、密码修改、提示停留等）返回 `rejected` 并带当前 `step`，不切页、不打断流程。
 - 不修改 RTC 备份域魔法字、不写时间：时间仍由本页 `OK` 校验后经 `RtcSetUserDateTime()` 写入。
 - 用途：有电池且持续通电的测试板无法自然出现掉电路径时，复现页面 6 的输入、校验、结果提示与跳转流程。
@@ -65,8 +67,8 @@
 - `sPlcPort/sPlcRtc.c`：`RtcMarkBackupLostAtBoot()` / `RtcBackupLostAtBoot()` / `RtcGetBuildDateTime()` / `RtcSetUserDateTime()`；`RtcInitTimeDefault()` 与预置值共用 `prvGetBuildDateTime()`。
 - `sPlc/sPlc.h`：上述接口声明。
 - `targetBoard_G5_TRI_A1_20260915/Core/Src/rtc.c`：`Check_RTC_BKUP` 内标记掉电。
-- `MainApp/dcHmiApp.c`：页面状态、显示、输入、校验、结果提示、切页；`FSMSTEP_WAIT_ENTER_PASSCODE` 分支、`FSMSTEP_TIME_INPUT` 等待分支、`FSMSTEP_TIME_INPUT_DONE` 停留分支；`NotifyScreen` 冷加载补发；`timeInputRequestPage()`（置位请求）与 `timeInputRequestLoop()`（主循环消费）。
-- `sPlcPort/sPlcCli.c`：`time_input` 命令（阶段校验与拒绝反馈）。
+- `MainApp/dcHmiApp.c`：页面状态、显示、输入、校验、结果提示、切页；`FSMSTEP_WAIT_ENTER_PASSCODE` 分支、`FSMSTEP_TIME_INPUT` 等待分支、`FSMSTEP_TIME_INPUT_DONE` 停留分支；`NotifyScreen` 冷加载补发；`timeInputRequestPage()`（置位请求）、`timeInputRequestApply()`/`timeInputApplyStatus()`（CLI 提交数值与回读结果）与 `timeInputRequestLoop()`（主循环消费）。
+- `sPlcPort/sPlcCli.c`：`time_input` 命令（阶段校验与拒绝反馈）及 `set <yyyy> <mm> <dd> <hh> <mi>` 子命令（参数可变，命令表参数数 `-1`）。
 - `MainApp/dcHmiNotifyButton.c`：`GDDC_PAGE_TIME_INPUT` 按键分发到 `timeInputHandleKey()`。
 - `MainApp/dcHmiApp.h`：`FSMSTEP_TIME_INPUT = 304`、`FSMSTEP_TIME_INPUT_DONE = 305` 与接口声明。
 - `config/G5_TRI_A1_20260915/AppConfig.h`：`CONFIG_TIME_INPUT_OK_HOLD_MS`（默认 `1000` 毫秒）。
@@ -81,3 +83,4 @@
 - 2026-12-09（追加）：新增结果显示框 `GDDC_PAGE_TIME_INPUT_TEXT_SUMMART`（`25`）——成功显示 `TIME SET OK` 并停留 `CONFIG_TIME_INPUT_OK_HOLD_MS`（1000 毫秒）后回密码页，失败分别显示 `EARLIER THAN BUILD TIME` / `INVALID DATE/TIME`；`RtcSetUserDateTime()` 返回值细化为 `1/2/0`；新增 `FSMSTEP_TIME_INPUT_DONE`。
 - 2026-12-09（追加）：新增 CLI `time_input`，在开机密码阶段强制进入本页，供有电池/未掉电的测试板复现页面流程；只置位请求、不改掉电判据、不写 RTC，非密码阶段拒绝执行。
 - 2026-12-10（上板验证）：CLI `time_input` 首版把 16 位 FSM 状态读进 `uint8_t`，300/301 比较恒不成立、切页不生效；改为 `uint16_t` 后实测——首条 `request queued`、第二条 `already active (step=304)`、`EM_HMI_OPERA_STEP=304`、`EM_DC_PAGE=6`；复位后回 `301`/`7`。页面内 `OK` 写 RTC 与成功停留 1 秒仍待屏幕按键人工验证。
+- 2026-12-10（追加 `set` 子命令并完成三分支实测）：新增 `time_input set <yyyy> <mm> <dd> <hh> <mi>`，与屏幕 `OK` 共用 `timeInputConfirm()`。实测结果：`2026-12-10 16:30` → 串口 `time set to ...`、CLI `OK`、`rtc_get=2026-12-10 16:30:07`，约 1 秒后 `EM_HMI_OPERA_STEP` 自动回 `301`、`EM_DC_PAGE` 回 `7`；`2026-01-01 00:00` → `EARLIER THAN BUILD TIME`，留 `304`/`6`；`2026-13-10 12:00` 与 `2027-02-30 12:00` → `INVALID DATE/TIME`，留 `304`/`6`；失败期间 `rtc_get` 不变。`2026-02-30` 因早于构建时刻先命中 `2` 分支（校验顺序：先比构建时刻，再校验日期合法性）。
