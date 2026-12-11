@@ -16,11 +16,11 @@ uint16_t hmiCmdSize;//已缓冲的指令数
 static MSG_ID_T MsgId;//当前显示的信息ID
 uint8_t CcmRamBuf[BOOTLOAD_BUF_SIZE] SPLC_PLACE_AT(10000000);//Bootload 升级块缓冲 8KB（CCM 头部）CCMDATARAM_BASE=0x10000000
 // CCM RAM(0x10000000) 不支持 DMA 访问。当前 FATFS 底层为 USB Host MSC，usbh_conf.c 中
-   // dma_enable=DISABLE（CPU 轮询搬运），本缓冲经 f_read 读取安全；若未来启用 USB/SDIO DMA，
-   // 禁止将本缓冲直接用作 DMA 目标，需先经 SRAM 中转。
-   // CCM 剩余空间(0x10002000 起)当前未由 scatter 文件分配(本分支 .sct 无 RW_CCM 区)，
-   // 如需在 CCM 放置普通变量需先在 MDK 目标选项中补充 RW_CCM 执行区；
-   // ADC DMA 采样缓冲(adcDmaBuffer0/1)已标注 dma_ram 区强制留在 SRAM。
+// dma_enable=DISABLE（CPU 轮询搬运），本缓冲经 f_read 读取安全；若未来启用 USB/SDIO DMA，
+// 禁止将本缓冲直接用作 DMA 目标，需先经 SRAM 中转。
+// CCM 剩余空间(0x10002000 起)当前未由 scatter 文件分配(本分支 .sct 无 RW_CCM 区)，
+// 如需在 CCM 放置普通变量需先在 MDK 目标选项中补充 RW_CCM 执行区；
+// ADC DMA 采样缓冲(adcDmaBuffer0/1)已标注 dma_ram 区强制留在 SRAM。
 uint32_t newBootloadCrc32;
 // 创建风扇控制器实例
 FanController FanTec;
@@ -438,10 +438,10 @@ void updateDiagnosis(void){//更新诊断信信息
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"");
 
   if(deviceConfig.normalOpenInterLock == 0){
-      SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_OPEN_ILOCK, true);
+    SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_OPEN_ILOCK, true);
   }
   else{
-      SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_OPEN_ILOCK, false);
+    SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_OPEN_ILOCK, false);
   }
   //清空上次运行残留的自动填充结果(GDDC_PAGE_DIAGNOSIS_TEXT_INFO4): 该控件仅AUTOFILL结束时一次性写入,
   //不随updateDiagnosisInfo周期刷新, 故进入本页时主动复位, 避免显示上一次程序的FILL结果
@@ -925,68 +925,68 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
     case SCHEME_ENT:{
       SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_CLASSIFY, "- ENT");
       if(strlen((char*)sENT[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[3].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[3].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[3].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[4].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[4].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[4].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[5].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[5].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[5].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[6].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[6].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[6].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[7].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[7].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[7].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[8].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[8].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_8, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[8].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_8, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[9].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[9].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_9, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[9].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_9, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[10].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[10].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_10, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[10].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_10, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[11].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[11].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_11, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[11].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_11, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[12].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[12].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_12, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[12].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_12, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[13].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[13].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_13, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[13].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_13, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[14].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[14].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_14, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[14].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_14, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sENT[15].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sENT[15].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_15, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sENT[15].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_15, (uint8_t*)dispBuf);
       }
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
       BatchSetEnable(GDDC_PAGE_SCHEME_DETAIL_KEY_SELECT_0, true);
@@ -1040,24 +1040,24 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
       SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_CLASSIFY, "- Neurosurgery");
 #if defined(APP_CONFIG_WAVE_1470_980_635)
       if(strlen((char*)sNeurosurgery[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sNeurosurgery[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sNeurosurgery[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sNeurosurgery[3].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[3].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[3].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sNeurosurgery[4].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[4].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[4].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
       }
       //方案4-15禁止选择
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
@@ -1100,16 +1100,16 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
 #endif
 #if defined(APP_CONFIG_WAVE_1470_635) || defined(APP_CONFIG_WAVE_1940_1470_635)
       if(strlen((char*)sNeurosurgery[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sNeurosurgery[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sNeurosurgery[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sNeurosurgery[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sNeurosurgery[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       //方案4-15禁止选择
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
@@ -1162,40 +1162,40 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
     case SCHEME_DERMATOLOGY:{
       SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_CLASSIFY, "- Dermatology");
       if(strlen((char*)sDermatology[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[3].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[3].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[3].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[4].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[4].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[4].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[5].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[5].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[5].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[6].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[6].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[6].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[7].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[7].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[7].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sDermatology[8].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sDermatology[8].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_8, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sDermatology[8].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_8, (uint8_t*)dispBuf);
       }
       //方案8-15禁止选择
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
@@ -1248,32 +1248,32 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
     case SCHEME_LIPOSUCTION:{
       SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_CLASSIFY, "- Liposuction");
       if(strlen((char*)sLiposuction[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sLiposuction[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sLiposuction[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sLiposuction[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sLiposuction[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sLiposuction[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sLiposuction[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sLiposuction[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sLiposuction[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sLiposuction[3].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sLiposuction[3].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sLiposuction[3].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sLiposuction[4].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sLiposuction[4].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sLiposuction[4].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sLiposuction[5].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sLiposuction[5].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sLiposuction[5].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sLiposuction[6].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sLiposuction[6].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sLiposuction[6].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
       }
       //方案7-15禁止选择
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
@@ -1517,36 +1517,36 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
       SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_CLASSIFY, "- Therapy");
 #if defined(APP_CONFIG_WAVE_1470_980_635)
       if(strlen((char*)sTherapy[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[3].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[3].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[3].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[4].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[4].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[4].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[5].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[5].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[5].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[6].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[6].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[6].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[7].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[7].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[7].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
       }
       //方案8-15禁止选择
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
@@ -1589,16 +1589,16 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
 #endif
 #if defined(APP_CONFIG_WAVE_1470_635) || defined(APP_CONFIG_WAVE_1940_1470_635)
       if(strlen((char*)sTherapy[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sTherapy[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sTherapy[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sTherapy[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       //方案8-15禁止选择
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
@@ -1652,48 +1652,48 @@ void updateSchemeDetail(int16_t classify, int16_t index){//更新选项界面方
 #if defined(APP_CONFIG_WAVE_1470_635) || defined(APP_CONFIG_WAVE_1940_1470_635)
       SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_CLASSIFY, "- Endolift");
       if(strlen((char*)sEndolift[0].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[0].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[0].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_0, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[1].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[1].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[1].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_1, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[2].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[2].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[2].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_2, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[3].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[3].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[3].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_3, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[4].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[4].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[4].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_4, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[5].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[5].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[5].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_5, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[6].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[6].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[6].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_6, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[7].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[7].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[7].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_7, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[8].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[8].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_8, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[8].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_8, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[9].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[9].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_9, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[9].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_9, (uint8_t*)dispBuf);
       }
       if(strlen((char*)sEndolift[10].name) <= CONFIG_SCHEME_NAME_SIZE){
-          strcpy(dispBuf, (char*)(sEndolift[10].name));
-          SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_10, (uint8_t*)dispBuf);
+        strcpy(dispBuf, (char*)(sEndolift[10].name));
+        SetTextValue(GDDC_PAGE_SCHEME_DETAIL, GDDC_PAGE_SCHEME_DETAIL_TEXT_SCHEME_10, (uint8_t*)dispBuf);
       }
       //方案8-15禁止选择
       BatchBegin(GDDC_PAGE_SCHEME_DETAIL);
@@ -3034,9 +3034,9 @@ uint8_t isLegalUsbDev(USBH_HandleTypeDef *phost){//判断是否是允许的无�
 static void gddcHmiLoop(void){//大彩触摸屏轮询程序
   if(LD(R_DCHMI_RESET_DONE) && LD(R_DCHMI_RESTORE_DONE)){//HMI复位完成后处理串口指令
     hmiCmdSize = queue_find_cmd(hmiCmdBuffer, CMD_MAX_SIZE);//从缓冲区中获取一条指令
-        if(hmiCmdSize > 0){//接收到指令及判断是否为开机提示
-            ProcessMessage((PCTRL_MSG)hmiCmdBuffer, hmiCmdSize);//指令处理
-        }
+    if(hmiCmdSize > 0){//接收到指令及判断是否为开机提示
+      ProcessMessage((PCTRL_MSG)hmiCmdBuffer, hmiCmdSize);//指令处理
+    }
   }
 }
 
@@ -4990,12 +4990,12 @@ void dcHmiLoop(void){//HMI轮训程序
 //size 消息长度
 static void ProcessMessage( PCTRL_MSG msg, uint16_t size ){
   uint8_t cmd_type = msg->cmd_type;                                                     //指令类型
-    uint8_t ctrl_msg = msg->ctrl_msg;                                                     //消息的类型
-    uint8_t control_type = msg->control_type;                                             //控件类型
-    uint16_t screen_id = PTR2U16(&msg->screen_id);                                        //画面ID
-    uint16_t control_id = PTR2U16(&msg->control_id);                                      //控件ID
-    uint32_t value = PTR2U32(msg->param);                                                 //数值
-    switch(cmd_type){
+  uint8_t ctrl_msg = msg->ctrl_msg;                                                     //消息的类型
+  uint8_t control_type = msg->control_type;                                             //控件类型
+  uint16_t screen_id = PTR2U16(&msg->screen_id);                                        //画面ID
+  uint16_t control_id = PTR2U16(&msg->control_id);                                      //控件ID
+  uint32_t value = PTR2U32(msg->param);                                                 //数值
+  switch(cmd_type){
     case NOTIFY_TOUCH_PRESS:{//触摸屏按下(瞬变按钮由控件通知驱动, 无需处理)
       break;
     }
@@ -5024,9 +5024,9 @@ static void ProcessMessage( PCTRL_MSG msg, uint16_t size ){
     }
     case NOTIFY_CONTROL:{
       if(ctrl_msg==MSG_GET_CURRENT_SCREEN){//画面ID变化通知
-                NotifyScreen(screen_id);//画面切换调动的函数
-            }
-            else{
+        NotifyScreen(screen_id);//画面切换调动的函数
+      }
+      else{
         switch(control_type){
           case kCtrlButton:{//按钮控件
             NotifyButton(screen_id,control_id,msg->param[1]);
@@ -5064,19 +5064,19 @@ static void ProcessMessage( PCTRL_MSG msg, uint16_t size ){
             break;
           }
         }
-            }
-            break;
-        }
-    case NOTIFY_HandShake:
-        //握手通知(EE 55): 开机阶段的握手应答在 hmiPowerupHandshake() 内消费;
-        //此处兜底处理握手窗口外(门控已打开)收到的应答
-#if CONFIG_HMI_POWERUP_HANDSHAKE
-        printf("%s,%d,%s:hmi handshake notify received......\n",__FILE__, __LINE__, __func__);
-#endif
-        break;
-    default:
-        break;
+      }
+      break;
     }
+    case NOTIFY_HandShake:
+    //握手通知(EE 55): 开机阶段的握手应答在 hmiPowerupHandshake() 内消费;
+    //此处兜底处理握手窗口外(门控已打开)收到的应答
+#if CONFIG_HMI_POWERUP_HANDSHAKE
+    printf("%s,%d,%s:hmi handshake notify received......\n",__FILE__, __LINE__, __func__);
+#endif
+    break;
+    default:
+    break;
+  }
 }
 
 
@@ -5190,7 +5190,7 @@ static void NotifyScreen(uint16_t screen_id){
 // \param screen_id 画面ID
 // \param control_id 控件ID
 // \param value 值
-                                                                              //
+//
 static void NotifySlider(uint16_t screen_id, uint16_t control_id, uint32_t value){
 
 }
@@ -5203,7 +5203,7 @@ static void NotifySlider(uint16_t screen_id, uint16_t control_id, uint32_t value
 // \param value 值
 //
 static void NotifyMeter(uint16_t screen_id, uint16_t control_id, uint32_t value){
-    //彩屏框架保留的空骨架, 本产品不使用仪表回调
+  //彩屏框架保留的空骨架, 本产品不使用仪表回调
 }
 
 // !
@@ -5250,7 +5250,7 @@ static void NotifyTimer(uint16_t screen_id, uint16_t control_id){
 // \param length 数据长度
 //
 static void NotifyReadFlash(uint8_t status,uint8_t *_data,uint16_t length){
-    //彩屏框架保留的空骨架, 本产品不使用读用户FLASH回调
+  //彩屏框架保留的空骨架, 本产品不使用读用户FLASH回调
 }
 
 // !
@@ -5258,7 +5258,7 @@ static void NotifyReadFlash(uint8_t status,uint8_t *_data,uint16_t length){
 // \param status 0失败，1成功
 //
 static void NotifyWriteFlash(uint8_t status){
-    //彩屏框架保留的空骨架, 本产品不使用写用户FLASH回调
+  //彩屏框架保留的空骨架, 本产品不使用写用户FLASH回调
 }
 
 
@@ -5267,24 +5267,24 @@ static void NotifyWriteFlash(uint8_t status){
 // \param char *str  数字字符串
 //
 int str2int(const char *str){
-    int temp = 0;
-    const char *ptr = str;                                                            //记录字符串
+  int temp = 0;
+  const char *ptr = str;                                                            //记录字符串
 
-    if(*str == '-' || *str == '+') { //判断第一个字符是否是正负
-        str++;                                                                        //偏移一位
+  if(*str == '-' || *str == '+') { //判断第一个字符是否是正负
+    str++;                                                                        //偏移一位
+  }
+  while(*str != 0) {
+    if ((*str < '0') || (*str > '9')) { //检测是否为数字字符
+      break;
     }
-    while(*str != 0) {
-        if ((*str < '0') || (*str > '9')) { //检测是否为数字字符
-            break;
-        }
-        temp = temp * 10 + (*str - '0');                                              //转换
-        str++;                                                                        //偏移一位
-    }
-    if (*ptr == '-') { //如果为负数就取反
-        temp = -temp;
-    }
+    temp = temp * 10 + (*str - '0');                                              //转换
+    str++;                                                                        //偏移一位
+  }
+  if (*ptr == '-') { //如果为负数就取反
+    temp = -temp;
+  }
 
-    return temp;
+  return temp;
 }
 
 
