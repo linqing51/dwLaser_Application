@@ -165,7 +165,7 @@ extern "C" {
 #define CONFIG_UDISK_PAGE_MIN_DELAY_TIME                10 //U盘提示页面最小显示时间(单位100ms, 10=1秒), 可调
 #define CONFIG_KEY_REPEAT_DELAY_TIME                    80
 #define CONFIG_STANDBY_BEEM_DELAY_TIME                  20
-#define CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME           10 //无线脚踏掉线超时 10mS * 100
+#define CONFIG_WFSWITCH_LINK_TIMEOUT_MS                 500//无线脚踏链路超时(0.5s 无报文即停光, 见 AI_RULES 0.7)
 // ***************************************************************************
 // 开机真握手配置(依据《大彩串口屏指令集V5.1》2.1 握手: 主机发"EE 04", 设备回"EE 55"表示握手成功)
 // CONFIG_HMI_POWERUP_HANDSHAKE: 1=启用真握手(周期发握手命令, 收到0x55才继续, 超时按旧逻辑兜底放行);

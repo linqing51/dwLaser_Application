@@ -114,7 +114,7 @@ extern "C" {
 #define CONFIG_WAIT_PASSWORD_DELAY_TIME              90
 #define CONFIG_KEY_REPEAT_DELAY_TIME                 80
 #define CONFIG_STANDBY_BEEM_DELAY_TIME               20
-#define CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME        10//无线脚踏掉线超时 10mS * 100
+#define CONFIG_WFSWITCH_LINK_TIMEOUT_MS              500//无线脚踏链路超时(0.5s 无报文即停光, 见 AI_RULES 0.7)
 // --------------------------------------------------------------------------
 //配置环境信息
 #define CONFIG_USING_CLASSIC_PID                     1

@@ -15,10 +15,13 @@
 //       适配器按下时上报HID键盘用法C(0x06), 兼容旧适配器的数字1(0x1E)。
 // ----------------------------------------------------------------------------
 #if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
-// HID idle 周期(单位 4ms): 让适配器按住期间定时重发当前报文。
-// 10 → 40ms, 远小于 CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME(1s), 长按不会被掉线超时误判。
+// 无线脚踏出光安全红线(AI_RULES 0.7): 必须连续监测 `C` 用法报文, 超过 500ms 无报文即停光。
+// idle 周期必须远小于该判据(40ms << 500ms), 否则长按会被判成失联。
 #ifndef CONFIG_WFSWITCH_IDLE_DURATION
 #define CONFIG_WFSWITCH_IDLE_DURATION 10
+#endif
+#ifndef CONFIG_WFSWITCH_LINK_TIMEOUT_MS
+#define CONFIG_WFSWITCH_LINK_TIMEOUT_MS 500
 #endif
 enum{
   USBH_WFSW_REPORT_SIZE = 8,
@@ -65,16 +68,20 @@ void USBH_WfswInstall(void){
 static USBH_WFSW_HandleTypeDef s_wfswHandle;
 
 // ---- 踩键测试统计(CLI wfsw 输出) ----
-// 目的: 判定适配器"按住超过 1s 是否被掉线超时误判松开"(CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME=10×100ms),
-// 以及按下/松开沿的报文内容; 全部为只读统计, 不改变按压语义
+// 目的: 判定链路连续性与按压沿报文内容; 全部为只读统计, 不改变按压语义
 static volatile uint32_t s_wfswRxCnt;      // 收到非空报文次数
 static volatile uint32_t s_wfswPressCnt;   // 按下沿次数
 static volatile uint32_t s_wfswReleaseCnt; // 松开沿次数
-static volatile uint32_t s_wfswTimeoutCut; // 因掉线超时被强制清 press 的次数
+static volatile uint32_t s_wfswTimeoutCut; // 因链路超时被强制清 press 的次数
 static volatile uint32_t s_wfswHoldMs;     // 最近一次按住时长(ms)
 static volatile uint32_t s_wfswMaxHoldMs;  // 最长按住时长(ms)
 static volatile uint32_t s_wfswPressTick;  // 最近一次按下时刻(HAL_GetTick)
 static volatile uint32_t s_wfswEdgeTick;   // 最近一次沿/超时时刻(HAL_GetTick)
+static volatile uint32_t s_wfswGapMs;      // 最近一次报文间隔(ms)
+static volatile uint32_t s_wfswMaxGapMs;   // 历史最大报文间隔(ms): 用于核对 0.5s 连续监测判据
+static volatile uint32_t s_wfswLinkLostCnt;// 链路超时次数(超过 CONFIG_WFSWITCH_LINK_TIMEOUT_MS 无报文)
+static volatile uint8_t s_wfswLinkLostReq;// 1=本拍刚判失联, 由 wfswLoop(界面任务上下文)取走并立即停光
+static volatile uint8_t s_wfswLinkLostLatch;// 1=失联过程中的去重锁存(报文恢复后清零)
 static volatile uint8_t s_wfswTrace = 1U;  // 沿打印开关(wfsw trace <0|1>)
 static volatile uint8_t s_wfswEdgeRep[USBH_WFSW_REPORT_SIZE]; // 最近一次沿的原始报文
 
@@ -398,20 +405,38 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
     }
   }
 
-  if((handle->pressed != 0U) &&
-     ((phost->Timer - handle->lastRx) >= (CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME * 100U))){
-    // 掉线超时强制松开: 若适配器"按住不再上报", 这里会把长按判成松开(待实测确认)
-    uint32_t now = HAL_GetTick();
-    handle->pressed = 0U;
-    s_wfswTimeoutCut++;
-    s_wfswEdgeTick = now;
-    s_wfswHoldMs = now - s_wfswPressTick;
-    if(s_wfswHoldMs > s_wfswMaxHoldMs){
-      s_wfswMaxHoldMs = s_wfswHoldMs;
+  // 连续监测(AI_RULES 0.7): 超过 CONFIG_WFSWITCH_LINK_TIMEOUT_MS 未收到报文即判链路失效。
+  // 失效当拍: 清 press 并置停光请求, 由 wfswLoop(界面任务上下文)立即 EDLAR, 不等页面扫描。
+  {
+    uint32_t gap = (uint32_t)(phost->Timer - handle->lastRx);
+    if(gap > s_wfswMaxGapMs){
+      s_wfswMaxGapMs = gap;
     }
-    if(s_wfswTrace != 0U){
-      printf("@WFSW timeout-cut t=%lu hold=%lu\r\n", (unsigned long)now, (unsigned long)s_wfswHoldMs);
+    if(gap >= CONFIG_WFSWITCH_LINK_TIMEOUT_MS){
+      uint32_t now = HAL_GetTick();
+      if(s_wfswLinkLostLatch == 0U){// 每个失联过程只计一次, 避免连续采样重复计数
+        s_wfswLinkLostLatch = 1U;
+        s_wfswLinkLostCnt++;
+        s_wfswLinkLostReq = 1U;// 交给 wfswLoop 立即停光
+        printf("@WFSW link-lost gap=%lu pressed=%u\r\n", (unsigned long)gap, (unsigned int)handle->pressed);
+      }
+      if(handle->pressed != 0U){
+        handle->pressed = 0U;
+        s_wfswTimeoutCut++;
+        s_wfswEdgeTick = now;
+        s_wfswHoldMs = now - s_wfswPressTick;
+        if(s_wfswHoldMs > s_wfswMaxHoldMs){
+          s_wfswMaxHoldMs = s_wfswHoldMs;
+        }
+        if(s_wfswTrace != 0U){
+          printf("@WFSW link-lost-cut t=%lu hold=%lu\r\n", (unsigned long)now, (unsigned long)s_wfswHoldMs);
+        }
+      }
     }
+    else{
+      s_wfswLinkLostLatch = 0U;// 报文恢复: 允许下一次失联重新计数
+    }
+    s_wfswGapMs = gap;
   }
   return USBH_OK;
 }
@@ -738,6 +763,11 @@ void wfswDiagPrint(char *pcWriteBuffer, size_t xWriteBufferLen){
            (unsigned long)s_wfswHoldMs, (unsigned long)s_wfswMaxHoldMs,
            (unsigned int)s_wfswTrace);
   used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
+  snprintf(line, sizeof(line),
+           "@DIAG wfsw.linkmon gap=%lu maxgap=%lu lost=%lu timeout=%u\r\n",
+           (unsigned long)s_wfswGapMs, (unsigned long)s_wfswMaxGapMs,
+           (unsigned long)s_wfswLinkLostCnt, (unsigned int)CONFIG_WFSWITCH_LINK_TIMEOUT_MS);
+  used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
   snprintf(line, sizeof(line), "@DIAG wfsw.edge t=%lu rep=%02X%02X%02X%02X%02X\r\n",
            (unsigned long)s_wfswEdgeTick,
            (unsigned int)s_wfswEdgeRep[0], (unsigned int)s_wfswEdgeRep[1],
@@ -825,6 +855,16 @@ void wfswLoop(USBH_HandleTypeDef *phost){//无线脚踏轮询
 
   active = USBH_WFSW_IsActive(phost);
   pressed = USBH_WFSW_IsPressed(phost);
+
+  // 出光安全红线(AI_RULES 0.7): 无线脚踏控制出光时, 超过 CONFIG_WFSWITCH_LINK_TIMEOUT_MS(0.5s)
+  // 未收到报文即立即停光, 不等页面状态机扫描; 恢复后必须重新踩下才允许再次出光(press 已清 0)。
+  if(s_wfswLinkLostReq != 0U){
+    s_wfswLinkLostReq = 0U;
+    if(sPlcLaserIsEmitting() != 0U){
+      EDLAR();
+      printf("@WFSW link-lost immediate laser off\r\n");
+    }
+  }
 
   if(active != 0U){
     if(LD(SPCOIL_WFSWITCH_PLUG) == 0U){
