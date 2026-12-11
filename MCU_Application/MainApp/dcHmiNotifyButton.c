@@ -1103,23 +1103,23 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
     }
     case GDDC_PAGE_LIST_RECORD:{//患者历史治疗记录页: 浏览/翻页/删除/编辑患者
       switch(control_id){
-        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP:{//记录窗口向前翻页(经软件去抖, 快速连按只生效一次)
+        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS:{//记录窗口向前翻页(经软件去抖, 快速连按只生效一次)
           if(state){
             listTreatmentRecordPageKey(0U);
-            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS);//复位自锁按钮并解除互锁
           }
           break;
         }
-        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN:{//记录窗口向后翻页(经软件去抖, 快速连按只生效一次)
+        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT:{//记录窗口向后翻页(经软件去抖, 快速连按只生效一次)
           if(state){
             listTreatmentRecordPageKey(1U);
-            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT);//复位自锁按钮并解除互锁
           }
           break;
         }
-        case GDDC_PAGE_LIST_RECORD_KEY_CLOSE:{//返回病历列表页(13)
+        case GDDC_PAGE_LIST_RECORD_KEY_BACK_TO_REVIEW:{//返回病历列表页(13)
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_CLOSE);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_BACK_TO_REVIEW);//先释放再切页: 当前页仍在时下发清零
             listTreatmentRecordClose();
           }
           break;
@@ -1270,17 +1270,23 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
-        case GDDC_PAGE_EDIT_PATIENT_KEY_MALE:{//性别男: 瞬变按钮, 按下回写MALE并置两键互斥
+        case GDDC_PAGE_EDIT_PATIENT_KEY_MALE:{//性别男: 按下置位键, 按下回写MALE并置两键互斥; 松开后再收敛一次
           if(state){
             listTreatmentGenderSelect(GDDC_PAGE_EDIT_PATIENT, (uint8_t)MALE);
             treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_MALE);
           }
+          else{
+            listTreatmentGenderRefresh(GDDC_PAGE_EDIT_PATIENT);//松开事件无活动触摸, 重发互斥态防屏幕重绘把另一键恢复成按下
+          }
           break;
         }
-        case GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE:{//性别女: 瞬变按钮, 按下回写FEMALE并置两键互斥
+        case GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE:{//性别女: 按下置位键, 按下回写FEMALE并置两键互斥; 松开后再收敛一次
           if(state){
             listTreatmentGenderSelect(GDDC_PAGE_EDIT_PATIENT, (uint8_t)FEMALE);
             treatmentReleaseButton(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE);
+          }
+          else{
+            listTreatmentGenderRefresh(GDDC_PAGE_EDIT_PATIENT);
           }
           break;
         }
@@ -1314,17 +1320,23 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
-        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE:{//性别男: 瞬变按钮, 回写MALE并置两键互斥; 锁定态(患者已建)函数内忽略
+        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE:{//性别男: 按下置位键, 回写MALE并置两键互斥; 锁定态(患者已建)函数内忽略
           if(state){
             listTreatmentGenderSelect(GDDC_PAGE_REVIEW_TREATMENT_NEW, (uint8_t)MALE);
             treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE);
           }
+          else{
+            listTreatmentGenderRefresh(GDDC_PAGE_REVIEW_TREATMENT_NEW);//松开后再下发一次, 防止两键同时保持按下
+          }
           break;
         }
-        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE:{//性别女: 瞬变按钮, 回写FEMALE并置两键互斥; 锁定态(患者已建)函数内忽略
+        case GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE:{//性别女: 按下置位键, 回写FEMALE并置两键互斥; 锁定态(患者已建)函数内忽略
           if(state){
             listTreatmentGenderSelect(GDDC_PAGE_REVIEW_TREATMENT_NEW, (uint8_t)FEMALE);
             treatmentReleaseButton(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE);
+          }
+          else{
+            listTreatmentGenderRefresh(GDDC_PAGE_REVIEW_TREATMENT_NEW);
           }
           break;
         }
@@ -1404,17 +1416,23 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
-        case GDDC_PAGE_REGISTER_PATIENT_KEY_MALE:{//性别男: 瞬变按钮, 按下回写MALE并置两键互斥
+        case GDDC_PAGE_REGISTER_PATIENT_KEY_MALE:{//性别男: 按下置位键, 按下回写MALE并置两键互斥; 松开后再收敛一次
           if(state){
             listTreatmentGenderSelect(GDDC_PAGE_REGISTER_PATIENT, (uint8_t)MALE);
             treatmentReleaseButton(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE);
           }
+          else{
+            listTreatmentGenderRefresh(GDDC_PAGE_REGISTER_PATIENT);
+          }
           break;
         }
-        case GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE:{//性别女: 瞬变按钮, 按下回写FEMALE并置两键互斥
+        case GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE:{//性别女: 按下置位键, 按下回写FEMALE并置两键互斥; 松开后再收敛一次
           if(state){
             listTreatmentGenderSelect(GDDC_PAGE_REGISTER_PATIENT, (uint8_t)FEMALE);
             treatmentReleaseButton(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE);
+          }
+          else{
+            listTreatmentGenderRefresh(GDDC_PAGE_REGISTER_PATIENT);
           }
           break;
         }

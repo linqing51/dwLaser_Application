@@ -92,6 +92,7 @@ void listTreatmentWriteStandbyPatientName(void);
 void listTreatmentRenderRegisterDisplay(void);
 void listTreatmentRefreshVerifyDisplay(void);
 void listTreatmentReleaseVerifyKeys(void);
+void listTreatmentGenderRefresh(uint16_t screenId);
 // NEW页(22)四项输入(NAME/AGE/KEY_MALE/KEY_FEMALE)使能: 0=锁定态(患者已落盘), 1=可编辑; 冷加载兜底恢复1
 void listTreatmentVerifyEnableNewInputs(uint8_t enable);
 void listTreatmentRecordEnumerate(void);

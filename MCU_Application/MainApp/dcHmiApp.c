@@ -3185,12 +3185,12 @@ enum{
   TIME_INPUT_FIELD_MINUTE,//分
   TIME_INPUT_FIELD_COUNT//字段数
 };
-//各字段显示位数(年4位, 其余2位)与数值取模上限
+//各字段显示位数(年4位, 其余2位)
 static const uint8_t timeInputFieldLength[TIME_INPUT_FIELD_COUNT] = {4U, 2U, 2U, 2U, 2U};
-static const uint16_t timeInputFieldModulus[TIME_INPUT_FIELD_COUNT] = {10000U, 100U, 100U, 100U, 100U};
 static uint16_t timeInputValue[TIME_INPUT_FIELD_COUNT];//各字段当前值
 static uint8_t timeInputDigitCount[TIME_INPUT_FIELD_COUNT];//各字段本次已输入位数(0=沿用预置值)
 static uint8_t timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;//当前选中字段
+static uint8_t timeInputRangeError = 0U;//本次输入是否正处于"越界"提示状态
 static uint32_t timeInputOkTick;//保存成功"操作正常"提示的起显时刻(HAL_GetTick毫秒)
 static volatile uint8_t timeInputPageRequest = 0U;//外部(CLI time_input)进入时间设置页的请求, 由主循环消费
 static volatile uint8_t timeInputApplyPending = 0U;//外部(CLI time_input set)提交数值的请求
@@ -3227,6 +3227,119 @@ static void updateTimeInputDisplay(void){//刷新五个显示框(补零显示)
   SetTextInt32(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_MINUTE, (uint32_t)timeInputValue[TIME_INPUT_FIELD_MINUTE], 0U, 2U);
 }
 
+static uint8_t timeInputDaysInMonth(uint16_t year, uint8_t month){//当月天数: 月非法时按31天, 供编辑期临时使用
+  static const uint8_t monthDays[12] = {31U,28U,31U,30U,31U,30U,31U,31U,30U,31U,30U,31U};
+
+  if((month < 1U) || (month > 12U)){
+    return 31U;
+  }
+  if(month == 2U){
+    if(((year % 4U) == 0U && (year % 100U) != 0U) || ((year % 400U) == 0U)){
+      return 29U;
+    }
+    return 28U;
+  }
+  return monthDays[month - 1U];
+}
+
+static uint16_t timeInputFieldMinimum(uint8_t field){//与RtcSetUserDateTime()的实际校验范围一致
+  switch(field){
+    case TIME_INPUT_FIELD_YEAR:  return 2000U;
+    case TIME_INPUT_FIELD_MONTH: return 1U;
+    case TIME_INPUT_FIELD_DAY:   return 1U;
+    case TIME_INPUT_FIELD_HOUR:  return 0U;
+    case TIME_INPUT_FIELD_MINUTE:return 0U;
+    default:                     return 0U;
+  }
+}
+
+static uint16_t timeInputFieldMaximum(uint8_t field){//与RtcSetUserDateTime()的实际校验范围一致
+  switch(field){
+    case TIME_INPUT_FIELD_YEAR:  return 2099U;
+    case TIME_INPUT_FIELD_MONTH: return 12U;
+    case TIME_INPUT_FIELD_DAY:   return (uint16_t)timeInputDaysInMonth(timeInputValue[TIME_INPUT_FIELD_YEAR],
+                                                                      (uint8_t)timeInputValue[TIME_INPUT_FIELD_MONTH]);
+    case TIME_INPUT_FIELD_HOUR:  return 23U;
+    case TIME_INPUT_FIELD_MINUTE:return 59U;
+    default:                     return 0U;
+  }
+}
+
+static uint8_t timeInputCandidateInRange(uint8_t field, uint32_t candidate, uint8_t digits){//按剩余位数判断该前缀能否落到有效范围内
+  uint8_t remain;
+  uint32_t scale = 1U;
+  uint32_t lower, upper;
+  uint16_t minValue, maxValue;
+
+  if((field >= (uint8_t)TIME_INPUT_FIELD_COUNT) || (digits > timeInputFieldLength[field])){
+    return 0U;
+  }
+  remain = (uint8_t)(timeInputFieldLength[field] - digits);
+  while(remain > 0U){
+    scale *= 10U;
+    remain--;
+  }
+  minValue = timeInputFieldMinimum(field);
+  maxValue = timeInputFieldMaximum(field);
+  lower = candidate * scale;
+  upper = lower + scale - 1U;
+  if(upper < (uint32_t)minValue){//该前缀的整个取值区间都小于下限
+    return 0U;
+  }
+  if(lower > (uint32_t)maxValue){//该前缀的整个取值区间都大于上限
+    return 0U;
+  }
+  return 1U;
+}
+
+static void timeInputClearRangeError(void){//下一次有效操作时清掉"OUT OF RANGE"提示
+  if(timeInputRangeError != 0U){
+    timeInputRangeError = 0U;
+    SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, " ");
+  }
+}
+
+static void timeInputShowRangeError(uint8_t field, uint8_t digit, uint8_t digits){//越界按键不改变显示值, 只提示
+  timeInputRangeError = 1U;
+  SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, "OUT OF RANGE");
+  printf("%s,%d,%s:time input out of range, field=%u digit=%u digits=%u max=%u\n",
+         __FILE__, __LINE__, __func__,
+         (unsigned)field, (unsigned)digit, (unsigned)digits,
+         (unsigned)timeInputFieldMaximum(field));
+}
+
+static void timeInputClampDayToMonth(void){//改年/月后把日收敛到当月实际最大天数
+  uint8_t maxDay = (uint8_t)timeInputFieldMaximum((uint8_t)TIME_INPUT_FIELD_DAY);
+
+  if(timeInputValue[TIME_INPUT_FIELD_DAY] > (uint16_t)maxDay){
+    timeInputValue[TIME_INPUT_FIELD_DAY] = (uint16_t)maxDay;
+    timeInputDigitCount[TIME_INPUT_FIELD_DAY] = 0U;
+    printf("%s,%d,%s:day clamped to %u for %04u-%02u\n",
+           __FILE__, __LINE__, __func__, (unsigned)maxDay,
+           (unsigned)timeInputValue[TIME_INPUT_FIELD_YEAR],
+           (unsigned)timeInputValue[TIME_INPUT_FIELD_MONTH]);
+  }
+}
+
+static const uint16_t timeInputSelectorKey[TIME_INPUT_FIELD_COUNT] = {//五个输入框选择键, 下标与TIME_INPUT_FIELD_*一一对应
+  GDDC_PAGE_TIME_INPUT_KEY_SEL_YEAR,
+  GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH,
+  GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA,
+  GDDC_PAGE_TIME_INPUT_KEY_SEL_HOUR,
+  GDDC_PAGE_TIME_INPUT_KEY_SEL_MINUTE
+};
+
+static void timeInputApplySelectorVisual(uint8_t selectedField){//五选一锁存: 选中键置按下, 其余键全部弹起
+  uint8_t i;
+  if(selectedField >= (uint8_t)TIME_INPUT_FIELD_COUNT){
+    return;
+  }
+  for(i = 0U; i < (uint8_t)TIME_INPUT_FIELD_COUNT; i++){
+    SetButtonValue(GDDC_PAGE_TIME_INPUT, timeInputSelectorKey[i],
+                   (i == selectedField) ? 1U : 0U);
+  }
+}
+
 static void timeInputEnter(void){//进入时间设置页: 以固件构建时刻为预置值
   uint16_t buildYear;
   uint8_t buildMonth, buildDay, buildHour, buildMinute;
@@ -3241,24 +3354,36 @@ static void timeInputEnter(void){//进入时间设置页: 以固件构建时刻�
   for(i = 0U; i < (uint8_t)TIME_INPUT_FIELD_COUNT; i++){
     timeInputDigitCount[i] = 0U;
   }
-  timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;
+  timeInputRangeError = 0U;
+  timeInputSelectedField = (uint8_t)TIME_INPUT_FIELD_YEAR;//进入页面默认锁存"年"
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_TIME_INPUT;
   updateTimeInputDisplay();//先下发一次, 冷加载窗口的丢帧由NotifyScreen补发
   SetTextValue(GDDC_PAGE_TIME_INPUT, GDDC_PAGE_TIME_INPUT_TEXT_SUMMART, " ");//清空上次的操作结果(与全工程清文本同用单空格)
+  //冻结切页, 解冻前把五个选择键收敛为"年按下、其余弹起", 防止屏幕加载时按默认状态全部弹起
+  SetScreenUpdateEnable(0U);
   SetScreen(NVRAM0[EM_DC_PAGE]);
+  timeInputApplySelectorVisual(timeInputSelectedField);
+  SetScreenUpdateEnable(1U);
 }
 
-static void timeInputSelectField(uint8_t field){//选择输入字段: 本次已输入位数归零, 首键替换预置值
+static void timeInputSelectField(uint8_t field){//选择输入字段: 只切换目标, 选择键保持五选一锁存
   if(field >= (uint8_t)TIME_INPUT_FIELD_COUNT){
     return;
   }
+  timeInputClearRangeError();//切换字段即结束上一条越界提示
+  if(field == timeInputSelectedField){//重复按已锁存键: 保持按下, 不清除该字段已输入的数字
+    timeInputApplySelectorVisual(field);
+    return;
+  }
   timeInputSelectedField = field;
-  timeInputDigitCount[field] = 0U;
+  timeInputDigitCount[field] = 0U;//切到新字段: 本次输入位数归零, 首键替换预置值
+  timeInputApplySelectorVisual(field);
 }
 
-static void timeInputAppendDigit(uint8_t digit){//数字键: 选中字段内左移追加一位
+static void timeInputAppendDigit(uint8_t digit){//数字键: 选中字段内左移追加一位, 追加前先按实际范围校验
   uint8_t field = timeInputSelectedField;
   uint8_t count = timeInputDigitCount[field];
+  uint32_t candidate;
 
   if(digit > 9U){
     return;
@@ -3267,12 +3392,21 @@ static void timeInputAppendDigit(uint8_t digit){//数字键: 选中字段内左�
     return;
   }
   if(count == 0U){//本次选字段后第一键: 替换预置值
-    timeInputValue[field] = digit;
+    candidate = (uint32_t)digit;
   }
-  else{//追加一位并按字段位数取模
-    timeInputValue[field] = (uint16_t)(((uint32_t)timeInputValue[field] * 10U + digit) % timeInputFieldModulus[field]);
+  else{
+    candidate = ((uint32_t)timeInputValue[field] * 10U) + (uint32_t)digit;
   }
+  if(timeInputCandidateInRange(field, candidate, (uint8_t)(count + 1U)) == 0U){//越界键不写入, 显示值保持原样
+    timeInputShowRangeError(field, digit, (uint8_t)(count + 1U));
+    return;
+  }
+  timeInputClearRangeError();
+  timeInputValue[field] = (uint16_t)candidate;
   timeInputDigitCount[field] = (uint8_t)(count + 1U);
+  if((field == (uint8_t)TIME_INPUT_FIELD_YEAR) || (field == (uint8_t)TIME_INPUT_FIELD_MONTH)){
+    timeInputClampDayToMonth();//年/月变化后日不能停在当月不存在的日期
+  }
   updateTimeInputDisplay();
 }
 
@@ -3280,6 +3414,7 @@ static void timeInputDeleteDigit(void){//DELETE: 退掉选中字段最后一位
   uint8_t field = timeInputSelectedField;
   uint8_t count = timeInputDigitCount[field];
 
+  timeInputClearRangeError();
   if(count == 0U){//尚未输入过, 保持预置值
     return;
   }
@@ -3297,6 +3432,7 @@ static void timeInputDeleteDigit(void){//DELETE: 退掉选中字段最后一位
 static void timeInputClearField(void){//CLEAR: 清空选中字段
   uint8_t field = timeInputSelectedField;
 
+  timeInputClearRangeError();
   timeInputValue[field] = 0U;
   timeInputDigitCount[field] = 0U;
   updateTimeInputDisplay();
@@ -3363,13 +3499,17 @@ static void timeInputApplyPendingLoop(void){//消费CLI提交的数值: 仅在�
 }
 
 void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按键处理: 只处理按下(state=1)
-  if(state == 0U){
-    return;
-  }
   if(NVRAM0[EM_DC_PAGE] != GDDC_PAGE_TIME_INPUT){
     return;
   }
   if(NVRAM0[EM_HMI_OPERA_STEP] != FSMSTEP_TIME_INPUT){//结果提示停留期间(FSMSTEP_TIME_INPUT_DONE)屏蔽按键
+    return;
+  }
+  if(state == 0U){
+    //自锁选择键再次按下会发state=0; 已锁存字段必须保持按下, 不能允许被点成弹起
+    if(control_id == timeInputSelectorKey[timeInputSelectedField]){
+      SetButtonValue(GDDC_PAGE_TIME_INPUT, control_id, 1U);
+    }
     return;
   }
   if((control_id >= (uint16_t)GDDC_PAGE_TIME_INPUT_KEY_NUM_1) &&
@@ -3406,7 +3546,7 @@ void timeInputHandleKey(uint16_t control_id, uint8_t state){//时间设置页按
       timeInputSelectField((uint8_t)TIME_INPUT_FIELD_HOUR);
       break;
     }
-    case GDDC_PAGE_TIME_INPUT_KEY_MINUTE:{//选择分
+    case GDDC_PAGE_TIME_INPUT_KEY_SEL_MINUTE:{//选择分
       timeInputSelectField((uint8_t)TIME_INPUT_FIELD_MINUTE);
       break;
     }
@@ -4981,6 +5121,7 @@ static void NotifyScreen(uint16_t screen_id){
     }
     case GDDC_PAGE_TIME_INPUT:{
       updateTimeInputDisplay();//冷加载完成后重发年月日时分的显示值
+      timeInputApplySelectorVisual(timeInputSelectedField);//冷加载后重发五选一锁存状态(年按下, 其余弹起)
       break;
     }
     case GDDC_PAGE_LIST_PATIENT:{

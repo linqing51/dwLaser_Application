@@ -87,7 +87,7 @@ extern "C" {
 #define GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH     14//选择月输入
 #define GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA       15//选择日输入
 #define GDDC_PAGE_TIME_INPUT_KEY_SEL_HOUR      16//选择时输入
-#define GDDC_PAGE_TIME_INPUT_KEY_MINUTE        17//选择分钟输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_MINUTE        17//选择分钟输入
 
 #define GDDC_PAGE_TIME_INPUT_KEY_OK            18//确认
 
@@ -98,21 +98,21 @@ extern "C" {
 #define GDDC_PAGE_TIME_INPUT_TEXT_MINUTE       24//分钟显示
 #define GDDC_PAGE_TIME_INPUT_TEXT_SUMMART      25//结果显示
 //GDDC页面控件编号
-#define GDDC_PAGE_PASSCODE_KEY_NUM1           1
-#define GDDC_PAGE_PASSCODE_KEY_NUM2           2
-#define GDDC_PAGE_PASSCODE_KEY_NUM3           3
-#define GDDC_PAGE_PASSCODE_KEY_NUM4           4
-#define GDDC_PAGE_PASSCODE_KEY_NUM5           5
-#define GDDC_PAGE_PASSCODE_KEY_NUM6           6
-#define GDDC_PAGE_PASSCODE_KEY_NUM7           7
-#define GDDC_PAGE_PASSCODE_KEY_NUM8           8
-#define GDDC_PAGE_PASSCODE_KEY_NUM9           9
-#define GDDC_PAGE_PASSCODE_KEY_NUM0           10
-#define GDDC_PAGE_PASSCODE_KEY_CANCEL         11
-#define GDDC_PAGE_PASSCODE_KEY_BACKSPACE      12
-#define GDDC_PAGE_PASSCODE_KEY_CHANGEPASSCODE 13
-#define GDDC_PAGE_PASSCODE_KEY_ENTER          14
-#define GDDC_PAGE_PASSCODE_TEXT_CODE          15
+#define GDDC_PAGE_PASSCODE_KEY_NUM1           1//密码按键1
+#define GDDC_PAGE_PASSCODE_KEY_NUM2           2//密码按键2
+#define GDDC_PAGE_PASSCODE_KEY_NUM3           3//密码按键3
+#define GDDC_PAGE_PASSCODE_KEY_NUM4           4//密码按键4
+#define GDDC_PAGE_PASSCODE_KEY_NUM5           5//密码按键5
+#define GDDC_PAGE_PASSCODE_KEY_NUM6           6//密码按键6
+#define GDDC_PAGE_PASSCODE_KEY_NUM7           7//密码按键7
+#define GDDC_PAGE_PASSCODE_KEY_NUM8           8//密码按键8
+#define GDDC_PAGE_PASSCODE_KEY_NUM9           9//密码按键9
+#define GDDC_PAGE_PASSCODE_KEY_NUM0           10//密码按键0
+#define GDDC_PAGE_PASSCODE_KEY_CANCEL         11//取消按键
+#define GDDC_PAGE_PASSCODE_KEY_BACKSPACE      12//回退按键
+#define GDDC_PAGE_PASSCODE_KEY_CHANGEPASSCODE 13//更改密码按键
+#define GDDC_PAGE_PASSCODE_KEY_ENTER          14//确认
+#define GDDC_PAGE_PASSCODE_TEXT_CODE          15//密码显示框
 // ***************************************************************************
 #define GDDC_PAGE_NEW_PASSCODE_KEY_NUM1      1
 #define GDDC_PAGE_NEW_PASSCODE_KEY_NUM2      2
@@ -221,6 +221,12 @@ extern "C" {
 
 #define GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY    50 //病历存储池容量条
 
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_0    60//病人选择背景条0
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_1    61//病人选择背景条1
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_2    62//病人选择背景条2
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_3    63//病人选择背景条3
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_4    64//病人选择背景条4
+
 #define GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG             99 //显示调试信息(屏幕工程待补 id 99 控件)
 //***************************************************************************
 #define GDDC_PAGE_DELETE_PATIENT_KEY_OK             1 //确认删除
@@ -247,10 +253,11 @@ extern "C" {
 #define GDDC_PAGE_LIST_RECORD_KEY_DELETE_2        22 //删除第3行治疗记录
 #define GDDC_PAGE_LIST_RECORD_KEY_DELETE_3        23 //删除第4行治疗记录
 #define GDDC_PAGE_LIST_RECORD_KEY_DELETE_4        24 //删除第5行治疗记录
-#define GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP         25 //上一页按键
-#define GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN       26 //下一页按键
-#define GDDC_PAGE_LIST_RECORD_KEY_CLOSE           27 //关闭按键
+#define GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS         25 //上一页按键
+#define GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT       26 //下一页按键
+#define GDDC_PAGE_LIST_RECORD_KEY_BACK_TO_REVIEW           27 //关闭按键
 #define GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT    28 //编辑患者
+
 //***************************************************************************
 #define GDDC_PAGE_DELETE_RECORD_TEXT_NAME      1 //显示患者名字-ID
 #define GDDC_PAGE_DELETE_RECORD_TEXT_SUMMARY_0 2 //显示治疗日期-发射能量-发射时间-发射功率
@@ -437,7 +444,7 @@ extern "C" {
 #define GDDC_PAGE_DIAGNOSIS_TEXT_INFO4         17
 #define GDDC_PAGE_DIAGNOSIS_TEXT_INFO5         22
 #define GDDC_PAGE_DIAGNOSIS_TEXT_INFO6         23
-//INFO7/INFO8(原 24/25)与 TEXT_RTC_HOURS(24) 重号且屏幕工程无对应控件, 2026-12-09 已删除
+
 #define GDDC_PAGE_DIAGNOSIS_TEXT_YEAR          140
 #define GDDC_PAGE_DIAGNOSIS_TEXT_MONTH         141
 #define GDDC_PAGE_DIAGNOSIS_TEXT_DAY           142

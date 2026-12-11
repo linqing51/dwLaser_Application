@@ -8,23 +8,35 @@
 
 // ***************************************************************************
 // 性别两键互斥刷新: 选中性别对应键置按下(1)、另一键置弹起(0), 未选择(0)时两键均弹起
-// 页面与两键控件ID由调用方给出(注册/编辑页为22/23, 核对页为33/34), 口径见规格17.4
+// 页面与两键控件ID由调用方给出(注册/编辑页为22/23, 核对NEW页为23/24), 口径见规格17.4
 static void dcHmiGenderKeysShow(uint16_t screenId, uint16_t keyMale, uint16_t keyFemale,
                                 GENDER_ENUM gender){
   SetButtonValue(screenId, keyMale, (uint8_t)((gender == MALE) ? 1U : 0U));
   SetButtonValue(screenId, keyFemale, (uint8_t)((gender == FEMALE) ? 1U : 0U));
 }
 
-// 注册页/编辑页(两页控件编号完全一致)按当前性别刷新两键
-static void dcHmiPatientPageGenderShow(uint16_t screenId, GENDER_ENUM gender){
+// 注册页/编辑页/核对NEW页按当前性别刷新两键(三页控件编号不同, 按页面分派)
+static void dcHmiGenderPageShow(uint16_t screenId, GENDER_ENUM gender){
   if(screenId == GDDC_PAGE_EDIT_PATIENT){
     dcHmiGenderKeysShow(screenId, GDDC_PAGE_EDIT_PATIENT_KEY_MALE,
                         GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE, gender);
   }
-  else{
+  else if(screenId == GDDC_PAGE_REGISTER_PATIENT){
     dcHmiGenderKeysShow(screenId, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE,
                         GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE, gender);
   }
+  else if(screenId == GDDC_PAGE_REVIEW_TREATMENT_NEW){
+    dcHmiGenderKeysShow(screenId, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE,
+                        GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE, gender);
+  }
+  else{
+    //其他页面不涉及性别两键: 不下发控件
+  }
+}
+
+// 注册页/编辑页按当前性别刷新两键
+static void dcHmiPatientPageGenderShow(uint16_t screenId, GENDER_ENUM gender){
+  dcHmiGenderPageShow(screenId, gender);
 }
 
 // ***************************************************************************
@@ -1042,21 +1054,13 @@ void listTreatmentGenderSelect(uint16_t screenId, uint8_t gender){
     return;//锁定态: 患者已落盘, 性别不可再改
   }
   treatmentLog.gender = (GENDER_ENUM)gender;
-  if(screenId == GDDC_PAGE_EDIT_PATIENT){
-    dcHmiGenderKeysShow(GDDC_PAGE_EDIT_PATIENT, GDDC_PAGE_EDIT_PATIENT_KEY_MALE,
-                        GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE, treatmentLog.gender);
-  }
-  else if(screenId == GDDC_PAGE_REGISTER_PATIENT){
-    dcHmiGenderKeysShow(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_MALE,
-                        GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE, treatmentLog.gender);
-  }
-  else if(screenId == GDDC_PAGE_REVIEW_TREATMENT_NEW){
-    dcHmiGenderKeysShow(GDDC_PAGE_REVIEW_TREATMENT_NEW, GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE,
-                        GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE, treatmentLog.gender);
-  }
-  else{
-    //其他页面不涉及性别两键: 只回写数据, 不下发控件(当前无此路径)
-  }
+  dcHmiGenderPageShow(screenId, treatmentLog.gender);
+}
+
+// 性别键松开后重发两键互斥态: 按下置位键(button_style=2)在手指松开时会由屏幕重绘该键,
+// 若不在松开事件后再发一次, 另一键的清零帧可能被本次按压的屏幕重绘覆盖, 出现两键同时按下。
+void listTreatmentGenderRefresh(uint16_t screenId){
+  dcHmiGenderPageShow(screenId, treatmentLog.gender);
 }
 
 // 核对NEW页(22)可编辑四项使能: 0=锁死(患者已建、记录未存, 见规格5.5第5条/5.6第7条), 1=恢复可编辑
@@ -2072,10 +2076,10 @@ void listTreatmentRecordUpdatePageKeys(void){
   uint16_t maxTop = listTreatmentRecordMaxTop();
   uint8_t showUp = (listTreatmentCtx.recordTop > 0U) ? 1U : 0U;
   uint8_t showDown = (listTreatmentCtx.recordTop < maxTop) ? 1U : 0U;
-  SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP, showUp);
-  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_UP, showUp);
-  SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN, showDown);
-  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_DOWN, showDown);
+  SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS, showUp);
+  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS, showUp);
+  SetControlVisiable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT, showDown);
+  SetControlEnable(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT, showDown);
 }
 
 //翻页键统一入口(由notify在state=1调用): dir 0=PAGE_UP 1=PAGE_DOWN
