@@ -1249,13 +1249,24 @@ void listTreatmentReleaseVerifyKeys(void){
   }
 }
 
+// 核对页切页: 屏幕在画面加载时会把控件恢复成工程默认态(含按钮按下态), 切页前下发的
+// 弹起帧会被这次加载覆盖; DeviceScreenNotify=0 时冷加载回传(NotifyScreen)又不可靠。
+// 因此按记录页同一口径"冻结切页→解冻前重下发基线": 切页后立刻重发三键弹起与性别两键选中态。
+static void listTreatmentShowVerifyPage(uint16_t screen){
+  SetScreenUpdateEnable(0U);
+  SetScreen(screen);
+  listTreatmentReleaseVerifyKeys();//三键弹起(切页后重发, 防被画面加载恢复成按下)
+  dcHmiGenderPageShow(screen, treatmentLog.gender);//性别两键按当前选择重发(未选择两键均弹起)
+  SetScreenUpdateEnable(1U);
+}
+
 // 进入核对NEW页(22): 建立按键基线 -> 置页号 -> 渲染 -> 切页
 static void listTreatmentEnterVerifyNewPage(void){
   listTreatmentCtx.verifyPage = (uint8_t)GDDC_PAGE_REVIEW_TREATMENT_NEW;
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_REVIEW_TREATMENT_NEW;
   listTreatmentReleaseVerifyKeys();//切页前先建立按键未按下基线
   listTreatmentRefreshVerifyDisplay();
-  SetScreen(GDDC_PAGE_REVIEW_TREATMENT_NEW);
+  listTreatmentShowVerifyPage(GDDC_PAGE_REVIEW_TREATMENT_NEW);
 }
 
 // 进入核对USER页(23): 建立按键基线 -> 置页号 -> 渲染 -> 切页
@@ -1264,7 +1275,7 @@ static void listTreatmentEnterVerifyUserPage(void){
   NVRAM0[EM_DC_PAGE] = GDDC_PAGE_REVIEW_TREATMENT_USER;
   listTreatmentReleaseVerifyKeys();
   listTreatmentRefreshVerifyDisplay();
-  SetScreen(GDDC_PAGE_REVIEW_TREATMENT_USER);
+  listTreatmentShowVerifyPage(GDDC_PAGE_REVIEW_TREATMENT_USER);
 }
 
 // 核对页预填已选患者: 选中患者仍存在则把id/年龄/性别/姓名填入treatmentLog并返回1;
