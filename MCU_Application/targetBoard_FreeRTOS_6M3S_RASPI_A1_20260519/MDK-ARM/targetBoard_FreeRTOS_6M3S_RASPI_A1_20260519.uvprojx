@@ -1073,6 +1073,11 @@
               <FilePath>..\..\sPlcPort\sPlcEprom.c</FilePath>
             </File>
             <File>
+              <FileName>sPlcFanCtrl.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcFanCtrl.c</FilePath>
+            </File>
+            <File>
               <FileName>sPlcEpromSelfTest.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\sPlcEpromSelfTest.c</FilePath>

@@ -10,6 +10,9 @@
 // 4 线风扇的 PWM 输入按 Intel 4-Wire Fan 规范取 25kHz(40us), 允许 21-28kHz;
 // 低频 PWM 会出现可闻噪声与调速非线性, 不能按 2/3 线风扇思路降到百 Hz 级。
 // 定时器、通道、引脚、中断向量全部由 BoardConfig.h 的 CONFIG_FAN0_* 宏决定。
+// 仅在 CONFIG_FAN_TIM_PROGRAMMATIC=1(板级给出 PWM 引脚/复用)时接管定时器;
+// 否则沿用板级 CubeMX 已初始化的 htim, 本文件退化为空实现(见文件尾 #else 分支)。
+#if CONFIG_FAN_TIM_PROGRAMMATIC
 TIM_HandleTypeDef sPlcFanTimHandle;
 
 // 配置 PWM 引脚与 FG 引脚: AF 复用、推挽输出(FG 为输入方向, 但 AF 模式下由外设接管)
@@ -150,3 +153,14 @@ uint32_t sPlcFanPwmDutyPercent(void){
   }
   return (uint32_t)(((uint64_t)ccr * 100ULL) / (uint64_t)arr);
 }
+
+#else// !CONFIG_FAN_TIM_PROGRAMMATIC
+// 板级已由 CubeMX 初始化定时器(时基/通道/引脚), 本模块不接管;
+// 占空比由板级 SET_FAN0_TIM_PWM 直接写 CCR, 故这里不再倒手换算。
+TIM_HandleTypeDef sPlcFanTimHandle;
+uint8_t sPlcFanTimInit(void){ return 1U; }//无需程序化配置, 视为成功
+void sPlcFanSetDutyPercent(uint32_t percent){ (void)percent; }
+uint32_t sPlcFanPwmFreqHz(void){ return 0UL; }//时基由 CubeMX 决定, 本模块不回读猜测
+uint32_t sPlcFanPwmPeriodUs(void){ return 0UL; }
+uint32_t sPlcFanPwmDutyPercent(void){ return 0UL; }
+#endif

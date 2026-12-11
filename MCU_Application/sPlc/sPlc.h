@@ -373,6 +373,25 @@ extern void sPlcOutputInit(void);//IO输出初始化
 extern void sPlcAdcInit(void);//ADC模块初始化
 extern void sPlcDacInit(void);//DAC初始化
 extern void sPlcOutputRefresh(void);//更新Y口输出
+// ***************************************************************************
+// 风扇通道契约(公共): 类型/通道数/能力判定集中在本处, 各板 config/*/sPlcConfig.h 不再重复定义枚举。
+#define FAN_CH_COUNT 8U //风扇通道上限: 枚举 FAN_CH0..FAN_CH7
+typedef enum{//风扇通道(公共契约)
+  FAN_CH0 = 0, FAN_CH1, FAN_CH2, FAN_CH3, FAN_CH4, FAN_CH5, FAN_CH6, FAN_CH7
+}FAN_CHANNLE_ENMU;
+// 板级未给 FG 每转脉冲数 => 该板不做转速测量(为 0 时 getFanRpm 恒 0, 闭环自动回退开环)
+#ifndef CONFIG_FAN0_FG_PULSES_PER_REV
+#define CONFIG_FAN0_FG_PULSES_PER_REV 0
+#endif
+// 定时器由谁配置: 板级给出 PWM 引脚/复用宏 => 由 sPlcFanTim.c 程序化配置(不依赖 CubeMX);
+// 未给出 => 沿用板级 CubeMX 已初始化的 htim, 本模块只做占空比写入(存在即用, 不存在即空实现)。
+#ifndef CONFIG_FAN_TIM_PROGRAMMATIC
+# if defined(CONFIG_FAN0_PWM_PORT) && defined(CONFIG_FAN0_PWM_PIN) && defined(CONFIG_FAN0_PWM_AF)
+#  define CONFIG_FAN_TIM_PROGRAMMATIC 1
+# else
+#  define CONFIG_FAN_TIM_PROGRAMMATIC 0
+# endif
+#endif
 extern void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed);//设置风扇转速
 extern int16_t getFanSpeed(FAN_CHANNLE_ENMU ch);//读取风扇当前输出占空比(0-100)
 extern void fanTachInit(void);//启动风扇 FG 转速脉冲捕获(试验性闭环用)

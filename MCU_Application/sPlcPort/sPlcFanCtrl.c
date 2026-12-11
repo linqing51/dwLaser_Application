@@ -10,7 +10,7 @@
 #include "FreeRTOS.h"//fan_cal 测速窗口需要在任务上下文里让出 CPU
 #include "task.h"
 
-static int16_t FanSpeed[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+static int16_t FanSpeed[FAN_CH_COUNT] = {0};
 // 风扇 FG 转速脉冲捕获: PWM 与 FG 共用一个 TIM(实例/通道/引脚见 BoardConfig.h),
 // 每个 FG 上升沿累加一次, 固定窗口换算 RPM
 static volatile uint32_t FanPulseTotal = 0;
@@ -67,10 +67,19 @@ void fanTachInit(void){//程序化初始化风扇定时器(时基/PWM/FG 捕获/
   fanTachRpm = 0;
   fanTachLastTick = HAL_GetTick();
 
+#if CONFIG_FAN_TIM_PROGRAMMATIC
   // 时基与通道由 sPlcFanTim.c 按实际时钟反算, 不再依赖 CubeMX 的 MX_TIM3_Init
   if(sPlcFanTimInit() == 0U){
     printf("WARN %s:%d fan timer init failed\n", __FILE__, __LINE__);
   }
+#else
+  // 板级走 CubeMX 初始化(时基/通道已配好), 这里只让 PWM 通道开始输出;
+  // 无 FG 测速时 getFanRpm 恒 0, 上层按 CONFIG_FAN0_TACH_TIMEOUT_MS 自动回退开环。
+  if(CONFIG_FAN0_FG_PULSES_PER_REV != 0U){
+    printf("WARN %s:%d fan tach declared but timer is CubeMX-managed\n", __FILE__, __LINE__);
+  }
+  SET_FAN0_ON;
+#endif
 }
 
 void fanTachSample(void){//按时间窗口统计 FG 脉冲数并换算转速
@@ -108,18 +117,21 @@ uint16_t getFanRpm(FAN_CHANNLE_ENMU ch){//读取风扇实测转速(RPM), 由 fan
 }
 
 int16_t getFanSpeed(FAN_CHANNLE_ENMU ch){//读取风扇当前输出占空比(0-100)
-  if(ch > FAN_CH7){
+  if((uint32_t)ch >= (uint32_t)FAN_CH_COUNT){
     return 0;
   }
   return FanSpeed[ch];
 }
 
 // FG 输入捕获回调: 该 TIM 只开了 FG 通道的捕获中断, 每个上升沿累加一次
+// 仅程序化配置定时器的板需要本回调; 其余板的 TIM 由 CubeMX 初始化, 不声明捕获中断。
+#if CONFIG_FAN_TIM_PROGRAMMATIC
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim){
   if(htim->Instance == CONFIG_FAN0_TIM){
     FanPulseTotal++;
   }
 }
+#endif
 
 void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed){//设置风扇转速(0-100, 百分比)
     switch(ch){

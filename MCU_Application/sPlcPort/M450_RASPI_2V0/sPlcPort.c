@@ -20,8 +20,7 @@ void sPlcPortInit(void){
   dac5578_Init();
   hdc1080_init();
 
-  SET_FAN6_SPEED(10);
-  SET_FAN7_SPEED(10);
+
 
 }
 

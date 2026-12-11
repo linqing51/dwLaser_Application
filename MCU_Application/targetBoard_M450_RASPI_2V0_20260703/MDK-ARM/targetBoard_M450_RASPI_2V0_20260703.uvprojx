@@ -920,11 +920,6 @@
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\eprom.c</FilePath>
             </File>
             <File>
-              <FileName>fanSpeed.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\fanSpeed.c</FilePath>
-            </File>
-            <File>
               <FileName>flowSensor.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\flowSensor.c</FilePath>

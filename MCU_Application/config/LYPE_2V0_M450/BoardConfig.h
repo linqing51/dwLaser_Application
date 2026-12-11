@@ -209,6 +209,7 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_FAN0_TIM												TIM8
 #define CONFIG_FAN0_PWM_CHANNEL								TIM_CHANNEL_3
 #define CONFIG_FAN0_FG_CHANNEL
+#define CONFIG_FAN0_FG_PULSES_PER_REV 0 //本板无 FG 测速接线(上方 FG 通道为空): 0 = 不做转速测量, 闭环回退开环
 
 #define CONFIG_FAN1_TIM_HANDLE								htim8
 #define CONFIG_FAN1_TIM												TIM8
