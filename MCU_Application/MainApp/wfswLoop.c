@@ -59,6 +59,20 @@ void USBH_WfswInstall(void){
 
 static USBH_WFSW_HandleTypeDef s_wfswHandle;
 
+// ---- 踩键测试统计(CLI wfsw 输出) ----
+// 目的: 判定适配器"按住超过 1s 是否被掉线超时误判松开"(CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME=10×100ms),
+// 以及按下/松开沿的报文内容; 全部为只读统计, 不改变按压语义
+static volatile uint32_t s_wfswRxCnt;      // 收到非空报文次数
+static volatile uint32_t s_wfswPressCnt;   // 按下沿次数
+static volatile uint32_t s_wfswReleaseCnt; // 松开沿次数
+static volatile uint32_t s_wfswTimeoutCut; // 因掉线超时被强制清 press 的次数
+static volatile uint32_t s_wfswHoldMs;     // 最近一次按住时长(ms)
+static volatile uint32_t s_wfswMaxHoldMs;  // 最长按住时长(ms)
+static volatile uint32_t s_wfswPressTick;  // 最近一次按下时刻(HAL_GetTick)
+static volatile uint32_t s_wfswEdgeTick;   // 最近一次沿/超时时刻(HAL_GetTick)
+static volatile uint8_t s_wfswTrace = 1U;  // 沿打印开关(wfsw trace <0|1>)
+static volatile uint8_t s_wfswEdgeRep[USBH_WFSW_REPORT_SIZE]; // 最近一次沿的原始报文
+
 // 最近一次HS口HID类初始化结果(CLI wfsw 诊断用):
 // 0=未尝试, 1=非HS口, 2=VID/PID不在白名单, 3=未找到HID接口, 4=选择接口失败,
 // 5=无中断IN端点, 6=分配管道失败, 7=打开管道失败, 8=初始化成功
@@ -224,6 +238,8 @@ static void USBH_WFSW_ParseReport(USBH_HandleTypeDef *phost, USBH_WFSW_HandleTyp
                                   uint16_t length){
   uint16_t index;
   uint8_t pressed = 0U;
+  uint8_t wasPressed;
+  uint32_t now;
 
   for(index = 2U; (index < length) && (index < USBH_WFSW_REPORT_SIZE); index++){
     if((handle->report[index] == CONFIG_WFSWITCH_KEY_USAGE_C) ||
@@ -232,8 +248,35 @@ static void USBH_WFSW_ParseReport(USBH_HandleTypeDef *phost, USBH_WFSW_HandleTyp
       break;
     }
   }
+  s_wfswRxCnt++;
+  wasPressed = handle->pressed;
   handle->pressed = pressed;
   handle->lastRx = phost->Timer;
+
+  if(pressed != wasPressed){//按压沿: 记录时长与原始报文, 便于事后核对适配器上报内容
+    now = HAL_GetTick();
+    (void)memcpy((void *)s_wfswEdgeRep, handle->report, USBH_WFSW_REPORT_SIZE);
+    s_wfswEdgeTick = now;
+    if(pressed != 0U){
+      s_wfswPressCnt++;
+      s_wfswPressTick = now;
+    }
+    else{
+      s_wfswReleaseCnt++;
+      s_wfswHoldMs = now - s_wfswPressTick;
+      if(s_wfswHoldMs > s_wfswMaxHoldMs){
+        s_wfswMaxHoldMs = s_wfswHoldMs;
+      }
+    }
+    if(s_wfswTrace != 0U){
+      printf("@WFSW %s t=%lu hold=%lu rep=%02X%02X%02X%02X%02X\r\n",
+             (pressed != 0U) ? "press" : "release",
+             (unsigned long)now, (unsigned long)s_wfswHoldMs,
+             (unsigned int)handle->report[0], (unsigned int)handle->report[1],
+             (unsigned int)handle->report[2], (unsigned int)handle->report[3],
+             (unsigned int)handle->report[4]);
+    }
+  }
 }
 
 static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
@@ -268,7 +311,18 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
 
   if((handle->pressed != 0U) &&
      ((phost->Timer - handle->lastRx) >= (CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME * 100U))){
+    // 掉线超时强制松开: 若适配器"按住不再上报", 这里会把长按判成松开(待实测确认)
+    uint32_t now = HAL_GetTick();
     handle->pressed = 0U;
+    s_wfswTimeoutCut++;
+    s_wfswEdgeTick = now;
+    s_wfswHoldMs = now - s_wfswPressTick;
+    if(s_wfswHoldMs > s_wfswMaxHoldMs){
+      s_wfswMaxHoldMs = s_wfswHoldMs;
+    }
+    if(s_wfswTrace != 0U){
+      printf("@WFSW timeout-cut t=%lu hold=%lu\r\n", (unsigned long)now, (unsigned long)s_wfswHoldMs);
+    }
   }
   return USBH_OK;
 }
@@ -303,6 +357,11 @@ static size_t USBH_WFSW_DiagAppend(char *pcWriteBuffer, size_t xWriteBufferLen, 
 // (主机库启动时调 USBH_LL_DriverVBUS(TRUE) 已写过一次, 本命令用于现场反证电平方向)
 void wfswVbusSet(uint8_t level){
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_2, (level != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+
+// CLI wfsw trace <0|1>: 开关按压沿的串口打印(默认开, 踩键测试用)
+void wfswTraceSet(uint8_t on){
+  s_wfswTrace = (on != 0U) ? 1U : 0U;
 }
 
 // CLI wfsw: 打印HS口主机状态、设备/接口/端点描述符、初始化结果码与按键状态,
@@ -364,6 +423,19 @@ void wfswDiagPrint(char *pcWriteBuffer, size_t xWriteBufferLen){
   snprintf(line, sizeof(line), "@DIAG wfsw.flag plug=%d press=%d rfsw_plug=%d rfsw_press=%d\r\n",
            (int)LD(SPCOIL_WFSWITCH_PLUG), (int)LD(SPCOIL_WFSWITCH_NO),
            (int)LD(R_FOOTSWITCH_PLUG), (int)LD(R_FOOTSWITCH_PRESS));
+  used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
+  snprintf(line, sizeof(line),
+           "@DIAG wfsw.stat rx=%lu press=%lu release=%lu cut=%lu hold=%lu max=%lu trace=%u\r\n",
+           (unsigned long)s_wfswRxCnt, (unsigned long)s_wfswPressCnt,
+           (unsigned long)s_wfswReleaseCnt, (unsigned long)s_wfswTimeoutCut,
+           (unsigned long)s_wfswHoldMs, (unsigned long)s_wfswMaxHoldMs,
+           (unsigned int)s_wfswTrace);
+  used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
+  snprintf(line, sizeof(line), "@DIAG wfsw.edge t=%lu rep=%02X%02X%02X%02X%02X\r\n",
+           (unsigned long)s_wfswEdgeTick,
+           (unsigned int)s_wfswEdgeRep[0], (unsigned int)s_wfswEdgeRep[1],
+           (unsigned int)s_wfswEdgeRep[2], (unsigned int)s_wfswEdgeRep[3],
+           (unsigned int)s_wfswEdgeRep[4]);
   used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
   // 寄存器级取证: HPRT.PCDET(bit1)/PCST(bit0) 直接反映端口上是否有设备电气连接,
   // 与主机软件的枚举状态无关; PB2/PB9 是 HS/FS 的 VBUS 电荷泵使能脚(PB2 低有效)
