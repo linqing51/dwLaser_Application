@@ -30,6 +30,18 @@ $total = 0
 foreach ($p in $model.pages) { $total += $p.controls.Count }
 Check 'control total' ($total -eq 905) ("total=" + $total)
 
+Post '/api/action?action=setPage' '{"page":7}' | Out-Null
+Start-Sleep -Milliseconds 300
+$s = Invoke-RestMethod ($base + '/api/state')
+$p7key1 = ($s.controls | Where-Object { $_.id -eq 1 }).pressed
+Check 'momentary password key starts released' ($p7key1 -eq $false) ("pressed=" + $p7key1)
+
+Post '/api/action?action=setPage' '{"page":8}' | Out-Null
+Start-Sleep -Milliseconds 300
+$s = Invoke-RestMethod ($base + '/api/state')
+$p8key1 = ($s.controls | Where-Object { $_.id -eq 1 }).pressed
+Check 'new-password key starts released' ($p8key1 -eq $false) ("pressed=" + $p8key1)
+
 Post '/api/action?action=setPage' '{"page":6}' | Out-Null
 Start-Sleep -Milliseconds 300
 $s = Invoke-RestMethod ($base + '/api/state')

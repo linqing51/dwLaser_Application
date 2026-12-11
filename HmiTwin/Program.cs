@@ -314,6 +314,10 @@ namespace HmiTwin
                         c.pressed = ParseBool(e.GetAttribute("init_state"), false);
                         c.font = ParseInt(e.GetAttribute("font"), 5);
                         c.style = ParseInt(e.GetAttribute("button_style"), 0);
+                        // Style 0 is a momentary key: it cannot stay latched at power-up.
+                        // Some pages keep a designer-time selection in init_state; honour it
+                        // only for latching styles (1/2/3).
+                        if (c.style == 0) c.pressed = false;
                         page.controls.Add(c);
                     }
                     m.pages.Add(page);
