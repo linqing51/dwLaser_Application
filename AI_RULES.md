@@ -2,7 +2,7 @@
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
-> 最后更新：2026-12-11（第五轮规则一致性审核修复，经所有者授权：机检项计数 14→15 并新增第 9 章第 5 条页号映射判据、扫描自编文件数 128→129、17.4 机检基线数组改为超集表述、两处裸条引用与 0.5 术语条错章引用修正、13.1 与质量门 RASPI 目录大小写对齐实况并关闭 R4-31）。
+> 最后更新：2026-12-11（第五轮规则一致性审核修复，经所有者授权：机检项计数 14→15 并新增第 9 章第 5 条页号映射判据、扫描自编文件数 128→129、17.4 机检基线数组改为超集表述、两处裸条引用与 0.5 术语条错章引用修正、13.1 与质量门 RASPI 目录大小写对齐实况并关闭 R4-31；同日批次 C：16.6 的 AC5 判据改为只要求 `ARM Compiler 5.06`、不限 update/build 号，新增 19.10 测试 tag 与发布 tag 区分并把 `app/v4.1a0b2`、`boot/v2.4` 认定为已批量部署的正式发布，26.7 补脏工作区审计的报告口径）。
 > 上版更新：2026-12-09（新增第 26 章：规格取用加速与多 Agent 并行，含 `tools/rules_index.ps1` 章节索引/切片生成、覆盖校验与“写者唯一”；同日新增第 25 章本地模型交叉复核）。
 > 更早更新：2026-12-08（第 13 章维护集合按所有者定案扩充至 RASPI 系列；同日落地第四轮复核修复：三处死锁、P0 对齐、条款编号化、术语与发布归档口径）。
 
@@ -265,7 +265,7 @@
 6. **探测方法（按平台选择，会话级执行，结果不写回本文档）**：
    - **Windows（PowerShell 7 或 CMD）**：`Get-Command git, python, py`；`where.exe fromelf armcc armclang`；Keil 安装根取注册表 64 位视图 `HKLM\SOFTWARE\Keil\Products\MDK` 或 32 位视图 `HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK`（读本机实际存在的那个）的 `/v Path` 与 `/v Version`，Path 形如 `<安装根>\ARM`；也可读 `<安装根>\TOOLS.INI`。AC5 编译器目录**不可假定为固定名**（`ARMCC\bin`、`ARMCC\bin64`、`ARMCC_506\BIN`、`bin`、`bin64` 等各机不同），须在安装根下逐个探测候选，再以 `<候选>\armcc.exe --vsn` 确认。
    - **Linux / macOS**：`command -v git python3 armcc armclang fromelf STM32_Programmer_CLI`；Keil 无原生版本，经 Wine 时安装根在 `~/.wine/drive_c/Keil_v5`（仅可作只读探测，不据此声称已构建）；STM32CubeProgrammer 优先读环境变量 `STM32_PROGRAMMER_CLI`，其次 PATH，再次平台常见目录（Linux `/opt/st/stm32cube/...`、`/usr/local/STMicroelectronics/...`；macOS `/Applications/STMicroelectronics/...`）。
-   - 判据统一：`armcc --vsn` 输出 `ARM Compiler 5.06 update 7 (build 960)` 才算可用；报 `C9555E/Failed to check out a license` 者不算可用，也不得据此判定本机没有 AC5。
+   - 判据统一：`armcc --vsn` 输出含 `ARM Compiler 5.06` 才算可用（2026-12-11 所有者定案：只认编译器主版本，不再限定 update/build 号，各机装到的 5.06.x 一律按可用处理并原样记录实际 `--vsn` 行）；报 `C9555E/Failed to check out a license` 者不算可用，也不得据此判定本机没有 AC5。
 7. **主机侧脚本探测顺序（强制）**：`host_diag/*.py` 与各工程 `convert.bat` 统一按“环境变量 → PATH → 本平台常见安装目录”探测外部工具（`STM32_Programmer_CLI`、`fromelf`），探测不到显式报错退出，不得静默沿用失效路径；常见目录清单按平台分支（Windows 默认安装目录、Linux `/opt/st/stm32cube` 与 `/usr/local/STMicroelectronics`、macOS `/Applications/STMicroelectronics` 的 `.app` 内 bin），新增平台时补该分支、不改其他平台分支。`host_diag` 的串口一律由 `serial.tools.list_ports` 自动枚举并优先选 ST-Link VCP（`COMx` / `/dev/ttyACM*` / `/dev/cu.usbmodem*`），`--port` 显式指定时优先生效；复位类脚本把 CubeProgrammer 探测推迟到实际复位时才执行，使 `--no-reset` 在未装 CubeProgrammer 的主机上仍可运行。`gen_version.py` 探测 Git 同序（`FW_GIT_EXE` → PATH → 跨平台常见目录），探测不到时打印 `gen_version: WARN git not found ...` 并兜底 `unknown`，退出码仍为 0、不阻断构建（版本号变 `unknown` 即为探测失败的可见信号）。
 8. **串口跨系统命名**：ST-Link V3 虚拟串口在 Windows 为 `COMx`、Linux 为 `/dev/ttyACM*`（或 `/dev/ttyUSB*`）、macOS 为 `/dev/cu.usbmodem*`（或 `/dev/tty.usbmodem*`）；一律由脚本 `--port` 传入或按本系统实测，不固化端口号；Linux 下的串口权限按系统用户组处理，不用 root 跑业务脚本。
 9. **钩子生效判据**：主力板 G5 的 app 与 bootloader 工程构建日志都必须出现 `gen_version:` 行（`target=app`/`target=boot`，见第 19 章第 7 条）；bootloader 另判 AfterMake 裸镜像。出现 `CreateProcess failed - 'python'` 或缺少该行，说明解释器探测失效，须先修构建链再讨论编译结果；`version_generated.h` 不入库、禁止手工编辑（见第 12 章第 7 条）。
@@ -371,6 +371,8 @@
 9. **发布证据归档落点（2026-12-08 所有者确认）**：发布证据归档到仓库 `release/<tag>/` 的清单文件（如 `release/app/v4.1a0b1/manifest.md`），记录 hex/map/构建日志的文件名与哈希、构建参数、证据存放位置；hex/map/日志二进制不入库（`.gitignore` 忽略），清单文件随发布提交入库。`release/<tag>/` 只允许清单类文本文件。
 
 # 第四部分：时基、温控与标定（领域规则，第 20–24 章）
+
+10. **测试 tag 与发布 tag 的区分（2026-12-11 所有者确认）**：只有确定要批量部署的版本才允许使用 `app/`、`boot/` 前缀的发布 tag；仅为验证发布机制、构建钩子或归档流程而打的 tag，一律用 `test/` 前缀（如 `test/app/v4.1a0b3`）或加 `-dryrun` 后缀，不进入版本序列、不要求 `release/<tag>/` 清单、不得作为 19.3 发布门禁的依据，也不得据此宣称某版本已发布。**既有两个新格式 tag 经所有者确认为正式发布版本且已批量部署**：`app/v4.1a0b2`（`3c9f1097`）与 `boot/v2.4`（`c8c14194`），按 19.5 不得移动、删除或重打；其 `release/<tag>/manifest.md` 按 19.9 事后补录，补录件须在文件内注明补录日期与“tag 与二进制未改动”，补录前的状态记为“已发布、归档欠账”，不得因缺清单否定其已部署事实。今后凡发布 tag，manifest 必须与 tag 同批入库，不再接受事后补录。
 
 ## 第 20 章 定时器时基（强制）
 
@@ -534,6 +536,6 @@
 - **26.4 派工单最小字段**：目标、切片清单（文件 + 行区间）、只读白名单、输出格式（结论 + 坐标 + 未覆盖项）、token 上限、禁止事项（不改规则/规格/源码、不新增文件、不提交与推送、不跑构建）。缺字段不得下发；子 agent 结论先由主 agent 按坐标复核、按 25.4 归并为“本方结论”，再按 25.1 判断本任务是否需要第 25 章复核——子 agent 之间不一致本身不触发 25.5 升级。
 - **26.5 写者唯一（强制）**：读可并行 ≤4 路；其中**调用本地复核服务的并行度不得超过 2**（服务并发上限 2，第 3 路起排队，且并行时单请求耗时拉长 40%~100%），超出须错峰派发；**同一文件同一时刻只允许一个写者**，写与提交只由主 agent 或被明确授权的单一子 agent 执行。子 agent 不得改本文件、核心规格文件、`.uvprojx`/`.ioc`，不得提交或推送。并行只用于分摊读与机检，不用来分摊写冲突。
 - **26.6 结论聚合**：子 agent 结论一律按“定向检索/逐行复核”证据级处理，主 agent须抽查关键坐标（打开对应行确认）；子 agent 之间冲突时按坐标回源裁决，**不以“多数 agent”定论**；只有本次任务属于 25.1 的两类审计（规则文件审核、按规则全面代码审计）时，才把聚合结果按第 25 章送本地模型复核，其他任务不送。
-- **26.7 机检复用（增量）**：`audit_rules.ps1`/`rtos_guard.ps1` 的结论可按“文件哈希清单”复用，未改动文件沿用并在报告注明「沿用（hash 未变）」；“未改动”的证明：① 这些文件在 `git status` 中无修改、`git diff --stat` 为空；② 未跟踪文件与生成文件（`.map`、`version_generated.h`、`out/` 下的产物）以 SHA256 清单比对一致；拿不出该证明（含上一次会话遗留输出、他人改动、生成文件被重写）一律重跑。有改动文件、规则/板级配置/工程选项变动、换编译器时必须全量重跑，不得沿用旧结论。
+- **26.7 机检复用（增量）**：`audit_rules.ps1`/`rtos_guard.ps1` 的结论可按“文件哈希清单”复用，未改动文件沿用并在报告注明「沿用（hash 未变）」；“未改动”的证明：① 这些文件在 `git status` 中无修改、`git diff --stat` 为空；② 未跟踪文件与生成文件（`.map`、`version_generated.h`、`out/` 下的产物）以 SHA256 清单比对一致；拿不出该证明（含上一次会话遗留输出、他人改动、生成文件被重写）一律重跑。有改动文件、规则/板级配置/工程选项变动、换编译器时必须全量重跑，不得沿用旧结论。**审计开始时工作区已脏的口径（2026-12-11 所有者确认）**：审计/规则核对开始前工作区就存在未提交改动（含所有者本人在途改动、生成物、他人分支工作）时，报告必须：① 附 `git status --porcelain` 摘要，并逐条标明归属（本次任务改动／他人在途改动／生成物）；② 显式声明结论基于“工作区（脏）状态”，并列出哪些结论必须在提交后的干净树复现才算成立；③ 不得以脏状态下的机检或构建结果代替干净树基线，也不得因此跳过全量重跑；④ 结论若依赖未提交代码，须给出该代码的提交号，或声明“未入库、仅工作区可见”。
 - **26.8 并行不降低验证等级**：并行读取与机检只省时间，不改变 0.4 证据口径——编译仍以 Keil 日志为准、上板仍须实测，不得以“多 agent 已核对”声称已验证。
 
