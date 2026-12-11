@@ -168,6 +168,20 @@ static void usbPowerCycle(void){//USB VBUS断电重启,复位U盘主控
 // 不依赖 1ms 时基(TIM6/SysTick), 时基停摆不再导致延时死等; 按 HCLK 周期数判定,
 // 精度与中断/Flash等待状态无关, 本文件内不再调用 HAL_Delay。
 // ----------------------------------------------------------------------------
+static void fanGpioInit(void){//boot 阶段风扇只做 GPIO 电平: 不初始化 TIM3(PWM/FG), 允许完全关闭
+  static uint8_t inited = 0U;
+  GPIO_InitTypeDef gpio;
+  if(inited != 0U){
+    return;
+  }
+  inited = 1U;
+  CONFIG_FAN0_PWM_GPIO_CLK_ENABLE();
+  gpio.Pin = CONFIG_FAN0_PWM_PIN;
+  gpio.Mode = GPIO_MODE_OUTPUT_PP;
+  gpio.Pull = GPIO_NOPULL;
+  gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(CONFIG_FAN0_PWM_PORT, &gpio);
+}
 void bootLoadInit(void){//引导程序初始化
   uint8_t i;
   forceUpdateMcu = 0;
@@ -182,6 +196,7 @@ void bootLoadInit(void){//引导程序初始化
   SET_RAIM_TIM_OFF;
   SET_GAIM_TIM_OFF;//关闭指示激光
   printf("Bootloader:OUTPUT->AIM_PWM      = LOW\n");
+  fanGpioInit();//风扇走 GPIO 电平, TIM3 不初始化
   SET_FAN0_OFF;//关闭激光器冷却风扇
   SET_FAN1_OFF;//关闭激光器冷却风扇
   SET_FAN2_OFF;//关闭激光器冷却风扇

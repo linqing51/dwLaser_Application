@@ -272,9 +272,19 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define GET_LASER_CH6 0
 #define GET_LASER_CH7 0
 
+#ifdef CONFIG_BOOTLOADER_BUILD
+// bootloader 阶段(2026-12-11 所有者定案): 风扇不做调速与测速, TIM3(CH2)可不初始化,
+// 只需 GPIO 电平控制, 允许完全关闭风扇。ON=引脚高电平, OFF=引脚低电平,
+// 百分比接口在 boot 内为空操作(24 章的风扇调速/联动只约束 APP 运行期)。
+#define CONFIG_FAN0_PWM_GPIO_CLK_ENABLE()  __HAL_RCC_GPIOB_CLK_ENABLE()
+#define SET_FAN0_ON  HAL_GPIO_WritePin(CONFIG_FAN0_PWM_PORT, CONFIG_FAN0_PWM_PIN, GPIO_PIN_SET)
+#define SET_FAN0_OFF HAL_GPIO_WritePin(CONFIG_FAN0_PWM_PORT, CONFIG_FAN0_PWM_PIN, GPIO_PIN_RESET)
+#define SET_FAN0_TIM_PWM(b)          __nop()
+#else
 #define SET_FAN0_ON  HAL_TIM_PWM_Start(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL)
 #define SET_FAN0_OFF HAL_TIM_PWM_Stop(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL)
 #define SET_FAN0_TIM_PWM(b)          sPlcFanSetDutyPercent((uint32_t)(b))//按百分比(0-100)换算 CCR
+#endif
 
 #define SET_FAN1_ON  __nop()
 #define SET_FAN1_OFF __nop()
