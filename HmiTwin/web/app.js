@@ -3,7 +3,10 @@
   'use strict';
 
   const canvas = document.getElementById('screen');
-  const ctx = canvas.getContext('2d');
+  const frontCtx = canvas.getContext('2d');
+  let ctx = frontCtx;
+  const backCanvas = document.createElement('canvas');
+  const backCtx = backCanvas.getContext('2d');
   const W = 1024, H = 600;
 
   let model = null;
@@ -19,6 +22,17 @@
   let controlFilter = '';
   let localPress = new Map();
   let flashUntil = 0;
+  let renderPending = false;
+
+  // 合并同一帧内的多次重绘请求，避免轮询、图片加载和按键反馈各自触发整屏重画。
+  function scheduleRender() {
+    if (renderPending) return;
+    renderPending = true;
+    requestAnimationFrame(() => {
+      renderPending = false;
+      render();
+    });
+  }
 
   const imgCache = new Map();
   const $ = id => document.getElementById(id);
@@ -112,9 +126,9 @@
       e.img.onload = () => {
         e.loaded = true;
         if (e.img.width === 0) e.failed = true;
-        requestAnimationFrame(render);
+        scheduleRender();
       };
-      e.img.onerror = () => { e.failed = true; requestAnimationFrame(render); };
+      e.img.onerror = () => { e.failed = true; scheduleRender(); };
       e.img.src = url;
     }
     return e.loaded && !e.failed ? e.img : null;
@@ -430,9 +444,17 @@
     const controls = isLive ? state.controls : (pageStateCache.get(page.id) || []);
     const map = stateMapFor(page.id, controls);
 
-    ctx.clearRect(0, 0, W, H);
+    // 双缓冲: 先画到离屏画布, 最后一次性贴到可见画布, 避免整屏重画时出现中间态闪烁.
+    const size = pageCanvasSize(page);
+    if (backCanvas.width !== size.w || backCanvas.height !== size.h) {
+      backCanvas.width = size.w;
+      backCanvas.height = size.h;
+    }
+    const front = ctx;
+    ctx = backCtx;
+    ctx.clearRect(0, 0, size.w, size.h);
     ctx.fillStyle = '#05070a';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, size.w, size.h);
 
     if (page.transparent && isLive && state.prevPage >= 0 && state.prevControls && state.prevControls.length) {
       drawPage(pageById(state.prevPage), state.prevControls, false);
@@ -442,7 +464,6 @@
     }
 
     // page outline / off-page area
-    const size = pageCanvasSize(page);
     ctx.save();
     ctx.strokeStyle = 'rgba(120,160,200,.18)';
     ctx.lineWidth = 1;
@@ -456,6 +477,12 @@
       ctx.fillRect(0, 0, size.w, size.h);
       ctx.restore();
     }
+
+    ctx = front;
+    frontCtx.clearRect(0, 0, W, H);
+    frontCtx.fillStyle = '#05070a';
+    frontCtx.fillRect(0, 0, W, H);
+    frontCtx.drawImage(backCanvas, 0, 0);
 
     updateHeader(page, map);
     renderControlList(page);
@@ -542,14 +569,14 @@
     }
     localPress.set(control, true);
     flashUntil = Date.now() + 80;
-    requestAnimationFrame(render);
+    scheduleRender();
     const r = await api('/api/click?page=' + page + '&control=' + control + (name ? '&name=' + encodeURIComponent(name) : ''), { method: 'POST' });
     if (r && r.ok) {
       toast('发送 ' + (name || ('#' + control)) + ' · style ' + (r.style == null ? '?' : r.style));
     } else {
       toast('按键失败: ' + ((r && r.error) || 'unknown'));
     }
-    setTimeout(() => { localPress.delete(control); requestAnimationFrame(render); }, 120);
+    setTimeout(() => { localPress.delete(control); scheduleRender(); }, 120);
   }
 
   function hitControl(page, x, y) {
@@ -609,6 +636,8 @@
     try {
       const s = await api('/api/state');
       if (!s || s.version == null) return;
+      const prev = state;
+      const changed = !prev || prev.version !== s.version || prev.page !== s.page || prev.prevPage !== s.prevPage;
       state = s;
       lastStateVersion = s.version;
       if (s.modelVersion && s.modelVersion !== lastModelVersion) {
@@ -634,13 +663,13 @@
       if (follow) {
         // keep the page list selection in sync
         const item = $('pageList').querySelector('[data-page="' + s.page + '"]');
-        if (item) {
+        if (item && !item.classList.contains('active')) {
           const all = $('pageList').querySelectorAll('.page-item.active');
           all.forEach(x => x.classList.remove('active'));
           item.classList.add('active');
         }
       }
-      render();
+      if (changed) scheduleRender();
     } catch (e) {
       $('dot').className = 'dot off';
       $('connText').textContent = '服务未响应';
