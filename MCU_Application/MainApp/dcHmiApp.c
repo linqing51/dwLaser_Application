@@ -3586,6 +3586,7 @@ void dcHmiLoop(void){//HMI轮训程序
   gddcHmiLoop();
   listTreatmentUsbLoop();//U盘提示页面轮询(非阻塞)
   listTreatmentSavePopupLoop();//病历储存提示页(38)轮询(非阻塞), 满1秒执行被延后的页面导航
+  listTreatmentVerifyResendLoop();//核对页进入后延迟重发按键基线(防画面加载把切页帧覆盖成按下态)
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_HIBERNATE){//休眠软关机
     return;
   }
@@ -5086,6 +5087,7 @@ static void NotifyScreen(uint16_t screen_id){
   //切页安全解锁: 新页面与在途按键所在页不同(原页面被切走, 其按键无法正常复位), 强制解除互锁防止新页面永久锁死;
   //同一页面的加载通知不解锁, 避免在途动作期间被误放行
   treatmentHmiResetLockIfPageMoved(screen_id);//内部判断在途按键是否随原页面切走, 是则重置互锁
+  printf("@HMI notify page=%u\r\n", (unsigned int)screen_id);//画面冷加载回传(用于确认加载时刻晚于切页帧)
   switch(screen_id){
     case GDDC_PAGE_STANDBY_DUAL_1470_635:
     case GDDC_PAGE_STANDBY_DUAL_1940_635:

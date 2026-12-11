@@ -1249,15 +1249,47 @@ void listTreatmentReleaseVerifyKeys(void){
   }
 }
 
+// 核对页按键基线: 切页后延迟重发(AI 调试口径, 见 DEF-HMI-006)
+// 屏幕加载画面可能晚于切页帧到达, 且冷加载回传(DeviceScreenNotify=0)不可靠, 故切页后
+// 再按 100ms 节拍重发 3 次同样的基线(幂等): 三键弹起 + 性别两键选中态。
+static uint8_t s_verifyResendTimes;
+static uint32_t s_verifyResendTick;
+
+static void listTreatmentVerifyResendArm(void){
+  s_verifyResendTimes = 3U;
+  s_verifyResendTick = HAL_GetTick();
+}
+
+void listTreatmentVerifyResendLoop(void){
+  uint16_t page;
+  if(s_verifyResendTimes == 0U){
+    return;
+  }
+  page = NVRAM0[EM_DC_PAGE];
+  if((page != GDDC_PAGE_REVIEW_TREATMENT_NEW) && (page != GDDC_PAGE_REVIEW_TREATMENT_USER)){
+    s_verifyResendTimes = 0U;//页面已被切走: 放弃重发
+    return;
+  }
+  if((HAL_GetTick() - s_verifyResendTick) < 100U){
+    return;
+  }
+  s_verifyResendTick = HAL_GetTick();
+  s_verifyResendTimes--;
+  listTreatmentReleaseVerifyKeys();
+  dcHmiGenderPageShow(page, treatmentLog.gender);
+  printf("@HMI verify resend page=%u n=%u\r\n", (unsigned int)page, (unsigned int)(3U - s_verifyResendTimes));
+}
+
 // 核对页切页: 屏幕在画面加载时会把控件恢复成工程默认态(含按钮按下态), 切页前下发的
 // 弹起帧会被这次加载覆盖; DeviceScreenNotify=0 时冷加载回传(NotifyScreen)又不可靠。
-// 因此按记录页同一口径"冻结切页→解冻前重下发基线": 切页后立刻重发三键弹起与性别两键选中态。
+// 因此按记录页同一口径"冻结切页→解冻前重下发基线", 并在切页后再延迟重发 3 次兜底。
 static void listTreatmentShowVerifyPage(uint16_t screen){
   SetScreenUpdateEnable(0U);
   SetScreen(screen);
   listTreatmentReleaseVerifyKeys();//三键弹起(切页后重发, 防被画面加载恢复成按下)
   dcHmiGenderPageShow(screen, treatmentLog.gender);//性别两键按当前选择重发(未选择两键均弹起)
   SetScreenUpdateEnable(1U);
+  listTreatmentVerifyResendArm();
 }
 
 // 进入核对NEW页(22): 建立按键基线 -> 置页号 -> 渲染 -> 切页

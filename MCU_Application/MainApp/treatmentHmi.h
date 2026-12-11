@@ -101,6 +101,8 @@ void listTreatmentRecordUpdatePageKeys(void);//记录页翻页键按边界收敛
 void listTreatmentUpdatePageKeys(void);
 //病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面39)非阻塞轮询: 主循环每拍调用, 满1秒后执行被延后的导航
 void listTreatmentSavePopupLoop(void);
+//核对页按键基线延迟重发: 进入核对NEW/USER页后 100ms 节拍重发 3 次(三键弹起+性别两键), 防画面加载覆盖切页帧
+void listTreatmentVerifyResendLoop(void);
 //列表页CREATE_NEW/OPERATOR_USB/CLEAR_SELECT的显示与使能收敛: 核对改选模式(verifySelectMode)下隐藏+禁用, 否则恢复
 void listTreatmentApplyListKeyMode(void);
 //列表页"取消患者选择"键(控件30): 清空当前已选患者(待机页姓名栏立即显示未选择), 回调随后返回待机页(规格5.11第5条)
