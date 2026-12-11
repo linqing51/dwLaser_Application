@@ -389,7 +389,7 @@
    - 冷启动与热复位（仅 MCU 复位）统一执行，保证 HMI 控件状态确定、控件 47 每次开机都按工程默认显示。
 6. **工程边界**：控件 47 由所有者在屏幕工程中添加（button 类型，最上层），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐/使能/复位一律经 `SetControlVisiable()`/`SetControlEnable()`/`resetGddcHmi()` 下发，禁止业务代码写死协议帧。
 
-### 5.11 列表页取消病人选择 GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT（控件 30，强制规格，2026-12-07 新增；2026-12-10 改为“清选择后退出待机”）
+### 5.11 列表页取消患者选择 GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT（控件 30，强制规格，2026-12-07 新增；2026-12-10 改为“清选择后退出待机”）
 
 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，button、瞬变键 `button_style = 0`，底图 “Clear Select”，位于页底 190,533、212×44，夹在 `KEY_CLOSE`（38）与 `KEY_PAGE_UP`（36）之间）用于在列表页**取消当前已选定的患者并立即退出到待机页**：点一次即把设备恢复为“未选择任何患者”、返回 `GDDC_PAGE_STANDBY`，本次 ready 退出后改走核对 NEW 页（23）现场录入，不再沿用上一位患者（2026-12-10 所有者口径变更：清选择后不再停留列表页）。
 
