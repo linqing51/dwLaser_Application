@@ -149,12 +149,12 @@ void updateCustomScheme(uint8_t index){//EM->FD
 // (0 W 对应 0% 是假设不是实测, 不用三次外推), 表外一律夹到端点, 表无效一律返回 0 码。
 // 全程 float: F405 只有单精度 FPU, double 会退化成软件浮点。
 // ---------------------------------------------------------------------------
-#define PWR_CAL_POINTS (20U)
-#define PWR_CAL_STEP_X (0.05F)//相邻标定点的 DAC 比例步长(5%)
+#define PWR_CAL_POINTS                        (20U)
+#define PWR_CAL_STEP_X                        (0.05F)//相邻标定点的 DAC 比例步长(5%)
 // 未标定兜底(默认关): 表无效时按"功率/pmax 线性"输出。只有台架临时验证才允许打开,
 // 打开的机器等于放弃功率标定, 不得用于治疗。板级可在 AppConfig.h 覆盖本宏。
 #ifndef CONFIG_PWR_CAL_FALLBACK_LINEAR
-#define CONFIG_PWR_CAL_FALLBACK_LINEAR 0
+#define CONFIG_PWR_CAL_FALLBACK_LINEAR        0
 #endif
 
 // 取某逻辑通道的标定表与量程; 非法通道返回 NULL

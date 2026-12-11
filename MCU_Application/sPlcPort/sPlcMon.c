@@ -30,10 +30,10 @@
 #include <stdlib.h>
 
 // 监控默认刷新周期(ms): 温控环周期 250ms, 500ms 一帧可看到两拍变化
-#define MON_DEFAULT_PERIOD_MS 500U
+#define MON_DEFAULT_PERIOD_MS        500U
 // 任务状态采样上限 与 固定显示行数(显示行固定才能定点重绘不残留)
-#define MON_SAMPLE_TASKS 12U
-#define MON_SHOW_TASKS   8U
+#define MON_SAMPLE_TASKS             12U
+#define MON_SHOW_TASKS               8U
 
 static TaskStatus_t s_monTaskStatus[MON_SAMPLE_TASKS];
 static uint32_t s_monTotalRunTime = 0;//uxTaskGetSystemState 输出的累计运行时间基数
@@ -181,9 +181,9 @@ static uint16_t prvThermAdcLaserLpd(void);
 // 该系数与第24章第10条实测(dac=1500 时 368 码约 4.9A)一致。
 // 2026-12-06 原理图核对: TEC 通道 U6 的 Rsense R14 同为 3mR, ISMON 进 ADC_IN6(SPREG_ADC_16),
 // 三路检流系数相同, 可直接共用本折算(电阻公差/ISMON 增益误差合计约 ±3%)。
-#define MON_ISMON_VREF_MV    3300U
-#define MON_ISMON_MA_PER_V   16667U
-#define MON_ADC_FULL_SCALE   4095U
+#define MON_ISMON_VREF_MV            3300U
+#define MON_ISMON_MA_PER_V           16667U
+#define MON_ADC_FULL_SCALE           4095U
 static uint32_t prv_ismonMilliAmp(uint16_t code){
   // 必须分两步: code*3300*16667 在 >78 码即溢出 32 位(78*3300*16667 > 2^32),
   // 先算 mV(<=3300) 再折算 mA(<=55.0e6), 两步都在 uint32 内; 半码补偿减少截断误差
@@ -778,7 +778,7 @@ static BaseType_t prvTecCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 //        温度故障/联锁断开 -> 立即关光, 不依赖本命令是否还在跑;
 //     4) Ctrl-C/Ctrl-X/Ctrl-Z 立即关光; 扫描结束、出错、放弃先关光再退。
 // ============================================================================
-#define THERM_CAL_MAX_POINTS 12U
+#define THERM_CAL_MAX_POINTS         12U
 
 typedef struct{
   uint16_t duty;
@@ -813,8 +813,8 @@ static uint16_t prvThermAdcLaserLpd(void){
 //   1) 无驱动电流: LD0_PWM(PC3) 或 CTRL1(LD0_SET) 未真正生效
 //   2) 有电流无 LPD: 激光模块/光纤/监测二极管侧问题
 //   3) 正常: 两路都随占空比/码值响应
-#define THERM_ADC_CUR_PRESENT  10U//ISMON 噪声约 3 码, 10 码以上认为确有驱动电流
-#define THERM_ADC_LPD_PRESENT  5U //LPD 噪声约 2 码
+#define THERM_ADC_CUR_PRESENT        10U//ISMON 噪声约 3 码, 10 码以上认为确有驱动电流
+#define THERM_ADC_LPD_PRESENT        5U //LPD 噪声约 2 码
 
 static void prvThermCalEmissionCheck(uint16_t curMax, uint16_t lpdMax){
   if(curMax < THERM_ADC_CUR_PRESENT){
@@ -2003,8 +2003,8 @@ static BaseType_t prvPwrCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 // ----------------------------------------------------------------------------
 #if CONFIG_THERM_CTL_ENABLE
 
-#define PWR_CAL_POINTS 20U
-#define PWR_CAL_PCT_STEP 5U
+#define PWR_CAL_POINTS               20U
+#define PWR_CAL_PCT_STEP             5U
 
 static uint8_t  s_pwrCalCh = 0U;                     //当前测的通道(0/1)
 static uint16_t s_pwrCalStage[PWR_CAL_POINTS];       //本次实测暂存(0.1 W), 不碰 EPROM
@@ -2732,7 +2732,7 @@ static BaseType_t prvPwrCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 // FreeRTOS_CLIGetParameter 的 token 序号解析, 命令名只是被跳过的第一个词。
 // 旧命令名(fan_cal/therm_cal/pwr_cal)与旧 cal 直通语义(CONFIRM/print/clear/abort)已移除, 只认二级子命令。
 // ----------------------------------------------------------------------------
-#define CAL_FWD_MAX 96U
+#define CAL_FWD_MAX                  96U
 static char s_calFwdBuf[CAL_FWD_MAX];
 
 static const char *prvCalFwdRebuild(const char *pcCommandString, const char *name){

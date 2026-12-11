@@ -598,8 +598,8 @@ void sPlcInit(void){//软逻辑初始化
 // ***************************************************************************
 // 扫描周期统计(mon 用): 用 DWT 周期计数测 sPLC 主循环的耗时与扫描间隔。
 // 纯观测代码, 不参与控制逻辑; 无 CYCCNT 的内核 valid=0, mon 显示 n/a。
-#define SPLC_SCAN_STAT_NOMINAL_US 1000U//名义扫描周期: MainApp 每轮 vTaskDelay(1), 1 tick = 1ms
-#define SPLC_SCAN_STAT_WARMUP     32U  //前 32 次扫描不计入统计: 首轮含 HMI/USB 初始化, 耗时可到数百 ms
+#define SPLC_SCAN_STAT_NOMINAL_US        1000U//名义扫描周期: MainApp 每轮 vTaskDelay(1), 1 tick = 1ms
+#define SPLC_SCAN_STAT_WARMUP            32U //前 32 次扫描不计入统计: 首轮含 HMI/USB 初始化, 耗时可到数百 ms
 
 static sPlcScanStat_t s_scanStat;
 static uint32_t s_scanBeginCyc = 0U;//本次扫描起始周期

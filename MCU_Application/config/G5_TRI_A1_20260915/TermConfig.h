@@ -10,18 +10,18 @@
 #define __TERMCONFIG_H__
 
 // 终端模式: 1 = VT100/ANSI 兼容(输出转义序列); 0 = DUMB 纯文本(不输出任何转义序列)
-#define TERM_VT100_ENABLE 1
+#define TERM_VT100_ENABLE           1
 
 // 彩色字符使能(仅在 TERM_VT100_ENABLE = 1 时生效)
-#define TERM_COLOR_ENABLE 1
+#define TERM_COLOR_ENABLE           1
 
 // 单字节发送 TXE 有界轮询上限: 串口异常时丢弃字符而非永久阻塞
-#define TERM_TXE_TIMEOUT 200000UL
+#define TERM_TXE_TIMEOUT            200000UL
 
 // term_printf 单行格式化缓冲长度(字节)
-#define TERM_PRINTF_BUF_SIZE 256
+#define TERM_PRINTF_BUF_SIZE        256
 
 // 终端互斥量获取超时(毫秒), 超时后降级为直接输出避免死等
-#define TERM_LOCK_TIMEOUT_MS 1000UL
+#define TERM_LOCK_TIMEOUT_MS        1000UL
 
 #endif // __TERMCONFIG_H__

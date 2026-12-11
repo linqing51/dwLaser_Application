@@ -12,10 +12,10 @@ extern "C" {
 // --------------------------------------------------------------------------
 #include "sPlc.h"
 // --------------------------------------------------------------------------
-#define HDC1080_ADDR                0x40 << 1  // I2C地址左移一位（HAL库格式）
-#define HDC1080_TEMP_REG            0x00        // 温度寄存器
-#define HDC1080_HUMI_REG            0x01        // 湿度寄存器
-#define HDC1080_CONFIG_REG          0x02        // 配置寄存器
+#define HDC1080_ADDR              0x40 << 1 // I2C地址左移一位（HAL库格式）
+#define HDC1080_TEMP_REG          0x00 // 温度寄存器
+#define HDC1080_HUMI_REG          0x01 // 湿度寄存器
+#define HDC1080_CONFIG_REG        0x02 // 配置寄存器
 // --------------------------------------------------------------------------
 uint8_t hdc1080_init(void);//初始化HDC1080
 void hdc1080_read(int16_t *temp, int16_t *humi);//读取温湿度数据

@@ -12,11 +12,11 @@ extern "C" {
 // ***************************************************************************
 #include "hmiLib.h"
 // ***************************************************************************
-#define FIRMWARE_VER   921 // 保持此固件版本号与真实屏幕一致，确保新增功能可用
-#define CRC16_ENABLE   0 // 如果需要CRC16校验功能，修改此宏为1(此时需要在VisualTFT工程中配CRC校验)
-#define CMD_MAX_SIZE   64 // 单条指令大小(实测最大帧约20B, 取2的幂保留取模优化, 留3倍余量)
-#define QUEUE_MAX_SIZE 256 // 指令接收环形缓冲区大小(抗突发, 2的幂, 可缓冲约12~16帧)
-#define SD_FILE_EN     0
+#define FIRMWARE_VER            921 // 保持此固件版本号与真实屏幕一致，确保新增功能可用
+#define CRC16_ENABLE            0 // 如果需要CRC16校验功能，修改此宏为1(此时需要在VisualTFT工程中配CRC校验)
+#define CMD_MAX_SIZE            64 // 单条指令大小(实测最大帧约20B, 取2的幂保留取模优化, 留3倍余量)
+#define QUEUE_MAX_SIZE          256 // 指令接收环形缓冲区大小(抗突发, 2的幂, 可缓冲约12~16帧)
+#define SD_FILE_EN              0
 // ***************************************************************************
 // !
 // \brief  检查数据是否符合CRC16校验
@@ -809,12 +809,12 @@ void HistoryGraph_SetTimeZoom(uint16_t screen_id,uint16_t control_id,uint16_t zo
 //
 void SD_IsInsert(void);
 
-#define FA_READ          0x01 // 可读取
-#define FA_WRITE         0x02 // 可写入
-#define FA_CREATE_NEW    0x04 // 创建新文件，如果文件已经存在，则返回失败
-#define FA_CREATE_ALWAYS 0x08 // 创建新文件，如果文件已经存在，则覆盖
-#define FA_OPEN_EXISTING 0x00 // 打开文件，如果文件不存在，则返回失败
-#define FA_OPEN_ALWAYS   0x10 // 打开文件，如果文件不存在，则创建新文件
+#define FA_READ                 0x01 // 可读取
+#define FA_WRITE                0x02 // 可写入
+#define FA_CREATE_NEW           0x04 // 创建新文件，如果文件已经存在，则返回失败
+#define FA_CREATE_ALWAYS        0x08 // 创建新文件，如果文件已经存在，则覆盖
+#define FA_OPEN_EXISTING        0x00 // 打开文件，如果文件不存在，则返回失败
+#define FA_OPEN_ALWAYS          0x10 // 打开文件，如果文件不存在，则创建新文件
 
 // !
 // \brief     打开或创建文件

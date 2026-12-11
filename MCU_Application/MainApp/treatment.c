@@ -44,15 +44,15 @@ const char* treatmentLaserWaveName(LASER_WAVE_ENUM wave){
 //============================================================================
 // 区块几何与持久化计数
 //============================================================================
-#define REG_START ((uint32_t)CONFIG_EPROM_TREATMENT_START)
-#define REG_END   ((uint32_t)CONFIG_EPROM_TREATMENT_END)
-#define REG_SIZE  ((uint32_t)CONFIG_EPROM_TREATMENT_SIZE)
-#define PAT_BYTES ((uint16_t)sizeof(patientRecord_t)) // 24
-#define REC_BYTES ((uint16_t)sizeof(treatmentRecord_t)) // 28
+#define REG_START                                 ((uint32_t)CONFIG_EPROM_TREATMENT_START)
+#define REG_END                                   ((uint32_t)CONFIG_EPROM_TREATMENT_END)
+#define REG_SIZE                                  ((uint32_t)CONFIG_EPROM_TREATMENT_SIZE)
+#define PAT_BYTES                                 ((uint16_t)sizeof(patientRecord_t)) // 24
+#define REC_BYTES                                 ((uint16_t)sizeof(treatmentRecord_t)) // 28
 // 字段偏移统一用 offsetof 取编译器真实布局, 不写死魔法数字:
 // 结构字段增减时偏移自动跟随, 从根本上消除"数据偏移"(正文/magic写错位置)隐患。
-#define PAT_BODY_OFFSET  ((uint32_t)offsetof(patientRecord_t, age)) // 患者正文(age)起始偏移
-#define REC_MAGIC_OFFSET ((uint32_t)offsetof(treatmentRecord_t, magic)) // 记录magic状态字段偏移
+#define PAT_BODY_OFFSET                           ((uint32_t)offsetof(patientRecord_t, age)) // 患者正文(age)起始偏移
+#define REC_MAGIC_OFFSET                          ((uint32_t)offsetof(treatmentRecord_t, magic)) // 记录magic状态字段偏移
 
 // 编译期尺寸固化: 防止结构调整后尺寸假设失效。
 // ARMCC5(本工程,C99)不支持C11关键字_Static_assert, 改用负数组惯用法:
@@ -307,7 +307,7 @@ static uint16_t CntNext(void){ Recovery(); return (uint16_t)RawAt(DM_TREATMENT_N
 
 // 最小空闲患者编号位图尺寸(字节): n 个患者的最小空缺正整数编号恒 <= n+1(抽屉原理),
 // 故按"物理患者容量+1"位预留即可, 最坏约 295 字节
-#define FIRST_FREE_PATIENT_ID_BITMAP_BYTES (((TREATMENT_PHYSICAL_PATIENT_CAP + 1U) + 7U) / 8U)
+#define FIRST_FREE_PATIENT_ID_BITMAP_BYTES        (((TREATMENT_PHYSICAL_PATIENT_CAP + 1U) + 7U) / 8U)
 
 // 计算最小空闲患者编号: 单遍扫描患者表, 把落在 1..n 内的已用编号置位,
 // 再从编号 1 起找首个未置位者; 若 1..n 全部占用则返回 n+1。
@@ -977,8 +977,8 @@ static const demoProfile_t demoProfileTable[] = {
   {eDentistry,     6,  8, 75,  55,  1,  4,   20,  120,  30},
   {eTherapy,       8, 18, 78,  50,  2, 10,   60,  600,  60}
 };
-#define DEMO_PROFILE_NUM          (sizeof(demoProfileTable) / sizeof(demoProfile_t))
-#define DEMO_PROFILE_WEIGHT_TOTAL 100
+#define DEMO_PROFILE_NUM                          (sizeof(demoProfileTable) / sizeof(demoProfile_t))
+#define DEMO_PROFILE_WEIGHT_TOTAL                 100
 
 //测试病历姓名池: 西方常用人名, 首字母大写、其余小写(区分大小写), 组合时"名前姓后"; 名+空格+姓总长不超过18字符
 static const char *const demoSurnamePool[] = {
@@ -994,15 +994,15 @@ static const char *const demoGivenFemalePool[] = {
   "Mary", "Patricia", "Jennifer", "Linda", "Elizabeth", "Barbara", "Susan", "Jessica", "Sarah", "Karen",
   "Lisa", "Nancy", "Betty", "Margaret", "Sandra", "Ashley", "Kimberly", "Emily", "Donna", "Michelle"
 };
-#define DEMO_SURNAME_NUM      (sizeof(demoSurnamePool)/sizeof(demoSurnamePool[0]))
-#define DEMO_GIVEN_MALE_NUM   (sizeof(demoGivenMalePool)/sizeof(demoGivenMalePool[0]))
-#define DEMO_GIVEN_FEMALE_NUM (sizeof(demoGivenFemalePool)/sizeof(demoGivenFemalePool[0]))
+#define DEMO_SURNAME_NUM                          (sizeof(demoSurnamePool)/sizeof(demoSurnamePool[0]))
+#define DEMO_GIVEN_MALE_NUM                       (sizeof(demoGivenMalePool)/sizeof(demoGivenMalePool[0]))
+#define DEMO_GIVEN_FEMALE_NUM                     (sizeof(demoGivenFemalePool)/sizeof(demoGivenFemalePool[0]))
 //姓名去重 RAM 位图: 全名由 姓×名 组合唯一决定, 男/女名池各 20, 共 30*20*2=1200 个组合;
 //位图 150 字节, O(1) 判定, 替代逐患者扫描 FRAM 的 O(n^2) 旧实现
-#define DEMO_NAME_MALE_BASE   0U
-#define DEMO_NAME_FEMALE_BASE (DEMO_SURNAME_NUM * DEMO_GIVEN_MALE_NUM)
-#define DEMO_NAME_TOTAL       (DEMO_NAME_FEMALE_BASE + (DEMO_SURNAME_NUM * DEMO_GIVEN_FEMALE_NUM))
-#define DEMO_NAME_BITS_BYTES  ((DEMO_NAME_TOTAL + 7U) / 8U)
+#define DEMO_NAME_MALE_BASE                       0U
+#define DEMO_NAME_FEMALE_BASE                     (DEMO_SURNAME_NUM * DEMO_GIVEN_MALE_NUM)
+#define DEMO_NAME_TOTAL                           (DEMO_NAME_FEMALE_BASE + (DEMO_SURNAME_NUM * DEMO_GIVEN_FEMALE_NUM))
+#define DEMO_NAME_BITS_BYTES                      ((DEMO_NAME_TOTAL + 7U) / 8U)
 static uint8_t demoNameBits[DEMO_NAME_BITS_BYTES];
 static uint8_t demoNameBitGet(uint16_t key){
   return (uint8_t)((demoNameBits[key >> 3] >> (key & 7)) & 1U);
@@ -1074,12 +1074,12 @@ static const demoProfile_t* demoPickProfile(void){
 }
 
 //姓名去重重试上限(无RAM已用表, 每次直接扫描已存患者)
-#define DEMO_NAME_TRY_LIMIT 100U
+#define DEMO_NAME_TRY_LIMIT                       100U
 
 //姓名是否已被现有患者使用: 扫描患者表逐行比对(常量内存, 仅一个患者行变量), 替代原RAM内usedKeys
 //演示记录随机治疗时刻的完整年份范围; 下限避开2000(片上存0, 与"无时间"哨兵冲突无法回显)
-#define DEMO_RTC_YEAR_MIN 2001U
-#define DEMO_RTC_YEAR_MAX 2099U
+#define DEMO_RTC_YEAR_MIN                         2001U
+#define DEMO_RTC_YEAR_MAX                         2099U
 
 //某年某月的合法天数, 处理闰年2月(闰年规则与RtcCheckDate一致)
 static uint8_t demoDaysInMonth(uint16_t year, uint8_t month){
@@ -1229,8 +1229,8 @@ static treatmentDemoErr_t demoVerify(uint16_t count){
 }
 
 // 默认每患者记录数范围(参数全 0 时启用)
-#define DEMO_REC_MIN_DEFAULT 5U
-#define DEMO_REC_MAX_DEFAULT 19U //每患者随机记录数上界(仅demo分布参数, 非存储上限, 与区块容量无关)
+#define DEMO_REC_MIN_DEFAULT                      5U
+#define DEMO_REC_MAX_DEFAULT                      19U //每患者随机记录数上界(仅demo分布参数, 非存储上限, 与区块容量无关)
 
 treatmentDemoErr_t treatmentDemoGenerate(uint32_t seed, uint8_t recMin, uint8_t recMax,
                                          uint8_t clearFirst,

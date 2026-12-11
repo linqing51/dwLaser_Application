@@ -84,14 +84,14 @@ void updateListTreatmentDisplay(void){//病历储存页面:显示当前治疗记
 }
 
 //病历列表页单页可显示的患者数量(对应GDDC_PAGE_LIST_PATIENT_TEXT_NAME_0-4)
-#define LIST_TREATMENT_WINDOW_SIZE 5
+#define LIST_TREATMENT_WINDOW_SIZE              5
 //患者历史记录页单页可显示的记录数量(对应GDDC_PAGE_LIST_RECORD各5行控件)
-#define LIST_RECORD_WINDOW_SIZE 5
+#define LIST_RECORD_WINDOW_SIZE                 5
 //病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面39)满1秒后要执行的导航目标(规格5.8)
-#define LIST_SAVE_POPUP_NAV_NONE    0U//无待执行导航(弹出页未在显示)
-#define LIST_SAVE_POPUP_NAV_EDIT    1U//回保存前记录的返回页(editReturnPage, 通常为记录页15)
-#define LIST_SAVE_POPUP_NAV_LIST    2U//回病历列表页13(手动新建患者)
-#define LIST_SAVE_POPUP_NAV_STANDBY 3U//回待机页(激光流程核对页保存)
+#define LIST_SAVE_POPUP_NAV_NONE                0U//无待执行导航(弹出页未在显示)
+#define LIST_SAVE_POPUP_NAV_EDIT                1U//回保存前记录的返回页(editReturnPage, 通常为记录页15)
+#define LIST_SAVE_POPUP_NAV_LIST                2U//回病历列表页13(手动新建患者)
+#define LIST_SAVE_POPUP_NAV_STANDBY             3U//回待机页(激光流程核对页保存)
 //病历相关运行状态集中管理: 列表页窗口/选中 + U盘提示页状态机 + 待存病历快照
 typedef struct{
   uint16_t topIndex;//列表窗口第一个患者在"过滤后患者视图"中的位置(整页翻页, 恒为窗口大小的整数倍)
@@ -241,7 +241,7 @@ static listPatientKey_t ramKeys[CONFIG_LIST_TREATMENT_RAM_KEYS];
 //患者表批量读分块缓冲(对齐的患者行数组, 单次FRAM事务读16行)
 static patientRecord_t chunkPat[CONFIG_LIST_TREATMENT_PATIENT_CHUNK_ROWS];
 //记录行批量读分块缓冲(28B对齐, 单事务地址自增读8行); 仅refresh串行使用, 替代逐行2字节事务
-#define LIST_TREATMENT_RECORD_CHUNK_ROWS 8U
+#define LIST_TREATMENT_RECORD_CHUNK_ROWS        8U
 static treatmentRecord_t listRecordChunk[LIST_TREATMENT_RECORD_CHUNK_ROWS];
 
 //两个RAM键的全序比较: 复用姓名ASCII+全局索引口径, 纯内存不读FRAM
@@ -712,12 +712,12 @@ void listTreatmentSelect(uint8_t slot){
   returnStandbyDisplay();//自动返回待机页: 内部updateStandbyDisplay会向PATIENT_NAME下发该患者名
 }
 
-//列表页"取消病人选择"键(控件41)业务入口: 清空当前已选患者, 设备立即回到"刚开机、未选择任何患者"状态
-//(待机页PATIENT_NAME由listTreatmentClearSelection同步改为未选择占位串, 后续本次ready退出走核对NEW页22,
+//列表页"取消患者选择"键(控件30)业务入口: 清空当前已选患者, 设备恢复"刚开机、未选择任何患者"状态
+//(待机页PATIENT_NAME由listTreatmentClearSelection同步改为未选择占位串, 后续本次ready退出走核对NEW页23,
 // listTreatmentPrefillSelectedPatient因selectedPatientId=0不再预填任何患者);
-//所有者口径(2026-12-07): 本键常显常亮, 不按selectedPatientId收敛显隐, 未选患者时点击为幂等空操作(规格5.11第6条);
+//所有者口径(2026-12-07; 2026-12-10 修订): 本键常显常亮, 不按selectedPatientId收敛显隐, 未选患者时点击为幂等空操作(规格5.11第6条);
 //只清RAM态(selectedPatientId/Name), 不写EPROM、不动患者表与治疗记录, 也不复位查找视图/窗口;
-//停留本页可继续另选患者或按CLOSE返回待机, 不清verifySelectMode(核对接管路径由本页该键隐藏+禁用阻断)
+//清选择后由回调treatmentReleaseButton+returnStandbyDisplay返回待机页(规格5.11第5条), 不清verifySelectMode(核对接管路径由本页该键隐藏+禁用阻断)
 //非static: 声明见treatmentHmi.h
 void listTreatmentClearSelectKey(void){
   listTreatmentClearSelection();//selectedPatientId=0, selectedPatientName清空, 待机页姓名栏立即改占位串

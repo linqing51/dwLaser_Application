@@ -30,22 +30,22 @@ extern "C" {
 
 // 物理 DAC1/DAC2 直出激光功率(STM32 片内 DAC)
 #ifndef CONFIG_BOARD_HAS_PHY_DAC
-#define CONFIG_BOARD_HAS_PHY_DAC 1
+#define CONFIG_BOARD_HAS_PHY_DAC           1
 #endif
 
 // 逻辑 DAC8: TIM9 CH2 PWM 经 GP8101C 转 0-10V(TEC 驱动)
 #ifndef CONFIG_BOARD_HAS_TEC_DAC8
-#define CONFIG_BOARD_HAS_TEC_DAC8 1
+#define CONFIG_BOARD_HAS_TEC_DAC8          1
 #endif
 
 // ADC1 扫描 + DMA(采样值写入 NVRAM0 的 SPREG_ADC_*)
 #ifndef CONFIG_BOARD_HAS_ADC_SCAN
-#define CONFIG_BOARD_HAS_ADC_SCAN 1
+#define CONFIG_BOARD_HAS_ADC_SCAN          1
 #endif
 
 // RTC(时钟源可为 LSE/LSI, 由 CubeMX 决定, 这里只判是否挂了 RTC)
 #ifndef CONFIG_BOARD_HAS_RTC
-#define CONFIG_BOARD_HAS_RTC 1
+#define CONFIG_BOARD_HAS_RTC               1
 #endif
 
 // USB Host 双实例(HS + FS): 由板级 BoardConfig.h 定义 CONFIG_BOARD_HAS_USB_HOST=1 使能,
@@ -56,20 +56,20 @@ extern "C" {
 // 默认值即 CubeMX 常规命名; 某块板的句柄名不同(如第二个 DAC 实例), 在 BoardConfig.h 覆盖即可。
 // 目的: 公共区文件里搜不到裸句柄名(hadc1/hdac/hrtc/htim9), 机检才能机械判定"是否跨板可用"。
 #ifndef CONFIG_BOARD_DAC_HANDLE
-#define CONFIG_BOARD_DAC_HANDLE hdac
+#define CONFIG_BOARD_DAC_HANDLE            hdac
 #endif
 #ifndef CONFIG_BOARD_ADC_HANDLE
-#define CONFIG_BOARD_ADC_HANDLE hadc1
+#define CONFIG_BOARD_ADC_HANDLE            hadc1
 #endif
 #ifndef CONFIG_BOARD_RTC_HANDLE
-#define CONFIG_BOARD_RTC_HANDLE hrtc
+#define CONFIG_BOARD_RTC_HANDLE            hrtc
 #endif
 #ifndef CONFIG_BOARD_TEC_TIM_HANDLE
-#define CONFIG_BOARD_TEC_TIM_HANDLE htim9
+#define CONFIG_BOARD_TEC_TIM_HANDLE        htim9
 #endif
 
 // 供命令实现统一输出"本板无此功能"的提示, 避免各命令各写一套措辞
-#define SPLC_CAP_MSG_UNAVAILABLE "not available on this board\r\n"
+#define SPLC_CAP_MSG_UNAVAILABLE           "not available on this board\r\n"
 
 #ifdef __cplusplus
 }

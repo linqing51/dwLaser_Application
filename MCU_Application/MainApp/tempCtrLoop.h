@@ -94,12 +94,12 @@ extern NNPid_t NNPid_A;
 
 // 温控设定值运行期覆盖(CLI 调参用, 不改 EPROM 里的 deviceConfig):
 // 值 = 目标温度 x 10 (0.1℃), 等于 TEMP_TARGET_OVERRIDE_NONE 时用 deviceConfig.laserDiodeA_Temp
-#define TEMP_TARGET_OVERRIDE_NONE ((int16_t)-32768)
+#define TEMP_TARGET_OVERRIDE_NONE        ((int16_t)-32768)
 extern volatile int16_t s_tempTargetOverride;
 
 // TEC 电流设定运行期覆盖(CLI 台架测试用): 值 = DAC 计数 0..CONFIG_TEMP_CTL_OUT_MAX(板级参数表),
 // 等于 TEC_OUT_OVERRIDE_NONE 时由温控算法决定; 覆盖期间不参与 PID 学习
-#define TEC_OUT_OVERRIDE_NONE ((int16_t)-1)
+#define TEC_OUT_OVERRIDE_NONE            ((int16_t)-1)
 extern volatile int16_t s_tecOutOverride;
 // ***************************************************************************
 #ifdef __cplusplus

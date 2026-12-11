@@ -11,9 +11,9 @@ extern "C" {
 #include "version_generated.h"//发布版本由 app/v* tag 派生, 构建前自动生成
 // ===========================================================================
 #if defined(FW_RELEASE_APP_VER)
-#define SW_VERSION FW_RELEASE_APP_VER
+#define SW_VERSION                      FW_RELEASE_APP_VER
 #else
-#define SW_VERSION "dev"
+#define SW_VERSION                      "dev"
 #endif
 // ===========================================================================
 extern const char BootLoadMainVer;
@@ -40,30 +40,30 @@ extern const char LaserVendor;
 #endif
 // ===========================================================================
 //定义分类方案个数
-#define CONFIG_PHLEBOLOGY_SIZE 3
-#define CONFIG_PROCTOLOGY_SIZE 6
-#define CONFIG_GYNECOLOGY_SIZE 23
-#define CONFIG_ENT_SIZE         16
-#define CONFIG_ENDOLIFT_SIZE    11
+#define CONFIG_PHLEBOLOGY_SIZE          3
+#define CONFIG_PROCTOLOGY_SIZE          6
+#define CONFIG_GYNECOLOGY_SIZE          23
+#define CONFIG_ENT_SIZE                 16
+#define CONFIG_ENDOLIFT_SIZE            11
 
 #if defined(APP_CONFIG_WAVE_1470_980_635)
-#define CONFIG_NEUROSURGERY_SIZE 5
+#define CONFIG_NEUROSURGERY_SIZE        5
 #endif
 
 #if defined(APP_CONFIG_WAVE_1470_635) || defined(APP_CONFIG_WAVE_1940_1470_635)
-#define CONFIG_NEUROSURGERY_SIZE 3
+#define CONFIG_NEUROSURGERY_SIZE        3
 #endif
 
-#define CONFIG_DERMATOLOGY_SIZE 9
-#define CONFIG_LIPOSUCTION_SIZE 7
-#define CONFIG_DENTISTRY_SIZE   23
+#define CONFIG_DERMATOLOGY_SIZE         9
+#define CONFIG_LIPOSUCTION_SIZE         7
+#define CONFIG_DENTISTRY_SIZE           23
 
 #if defined(APP_CONFIG_WAVE_1470_980_635)
-#define CONFIG_THERAPY_SIZE 8
+#define CONFIG_THERAPY_SIZE             8
 #endif
 
 #if defined(APP_CONFIG_WAVE_1470_635) || defined(APP_CONFIG_WAVE_1940_1470_635)
-#define CONFIG_THERAPY_SIZE 3
+#define CONFIG_THERAPY_SIZE             3
 #endif
 // ===========================================================================
 #ifdef __cplusplus

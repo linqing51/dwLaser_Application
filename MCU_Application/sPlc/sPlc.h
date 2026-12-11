@@ -23,7 +23,7 @@
     defined(STM32F103xG) || defined(STM32F105xC) || defined(STM32F107xC)
   #include "stm32f1xx_hal.h"
   #include "stm32f1xx_hal_tim.h"
-  #define SPLC_STM32F1 1 // F1 系列统一标识, 供 GPIO 等差异条件编译
+  #define SPLC_STM32F1                       1 // F1 系列统一标识, 供 GPIO 等差异条件编译
 #else
   #include "stm32f4xx_hal.h"
   #include "stm32f4xx_hal_tim.h"
@@ -67,18 +67,18 @@
 extern "C" {
 #endif
 // ***************************************************************************
-#define BEEM_MODE_0 0x10 //连续模式
-#define BEEM_MODE_1 0x11 //声光同步
-#define BEEM_MODE_2 0x12 //激光发射固定间隔
-#define BEEM_MODE_3 0x13 //异常报警
-#define BEEM_MODE_4 0x14 //激光发射固定间隔+提示音
-#define BEEM_MODE_5 0x15
+#define BEEM_MODE_0                          0x10 //连续模式
+#define BEEM_MODE_1                          0x11 //声光同步
+#define BEEM_MODE_2                          0x12 //激光发射固定间隔
+#define BEEM_MODE_3                          0x13 //异常报警
+#define BEEM_MODE_4                          0x14 //激光发射固定间隔+提示音
+#define BEEM_MODE_5                          0x15
 // ***************************************************************************
-#define LASER_MODE_CW 0x01 //连续模式
-#define LASER_MODE_MP 0x02 //多脉冲模式
-#define DEVICE_CFG_FAN_CAL_MAGIC 0xFA5CU //风扇0转速标定有效标志, 未标定时保持 0
-#define DEVICE_CFG_THERM_CAL_MAGIC 0x7EA5U //激光热管理标定有效标志(最低噪音占空比等), 未标定为 0
-#define DEVICE_CFG_THERM_PID_MAGIC 0x7EA6U //激光温控 NN-PID 自动整定有效标志, 未整定为 0
+#define LASER_MODE_CW                        0x01 //连续模式
+#define LASER_MODE_MP                        0x02 //多脉冲模式
+#define DEVICE_CFG_FAN_CAL_MAGIC             0xFA5CU //风扇0转速标定有效标志, 未标定时保持 0
+#define DEVICE_CFG_THERM_CAL_MAGIC           0x7EA5U //激光热管理标定有效标志(最低噪音占空比等), 未标定为 0
+#define DEVICE_CFG_THERM_PID_MAGIC           0x7EA6U //激光温控 NN-PID 自动整定有效标志, 未整定为 0
 // ***************************************************************************
 
 
@@ -375,13 +375,13 @@ extern void sPlcDacInit(void);//DAC初始化
 extern void sPlcOutputRefresh(void);//更新Y口输出
 // ***************************************************************************
 // 风扇通道契约(公共): 类型/通道数/能力判定集中在本处, 各板 config/*/sPlcConfig.h 不再重复定义枚举。
-#define FAN_CH_COUNT 8U //风扇通道上限: 枚举 FAN_CH0..FAN_CH7
+#define FAN_CH_COUNT                         8U //风扇通道上限: 枚举 FAN_CH0..FAN_CH7
 typedef enum{//风扇通道(公共契约)
   FAN_CH0 = 0, FAN_CH1, FAN_CH2, FAN_CH3, FAN_CH4, FAN_CH5, FAN_CH6, FAN_CH7
 }FAN_CHANNLE_ENMU;
 // 板级未给 FG 每转脉冲数 => 该板不做转速测量(为 0 时 getFanRpm 恒 0, 闭环自动回退开环)
 #ifndef CONFIG_FAN0_FG_PULSES_PER_REV
-#define CONFIG_FAN0_FG_PULSES_PER_REV 0
+#define CONFIG_FAN0_FG_PULSES_PER_REV        0
 #endif
 // 定时器由谁配置: 板级给出 PWM 引脚/复用宏 => 由 sPlcFanTim.c 程序化配置(不依赖 CubeMX);
 // 未给出 => 沿用板级 CubeMX 已初始化的 htim, 本模块只做占空比写入(存在即用, 不存在即空实现)。

@@ -32,13 +32,13 @@
 #include <limits.h>
 
 // 测试暂存区: TMP+16 起 32 个字(TMP+0..15 供 TNTUC/TNTLC 内部使用, 不可占用)
-#define IT_BASE   (TMP_START + 16)
+#define IT_BASE             (TMP_START + 16)
 #define IT_W(n)   ((uint16_t)(IT_BASE + (n)))
 // 位指令线圈地址: 暂存区最后一个字的 16 个位
-#define IT_COILW  IT_W(31)
+#define IT_COILW            IT_W(31)
 #define IT_B(n)   ((uint16_t)(IT_COILW * 16 + (n)))
 // 定时器测试编号: 每类最后一个(63), 产品扫描不使��
-#define IT_TIMER_IDX 63U
+#define IT_TIMER_IDX        63U
 
 static uint16_t s_itPass;
 static uint16_t s_itFail;

@@ -23,8 +23,8 @@
 #include "hmiCmdQueue.h"
 // ***************************************************************************
 
-#define CMD_HEAD 0XEE //帧头
-#define CMD_TAIL 0XFFFCFFFF //帧尾
+#define CMD_HEAD        0XEE //帧头
+#define CMD_TAIL        0XFFFCFFFF //帧尾
 
 typedef struct _QUEUE
 {

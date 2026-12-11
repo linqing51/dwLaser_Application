@@ -17,12 +17,12 @@
 #include <stdarg.h>
 #include <string.h>
 
-#define DISK_PATH_MAX      160U   // 解析后绝对路径最大长度
-#define DISK_CWD_MAX       128U   // 当前目录字符串最大长度
-#define DISK_TEXT_CHUNK    700U   // type 每次输出字节数
-#define DISK_TEXT_LIMIT    (32U * 1024U) // type 单次最大输出, 防止刷屏卡住终端
-#define DISK_DIR_CHUNK     900U   // dir 每次输出字节上限
-#define DISK_DISP_MAX      (DISK_PATH_MAX * 3U) // GBK 路径转 UTF-8 后的显示缓冲
+#define DISK_PATH_MAX          160U // 解析后绝对路径最大长度
+#define DISK_CWD_MAX           128U // 当前目录字符串最大长度
+#define DISK_TEXT_CHUNK        700U // type 每次输出字节数
+#define DISK_TEXT_LIMIT        (32U * 1024U) // type 单次最大输出, 防止刷屏卡住终端
+#define DISK_DIR_CHUNK         900U // dir 每次输出字节上限
+#define DISK_DISP_MAX          (DISK_PATH_MAX * 3U) // GBK 路径转 UTF-8 后的显示缓冲
 
 // 当前目录(CLI 自己的 cwd, FatFs 未开相对路径 _FS_RPATH=0)
 static char s_diskCwd[DISK_CWD_MAX] = "";

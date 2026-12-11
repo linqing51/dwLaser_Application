@@ -28,15 +28,15 @@ extern "C" {
 #endif
 
 // ---- 交付值(单位: 堆/字节, 栈/字; 数值来自上板实测水位, 见 AI_RULES 第 23/24 章) ----
-#define RTOS_GUARD_HEAP_BYTES          38912U  // FreeRTOSConfig.h: configTOTAL_HEAP_SIZE
-#define RTOS_GUARD_MINIMAL_STACK_W     256U    // configMINIMAL_STACK_SIZE(IDLE 等)
-#define RTOS_GUARD_TIMER_STACK_W       256U    // configTIMER_TASK_STACK_DEPTH(Tmr Svc)
-#define RTOS_GUARD_MAX_TASK_NAME_LEN   16U     // configMAX_TASK_NAME_LEN
-#define RTOS_GUARD_CHECK_OVERFLOW      2       // configCHECK_FOR_STACK_OVERFLOW(必须开)
-#define RTOS_GUARD_STACK_W_DEFAULT     256U    // freertos.c: defaultTask_attributes
-#define RTOS_GUARD_STACK_W_MAINAPP     6144U   // freertos.c: mainAppTask_attributes
-#define RTOS_GUARD_STACK_W_CLI         1024U   // freertos.c: cliTask_attributes
-#define RTOS_GUARD_USBH_STACK_BYTES    1024U   // usbh_conf.h: USBH_PROCESS_STACK_SIZE(字节)
+#define RTOS_GUARD_HEAP_BYTES               38912U // FreeRTOSConfig.h: configTOTAL_HEAP_SIZE
+#define RTOS_GUARD_MINIMAL_STACK_W          256U // configMINIMAL_STACK_SIZE(IDLE 等)
+#define RTOS_GUARD_TIMER_STACK_W            256U // configTIMER_TASK_STACK_DEPTH(Tmr Svc)
+#define RTOS_GUARD_MAX_TASK_NAME_LEN        16U // configMAX_TASK_NAME_LEN
+#define RTOS_GUARD_CHECK_OVERFLOW           2 // configCHECK_FOR_STACK_OVERFLOW(必须开)
+#define RTOS_GUARD_STACK_W_DEFAULT          256U // freertos.c: defaultTask_attributes
+#define RTOS_GUARD_STACK_W_MAINAPP          6144U // freertos.c: mainAppTask_attributes
+#define RTOS_GUARD_STACK_W_CLI              1024U // freertos.c: cliTask_attributes
+#define RTOS_GUARD_USBH_STACK_BYTES         1024U // usbh_conf.h: USBH_PROCESS_STACK_SIZE(字节)
 
 // ---- 编译期拦截 ------------------------------------------------------------
 // 注意: configTOTAL_HEAP_SIZE/configMINIMAL_STACK_SIZE 在 FreeRTOSConfig.h 里带强制类型转换

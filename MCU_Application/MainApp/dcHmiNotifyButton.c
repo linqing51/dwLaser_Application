@@ -1056,7 +1056,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
-        case GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT:{//取消病人选择: 清空当前已选患者(设备回到未选患者态)并退出到待机页
+        case GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT:{//取消患者选择: 清空当前已选患者(设备回到未选患者态)并退出到待机页
           if(state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 误触一律丢弃(规格5.11第4条)
               break;

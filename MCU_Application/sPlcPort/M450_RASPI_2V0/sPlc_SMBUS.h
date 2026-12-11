@@ -48,10 +48,10 @@ uint8_t DAC5578_VolToCode(float v_out, float v_ref);
 #define LM75A_A_I2C_ADDR        (0x4A << 1)
 #define LM75A_B_I2C_ADDR        (0x4B << 1)
 // LM75A内部寄存器地址
-#define LM75A_REG_TEMP        0x00U
-#define LM75A_REG_CONF        0x01U
-#define LM75A_REG_THYST       0x02U
-#define LM75A_REG_TOS         0x03U
+#define LM75A_REG_TEMP          0x00U
+#define LM75A_REG_CONF          0x01U
+#define LM75A_REG_THYST         0x02U
+#define LM75A_REG_TOS           0x03U
 
 void LM75A_Init(I2C_HandleTypeDef *hi2c);
 float LM75A_ReadTemperature(uint16_t DevAddress);

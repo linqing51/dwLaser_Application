@@ -15,9 +15,9 @@
 // - 喂狗点固定在 mainAppTask 主循环(每轮一次); 引导区按扇区擦除与分块写入
 //   在分块点补喂(FLASH_If_EraseHook / sPlcBoot.c), 不靠加长窗口掩盖长操作;
 // - 调试时置 DBGMCU 冻结位, 内核被调试器停机时不计数, 避免打断在线调试。
-#define WDG_KR_START    0x0000CCCCUL // 启动 IWDG(同时强制打开 LSI)
-#define WDG_KR_UNLOCK   0x00005555UL // 允许写 PR/RLR
-#define WDG_KR_FEED     0x0000AAAAUL // 重装计数器
+#define WDG_KR_START         0x0000CCCCUL // 启动 IWDG(同时强制打开 LSI)
+#define WDG_KR_UNLOCK        0x00005555UL // 允许写 PR/RLR
+#define WDG_KR_FEED          0x0000AAAAUL // 重装计数器
 
 // IWDG_PR 编码对应的分频值(PR=0..6, 7 保留按 256 处理)
 static const uint16_t s_wdgDivider[8] = {4U, 8U, 16U, 32U, 64U, 128U, 256U, 256U};

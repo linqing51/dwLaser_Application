@@ -21,12 +21,12 @@ static uint8_t cmpByte(uint8_t *psrc, uint8_t *pdist, uint16_t len){
  // 其他型号 EPROM(含 I2C 接口)按同一四项指标相对本板归一化评分。
  // 实测后如硬件/时钟变化, 只改这里四个基准常数即可。
 // ----------------------------------------------------------------------------
-#define EPROM_PERF_BASE_SEQ_WRITE_KBPS   1371U
-#define EPROM_PERF_BASE_SEQ_READ_KBPS     658U
-#define EPROM_PERF_BASE_RND_WRITE_OPS     61447U
-#define EPROM_PERF_BASE_RND_READ_OPS      54244U
-#define EPROM_TEST_LOOPS_DEFAULT          1000U
-#define EPROM_TEST_LOOPS_MAX              200000U
+#define EPROM_PERF_BASE_SEQ_WRITE_KBPS        1371U
+#define EPROM_PERF_BASE_SEQ_READ_KBPS         658U
+#define EPROM_PERF_BASE_RND_WRITE_OPS         61447U
+#define EPROM_PERF_BASE_RND_READ_OPS          54244U
+#define EPROM_TEST_LOOPS_DEFAULT              1000U
+#define EPROM_TEST_LOOPS_MAX                  200000U
 // 实测值/基准值 -> 以0.1分为单位的评分(100.0分=1000)
 #define EPROM_PERF_SCORE10(meas, base)    ((uint32_t)(((uint64_t)(meas) * 1000ULL) / ((base) == 0U ? 1U : (uint64_t)(base))))
 

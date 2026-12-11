@@ -37,37 +37,37 @@
 #endif
 #else
 // ---- §2 旧板兼容默认: 软件 PWM 执行器、无预测、经典 PID, 与历史行为一致 ----
-#define CONFIG_TEMP_CTL_HW_DAC         0
-#define CONFIG_TEMP_CTL_OUT_MIN        0
-#define CONFIG_TEMP_CTL_OUT_MAX        4095
-#define CONFIG_TEMP_CTL_PREDICT_S10    0
-#define CONFIG_TEMP_CTL_PERIOD_MS      250
-#define CONFIG_TEMP_CTL_TARGET_MIN10   50
-#define CONFIG_TEMP_CTL_TARGET_MAX10   600
-#define CONFIG_TEMP_CTL_CLASSIC_KP     0.21f
-#define CONFIG_TEMP_CTL_CLASSIC_KI     0.0046f
-#define CONFIG_TEMP_CTL_CLASSIC_KD     0.57f
+#define CONFIG_TEMP_CTL_HW_DAC               0
+#define CONFIG_TEMP_CTL_OUT_MIN              0
+#define CONFIG_TEMP_CTL_OUT_MAX              4095
+#define CONFIG_TEMP_CTL_PREDICT_S10          0
+#define CONFIG_TEMP_CTL_PERIOD_MS            250
+#define CONFIG_TEMP_CTL_TARGET_MIN10         50
+#define CONFIG_TEMP_CTL_TARGET_MAX10         600
+#define CONFIG_TEMP_CTL_CLASSIC_KP           0.21f
+#define CONFIG_TEMP_CTL_CLASSIC_KI           0.0046f
+#define CONFIG_TEMP_CTL_CLASSIC_KD           0.57f
 #endif
 
 // ---- 公共兜底(板级未给的次要项) ----
 #ifndef CONFIG_TEMP_CTL_OUT_MIN
-#define CONFIG_TEMP_CTL_OUT_MIN        0
+#define CONFIG_TEMP_CTL_OUT_MIN              0
 #endif
 #ifndef CONFIG_TEMP_CTL_CLASSIC_KP
-#define CONFIG_TEMP_CTL_CLASSIC_KP     0.21f
+#define CONFIG_TEMP_CTL_CLASSIC_KP           0.21f
 #endif
 #ifndef CONFIG_TEMP_CTL_CLASSIC_KI
-#define CONFIG_TEMP_CTL_CLASSIC_KI     0.0046f
+#define CONFIG_TEMP_CTL_CLASSIC_KI           0.0046f
 #endif
 #ifndef CONFIG_TEMP_CTL_CLASSIC_KD
-#define CONFIG_TEMP_CTL_CLASSIC_KD     0.57f
+#define CONFIG_TEMP_CTL_CLASSIC_KD           0.57f
 #endif
 // HMI 操作员可设的二极管温度范围(x0.1C): 比 CLI 台架范围窄, 默认沿用历史值 15.0~40.0℃
 #ifndef CONFIG_TEMP_CTL_HMI_SET_MIN10
-#define CONFIG_TEMP_CTL_HMI_SET_MIN10   150
+#define CONFIG_TEMP_CTL_HMI_SET_MIN10        150
 #endif
 #ifndef CONFIG_TEMP_CTL_HMI_SET_MAX10
-#define CONFIG_TEMP_CTL_HMI_SET_MAX10   400
+#define CONFIG_TEMP_CTL_HMI_SET_MAX10        400
 #endif
 
 // ---- NN-PID 整定值: 只有启用 NN 的板必须给全 ----

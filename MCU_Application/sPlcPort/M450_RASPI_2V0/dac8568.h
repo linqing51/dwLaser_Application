@@ -39,16 +39,16 @@ typedef enum {
 // 更新指定通道
 #define DAC8568_CMD_UPDATE_CH(x)        (0x10 + (x))
 // 写入并更新所有通道
-#define DAC8568_CMD_WRITE_UPDATE_ALL    0x18
+#define DAC8568_CMD_WRITE_UPDATE_ALL         0x18
 // 软件复位
-#define DAC8568_CMD_SOFT_RESET          0x20
+#define DAC8568_CMD_SOFT_RESET               0x20
 // 电源控制
-#define DAC8568_CMD_POWER_CTRL          0x28
+#define DAC8568_CMD_POWER_CTRL               0x28
 // 清除（CLR）引脚功能配置
-#define DAC8568_CMD_CLR_CTRL            0x30
-#define POWER_DOWN_INTERNAL_REFERENCE 0
-#define POWER_UP 1
-#define DAC8568_RESET 2
+#define DAC8568_CMD_CLR_CTRL                 0x30
+#define POWER_DOWN_INTERNAL_REFERENCE        0
+#define POWER_UP                             1
+#define DAC8568_RESET                        2
 // ************************ 函数声明 *************************
 void dac8568_Init(void);
 void dac8568_SPI_SendByte(uint8_t byte);

@@ -103,7 +103,7 @@ void listTreatmentUpdatePageKeys(void);
 void listTreatmentSavePopupLoop(void);
 //列表页CREATE_NEW/OPERATOR_USB/CLEAR_SELECT的显示与使能收敛: 核对改选模式(verifySelectMode)下隐藏+禁用, 否则恢复
 void listTreatmentApplyListKeyMode(void);
-//列表页"取消病人选择"键(控件41): 清空当前已选患者(待机页姓名栏立即显示未选择), 停留列表页可继续另选
+//列表页"取消患者选择"键(控件30): 清空当前已选患者(待机页姓名栏立即显示未选择), 回调随后返回待机页(规格5.11第5条)
 void listTreatmentClearSelectKey(void);
 //治疗完成清空"当前选中患者"(回待机即未选择任何患者): 仅核对页保存成功(5.9弹窗回待机)与放弃记录两条路径调用
 void listTreatmentClearSelection(void);

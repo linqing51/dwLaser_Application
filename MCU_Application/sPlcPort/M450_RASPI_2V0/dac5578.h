@@ -16,13 +16,13 @@ extern "C" {
 // ADDR0 = GND  : 0x48 (1001000)
 // ADDR0 = VDD  : 0x4A (1001010)
 // ADDR0 = 悬空 : 0x4C (1001100)
-#define DAC5578_DEV_ADDR    0x48U
-#define DAC5578_WR_ADDR     (DAC5578_DEV_ADDR << 1U)
-#define DAC5578_RD_ADDR     ((DAC5578_DEV_ADDR << 1U) | 0x01U)
-#define DAC5578_I2C_TIMEOUT 100U
+#define DAC5578_DEV_ADDR           0x48U
+#define DAC5578_WR_ADDR            (DAC5578_DEV_ADDR << 1U)
+#define DAC5578_RD_ADDR            ((DAC5578_DEV_ADDR << 1U) | 0x01U)
+#define DAC5578_I2C_TIMEOUT        100U
 // *********************** 私有宏 - 指令码（参考手册CA字节） ************************
 // 命令字节：C3 C2 C1 C0 + A3 A2 A1 A0
-#define CMD_SOFT_RESET        0x07U    // 软件复位指令
+#define CMD_SOFT_RESET             0x07U // 软件复位指令
 
 // ========= CA命令字节（C3 C2 C1 C0  A2 A1 A0）=========
 // C3 C2 C1 C0 = 0000：写输入寄存器，不更新输出

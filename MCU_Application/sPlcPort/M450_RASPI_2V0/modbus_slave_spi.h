@@ -30,7 +30,7 @@ extern uint8_t    *g_rx_buf_ptr;
 extern uint8_t    *g_tx_buf_ptr;
 
 // DMA发送缓冲区
-#define SPI_TX_BUF_LEN 16U
+#define SPI_TX_BUF_LEN            16U
 extern uint8_t spi_tx_buffer[SPI_TX_BUF_LEN];
 
 // 发送状态标记
@@ -43,8 +43,8 @@ typedef enum
 extern SPI_Slave_TxStateTypeDef spi_slave_tx_state;
 
 //----------配置参数----------
-#define SPI_RX_CMD_LEN     10U      // 主站下发命令长度：4字节命令帧
-#define SPI_TX_RESP_LEN    10U      // 从站应答返回数据长度：8字节
+#define SPI_RX_CMD_LEN            10U // 主站下发命令长度：4字节命令帧
+#define SPI_TX_RESP_LEN           10U // 从站应答返回数据长度：8字节
 
 // DMA接收缓冲区：存主机下发命令
 extern uint8_t spi_rx_cmd_buf[SPI_RX_CMD_LEN];
@@ -63,11 +63,11 @@ typedef enum
 extern SPI_SLAVE_STATE_t spi_slave_state;
 
 // ===================== 配置 =====================
-#define MODBUS_SLAVE_ADDR        0x01    // 从站地址（必须和树莓派一致）
-#define HOLDING_REG_NUM          50      // 保持寄存器数量
-#define SPI_BUFFER_SIZE          512     // SPI缓冲区大小
+#define MODBUS_SLAVE_ADDR         0x01 // 从站地址（必须和树莓派一致）
+#define HOLDING_REG_NUM           50 // 保持寄存器数量
+#define SPI_BUFFER_SIZE           512 // SPI缓冲区大小
 
-#define SPI2_FRAME_MAX_LEN   512
+#define SPI2_FRAME_MAX_LEN        512
 
 //// 通信参数统一配置
 //#define SPI_MAX_PACKET_LEN      1024U       // 最大单包长度

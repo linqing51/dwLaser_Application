@@ -79,12 +79,12 @@ static void prvHmiTxDmaInit(void){
 //   所以误设后仍可从 CLI 改回默认值;
 // - 存储单位 100baud: 标准速率(9600..3000000 且为100整数倍)均可精确表示且落在 int16 内。
 #ifndef CONFIG_GDDC_UART_BAUDRATE_MIN
-#define CONFIG_GDDC_UART_BAUDRATE_MIN 9600UL
+#define CONFIG_GDDC_UART_BAUDRATE_MIN        9600UL
 #endif
 #ifndef CONFIG_GDDC_UART_BAUDRATE_MAX
-#define CONFIG_GDDC_UART_BAUDRATE_MAX 3000000UL
+#define CONFIG_GDDC_UART_BAUDRATE_MAX        3000000UL
 #endif
-#define HMI_BAUD_STORE_UNIT 100UL
+#define HMI_BAUD_STORE_UNIT                  100UL
 
 // 波特率合法性: 范围 + 必须为存储单位的整数倍(保证落盘后回读完全一致)
 static uint8_t prvHmiBaudValid(uint32_t baud){
