@@ -7,7 +7,6 @@
 #include "boardConfig.h"
 #include "main.h"
 
-
 // 外部句柄（CubeMX生成）
 extern SPI_HandleTypeDef hspi2;
 extern DMA_HandleTypeDef hdma_spi2_rx;
@@ -17,8 +16,6 @@ extern DMA_HandleTypeDef hdma_spi2_tx;
 //SPI_PINGPONG_Typedef spi_slave_buf;
 //uint8_t spi_bus_busy = 0;
 //uint32_t spi_tick_timeout = 0;
-
-
 
 //uint8_t spi_rx_buf[SPI_BUFFER_SIZE];
 //uint8_t spi_tx_buf[SPI_BUFFER_SIZE];
@@ -42,44 +39,28 @@ uint8_t spi_rx_cmd_buf[SPI_RX_CMD_LEN] = {0};
 // DMA发送应答缓冲区：解析命令后填充应答数据
 uint8_t spi_tx_resp_buf[SPI_TX_RESP_LEN] = {0};
 
-
-
 extern uint16_t spi2_tx_len;
 //uint16_t recv_crc;
 //uint16_t calc_crc;
-
 
 SPI2_SlaveState_t g_spi2_state = SPI2_STATE_IDLE;
 uint16_t   g_spi2_rx_len = 0;
 uint8_t    *g_rx_buf_ptr  = NULL;
 uint8_t    *g_tx_buf_ptr  = NULL;
 
-
 SPI_SLAVE_STATE_t spi_slave_state = SPI_SLAVE_STATE_IDLE;
 
-
-
-
-
-
-
-
-
-
-
-
 // ===================== CRC16 校验 =====================
-uint16_t Modbus_CRC16(uint8_t *buf, uint16_t len)
-{
-    uint16_t crc = 0xFFFF;
-    for(uint16_t i=0; i<len; i++){
-        crc ^= buf[i];
-        for(uint8_t j=0; j<8; j++){
-            if(crc & 1){ crc >>=1; crc ^=0xA001; }
-            else crc >>=1;
-        }
+uint16_t Modbus_CRC16(uint8_t *buf, uint16_t len){
+  uint16_t crc = 0xFFFF;
+  for(uint16_t i=0; i<len; i++){
+    crc ^= buf[i];
+    for(uint8_t j=0; j<8; j++){
+      if(crc & 1){ crc >>=1; crc ^=0xA001; }
+      else crc >>=1;
     }
-    return crc;
+  }
+  return crc;
 }
 
 // ===================== SPI 接收完成回调 =====================
@@ -130,8 +111,6 @@ uint16_t Modbus_CRC16(uint8_t *buf, uint16_t len)
 //            spi_tx_buf[resp_len++] = i;
 //            spi_tx_buf[resp_len++] = i;
 //        }
-
-
 
 //    }
 

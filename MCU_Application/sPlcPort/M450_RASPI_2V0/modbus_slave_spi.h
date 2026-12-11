@@ -15,27 +15,19 @@ extern "C" {
 
 // ========== 收发状态 ==========
 typedef enum {
-    SPI2_STATE_IDLE = 0, // 空闲，可启动新一次收发
-    SPI2_STATE_BUSY, // DMA 传输进行中
-    SPI2_STATE_CPLT, // 本次传输完成（待应用读取）
-    SPI2_STATE_ERROR // 传输错误
+  SPI2_STATE_IDLE = 0, // 空闲，可启动新一次收发
+  SPI2_STATE_BUSY, // DMA 传输进行中
+  SPI2_STATE_CPLT, // 本次传输完成（待应用读取）
+  SPI2_STATE_ERROR // 传输错误
 } SPI2_SlaveState_t;
 
 // ========== 函数声明 ==========
 void SPI2_Slave_DMA_Init(void); // 初始化 SPI2+DMA+GPIO+NVIC
 
-
-
-
 extern SPI2_SlaveState_t g_spi2_state;
 extern uint16_t   g_spi2_rx_len;
 extern uint8_t    *g_rx_buf_ptr;
 extern uint8_t    *g_tx_buf_ptr;
-
-
-
-
-
 
 // DMA发送缓冲区
 #define SPI_TX_BUF_LEN 16U
@@ -50,10 +42,6 @@ typedef enum
 
 extern SPI_Slave_TxStateTypeDef spi_slave_tx_state;
 
-
-
-
-
 //----------配置参数----------
 #define SPI_RX_CMD_LEN     10U      // 主站下发命令长度：4字节命令帧
 #define SPI_TX_RESP_LEN    10U      // 从站应答返回数据长度：8字节
@@ -66,26 +54,13 @@ extern uint8_t spi_tx_resp_buf[SPI_TX_RESP_LEN];
 // 状态机
 typedef enum
 {
-    SPI_SLAVE_STATE_IDLE,        // 空闲，等待主站下发命令
-    SPI_SLAVE_STATE_RX_CMD,      // DMA接收主站命令中
-    SPI_SLAVE_STATE_PARSE_CMD,   // 命令接收完成，解析命令
-    SPI_SLAVE_STATE_TX_RESP,     // DMA发送应答给主站
+  SPI_SLAVE_STATE_IDLE,        // 空闲，等待主站下发命令
+  SPI_SLAVE_STATE_RX_CMD,      // DMA接收主站命令中
+  SPI_SLAVE_STATE_PARSE_CMD,   // 命令接收完成，解析命令
+  SPI_SLAVE_STATE_TX_RESP,     // DMA发送应答给主站
 }SPI_SLAVE_STATE_t;
 
 extern SPI_SLAVE_STATE_t spi_slave_state;
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // ===================== 配置 =====================
 #define MODBUS_SLAVE_ADDR        0x01    // 从站地址（必须和树莓派一致）
@@ -93,8 +68,6 @@ extern SPI_SLAVE_STATE_t spi_slave_state;
 #define SPI_BUFFER_SIZE          512     // SPI缓冲区大小
 
 #define SPI2_FRAME_MAX_LEN   512
-
-
 
 //// 通信参数统一配置
 //#define SPI_MAX_PACKET_LEN      1024U       // 最大单包长度
@@ -114,12 +87,9 @@ extern SPI_SLAVE_STATE_t spi_slave_state;
 //    uint8_t bufSwitchFlag;   // 0:A缓存,1:B缓存
 //}SPI_PINGPONG_Typedef;
 
-
-
 // ===================== 外部函数 =====================
 
 uint16_t Modbus_CRC16(uint8_t *buf, uint16_t len);
-
 
 //void Modbus_Process_Frame(void);
 void Modbus_SPI_RxCplt_Callback(void);  // SPI接收完成回调
@@ -127,21 +97,11 @@ void Modbus_SPI_RxCplt_Callback(void);  // SPI接收完成回调
 //// 外部变量：保持寄存器
 //extern uint16_t Holding_Regs[HOLDING_REG_NUM];
 
-
 //extern uint8_t spi_rx_buf[SPI_BUFFER_SIZE];
 //extern uint8_t spi_tx_buf[SPI_BUFFER_SIZE];
 //extern uint16_t spi2_rx_len;
 //extern uint16_t spi2_tx_len;
 //extern TIM_HandleTypeDef htim3;
-
-
-
-
-
-
-
-
-
 
 #ifdef __cplusplus
 }

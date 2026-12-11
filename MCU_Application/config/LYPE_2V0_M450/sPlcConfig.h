@@ -1,8 +1,8 @@
-﻿/*----------------------------------------------------------------------------
- * 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
- * 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
- * 请以 UTF-8 编码保存, 并在文件头保留本注释。
- *----------------------------------------------------------------------------*/
+﻿// ----------------------------------------------------------------------------
+ // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+ // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
+ // 请以 UTF-8 编码保存, 并在文件头保留本注释。
+ // ----------------------------------------------------------------------------
 #ifndef __SPLCCONFIG_H__
 #define __SPLCCONFIG_H__
 
@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_DEBUG_DAC															0//调试DAC驱动
 #define CONFIG_DEBUG_ADC															0//调试ADC驱动
 #define CONFIG_DEBUG_RTC															0//调试RTC驱动
@@ -26,17 +26,17 @@ extern "C" {
 #define CONFIG_DEBUG_IIC_EXPAND												0//调试I2C总线扩展器
 #define CONFIG_DEBUG_IIC_HDC1080											0//调试I2C 板载温湿度传感器
 #define CONFIG_INPUT_FILTER_TIME											10//输入数字滤波扫描周期 1mS * N
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_SPLC_USING_EPROM_TEST									0//EPROM 读写测试
 #define CONFIG_SPLC_USING_LASER_TEST									0//激光器脉冲模式测试
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_SPLC_ASSERT														1//检查地址范围
 #define CONFIG_SPLC_CLEAR_CODE												0xA58E
 #define CONFIG_SOFTPLC_TICK														200L//5mS
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_SPLC_USING_RTC													1//使能RTC模块(万年历周期同步到NVRAM EM_RTC_*)
-/*****************************************************************************/
-//线圈 保持 16 * 32 = 512 
+// --------------------------------------------------------------------------
+//线圈 保持 16 * 32 = 512
 #define MR_START																			0
 #define MR_END   																			31
 //数据寄存器 保持 512
@@ -44,7 +44,7 @@ extern "C" {
 #define DM_END																				543
 //线圈寄存器 非保持 16 * 32 = 512
 #define R_START																				544
-#define R_END																					575						
+#define R_END																					575
 //数据寄存器 非保持 512
 #define EM_START																			576
 #define EM_END																				1087
@@ -73,7 +73,7 @@ extern "C" {
 #define TD_1MS_START																	1112
 #define TD_1MS_END																		1175
 //10MS  64
-#define TD_10MS_START																	1176											
+#define TD_10MS_START																	1176
 #define TD_10MS_END																		1239
 //100MS 64
 #define TD_100MS_START																1240
@@ -93,17 +93,17 @@ extern "C" {
 //临时寄存器 16
 #define TMP_START																			1464
 #define TMP_END																				1479
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_NVRAM_SIZE 														(TMP_END + 1)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //存档寄存器
 #define FD_START																			0
 #define FD_END																				2047
-/*****************************************************************************/
-#define CONFIG_MRRAM_SIZE															(MR_END - MR_START + 1)									
+// --------------------------------------------------------------------------
+#define CONFIG_MRRAM_SIZE															(MR_END - MR_START + 1)
 #define CONFIG_DMRAM_SIZE															(DM_END - DM_START + 1)
 #define CONFIG_FDRAM_SIZE															(FD_END - FD_START + 1)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //共享代码容量宏(数值由上方现有地址布局推导,仅别名,不改变任何既有地址)
 #define CONFIG_MR_SIZE																(MR_END - MR_START + 1L)
 #define CONFIG_DM_SIZE																(DM_END - DM_START + 1L)
@@ -123,7 +123,7 @@ extern "C" {
 #define CONFIG_SPREG_SIZE															(SPREG_END - SPREG_START + 1L)
 #define CONFIG_SPCOIL_SIZE														(SPCOIL_END - SPCOIL_START + 1L)
 #define CONFIG_TMP_SIZE																(TMP_END - TMP_START + 1L)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPCOIL_ON																			(SPCOIL_START * 16 + 0)//长通线圈
 #define SPCOIL_START_UP																(SPCOIL_START * 16 + 1)//初次上电
 #define SPCOIL_PS10MS																	(SPCOIL_START * 16 + 2)//10mS
@@ -133,20 +133,20 @@ extern "C" {
 #define SPCOIL_PS500MS																(SPCOIL_START * 16 + 6)//500mS
 #define SPCOIL_PS1000MS																(SPCOIL_START * 16 + 7)//1000mS
 #define SPCOIL_PS1MINS																(SPCOIL_START * 16 + 8)//1mins
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPCOIL_LINK_SEND_BUSY													(SPCOIL_START * 16 + 16)//发送进行中
 #define SPCOIL_LINK_SEND_DONE													(SPCOIL_START * 16 + 17)//发送完成
 #define SPCOIL_LINK_SEND_ERR													(SPCOIL_START * 16 + 18)//发送错误
 #define SPCOIL_LINK_RECE_BUSY													(SPCOIL_START * 16 + 19)//接收进行中
 #define SPCOIL_LINK_RECE_DONE													(SPCOIL_START * 16 + 20)//接收完成
 #define SPCOIL_LINK_RECE_ERR													(SPCOIL_START * 16 + 21)//发送错误
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPCOIL_BEEM_ENABLE														(SPCOIL_START * 16 + 32)//蜂鸣器使能
 #define SPCOIL_BEEM_BUSY															(SPCOIL_START * 16 + 33)//蜂鸣器工作状态
-/*****************************************************************************/
-#define SPCOIL_WFSWITCH_PLUG													(SPCOIL_START * 16 + 40)//无线脚踏插入					
+// --------------------------------------------------------------------------
+#define SPCOIL_WFSWITCH_PLUG													(SPCOIL_START * 16 + 40)//无线脚踏插入
 #define SPCOIL_WFSWITCH_NO														(SPCOIL_START * 16 + 41)//无线脚踏按下
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPCOIL_SPWM_OUT_0															(SPCOIL_START * 16 + 48)//SPWM0输出状态
 #define SPCOIL_SPWM_RESET_0														(SPCOIL_START * 16 + 49)//SPWM0复位
 #define SPCOIL_SPWM_OUT_1															(SPCOIL_START * 16 + 50)//SPWM1输出状态
@@ -155,7 +155,7 @@ extern "C" {
 #define SPCOIL_SPWM_RESET_2														(SPCOIL_START * 16 + 53)//SPWM2复位
 #define SPCOIL_SPWM_OUT_3															(SPCOIL_START * 16 + 54)//SPWM3输出状态
 #define SPCOIL_SPWM_RESET_3														(SPCOIL_START * 16 + 55)//SPWM3复位
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPREG_ADC_0																		(SPREG_START + 0)//采集值 CH0 CURRENT
 #define SPREG_ADC_1																		(SPREG_START + 1)//采集值 CH1 CURRENT
 #define SPREG_ADC_2																		(SPREG_START + 2)//采集值 CH2 CURRENT
@@ -192,13 +192,13 @@ extern "C" {
 #define SPREG_ADC_30																	(SPREG_START + 30)//采集值 TEC7 VOLTAGE
 #define SPREG_ADC_31																	(SPREG_START + 31)//采集值 TEC8 VOLTAGE
 
-#define SPREG_ADC_32																	(SPREG_START + 32)//采集值 散热器HT0_NTC 
-#define SPREG_ADC_33																	(SPREG_START + 33)//采集值 散热器HT1_NTC 
-#define SPREG_ADC_34																	(SPREG_START + 34)//采集值 散热器HT2_NTC 
+#define SPREG_ADC_32																	(SPREG_START + 32)//采集值 散热器HT0_NTC
+#define SPREG_ADC_33																	(SPREG_START + 33)//采集值 散热器HT1_NTC
+#define SPREG_ADC_34																	(SPREG_START + 34)//采集值 散热器HT2_NTC
 #define SPREG_ADC_35																	(SPREG_START + 35)//采集值 散热器HT3_NTC
-#define SPREG_ADC_36																	(SPREG_START + 36)//采集值 冷却液WATER1_NTC->HOT  
+#define SPREG_ADC_36																	(SPREG_START + 36)//采集值 冷却液WATER1_NTC->HOT
 #define SPREG_ADC_37																	(SPREG_START + 37)//采集值 冷却液WATER2_NTC->COOL
-#define SPREG_ADC_38																	(SPREG_START + 38)//采集值 冷却液WATER3_NTC 
+#define SPREG_ADC_38																	(SPREG_START + 38)//采集值 冷却液WATER3_NTC
 #define SPREG_ADC_39																	(SPREG_START + 39)//采集值 冷却液WATER4_NTC
 
 #define SPREG_ADC_40																	(SPREG_START + 40)//采集值 激光器 A DIODE NTC
@@ -223,8 +223,8 @@ extern "C" {
 #define SPREG_ADC_57																	(SPREG_START + 57)//采集值 AMB1_TEMP环境温度 NTC
 #define SPREG_ADC_58																	(SPREG_START + 58)//CHIP TEMP片内温度传感器
 #define SPREG_ADC_59																	(SPREG_START + 59)//CHIP VREFINT片内基准源
-#define SPREG_ADC_60																	(SPREG_START + 60)//VBAT 掉电存储电池 
-/*****************************************************************************/
+#define SPREG_ADC_60																	(SPREG_START + 60)//VBAT 掉电存储电池
+// --------------------------------------------------------------------------
 #define SPREG_DAC_0																		(SPREG_START + 70)//DAC设定值 激光通道 CH0 ->MPR0
 #define SPREG_DAC_1																		(SPREG_START + 71)//DAC设定值 激光通道 CH1 ->MPR1
 #define SPREG_DAC_2																		(SPREG_START + 72)//DAC设定值 激光通道 CH2 ->MPR2
@@ -233,7 +233,7 @@ extern "C" {
 #define SPREG_DAC_5																		(SPREG_START + 75)//DAC设定值 激光通道 CH5 ->MPR5
 #define SPREG_DAC_6																		(SPREG_START + 76)//DAC设定值 激光通道 CH6 ->SLD0
 #define SPREG_DAC_7																		(SPREG_START + 77)//DAC设定值 激光通道 CH7 ->SLD0
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPREG_DAC_8																		(SPREG_START + 78)//DAC设定值 激光通道 CH8 ->TEC0
 #define SPREG_DAC_9																		(SPREG_START + 79)//DAC设定值 激光通道 CH9 ->TEC1
 #define SPREG_DAC_10																	(SPREG_START + 70)//DAC设定值 激光通道 CH10 ->TEC2
@@ -242,10 +242,10 @@ extern "C" {
 #define SPREG_DAC_13																	(SPREG_START + 83)//DAC设定值 激光通道 CH13 ->TEC5
 #define SPREG_DAC_14																	(SPREG_START + 84)//DAC设定值 激光通道 CH14 ->TEC6
 #define SPREG_DAC_15																	(SPREG_START + 85)//DAC设定值 激光通道 CH15 ->TEC7
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPREG_DAC_16																	(SPREG_START + 86)//DAC设定值 激光通道 CH16 -> 635 PWM 占空比
 #define SPREG_DAC_17																	(SPREG_START + 87)//DAC设定值 激光通道 CH17 -> 532 PWM 占空比
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPREG_SPWM_POS_0															(SPREG_START + 90)//软件PWM0正脉宽设置
 #define SPREG_SPWM_POS_SHADOW_0												(SPREG_START + 91)//软件PWM0正脉宽阴影
 #define SPREG_SPWM_CYCLE_0														(SPREG_START + 92)//软件PWM0周期设置
@@ -266,12 +266,12 @@ extern "C" {
 #define SPREG_SPWM_CYCLE_3														(SPREG_START + 107)//软件PWM3周期设置
 #define SPREG_SPWM_CYCLE_SHADOW_3											(SPREG_START + 108)//软件PWM3周期阴影
 #define SPREG_SPWM_COUNTER_3													(SPREG_START + 109)//软件PWM3计数器
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define SPREG_BEEM_VOLUME											  			(SPREG_START + 110)//蜂鸣器音量 0-100% 1320+60=1380
 #define SPREG_BEEM_FREQ												  			(SPREG_START + 111)//蜂鸣器频率        1320+61=1381
 #define SPREG_BEEM_MODE												  			(SPREG_START + 112)//蜂鸣器模式        1320+62=1382
 #define SPREG_BEEM_COUNTER										  			(SPREG_START + 113)//蜂鸣器计时器      1320+63=1383
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //需要存储的方案
 #define EM_LASER_SCHEME_NAME													(EM_START + 0)//方案名称
 #define EM_LASER_CHANNEL_SELECT												(EM_START + 52)//激光通道选择
@@ -287,7 +287,7 @@ extern "C" {
 #define EM_LASER_POWER_635														(EM_START + 61)//红激光635功率(与CH7槽位复用,红激光经DAC16输出)
 #define EM_LASER_POSWIDTH															(EM_START + 62)//多脉冲正脉宽
 #define EM_LASER_NEGWIDTH															(EM_START + 63)//多脉冲负脉宽
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define EM_LASER_AVERAGE_POWER_CH0										(EM_START + 80)//当前模式平均功率 1470/1940
 #define EM_LASER_AVERAGE_POWER_CH1              			(EM_START + 81)//当前模式平均功率 980
 #define EM_LASER_AVERAGE_POWER_CH2										(EM_START + 82)//当前模式平均功率->备用通道2
@@ -297,8 +297,8 @@ extern "C" {
 #define EM_LASER_AVERAGE_POWER_CH6										(EM_START + 86)//当前模式平均功率->备用通道6
 #define EM_LASER_AVERAGE_POWER_CH7              			(EM_START + 87)//当前模式平均功率->备用通道7
 #define EM_LASER_FREQUENCY														(EM_START + 88)//当前模式频率
-#define EM_LASER_DUTY_CYCLE														(EM_START + 89)//当前模式占空比 
-/*****************************************************************************/
+#define EM_LASER_DUTY_CYCLE														(EM_START + 89)//当前模式占空比
+// --------------------------------------------------------------------------
 #define EM_LASER_A_DIODE_TEMP													(EM_START + 100)//激光二极管模块A管芯温度
 #define EM_LASER_A_COUPLER_TEMP												(EM_START + 101)//激光二极管模块A耦合温度
 #define EM_LASER_A_CRYST0_TEMP												(EM_START + 102)//激光器A晶体温度->倍频1
@@ -326,7 +326,7 @@ extern "C" {
 #define EM_MCU_TEMP																		(EM_START + 122)//处理器温度
 #define EM_MBAT_TEMP																	(EM_START + 123)//电池温度
 
-#define EM_LD_CH0_CURRENT															(EM_START + 130)//激光通道0->电流																
+#define EM_LD_CH0_CURRENT															(EM_START + 130)//激光通道0->电流
 #define EM_LD_CH1_CURRENT															(EM_START + 131)//激光通道1->电流
 #define EM_LD_CH2_CURRENT															(EM_START + 132)//激光通道2->电流
 #define EM_LD_CH3_CURRENT															(EM_START + 133)//激光通道3->电流
@@ -399,24 +399,24 @@ extern "C" {
 #define EM_ACOUSTIC_ENERGY_MIN												(EM_START + 215)//提示音能量最小值
 #define EM_ACOUSTIC_TIME_MAX													(EM_START + 216)//提示音时间最大值
 #define EM_ACOUSTIC_TIME_MIN													(EM_START + 217)//提示音时间最小值
-/*****************************************************************************/				
+// --------------------------------------------------------------------------
 #define EM_LASER_POWER_TOTAL													(EM_START + 220)//发射总功率
-#define EM_HMI_OPERA_STEP															(EM_START +	221)//操作步骤								
-#define EM_ERROR_CODE																	(EM_START + 222)//错误码					
-#define EM_SCHEME_NUM_TMP															(EM_START + 223)//临时方案编号	
+#define EM_HMI_OPERA_STEP															(EM_START +	221)//操作步骤
+#define EM_ERROR_CODE																	(EM_START + 222)//错误码
+#define EM_SCHEME_NUM_TMP															(EM_START + 223)//临时方案编号
 #define EM_SCHEME_CLASSIFY_TMP												(EM_START + 224)//临时分类编号
-/*****************************************************************************/
-#define EM_DC_PAGE																		(EM_START + 230)//HMI页面编号 			
-#define EM_DC_PASSCODE_INDEX													(EM_START + 231)//密码输入位索引		
-#define EM_DC_NEW_PASSCODE0														(EM_START + 232)//输入新密码0			
-#define EM_DC_NEW_PASSCODE1														(EM_START + 233)//输入新密码1			
-#define EM_DC_NEW_PASSCODE2														(EM_START + 234)//输入新密码2			
-#define EM_DC_NEW_PASSCODE3														(EM_START + 235)//输入新密码3						
-/*****************************************************************************/
-#define EM_LASER_RELEASE_TIME													(EM_START + 240)//实际激光发射累计时间32BIT	
+// --------------------------------------------------------------------------
+#define EM_DC_PAGE																		(EM_START + 230)//HMI页面编号
+#define EM_DC_PASSCODE_INDEX													(EM_START + 231)//密码输入位索引
+#define EM_DC_NEW_PASSCODE0														(EM_START + 232)//输入新密码0
+#define EM_DC_NEW_PASSCODE1														(EM_START + 233)//输入新密码1
+#define EM_DC_NEW_PASSCODE2														(EM_START + 234)//输入新密码2
+#define EM_DC_NEW_PASSCODE3														(EM_START + 235)//输入新密码3
+// --------------------------------------------------------------------------
+#define EM_LASER_RELEASE_TIME													(EM_START + 240)//实际激光发射累计时间32BIT
 #define EM_LASER_RELEASE_ENERGY												(EM_START + 242)//实际激光发射累计能量32BIT
 #define EM_LASER_TRIG_TIME														(EM_START + 244)//激光触发时间32BIT
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define EM_CALI_CUR_SET_CH0														(EM_START + 250)//通道0校准设置电流
 #define EM_CALI_CUR_SET_CH1														(EM_START + 251)//通道1校准设置电流
 #define EM_CALI_CUR_SET_CH2														(EM_START + 252)//通道2校准设置电流
@@ -425,7 +425,7 @@ extern "C" {
 #define EM_CALI_CUR_SET_CH5														(EM_START + 255)//通道5校准设置电流
 #define EM_CALI_CUR_SET_CH6														(EM_START + 256)//通道6校准设置电流
 #define EM_CALI_CUR_SET_CH7														(EM_START + 257)//通道7校准设置电流
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //RTC 时钟
 #define EM_RTC_YEAR																		(EM_START + 300)//
 #define EM_RTC_MONTH																	(EM_START + 301)//
@@ -433,7 +433,7 @@ extern "C" {
 #define EM_RTC_HOURS																	(EM_START + 303)//
 #define EM_RTC_MINUTES																(EM_START + 304)//
 #define EM_RTC_SECONDS																(EM_START + 305)//
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define FD_LASER_SCHEME_NAME													(FD_START +  0)//方案名称
 #define FD_LASER_CHANNEL_SELECT												(FD_START +  52)//激光通道选择
 #define FD_LASER_PULSE_MODE														(FD_START +  53)//脉冲模式
@@ -448,11 +448,11 @@ extern "C" {
 #define FD_LASER_POWER_RED														(FD_START +  61)//红激光功率(与CH7槽位复用)
 #define FD_LASER_POSWIDTH															(FD_START +  62)//多脉冲正脉宽
 #define FD_LASER_NEGWIDTH															(FD_START +  63)//多脉冲负脉宽
-/*****************************************************************************/
-#define FD_SCHEME_START_0															(FD_START +  0)//自定义1存储区起始 
-#define FD_SCHEME_END_0																(FD_START +  63)//自定义0存储区结束		
+// --------------------------------------------------------------------------
+#define FD_SCHEME_START_0															(FD_START +  0)//自定义1存储区起始
+#define FD_SCHEME_END_0																(FD_START +  63)//自定义0存储区结束
 
-#define FD_SCHEME_START_1															(FD_START +  64)//自定义1存储区起始		
+#define FD_SCHEME_START_1															(FD_START +  64)//自定义1存储区起始
 #define FD_SCHEME_END_1																(FD_START +  127)//自定义1存储区结束
 
 #define FD_SCHEME_START_2															(FD_START +  128)//自定义2存储区起始
@@ -496,7 +496,7 @@ extern "C" {
 
 #define FD_SCHEME_START_15														(FD_START +  960)//自定义15存储区起始
 #define FD_SCHEME_END_15															(FD_START + 1023)//自定义15存储区结束
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define FD_SCHEME_START_16														(FD_START + 1024)//自定义16存储区起始
 #define FD_SCHEME_END_16															(FD_START + 1087)//自定义16存储区结束
 
@@ -544,7 +544,7 @@ extern "C" {
 
 #define FD_SCHEME_START_31														(FD_START + 1984)//自定义31存储区起始
 #define FD_SCHEME_END_31															(FD_START + 2047)//自定义31存储区结束
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define TMP_REG_0																			(TMP_START + 0)//临时名称储存区
 #define TMP_REG_1																			(TMP_START + 1)//临时名称储存区
 #define TMP_REG_2																			(TMP_START + 2)//临时名称储存区
@@ -561,8 +561,8 @@ extern "C" {
 #define TMP_REG_13																		(TMP_START + 13)//临时名称储存区
 #define TMP_REG_14																		(TMP_START + 14)//临时名称储存区
 #define TMP_REG_15																		(TMP_START + 15)//临时名称储存区
-/*****************************************************************************/
-#define DM_SCHEME_CLASSIFY														(DM_START + 0)//选择的方案分类 
+// --------------------------------------------------------------------------
+#define DM_SCHEME_CLASSIFY														(DM_START + 0)//选择的方案分类
 #define DM_SCHEME_INDEX																(DM_START + 1)//选择的方案索引
 #define DM_BEEM_VOLUME																(DM_START + 2)//蜂鸣器音量 0-100% 32+3=35
 #define DM_RAIM_BRG																		(DM_START + 3)//红指示激光亮度
@@ -590,15 +590,15 @@ extern "C" {
 #define DM_ADC_OFFSET_9																(DM_START + 14)//LAS2 通道功率存储
 #define DM_ADC_OFFSET_10																(DM_START + 14)//LAS2 通道功率存储
 #endif
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define X_ESTOP_NC																		(X_START * 16 + 0)//XIN0 紧急停止开关
 #define X_INTERLOCK_NC																(X_START * 16 + 1)//XIN1 安全连锁
 #define X_FOOTSWITCH_NO																(X_START * 16 + 2)//XIN2 脚踏常开
 #define X_FOOTSWITCH_NC																(X_START * 16 + 3)//XIN3 脚踏常闭
 #define X_FIBER_PROBE																	(X_START * 16 + 4)//XIN4 光纤探测
 #define X_PWR_KEY																			(X_START * 16 + 5)//XIN5 电源开关
-#define X_PWR_INT																			(X_START * 16 + 6)//XIN6 软关机信号	
-/*****************************************************************************/
+#define X_PWR_INT																			(X_START * 16 + 6)//XIN6 软关机信号
+// --------------------------------------------------------------------------
 #define Y_GREEN_LED																		(Y_START * 16 + 0)//YOUT0 绿灯开关
 #define Y_RED_LED																			(Y_START * 16 + 1)//YOUT1 红灯开关
 #define Y_YELLOW_LED																	(Y_START * 16 + 2)//YOUT2 蓝灯开关
@@ -606,14 +606,14 @@ extern "C" {
 #define Y_ERR_LED																			(Y_START * 16 + 4)//YOUT4 板载错误LED指示灯
 #define Y_BEEM_LED																		(Y_START * 16 + 5)//YOUT5 板载错误LED指示灯
 #define Y_TEC																					(Y_START * 16 + 6)//YOUT6 TEC输出
-#define Y_VN5016_INPUT																(Y_START * 16 + 7)//YOUT7 VN5016开通	
-#define Y_VN5016_CSDIS																(Y_START * 16 + 8)//YOUT8 电源电流采集	
+#define Y_VN5016_INPUT																(Y_START * 16 + 7)//YOUT7 VN5016开通
+#define Y_VN5016_CSDIS																(Y_START * 16 + 8)//YOUT8 电源电流采集
 #define Y_PWR_LED																			(Y_START * 16 + 9)//YOUT9 电源指示灯
-#define Y_PWR_SOFTKILL																(Y_START * 16 + 10)//YOUT10 电源管理软关机信号	
+#define Y_PWR_SOFTKILL																(Y_START * 16 + 10)//YOUT10 电源管理软关机信号
 #define Y_ESTOP_RESET																	(Y_START * 16 + 11)//YOUT11 复试急停状态
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 typedef enum{//风扇通道
-	FAN_CH0 = 0, FAN_CH1, FAN_CH2, FAN_CH3, FAN_CH4, FAN_CH5, FAN_CH6, FAN_CH7
+  FAN_CH0 = 0, FAN_CH1, FAN_CH2, FAN_CH3, FAN_CH4, FAN_CH5, FAN_CH6, FAN_CH7
 }FAN_CHANNLE_ENMU;
 #define R_ESTOP																				(R_START * 16 + 0)//急停标志
 #define R_INTERLOCK																		(R_START * 16 + 1)//连锁标志
@@ -661,7 +661,7 @@ typedef enum{//风扇通道
 #define R_HDC1080_TEMP_LOW														(R_START * 16 + 43)//板载环境低温报警标志
 #define R_HDC1080_HUMIDITY_HIGH												(R_START * 16 + 44)//板载环境高湿度报警标志
 #define R_HDC1080_HUMIDITY_LOW												(R_START * 16 + 45)//板载环境低温报警标志
-#define R_DHT11_TEMP_HIGH															(R_START * 16 + 46)//远程环境高温报警标志			
+#define R_DHT11_TEMP_HIGH															(R_START * 16 + 46)//远程环境高温报警标志
 #define R_DHT11_TEMP_LOW															(R_START * 16 + 47)//远程环境低温报警标志
 #define R_DHT11_HUMIDITY_HIGH													(R_START * 16 + 48)//远程高湿度报警标志
 #define R_DHT11_HUMIDITY_LOW													(R_START * 16 + 49)//远程低湿度报警标志
@@ -699,16 +699,16 @@ typedef enum{//风扇通道
 //HMI相关状态
 #define R_DCHMI_RESET_REQ															(R_START * 16 + 80)//HMI复位请求
 #define R_DCHMI_RESET_DOING														(R_START * 16 + 81)//HMI复位中
-#define R_DCHMI_RESET_DONE														(R_START * 16 + 82)//HMI复位完成	
+#define R_DCHMI_RESET_DONE														(R_START * 16 + 82)//HMI复位完成
 #define R_DCHMI_UPDATEUI_REQ													(R_START * 16 + 83)//HMI内容更新请求
 #define R_DCHMI_UPDATEUI_DOING												(R_START * 16 + 84)//HMI内容更新中
 #define R_DCHMI_UPDATEUI_DONE													(R_START * 16 + 85)//HMI内容更新请求完成
 #define R_DCHMI_RESTORE_REQ														(R_START * 16 + 86)//HMI从FLASH中恢复设置请求
 #define R_DCHMI_RESTORE_DOING													(R_START * 16 + 87)//HMI从FLASH中恢复中
-#define R_DCHMI_RESTORE_DONE													(R_START * 16 + 88)//HMI从FLASH中恢复设置完成	
+#define R_DCHMI_RESTORE_DONE													(R_START * 16 + 88)//HMI从FLASH中恢复设置完成
 #define R_DCHMI_DISPLAY_WARN													(R_START * 16 + 89)//HMI显示报警信息
 #define R_DCHMI_KEY_STANDBY_ENABLE										(R_START * 16 + 90)//STANDBY 使能
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_STANDBY_KEY_POSWIDTH_ADD_DOWN								(R_START * 16 + 100)
 #define R_STANDBY_KEY_POSWIDTH_ADD_UP									(R_START * 16 + 101)
 #define R_STANDBY_KEY_POSWIDTH_DEC_DOWN								(R_START * 16 + 102)
@@ -734,7 +734,7 @@ typedef enum{//风扇通道
 #define R_STANDBY_KEY_MODE_MP_DOWN										(R_START * 16 + 122)
 #define R_STANDBY_KEY_MODE_GP_DOWN										(R_START * 16 + 123)
 #define R_STANDBY_KEY_SAVE_TREATMENT_DOWN							(R_START * 16 + 124)//待机界面保存病历
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_READY_KEY_READY_DOWN												(R_START * 16 + 130)
 #define R_READY_KEY_READY_UP													(R_START * 16 + 131)
 #define R_READY_KEY_ACOUSTIC_ENERGY_ADD_DOWN					(R_START * 16 + 132)
@@ -745,7 +745,7 @@ typedef enum{//风扇通道
 #define R_READY_KEY_ACOUSTIC_TIME_ADD_UP							(R_START * 16 + 137)
 #define R_READY_KEY_ACOUSTIC_TIME_DEC_DOWN						(R_START * 16 + 138)
 #define R_READY_KEY_ACOUSTIC_TIME_DEC_UP							(R_START * 16 + 139)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_OPTION_KEY_ENTER_INFORMATION_DOWN						(R_START * 16 + 140)
 #define R_OPTION_KEY_ENTER_OK_DOWN										(R_START * 16 + 141)
 #define R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN							(R_START * 16 + 142)
@@ -753,13 +753,13 @@ typedef enum{//风扇通道
 #define R_OPTION_KEY_BEEM_VOLUME_DEC_DOWN							(R_START * 16 + 144)
 #define R_OPTION_KEY_LCD_BRG_ADD_DOWN									(R_START * 16 + 145)
 #define R_OPTION_KEY_LCD_BRG_DEC_DOWN									(R_START * 16 + 146)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_INFORMATION_KEY_OK_DOWN											(R_START * 16 + 150)
 #define R_INFORMATION_KEY_OK_UP												(R_START * 16 + 151)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_SCHEME_KEY_RENAME_DOWN											(R_START * 16 + 160)
 #define R_SCHEME_KEY_OK_DOWN													(R_START * 16 + 161)
-#define R_SCHEME_KEY_SCHEME_SELECT_0_DOWN							(R_START * 16 + 162)		
+#define R_SCHEME_KEY_SCHEME_SELECT_0_DOWN							(R_START * 16 + 162)
 #define R_SCHEME_KEY_SCHEME_SELECT_1_DOWN							(R_START * 16 + 163)
 #define R_SCHEME_KEY_SCHEME_SELECT_2_DOWN							(R_START * 16 + 164)
 #define R_SCHEME_KEY_SCHEME_SELECT_3_DOWN							(R_START * 16 + 165)
@@ -793,30 +793,30 @@ typedef enum{//风扇通道
 #define R_SCHEME_KEY_SCHEME_SELECT_31_DOWN						(R_START * 16 + 193)
 #define R_SCHEME_KEY_NEXT_SCHEME											(R_START * 16 + 194)
 #define R_SCHEME_KEY_LAST_SCHEME											(R_START * 16 + 195)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_DIAGNOSIS_OK_DOWN														(R_START * 16 + 200)
 #define R_DIAGNOSIS_OK_UP															(R_START * 16 + 201)
 #define R_DIAGNOSIS_GOTO_RAW_DOWN											(R_START * 16 + 202)
 #define R_DIAGNOSIS_GOTO_RAW_UP												(R_START * 16 + 203)
 #define R_DIAGNOSIS_GOTO_CORRECTION_DOWN							(R_START * 16 + 204)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_DIAGNOSIS_RAW_RETURN_DOWN										(R_START * 16 + 210)
 #define R_DIAGNOSIS_RAW_RETURN_UP											(R_START * 16 + 211)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_DIAGNOSIS_CORRECTION_RETURN_DOWN						(R_START * 16 + 220)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define R_RENAME_KEY_ENTER_DOWN												(R_START * 16 + 300)
 #define R_RENAME_KEY_EXIT_DOWN												(R_START * 16 + 301)
 #define R_RENAME_TEXTDISPLAY_READ_DONE								(R_START * 16 + 302)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define MR_FOOSWITCH_HAND_SWITCH											(MR_START * 16 + 10)//脚踏HandSwitch 脉冲控制
 #define MR_BEEP_TONE																	(MR_START * 16 + 11)//蜂鸣器模式 0:SYNC 1:BEEP
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define T100MS_HMI_POWERUP_DELAY											0//HMI启动复位延时
 #define T100MS_ENTER_PASSCODE_DELAY										1
 #define T100MS_READY_BEEM_DELAY												2//进入READY状态后蜂鸣器响延迟
 #define T100MS_PULSE_BEEM_DELAY												3//脉冲模式蜂鸣器延迟
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define T10MS_POSWIDTH_ADD_KEYDOWN_DELAY							0
 #define T10MS_POSWIDTH_DEC_KEYDOWN_DELAY							1
 #define T10MS_NEGWIDTH_ADD_KEYDOWN_DELAY							2
@@ -828,15 +828,10 @@ typedef enum{//风扇通道
 #define T10MS_ACOUSTIC_ENERGY_ADD_KEYDOWN_DELAY				8
 #define T10MS_ACOUSTIC_ENERGY_DEC_KEYDOWN_DELAY				9
 #define T10MS_ACOUSTIC_TIME_ADD_KEYDOWN_DELAY					10
-#define T10MS_ACOUSTIC_TIME_DEC_KEYDOWN_DELAY					11	
-/*****************************************************************************/
+#define T10MS_ACOUSTIC_TIME_DEC_KEYDOWN_DELAY					11
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif
 #endif
-
-
-
-
-
 

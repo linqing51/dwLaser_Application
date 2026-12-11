@@ -1,18 +1,18 @@
-﻿/*----------------------------------------------------------------------------
- * 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
- * 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
- * 请以 UTF-8 编码保存, 并在文件头保留本注释。
- *----------------------------------------------------------------------------*/
+﻿// ----------------------------------------------------------------------------
+ // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+ // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
+ // 请以 UTF-8 编码保存, 并在文件头保留本注释。
+ // ----------------------------------------------------------------------------
 #ifndef __BOARDCONFIG_H__
 #define __BOARDCONFIG_H__
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 extern "C" {
 #endif
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #include "main.h"
 #include "usbh_core.h"
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //定义外部资源
 
 extern UART_HandleTypeDef huart3;//DBG UART
@@ -23,7 +23,6 @@ extern TIM_HandleTypeDef htim3;//FAN TIM
 extern TIM_HandleTypeDef htim4;//RGB LED
 extern TIM_HandleTypeDef htim9;//RAIM  TIM
 extern TIM_HandleTypeDef htim11;//SKP TIM
-
 
 #ifndef MCU_BOOTLOADER
 extern ADC_HandleTypeDef hadc1;
@@ -43,8 +42,7 @@ extern CRC_HandleTypeDef hcrc;
 extern USBH_HandleTypeDef hUsbHostFS;//UDISK
 extern USBH_HandleTypeDef hUsbHostHS;//WFS
 
-
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //引脚功能定义
 #define GET_ESTOP_NC													HAL_GPIO_ReadPin(ESTOP_NC_GPIO_Port, ESTOP_NC_Pin)
 #define GET_INTERLOCK_NC											HAL_GPIO_ReadPin(ILOCK_NC_GPIO_Port, ILOCK_NC_Pin)
@@ -53,7 +51,7 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 
 #define SET_SPK_AP_ON													HAL_GPIO_WritePin(SPK_ENA_GPIO_Port, SPK_ENA_Pin, GPIO_PIN_RESET)
 #define SET_SPK_AP_OFF												HAL_GPIO_WritePin(SPK_ENA_GPIO_Port, SPK_ENA_Pin, GPIO_PIN_SET)
-					
+
 #define SET_RED_LED_ON												HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_2)
 #define SET_RED_LED_OFF												HAL_TIM_PWM_Stop(&htim4, TIM_CHANNEL_2)
 
@@ -74,10 +72,10 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 
 #define SET_SPEAK_ENA_ON											HAL_GPIO_WritePin(BEEM_LED_GPIO_Port, BEEM_LED_Pin, GPIO_PIN_SET)
 #define SET_SPEAK_ENA_OFF											HAL_GPIO_WritePin(BEEM_LED_GPIO_Port, BEEM_LED_Pin, GPIO_PIN_RESET)
-#define SET_SPEAK_ENA(b)                      HAL_GPIO_WritePin(BEEM_LED_GPIO_Port, BEEM_LED_Pin, b) 
+#define SET_SPEAK_ENA(b)                      HAL_GPIO_WritePin(BEEM_LED_GPIO_Port, BEEM_LED_Pin, b)
 #define GET_SPEAK_ENA													HAL_GPIO_ReadPin(BEEM_LED_GPIO_Port, BEEM_LED_Pin)
 #define FLIP_SPEAK_ENA												HAL_GPIO_TogglePin(BEEM_LED_GPIO_Port, BEEM_LED_Pin)
-   
+
 #define SET_TICK_LED_ON												HAL_GPIO_WritePin(TICK_LED_GPIO_Port, TICK_LED_Pin, GPIO_PIN_RESET)
 #define SET_TICK_LED_OFF											HAL_GPIO_WritePin(TICK_LED_GPIO_Port, TICK_LED_Pin, GPIO_PIN_SET)
 #define GET_TICK_LED													!HAL_GPIO_ReadPin(TICK_LED_GPIO_Port, TICK_LED_Pin)
@@ -95,7 +93,6 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define GET_LOCK_LED													HAL_GPIO_ReadPin(GPIO_Y3_GPIO_Port, GPIO_Y3_Pin)
 #define FLIP_LOCK_LED													HAL_GPIO_TogglePin(GPIO_Y3_GPIO_Port, GPIO_Y3_Pin)
 
-
 #define SET_LASER_CH0_ON											HAL_GPIO_WritePin(MPR5_PWM_GPIO_Port, MPR5_PWM_Pin, GPIO_PIN_SET)
 #define SET_LASER_CH0_OFF											HAL_GPIO_WritePin(MPR5_PWM_GPIO_Port, MPR5_PWM_Pin, GPIO_PIN_RESET)
 
@@ -109,7 +106,7 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define SET_LASER_CH3_OFF											__nop()
 
 #define SET_LASER_CH4_ON											__nop()
-#define SET_LASER_CH4_OFF											__nop() 
+#define SET_LASER_CH4_OFF											__nop()
 
 #define SET_LASER_CH5_ON											__nop()
 #define SET_LASER_CH5_OFF											__nop()
@@ -126,7 +123,7 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define SET_TEC_CH1_ON												__nop()
 #define SET_TEC_CH1_OFF												__nop()
 
-#define SET_TEC_CH2_ON												__nop()												
+#define SET_TEC_CH2_ON												__nop()
 #define SET_TEC_CH2_OFF												__nop()
 
 #define SET_TEC_CH3_ON												__nop()
@@ -202,7 +199,7 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define SET_MCP41010_SDI(b)										HAL_GPIO_WritePin(MCP41010_SDI_GPIO_Port, MCP41010_SDI_Pin, b)
 #define SET_MCP41010_SCK(b)										HAL_GPIO_WritePin(MCP41010_SCK_GPIO_Port, MCP41010_SCK_Pin, b)
 
-//DAC8568 	
+//DAC8568
 #define SET_DAC8568_SYNC(b)										HAL_GPIO_WritePin(DAC8568_SYNC_GPIO_Port, DAC8568_SYNC_Pin, b)
 #define SET_DAC8568_SCK(b)										HAL_GPIO_WritePin(DAC8568_SCK_GPIO_Port, DAC8568_SCK_Pin, b)
 #define SET_DAC8568_DOUT(b)										HAL_GPIO_WritePin(DAC8568_DOUT_GPIO_Port, DAC8568_DOUT_Pin, b)
@@ -224,10 +221,10 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define GET_PWR_LED														0
 
 //TEC OUT
-#define SET_TEC_GATE_CH0_ON										__nop()											
+#define SET_TEC_GATE_CH0_ON										__nop()
 #define SET_TEC_GATE_CH0_OFF									__nop()
 
-#define SET_TEC_GATE_CH1_ON										__nop()											
+#define SET_TEC_GATE_CH1_ON										__nop()
 #define SET_TEC_GATE_CH1_OFF									__nop()
 //PUMP LED
 #define SET_PUMP0(b)													HAL_GPIO_WritePin(GPIO_Y1_GPIO_Port,GPIO_Y1_Pin, b)
@@ -248,7 +245,7 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define EPROM_SPI_NSS_SEL											HAL_GPIO_WritePin(EPROM_NSS_GPIO_Port, EPROM_NSS_Pin, GPIO_PIN_RESET)
 
 //模拟HDC1080 I2C定义
-#define SET_HDC1080_SCL(b)										__nop()									
+#define SET_HDC1080_SCL(b)										__nop()
 #define SET_HDC1080_SDA(b)										__nop()
 #define GET_HDC1080_SDA												0
 //安全锁接触
@@ -262,44 +259,44 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define SET_USB_OTG_HS_PSON_ON                HAL_GPIO_WritePin(USB_OTG_HS_PSON_GPIO_Port, USB_OTG_HS_PSON_Pin, GPIO_PIN_SET)
 #define SET_USB_OTG_HS_PSON_OFF               HAL_GPIO_WritePin(USB_OTG_HS_PSON_GPIO_Port, USB_OTG_HS_PSON_Pin, GPIO_PIN_RESET)
 
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //定义外设总线
 #define CONFIG_LASER_TIM_HANDLE								htim7
 #define CONFIG_LASER_TIM											TIM7
 
-#define CONFIG_SPLC_TIM_HANDLE								htim14//SPLC 计时器定义	
+#define CONFIG_SPLC_TIM_HANDLE								htim14//SPLC 计时器定义
 #define CONFIG_SPLC_TIM												TIM14
 
-#define CONFIG_SPK_HANDLE											htim11//SPK 计时器定义	
+#define CONFIG_SPK_HANDLE											htim11//SPK 计时器定义
 #define CONFIG_SPK_TIM												TIM11
 #define CONFIG_SPK_PWM_CHANNEL								TIM_CHANNEL_1
 
-/* 蜂鸣器定时器底层硬件资源(板级差异集中在此, 供 sPlcSpeaker.c 完整初始化) */
+// 蜂鸣器定时器底层硬件资源(板级差异集中在此, 供 sPlcSpeaker.c 完整初始化)
 #define CONFIG_SPK_TIM_CLK_ENABLE()							__HAL_RCC_TIM11_CLK_ENABLE()
 #define CONFIG_SPK_GPIO_CLK_ENABLE()						__HAL_RCC_GPIOB_CLK_ENABLE()
 #ifndef SPLC_STM32F1
-#define CONFIG_SPK_GPIO_AF											GPIO_AF3_TIM11/* F4 复用编号; F1 固定复用无此项 */
+#define CONFIG_SPK_GPIO_AF											GPIO_AF3_TIM11 // F4 复用编号; F1 固定复用无此项
 #endif
 
-#define CONFIG_FAN0_TIM_HANDLE								htim3	
+#define CONFIG_FAN0_TIM_HANDLE								htim3
 #define CONFIG_FAN0_TIM												TIM3
 #define CONFIG_FAN0_PWM_CHANNEL								TIM_CHANNEL_3
-#define CONFIG_FAN0_FG_CHANNEL								
+#define CONFIG_FAN0_FG_CHANNEL
 
-#define CONFIG_FAN1_TIM_HANDLE								htim8	
+#define CONFIG_FAN1_TIM_HANDLE								htim8
 #define CONFIG_FAN1_TIM												TIM8
 #define CONFIG_FAN1_PWM_CHANNEL								TIM_CHANNEL_2
-#define CONFIG_FAN1_FG_CHANNEL								
+#define CONFIG_FAN1_FG_CHANNEL
 
 #define CONFIG_EPROM_BUS_HANDLE								hspi5//SPLC NVRAM接口定义
-#define CONFIG_EPROM_BUS											SPI5									
+#define CONFIG_EPROM_BUS											SPI5
 
 #define CONFIG_DEBUG_UART											huart3//调试串口
 #define CONFIG_GDDC_UART											huart6//GDDC串口
 #define CONFIG_GDDC_UART_INSTANCE							USART6//GDDC串口中断
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置EPROM规格
-#define CONFIG_EPROM_SPI											1	
+#define CONFIG_EPROM_SPI											1
 #define CONFIG_EPROM_IIC											0
 #define CONFIG_EPROM_SIZE 										CONFIG_MB85RS2MAT_SIZE
 #define	CONFIG_AT24C64_SIZE										8192
@@ -312,11 +309,11 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define CONFIG_EPROM_TIMEOUT									1000//EPROM读写超时
 #define CONFIG_EPROM_PAGE_SIZE								0x08//EPROM 页大小
 #define CONFIG_EPROM_WRITE_DELAY							0//写入等待时间mS
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置ADC
 #define CONFIG_VREF_CAL                     	*(__IO uint16_t *)(0x1FFF7A2A)//校正电压源
 #define CONFIG_ADC_CHANNEL										16//ADC采集通道
-#define ADC_FILTER_ALPHA    									0.25f//0.1f：滤波极强，超平滑 0.25f：平衡响应与滤波（推荐） 0.5f：响应快，滤波弱		
+#define ADC_FILTER_ALPHA    									0.25f//0.1f：滤波极强，超平滑 0.25f：平衡响应与滤波（推荐） 0.5f：响应快，滤波弱
 #define CONFIG_VREF_ADC												SPREG_ADC_59
 #define CONFIG_MCU_VREF												3300.0F
 #define CONFIG_ADC_AVG_SLOPE									2.5F
@@ -325,7 +322,7 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define CONFIG_DIODE_NTC_RS										4700L//激光器热敏电阻分压电阻值
 #define CONFIG_HT0_NTC_RS											4700L//散热器0热敏电阻分压电阻值
 #define CONFIG_HT1_NTC_RS											4700L//散热器1热敏电阻分压电阻值
-#define CONFIG_HT2_NTC_RS											4700L	
+#define CONFIG_HT2_NTC_RS											4700L
 #define CONFIG_HT3_NTC_RS											4700L
 #define CONFIG_WATER_HOT_NTC_RS								4700L
 #define CONFIG_WATER_COOL_NTC_RS							4700L
@@ -346,12 +343,12 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define CONFIG_NTC_R25												10000.0F//25摄氏度时电阻
 #define CONFIG_NTC_VREF												3300L//
 #define CONFIG_FIBER_PD_THRESHOLD							50//光纤插入时ADC阈值
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置TEC温控(共享tempCtrLoop参数)
 #define CONFIG_TEC_HT_FF_GAIN								20.0f//散热器温度前馈增益: 温差(×10单位)×增益=叠加计数, 散热器高设定10℃时约叠加49%满幅输出
 #define CONFIG_TEC_SLEW_STEP								200//输出变化率限幅: 每500ms控制周期最多变化计数(0~4095), 0→满幅约需10s
 #define CONFIG_TEC_TEMP_FILTER_ALPHA				0.5f//反馈温度一阶滤波系数(0~1), 抑制NTC噪声放大
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置DAC
 #define CONFIG_DAC_MAXBIT_CH0									0xFFF//12BIT STM32
 #define CONFIG_DAC_MAXBIT_CH1									0xFFF//12BIT STM32
@@ -373,7 +370,7 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 
 #define CONFIG_DAC_MAXBIT_CH16								5000
 #define CONFIG_DAC_MAXBIT_CH17								5000//NULL
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置EPROM数据地址
 #define CONFIG_EPROM_MR_START									(0x0L)//
 #define CONFIG_EPROM_MR_END										(CONFIG_EPROM_MR_START + MR_END - MR_START)
@@ -401,24 +398,12 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 
 #define CONFIG_EPROM_CONFIG_START							(31488L)//1024B 配置信息区
 #define CONFIG_EPROM_CONFIG_END								(32511L)
-#define CONFIG_EPROM_LOGINFO_START						(32512L)//256B 记录信息区 
+#define CONFIG_EPROM_LOGINFO_START						(32512L)//256B 记录信息区
 #define CONFIG_EPROM_LOGINFO_END							(32767L)
 
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif
 #endif
-
-
-
-
-
-
-
-
-
-
-
-
 

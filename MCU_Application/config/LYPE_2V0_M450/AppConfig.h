@@ -1,38 +1,38 @@
-﻿/*----------------------------------------------------------------------------
- * 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
- * 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
- * 请以 UTF-8 编码保存, 并在文件头保留本注释。
- *----------------------------------------------------------------------------*/
+﻿// ----------------------------------------------------------------------------
+ // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+ // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
+ // 请以 UTF-8 编码保存, 并在文件头保留本注释。
+ // ----------------------------------------------------------------------------
 #ifndef __APPCONFIG_6M3S_JL_FC_H__
 #define __APPCONFIG_6M3S_JL_FC_H__
 #ifdef __cplusplus
 extern "C" {
 #endif
 //通用配置信息
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_CUSTIOM_SIZE														32//自定义方案数
 #define CONFIG_HMI_SCHEME_NUM													32//每页分类方案数
 #define CONFIG_SCHEME_NAME_SIZE												((EM_LASER_CHANNEL_SELECT - EM_LASER_SCHEME_NAME -1) * 2)//
 #define CONFIG_DCHMI_DISKBUF_SIZE											256//显示缓冲区大小
 #define CONFIG_USING_DEFAULT_SCHEME										1//是能预设模式
 #define CONFIG_MAX_SCHEME_NAME_SIZE										40//方案名称长度
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_MORSECODE_SPACE_TIME										3000//莫尔斯电码空时间
 #define CONFIG_MORSECODE_LONG_TIME										900//莫尔斯电码长时间
 #define CONFIG_MORSECODE_SHORT_TIME										300//莫尔斯电码短时间
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_GDDC_UART_BAUDRATE											115200//LCD通信波特率
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //定义逻辑激光通道使能编码
 #define LASER_CHANNEL_CH0															(1 << 0)//1470/1940/450
-#define LASER_CHANNEL_CH1															(1 << 1)//980/       
-#define LASER_CHANNEL_CH2															(1 << 2)//           
-#define LASER_CHANNEL_CH3															(1 << 3)//          
-#define LASER_CHANNEL_CH4															(1 << 4)//          
+#define LASER_CHANNEL_CH1															(1 << 1)//980/
+#define LASER_CHANNEL_CH2															(1 << 2)//
+#define LASER_CHANNEL_CH3															(1 << 3)//
+#define LASER_CHANNEL_CH4															(1 << 4)//
 #define LASER_CHANNEL_CH5															(1 << 5)
 #define LASER_CHANNEL_CH6															(1 << 6)
 #define LASER_CHANNEL_CH7															(1 << 7)
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //定义物理激光DAC通道编码
 #define LASER_DAC_CHANNEL_CH0													(1 << 0)
 #define LASER_DAC_CHANNEL_CH1													(1 << 1)
@@ -43,7 +43,7 @@ extern "C" {
 #define LASER_DAC_CHANNEL_CH6													(1 << 6)
 #define LASER_DAC_CHANNEL_CH7													(1 << 7)
 #define LASER_CHANNEL_RAIM														(1 << 8)//红激光指示光635
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //预设方案编码
 #define SCHEME_PHLEBOLOGY															0x0001
 #define SCHEME_PROCTOLOGY															0x0002
@@ -56,9 +56,9 @@ extern "C" {
 #define SCHMEM_THERAPY																0x0009
 #define SCHEME_ENDOLIFT																0x000A
 #define SCHEME_CUSTIOM																0x0000
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //BOOTLOAD配置
-#define BOOTLOAD_MAIN_ADDRESS													0x0800FE00//主版本标识地址															
+#define BOOTLOAD_MAIN_ADDRESS													0x0800FE00//主版本标识地址
 #define BOOTLAOD_MINOR_ADDRESS												0x0800FE01//次版本标识地址
 #define STM32_UNIQUE_ID_SIZE 													12//MCU序列号  8*12=96Bit
 #define DEVID_H																				'1'//设备ID
@@ -75,7 +75,7 @@ extern "C" {
 #define SAVE_EPROM_FILENAME														"/seprom.bin"//EPROM->UDISK 储存名称
 #define LOAD_EPROM_FILENAME														"/leprom.bin"//UDISK->EPROM 恢复名称
 #define TREATMENTLOG_FILENAME													"/treatment_v1.csv"//治疗记录导出文件名
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置密码
 #define CONFIG_HMI_ADMIN_PASSWORD0										0x3532//管理员密码
 #define CONFIG_HMI_ADMIN_PASSWORD1										0x3038//管理员密码
@@ -85,7 +85,7 @@ extern "C" {
 #define CONFIG_HMI_DEFAULT_PASSWORD1									0x3030//默认密码
 #define CONFIG_HMI_DEFAULT_PASSWORD2									0x3030//默认密码
 #define CONFIG_HMI_DEFAULT_PASSWORD3									0x3030//默认密码
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //版本配置
 #undef SW_VERSION
 #define SW_VERSION																		"5.0a0b0"
@@ -94,28 +94,28 @@ extern "C" {
 #define APP_CONFIG_WAVE_450_980//APP为双波长 450+980
 //配置激光器型号
 #define MODLE_M450_980_200_60_D275_22_VI1_GP//450nm+980nm+635nm
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置无线脚踏USB接口
 #define APP_CONFIG_WFSW_PORT													hUsbHostFS
 #define CONFIG_FSWITCH_USB_VID												0x16C0
 #define CONFIG_FSWITCH_USB_PID												0x05E2
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //设置页面配置
 #define GDDC_PAGE_POWERUP                             GDDC_PAGE_POWERUP_DUAL_450_980
 #define GDDC_PAGE_STANDBY 														GDDC_PAGE_STANDBY_DUAL_450_980
-/*****************************************************************************/
-//配置蜂鸣器		
+// --------------------------------------------------------------------------
+//配置蜂鸣器
 #define CONFIG_MAX_SPK_FREQ														4500L//喇叭最高频率
 #define CONFIG_MIN_SPL_FREQ														500//喇叭最低频率
 #define CONFIG_DEFAULT_SPK_FREQ												1100//蜂鸣器默认频率
 #define CONFIG_ACOUSITC_SPK_FREQ											1400//蜂鸣器变声频率
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #define CONFIG_WAIT_HMI_DELAY_TIME										20
 #define CONFIG_WAIT_PASSWORD_DELAY_TIME								90
 #define CONFIG_KEY_REPEAT_DELAY_TIME									80
 #define CONFIG_STANDBY_BEEM_DELAY_TIME								20
 #define CONFIG_WFSWITCH_DISCONNECT_DELAY_TIME					10//无线脚踏掉线超时 10mS * 100
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 //配置环境信息
 #define CONFIG_USING_CLASSIC_PID											1
 #define CONFIG_USING_FUZZY_PID												0
@@ -161,7 +161,7 @@ extern "C" {
 #define CONFIG_AMBIENT3_TEMP_LOW											-2000//环境3低温报警
 
 #define CONFIG_HDC1080_HUMIDITY_HIGH									9999
-#define CONFIG_HDC1080_HUMIDITY_HIGH									9999	
+#define CONFIG_HDC1080_HUMIDITY_HIGH									9999
 #define CONFIG_HDC1080_HUMIDITY_LOW										-9999
 #define CONFIG_HDC1080_HUMIDITY_LOW										-9999
 
@@ -171,7 +171,7 @@ extern "C" {
 #define CONFIG_DHT11_HUMIDITY_HIGH                    9999
 #define CONFIG_DHT11_HUMIDITY_LOW                     -9999
 
-#define CONFIG_DHT11_TEMP_HIGH                        9999              
+#define CONFIG_DHT11_TEMP_HIGH                        9999
 #define CONFIG_DHT11_TEMP_LOW                         -9999
 
 #define CONFIG_MCU_TEMP_HIGH													650//处理器高温标志
@@ -182,23 +182,23 @@ extern "C" {
 #define CONFIG_FAN_CURVE_POINTS 											10//定义温度-转速曲线
 
 //配置激光参数
-#define CONFIG_MAX_LASER_POWER_CH0						        70//通道1470最大激光功率		
-#define CONFIG_MAX_LASER_POWER_CH1						        150//通道1940最大激光功率		
+#define CONFIG_MAX_LASER_POWER_CH0						        70//通道1470最大激光功率
+#define CONFIG_MAX_LASER_POWER_CH1						        150//通道1940最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH2						        5//通道2最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH3						        0//通道3最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH4						        0//通道4最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH5						        0//通道5最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH6						        0//通道6最大激光功率
-#define CONFIG_MAX_LASER_POWER_CH7						        0//通道7最大激光功率	
+#define CONFIG_MAX_LASER_POWER_CH7						        0//通道7最大激光功率
 
-#define CONFIG_MIN_LASER_POWER_CH0						        1//通道1470最小激光功率		
-#define CONFIG_MIN_LASER_POWER_CH1						        1//通道1940最小激光功率		
+#define CONFIG_MIN_LASER_POWER_CH0						        1//通道1470最小激光功率
+#define CONFIG_MIN_LASER_POWER_CH1						        1//通道1940最小激光功率
 #define CONFIG_MIN_LASER_POWER_CH2						        1//通道2最小激光功率
 #define CONFIG_MIN_LASER_POWER_CH3						        1//通道3最小激光功率
 #define CONFIG_MIN_LASER_POWER_CH4						        1//通道4最小激光功率
 #define CONFIG_MIN_LASER_POWER_CH5						        1//通道5最小激光功率
 #define CONFIG_MIN_LASER_POWER_CH6						        1//通道6最小激光功率
-#define CONFIG_MIN_LASER_POWER_CH7						        1//通道7最小激光功率	
+#define CONFIG_MIN_LASER_POWER_CH7						        1//通道7最小激光功率
 
 #define CONFIG_MAX_LASER_POWER_GAIM										0//绿指示激光最大功率档
 #define CONFIG_MAX_LASER_POWER_RAIM                   10//指示激光最大功率 10档
@@ -227,7 +227,7 @@ extern "C" {
 //定义指示灯亮度
 #define CONFIG_BLUE_LED_MAX_DC												100
 #define CONFIG_BLUE_LED_DEFAULT_DC										25
-#define CONFIG_RED_LED_MAX_DC													100	
+#define CONFIG_RED_LED_MAX_DC													100
 #define CONFIG_RED_LED_DEFAULT_DC											25
 #define CONFIG_GREEN_LED_MAX_DC												100
 #define CONFIG_GREEN_LED_DEFAULT_DC										25
@@ -246,14 +246,9 @@ extern "C" {
 #define CONFIG_FAN_MAX_DC															100
 #define CONFIG_FAN_MIN_DC															0
 
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif
 #endif
-
-
-
-
-
 

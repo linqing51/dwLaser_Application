@@ -8,14 +8,14 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #include "dac5578.h"
 #include "hdc1080.h"
 #include "pca9546.h"
 #include "dac8568.h"
 #include "tpl0501.h"
 #include "fanSpeed.h"
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 void sPlcPortInit(void);
 void chipLaserTimerIsr(void);//中断 激光发射
 void chipLaserTimerTestBench(uint8_t st);//LASER激光发射测试
@@ -34,14 +34,9 @@ void chipDacRefresh(void);//刷新DAC
 void chipAdcInit(void);
 void chipAdcProcessBuffer(void);
 void chipLaserInit(void);
-/*****************************************************************************/
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif
 #endif
-
-
-
-
-
 

@@ -8,61 +8,40 @@
 FlowSensorTypeDef flow_sensor = {0};
 static volatile uint32_t pulse_buf = 0;
 
-/**
- * @brief 流量传感器初始化，清零计数
- */
-void FlowSensor_Init(void)
-{
-    flow_sensor.pulse_total = 0;
-    flow_sensor.pulse_period = 0;
-    flow_sensor.flow_rate = 0.0f;
-    flow_sensor.volume_total = 0.0f;
-    pulse_buf = 0;
+// @brief 流量传感器初始化，清零计数
+void FlowSensor_Init(void){
+  flow_sensor.pulse_total = 0;
+  flow_sensor.pulse_period = 0;
+  flow_sensor.flow_rate = 0.0f;
+  flow_sensor.volume_total = 0.0f;
+  pulse_buf = 0;
 }
 
-/**
- * @brief TIM12 CH2 捕获中断回调，脉冲到来调用
- * @note 在 HAL_TIM_IC_CaptureCallback 里面调用
- */
-void FlowSensor_TimCaptureCallback(void)
-{
-    pulse_buf++;
+// @brief TIM12 CH2 捕获中断回调，脉冲到来调用
+// @note 在 HAL_TIM_IC_CaptureCallback 里面调用
+void FlowSensor_TimCaptureCallback(void){
+  pulse_buf++;
 }
 
-/**
- * @brief 定时采样并计算流量
- * @param sample_ms 采样周期(ms)，示例100ms
- */
-void FlowSensor_CalcPeriod(uint32_t sample_ms)
-{
-    // 关闭中断，拷贝脉冲，防止数据撕裂
-    __disable_irq();
-    uint32_t tmp_pulse = pulse_buf;
-    pulse_buf = 0;
-    __enable_irq();
+// @brief 定时采样并计算流量
+// @param sample_ms 采样周期(ms)，示例100ms
+void FlowSensor_CalcPeriod(uint32_t sample_ms){
+  // 关闭中断，拷贝脉冲，防止数据撕裂
+  __disable_irq();
+  uint32_t tmp_pulse = pulse_buf;
+  pulse_buf = 0;
+  __enable_irq();
 
-    flow_sensor.pulse_period = tmp_pulse;
-    flow_sensor.pulse_total += tmp_pulse;
+  flow_sensor.pulse_period = tmp_pulse;
+  flow_sensor.pulse_total += tmp_pulse;
 
-    // 瞬时流量 L/min
-    float pulse_per_min = (float)tmp_pulse * (60000.0f / sample_ms);
-    flow_sensor.flow_rate = pulse_per_min / FLOW_PULSE_PER_LITER;
+  // 瞬时流量 L/min
+  float pulse_per_min = (float)tmp_pulse * (60000.0f / sample_ms);
+  flow_sensor.flow_rate = pulse_per_min / FLOW_PULSE_PER_LITER;
 
-    // 累计体积
-    flow_sensor.volume_total = (float)flow_sensor.pulse_total / FLOW_PULSE_PER_LITER;
+  // 累计体积
+  flow_sensor.volume_total = (float)flow_sensor.pulse_total / FLOW_PULSE_PER_LITER;
 }
-
-
-
-
-
-
-
-
-
-
-
-
 
 //TIM_HandleTypeDef htim12;
 
@@ -88,20 +67,6 @@ void FlowSensor_CalcPeriod(uint32_t sample_ms)
 //    Error_Handler();
 //  }
 //}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 //#include "flow_sensor.h"
 
@@ -138,25 +103,4 @@ void FlowSensor_CalcPeriod(uint32_t sample_ms)
 //        HAL_Delay(50);
 //    }
 //}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
