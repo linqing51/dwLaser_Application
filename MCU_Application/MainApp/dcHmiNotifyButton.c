@@ -36,6 +36,28 @@ static const uint16_t diagnosisKeyList[] = {
 //填充完成后先恢复使能, 再由SetButtonValue把自锁键复位为弹起
 //UPDATE_BOOTLOAD_YES/NO(312/313)页面初始化时默认隐藏且禁用, 恢复时跳过以保持禁用原状
 static uint8_t s_diagnosisDemoBusy = 0U;//自动填充在途标志, 忽略重复的AUTOFILL通知
+static uint16_t s_passcodePressMask = 0U;//密码页按下沿标记, 兼容"只发按下/只发弹起/两者都发"
+static uint16_t s_newPasscodePressMask = 0U;//新密码页按下沿标记
+
+//密码页按键边沿门: 大彩屏可按工程配置只发按下、只发弹起或两者都发.
+//两者都发时只执行按下沿, 弹起沿仅用于解除互锁; 只发弹起时因没有按下标记仍照常执行.
+//Bit位按控件ID(1~15)分配, 控件ID超出范围时不做折叠, 保证仍然可用.
+static uint8_t passcodeButtonEdge(uint16_t *pressMask, uint16_t controlId, uint8_t state) {
+  uint16_t bit;
+  if(controlId >= 16U){
+    return 1U;
+  }
+  bit = (uint16_t)(1U << controlId);
+  if(state != 0U){
+    *pressMask |= bit;
+    return 1U;
+  }
+  if((*pressMask & bit) != 0U){
+    *pressMask &= (uint16_t)(~bit);
+    return 0U;
+  }
+  return 1U;
+}
 
 static void diagnosisKeysSetEnable(uint8_t enable) {
   uint16_t i;
@@ -73,6 +95,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
   //PASSCODE 密码输入页面
   switch(screen_id){
     case GDDC_PAGE_PASSCODE:{//等待密码输入
+      if(passcodeButtonEdge(&s_passcodePressMask, control_id, state) == 0U){
+        break;
+      }
       dispBuf[4] = 0;
       switch(control_id){
         case GDDC_PAGE_PASSCODE_KEY_NUM1:{//按键1
@@ -397,6 +422,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       break;
     }
     case GDDC_PAGE_NEW_PASSCODE:{//新密码输入页面
+      if(passcodeButtonEdge(&s_newPasscodePressMask, control_id, state) == 0U){
+        break;
+      }
       dispBuf[4] = 0x0;
       switch(control_id){
         case GDDC_PAGE_NEW_PASSCODE_KEY_NUM1:{//按键1
