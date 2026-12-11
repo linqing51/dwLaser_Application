@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : usbh_platform.c
@@ -36,14 +36,17 @@ void MX_DriverVbusFS(uint8_t state)
 {
   uint8_t data = state;
   /* USER CODE BEGIN PREPARE_GPIO_DATA_VBUS_FS */
+  // G5 板 PB9=USB_FS_PSON 直连 U13(MT9700-N) 的 EN 脚(原理图第 7 页),
+  // 该 EN 为高有效(规格书: logic high turns on), 高=VBUS 上电, 低=断电;
+  // 模板里的 "Charge pump" 注释不适用于本板
   if(state == 0)
   {
-    /* Drive high Charge pump */
+    /* VBUS off: EN 拉低 */
     data = GPIO_PIN_RESET;
   }
   else
   {
-    /* Drive low Charge pump */
+    /* VBUS on: EN 拉高 */
     data = GPIO_PIN_SET;
   }
   /* USER CODE END PREPARE_GPIO_DATA_VBUS_FS */
