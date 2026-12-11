@@ -85,6 +85,7 @@ static void diagnosisDiscardQueuedTouches(void) {
 //screen_id 画面ID;control_id 控件ID;state 按钮状态：0弹起，1按下
 void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
+  uint8_t switchPage = 0U;//先刷新当前页文本, 再切页, 避免旧页文本更新把屏幕/模拟器拉回旧页
   //按键互锁: 某按键在途(按下到清零)期间, 其他按键一律拒绝
   if(!treatmentButtonLockAllowed(screen_id, control_id, state)){
     return;
@@ -354,15 +355,11 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           break;
         }
         case GDDC_PAGE_PASSCODE_KEY_CHANGEPASSCODE:{//按键CHANGEPASSCODE
-          if((NVRAM0[EM_DC_NEW_PASSCODE0] == NVRAM0[DM_DC_OLD_PASSCODE0]) && (NVRAM0[EM_DC_NEW_PASSCODE1] == NVRAM0[DM_DC_OLD_PASSCODE1])){
+          if(((NVRAM0[EM_DC_NEW_PASSCODE0] == NVRAM0[DM_DC_OLD_PASSCODE0]) && (NVRAM0[EM_DC_NEW_PASSCODE1] == NVRAM0[DM_DC_OLD_PASSCODE1]))
+             || ((NVRAM0[EM_DC_NEW_PASSCODE0] == CONFIG_HMI_ADMIN_PASSWORD0) && (NVRAM0[EM_DC_NEW_PASSCODE1] == CONFIG_HMI_ADMIN_PASSWORD1))){
             NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_NEW0;
             NVRAM0[EM_DC_PAGE] = GDDC_PAGE_NEW_PASSCODE;
-            SetScreen(NVRAM0[EM_DC_PAGE]);
-          }
-          else if((NVRAM0[EM_DC_NEW_PASSCODE0] == CONFIG_HMI_ADMIN_PASSWORD0) && (NVRAM0[EM_DC_NEW_PASSCODE1] == CONFIG_HMI_ADMIN_PASSWORD1)){
-            NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_NEW0;
-            NVRAM0[EM_DC_PAGE] = GDDC_PAGE_NEW_PASSCODE;
-            SetScreen(NVRAM0[EM_DC_PAGE]);
+            switchPage = 1U;
           }
           CLR(EM_DC_NEW_PASSCODE0);//清空已输入密码
           CLR(EM_DC_NEW_PASSCODE1);
@@ -371,6 +368,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           *(int16_t*)(dispBuf + 2) = NVRAM0[EM_DC_NEW_PASSCODE1];
           dispBuf[4] = 0x0;
           SetTextValue(screen_id, GDDC_PAGE_PASSCODE_TEXT_CODE, (uint8_t*)(dispBuf));
+          if(switchPage != 0U){
+            SetScreen(NVRAM0[EM_DC_PAGE]);
+          }
           break;
         }
         case GDDC_PAGE_PASSCODE_KEY_ENTER:{//按键ENTER
@@ -689,7 +689,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
             CLR(EM_DC_NEW_PASSCODE1);
             NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_PASSCODE_INPUT;
             NVRAM0[EM_DC_PAGE] = GDDC_PAGE_PASSCODE;
-            SetScreen(NVRAM0[EM_DC_PAGE]);
+            switchPage = 1U;
           }
           else{
             CLR(EM_DC_PASSCODE_INDEX);//清空密码显示位索引
@@ -701,6 +701,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           *(int16_t*)(dispBuf + 0) = NVRAM0[EM_DC_NEW_PASSCODE0];
           *(int16_t*)(dispBuf + 2) = NVRAM0[EM_DC_NEW_PASSCODE1];
           SetTextValue(screen_id, GDDC_PAGE_PASSCODE_TEXT_CODE, (uint8_t*)(dispBuf));
+          if(switchPage != 0U){
+            SetScreen(NVRAM0[EM_DC_PAGE]);
+          }
           break;
         }
         case GDDC_PAGE_NEW_PASSCODE_KEY_BACK:{//放弃新密码修改
