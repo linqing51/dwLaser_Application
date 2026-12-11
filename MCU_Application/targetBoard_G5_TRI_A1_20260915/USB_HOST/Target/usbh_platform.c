@@ -61,15 +61,18 @@ void MX_DriverVbusHS(uint8_t state)
 {
   uint8_t data = state;
   /* USER CODE BEGIN PREPARE_GPIO_DATA_VBUS_HS */
+  // G5 板 PB2=USB_HS_PSON 为高有效(与 PB9=USB_FS_PSON 同极性):
+  // 实测 Host 库启动时 USBH_LL_DriverVBUS(TRUE) 让该脚为低, 无线脚踏适配器一直不上电,
+  // 端口 HPRT.PCDET 恒为 0; 拉高后适配器正常枚举(VID 0x16C0/PID 0x05E2)
   if(state == 0)
   {
-    /* Drive high Charge pump */
-    data = GPIO_PIN_SET;
+    /* VBUS off */
+    data = GPIO_PIN_RESET;
   }
   else
   {
-    /* Drive low Charge pump */
-    data = GPIO_PIN_RESET;
+    /* VBUS on */
+    data = GPIO_PIN_SET;
   }
   /* USER CODE END PREPARE_GPIO_DATA_VBUS_HS */
   HAL_GPIO_WritePin(GPIOB,GPIO_PIN_2,(GPIO_PinState)data);

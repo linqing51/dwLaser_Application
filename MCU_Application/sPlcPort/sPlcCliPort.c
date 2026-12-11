@@ -52,6 +52,12 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString);
 static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                     const char *pcCommandString);
+#if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
+extern void wfswDiagPrint(char *pcWriteBuffer, size_t xWriteBufferLen);//MainApp/wfswLoop.c
+extern void wfswVbusSet(uint8_t level);//MainApp/wfswLoop.c
+static BaseType_t prvWfswCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                 const char *pcCommandString);
+#endif
 
 // 板级命令表(仅直接操作本板外设)
 static const CLI_Command_Definition_t s_cliCommands[] = {
@@ -79,6 +85,14 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     prvIrqInfoCommand,
     0
   }
+#if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
+  ,{
+    "wfsw",
+    "\r\nwfsw [status]:\r\n Shows USB HS wireless foot switch snapshot (host/descriptors/plug/press)\r\nwfsw vbus <0|1>:\r\n Drives HS VBUS enable pin (PB2) for level polarity check\r\n",
+    prvWfswCommand,
+    -1
+  }
+#endif
 };
 
 // 板级命令注册: 由公共 CliPortInit() 调用, 板型实现只提供自己的命令表
@@ -267,6 +281,32 @@ static BaseType_t prvFanInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 }
 #endif//CONFIG_FAN0_TIM
 
+
+#if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
+// wfsw 命令实现: 打印USB HS口无线脚踏的枚举/按键快照(实验性功能, 只读);
+// wfsw vbus <0|1> 额外直接驱动HS口VBUS使能脚, 用于确认板级有效电平
+static BaseType_t prvWfswCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                 const char *pcCommandString){
+  const char *pcParam;
+  const char *pcLevel;
+  BaseType_t xParamLen = 0;
+  BaseType_t xLevelLen = 0;
+
+  pcParam = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xParamLen);
+  if((pcParam != NULL) && (xParamLen == 4U) && (strncmp(pcParam, "vbus", 4) == 0)){
+    pcLevel = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xLevelLen);
+    if((pcLevel != NULL) && (xLevelLen == 1U) && ((pcLevel[0] == '0') || (pcLevel[0] == '1'))){
+      wfswVbusSet((pcLevel[0] == '1') ? 1U : 0U);
+      wfswDiagPrint(pcWriteBuffer, xWriteBufferLen);
+      return pdFALSE;
+    }
+    snprintf(pcWriteBuffer, xWriteBufferLen, "usage: wfsw vbus <0|1>\r\n");
+    return pdFALSE;
+  }
+  wfswDiagPrint(pcWriteBuffer, xWriteBufferLen);
+  return pdFALSE;
+}
+#endif
 
 // irq_info / system_info 第 2 段: 读取 NVIC 实际优先级与使能状态,
 // 用于确认激光脉冲中断不受 FreeRTOS 临界区影响
