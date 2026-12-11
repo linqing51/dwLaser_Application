@@ -10,7 +10,7 @@
 | 项 | 值 |
 | --- | --- |
 | 主线 | `master`（`run_treatment` 已冻结，tag `frozen/run_treatment`） |
-| 维护集合（第13章 13.1） | 主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915`；RASPI 系列 app：`targetBoard_M450_RASPI_20260106`、`targetBoard_M450_RASPI_2V0_20260703`、`targetBoard_G5_TRI_A1_rasPi`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`；bootloader：`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`.../targetBoard_6M3S_RASPI_A1_20260519`、`.../targetBoard_G9_TRI_A1_RASPI`；板级层：`sPlcPort/M450_RASPI_2V0`、`sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC` |
+| 维护集合（第13章 13.1） | 主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915`；RASPI 系列 app：`targetBoard_M450_RASPI_20260106`、`targetBoard_M450_RASPI_2V0_20260703`、`targetBoard_G5_TRI_A1_RASPI`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`；bootloader：`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`.../targetBoard_6M3S_RASPI_A1_20260519`、`.../targetBoard_G9_TRI_A1_RASPI`；板级层：`sPlcPort/M450_RASPI_2V0`、`sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC` |
 | 工程文件 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/targetBoard_G5_TRI_A1_20260915.uvprojx` |
 | Keil | 开工前实时探测（注册表 Keil MDK `Path` → 安装根下逐目录找 `UV4.exe`，见 `AI_RULES` 第16章），仓库内不记录本机路径 |
 | 构建日志 | 同目录 `build_logs/`，每次构建一个新文件 |
@@ -25,7 +25,7 @@
 tools\build.ps1 -Mode Inc
 # 交付：全量 Rebuild + 出 hex + 尺寸
 tools\build.ps1 -Mode Full
-# 编码与风格机检（14 项，0 违规才算过门）
+# 编码与风格机检（15 项，0 违规才算过门）
 tools\audit_rules.ps1 -ShowPass
 # RTOS 栈/堆守卫（CubeMX 重新生成后先跑；build.ps1 已自动执行 -Fix）
 tools\rtos_guard.ps1
@@ -140,4 +140,4 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 | `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 14 项机检，需 PowerShell 7；口径见 §7 构建/机检实况条，当前 G5 为 0 违规、RASPI 层 1222 项待收口，见质量门 6.1）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 15 项机检，需 PowerShell 7；口径见 §7 构建/机检实况条，当前 G5 为 0 违规、RASPI 层 1537 项待收口，见质量门 6.1）。

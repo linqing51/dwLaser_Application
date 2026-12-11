@@ -2,8 +2,9 @@
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
-> 最后更新：2026-12-09（新增第 26 章：规格取用加速与多 Agent 并行，含 `tools/rules_index.ps1` 章节索引/切片生成、覆盖校验与“写者唯一”；同日新增第 25 章本地模型交叉复核）。
-> 上版更新：2026-12-08（第 13 章维护集合按所有者定案扩充至 RASPI 系列；同日落地第四轮复核修复：三处死锁、P0 对齐、条款编号化、术语与发布归档口径）。
+> 最后更新：2026-12-11（第五轮规则一致性审核修复，经所有者授权：机检项计数 14→15 并新增第 9 章第 5 条页号映射判据、扫描自编文件数 128→129、17.4 机检基线数组改为超集表述、两处裸条引用与 0.5 术语条错章引用修正、13.1 与质量门 RASPI 目录大小写对齐实况并关闭 R4-31）。
+> 上版更新：2026-12-09（新增第 26 章：规格取用加速与多 Agent 并行，含 `tools/rules_index.ps1` 章节索引/切片生成、覆盖校验与“写者唯一”；同日新增第 25 章本地模型交叉复核）。
+> 更早更新：2026-12-08（第 13 章维护集合按所有者定案扩充至 RASPI 系列；同日落地第四轮复核修复：三处死锁、P0 对齐、条款编号化、术语与发布归档口径）。
 
 ## 第 0 章 总则
 
@@ -45,7 +46,7 @@
 - 不可变历史坐标（已固化的合并/冻结 commit hash、tag）允许保留，作为长期规则的可核验锚点。
 - 可判定例外（2026-12-08 所有者确认）：① `CONFIG_*` 当前值与安全红线数值作为固件口径可保留，附「（当前值，以代码为准）」标注；② 带时点与来源标注（测试手册/构建日志）的实测参考表、缺陷列表编号指针（DEF-*）作为规则依据可保留，不作为当前判据；③ 不变历史坐标按上条。过程叙事（「事故后新增」「曾把…」「某次定案取代旧授权」等）仍不写入本文件。
 - 条款编号与引用（强制）：章内条目一律编号（十进制，如 12.1），新增条目只追加不插队；跨条引用一律写「第 N 章第 M 条」，不得裸写「第 M 条」。
-- 术语约定：全量重编一律写「完整 Rebuild（`tools/build.ps1 -Mode Full`）」，不用「clean Rebuild/干净重编」；写入目标板一律写「烧录」（脚本输出词 Download 仅在引用原文时保留）；「编程」仅用于 Flash 编程窗口（第 20 章第 13 条）。
+- 术语约定：全量重编一律写「完整 Rebuild（`tools/build.ps1 -Mode Full`）」，不用「clean Rebuild/干净重编」；写入目标板一律写「烧录」（脚本输出词 Download 仅在引用原文时保留）；「编程」仅用于 Flash 编程窗口（指 `sPlcPort/sPlcBoot.c` 的 PRIMASK 编程窗口，约束见第 20 章第 13 条）。
 
 ### 0.6 本地环境与目录级维护标注
 - 网络代理（按机器配置，不入库）：需要经代理访问外网时，在本机用 `git config --global http.proxy` / `https.proxy` 自行设置；仓库内不记录代理地址与端口，也不假定其他电脑同样可用。（2026-12-08 所有者确认自根 `AGENTS.md` 收编，入口文件只留指针。）
@@ -135,7 +136,7 @@
    - **用完即删**：问题一旦闭环（或本次调试任务结束），AI 必须**主动删除**本次新建的全部诊断程序及其运行产物（`*.txt`、`*.json`、`__pycache__` 等临时输出），不得“先留着以后可能用”，不得把它们留在工作区或带进提交；删除后按 `MCU_Application/Doc/工程质量门检查清单.md` 第 5 节（证据、提交与交付门）核对 `git status`，确认工作区不含本次诊断遗留物。
    - **转正须授权**：诊断程序确需长期保留为正式能力，必须由仓库所有者**明确授权**后方可入库，并在提交信息中写明用途与复用场景；未经授权一律不新增到仓库。
    - **不追溯**：本条自 2026-11-28 起生效，不追溯删除生效前已入库且被规格变更日志引用的脚本；对这些既有脚本的删除或改动仍按第 15 章提交纪律逐项确认。
-   - **与第 6 章第 5 条分工**：第 6 章第 5 条管“改在既有文件里的临时调试代码”，处置方式是**还原**；本条管“AI 新写的整份诊断程序”，处置方式是**删除**。每次软件审计/规则核对必须把“固件临时调试代码是否移除干净”（第 5 条）与“AI 诊断程序是否删除干净”（本条）两项同时列为必检项。
+   - **与第 6 章第 5 条分工**：第 6 章第 5 条管“改在既有文件里的临时调试代码”，处置方式是**还原**；本条管“AI 新写的整份诊断程序”，处置方式是**删除**。每次软件审计/规则核对必须把“固件临时调试代码是否移除干净”（第 6 章第 5 条）与“AI 诊断程序是否删除干净”（本条）两项同时列为必检项。
 
 ## 第 7 章 授权 AI 操作 Keil 进行编译调试
 
@@ -176,6 +177,8 @@
    - **`button_style` 同样禁止 AI 修改（强制）**：即便已获改图授权，按键样式一律由所有者在 VisualTFT 中手工设定；AI 只做只读核对，发现疑似不符时报告结论，不得写回 `.tft`。
 3. **允许的只读行为**：不改变文件内容的读取、检索、分析，以及在所有者授权下进行的 VisualTFT 编译级验证，不属本条禁止的“修改”；但编译或工具导致的自动写回仍按本章第 4 条处理。
 4. **自动写回甄别（强制）**：VisualTFT 打开或编译可能自动写回 `.tft` 等文件；提交前必须逐项甄别，凡属与本次授权无关的自动写回改动一律恢复，不得带入提交（与第 8 章第 3 条一致）。
+
+5. **页号映射机检（强制）**：`MainApp/dcHmiRes.h` 的「HMI页面编号」块内每个 `#define GDDC_PAGE_*` 的数值必须等于该页在 `vTFT_HMI/dwLaser.tftprj` 中的页序（0 基，按工程文件的页面声明顺序）。由 `audit_rules.ps1` 的 `PAGEMAP` 项机械判定（15 项可机检项的第 15 项）：工程中找不到对应页时报“无对应页面”，数值与页序不符时报“页号错位”。报红后一律改固件宏对齐工程页序；确需改工程页序或页面名的，按本章第 2 条另行取得授权。新增页面的落地顺序固定为：授权后在屏幕工程建页并提交 → 更新 `dcHmiRes.h` 宏 → 再改固件引用。已登记的命名分叉（`GDDC_PAGE_POWERUP_DUAL_1940_635` 宏 ↔ `…_636` 页面）只按质量门 6.1 ① 的登记逐条比对，收口方向待另行授权。
 
 ## 第 10 章 工程模式软件调试（仿真脚踏）
 
@@ -220,14 +223,14 @@
 
 ### 13.1 维护集合（唯一来源，允许修改与编译验证）
 - **主力板 G5**：app 工程 `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（芯片 STM32F405，板型宏 `G5_TRI_A1_20260915`），配套 bootloader 工程 `MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（同一芯片与板型宏），板级配置 `MCU_Application/config/G5_TRI_A1_20260915`。bootloader 仅允许维护其**自编源码与构建链**（`.uvprojx` 钩子、`convert.bat`、`.sct`、板级/CLI 移植），不得改动其第三方库、分区与容量配置（microlib/printf 级别见第 12 章）。
-- **RASPI 系列**（2026-12-08 所有者定案：解除“暂停自动维护”，重新纳入维护序列）：名称含 `RASPI`／`rasPi` 的全部 `targetBoard_*` 工程（目录名大小写不统一属历史遗留，收口见 `MCU_Application/Doc/规则一致性审核报告_20261208_第四轮.md` R4-31），app 与 bootloader 两侧均含——`MCU_Application/targetBoard_M450_RASPI_20260106`、`MCU_Application/targetBoard_M450_RASPI_2V0_20260703`、`MCU_Application/targetBoard_G5_TRI_A1_rasPi`、`MCU_Application/targetBoard_G9_TRI_A1_RASPI`、`MCU_Application/targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`MCU_Bootloader/targetBoard_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_G9_TRI_A1_RASPI`；及其配套板级层 `MCU_Application/sPlcPort/M450_RASPI_2V0`、`MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`MCU_Application/config/LYPE_2V0_M450`、`MCU_Application/config/6M3S_JL_FC`。该系列各板芯片与板型宏以各自 `.uvprojx`/`.ioc` 实测为准，改前先探测确认。
+- **RASPI 系列**（2026-12-08 所有者定案：解除“暂停自动维护”，重新纳入维护序列）：名称含 `RASPI` 的全部 `targetBoard_*` 工程（目录名统一为大写 `RASPI`，2026-12-11 按仓库实测核对，R4-31 已关闭），app 与 bootloader 两侧均含——`MCU_Application/targetBoard_M450_RASPI_20260106`、`MCU_Application/targetBoard_M450_RASPI_2V0_20260703`、`MCU_Application/targetBoard_G5_TRI_A1_RASPI`、`MCU_Application/targetBoard_G9_TRI_A1_RASPI`、`MCU_Application/targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`MCU_Bootloader/targetBoard_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_G9_TRI_A1_RASPI`；及其配套板级层 `MCU_Application/sPlcPort/M450_RASPI_2V0`、`MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`MCU_Application/config/LYPE_2V0_M450`、`MCU_Application/config/6M3S_JL_FC`。该系列各板芯片与板型宏以各自 `.uvprojx`/`.ioc` 实测为准，改前先探测确认。
 - **板无关公共层**（对全部维护板共用，属维护范围）：`MCU_Application/{MainApp,sPlc,dcHmi,lib}` 与 `MCU_Application/sPlcPort/` 根目录文件、`MCU_Application/config/myConfig.h`。改动须按第 17 章第 2 条用能力开关与 `CONFIG_*` 宏表达板级差异，不得为单块板把裸句柄写进公共区。
 
 ### 13.2 改动范围按“路径层”判定（不再只看工程目录）
 - 对 13.1 维护集合内的板，允许改动的五层为：①`MCU_Application/targetBoard_<该板>/`；②`MCU_Bootloader/targetBoard_<该板>/`；③`MCU_Application/sPlcPort/<该板板层>/`；④`MCU_Application/config/<该板板层>/`；⑤13.1 所列板无关公共层。
 - 屏幕工程 `vTFT_HMI/`、`vTFT_Bootload/`、`vTFT_HMI_Demo/` 不因本条自动开放，一律按第 9 章逐项授权；第三方库与 CubeMX 生成层按第 5 章排除项保持原样。
 - 维护集合之外的全部 `targetBoard_*` 工程（app 与 bootloader 均含）及其专属 `sPlcPort/<板>`、`config/<板>` 一律停止维护：不得改其源文件、工程文件、include 路径、宏定义，也不为“修复其编译错误”而改动；其历史缺陷只登记不整改（第 10 章第 1 条、第 17 章的“必须保留”类条款对停维护板按本条豁免）。
-- **术语约定**：本文件其余章节出现的“活跃工程／活跃 app 工程／活跃 bootloader 工程”，一律指 13.1 的**主力板 G5**（`build.ps1` 的默认工程、`rtos_guard.ps1` 的默认板与主力板交付判据只对它生效；`audit_rules.ps1` 全项机检覆盖 MainApp、sPlc、sPlcPort（含板级层）与 config 板级目录（G5/LYPE_2V0_M450/6M3S_JL_FC）共 128 个自编文件，lib/、dcHmi/、config 根不在全项机检内，见第 5 章判定口径）；13.1 内的其他板统称“维护集合内其他板”。
+- **术语约定**：本文件其余章节出现的“活跃工程／活跃 app 工程／活跃 bootloader 工程”，一律指 13.1 的**主力板 G5**（`build.ps1` 的默认工程、`rtos_guard.ps1` 的默认板与主力板交付判据只对它生效；`audit_rules.ps1` 全项机检覆盖 MainApp、sPlc、sPlcPort（含板级层）与 config 板级目录（G5/LYPE_2V0_M450/6M3S_JL_FC）共 129 个自编文件，lib/、dcHmi/、config 根不在全项机检内，见第 5 章判定口径）；13.1 内的其他板统称“维护集合内其他板”。
 - **维护集合内其他板的验证口径**：改动这些板时，必须按第 12 章对**该板自己的 `.uvprojx`** 做 AC5 完整 Rebuild 并保存日志，不得以主力板 G5 的日志、`.map` 或机检结论代替；这些板当前的构建链与风格欠账登记在 `MCU_Application/Doc/工程质量门检查清单.md` 第 6.1 节，欠账未收口前不得宣称该系列已达质量门。所有者已于 2026-12-08 接受上述欠账、暂缓收口，不阻断主力板 G5 交付；机检整体退出码非 0 属预期（G5 范围必须保持 0 违规）。
 - 本条是维护状态的**唯一来源**：各工程目录内的状态说明（`停止维护说明.md`、`维护状态说明.md` 等）只能逐字引用本条，不得另立口径；维护集合的增减属规则变更，按 0.3 由所有者明确授权后修改本条。
 
@@ -285,7 +288,7 @@
    - 重新实现板级串口接收（中断 + 字符队列）、控制台任务与命令注册，保证 cliTask 能被调度（任务须有 FreeRTOS 阻塞点，避免高优先级任务饥饿）；
    - 恢复运行时间统计时钟与 trace 等条件命令所需的 port 接入；平台不具备 Percepio 时按现状明确提示，不得假装录制；
    - 产品级命令（EPROM 清空、RTC、BKRAM 等）沿用 `sPlcPort/sPlcCli.c`，只按新平台底层接口恢复其调用的产品 API；板级硬件命令（DAC、LED 等）在 `sPlcCliPort.c` 重新对接并挂到 `CliPortRegisterBoardCommands()`，语义保持一致；通用命令默认已在公共层，不必逐板重写。
-4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及 `led_ctrl`、`eprom_clear`、`eprom_test`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset`、`watchdog` 和磁盘 `dir`、`cd`、`pwd`、`type`、`copy`、`del`、`ren`、`mkdir`、`rmdir`、`disk`。命令基线分两层（2026-12-08 所有者确认）：上列 27 项为移植必备最小集；此外 `delay_test`、`boot_update`、`hmi_baud`、`mon`、`pid`、`tec`、`pwr`、`cal`（含 `fan`/`therm`/`pwr`/`factory` 子命令）、`rec_*`、`reg_*` 属第 6/17/18/22/23/24 章声明的正式能力，移植不得遗漏；验收以 `audit_rules.ps1` CLI 项与 `help` 实际输出为准。机检基线数组（29 条）为本条的最小子集，与本条单源同步登记待办；新增命令不得减少既有命令。
+4. **命令基线**：移植后至少应具备 `help`、`tasklist`、`echo-parameters`、`echo-3-parameters`、`system_info`、`query-heap`、`run-time-stats`、`trace`，以及 `led_ctrl`、`eprom_clear`、`eprom_test`、`dac_set`、`rtc_get`、`rtc_set`、`bkram_clear`、`rtc_reset`、`watchdog` 和磁盘 `dir`、`cd`、`pwd`、`type`、`copy`、`del`、`ren`、`mkdir`、`rmdir`、`disk`。命令基线分两层（2026-12-08 所有者确认）：上列 27 项为移植必备最小集；此外 `delay_test`、`boot_update`、`hmi_baud`、`mon`、`pid`、`tec`、`pwr`、`cal`（含 `fan`/`therm`/`pwr`/`factory` 子命令）、`rec_*`、`reg_*` 属第 6/17/18/22/23/24 章声明的正式能力，移植不得遗漏；验收以 `audit_rules.ps1` CLI 项与 `help` 实际输出为准。机检基线数组（29 条）＝上述 27 项 + `reset_mcu`、`delay_test`，是本条必备最小集的超集，两者须单源同步；新增命令不得减少既有命令。
 5. **U 盘并发与介质口径（强制）**：
    - 病历导出整段持有 `sPlcUsbLock`，CLI 磁盘命令每次执行前取同一把锁；流式 `dir`/`type` 跨多次回调保持锁、命令结束释放。禁止导出与磁盘命令同时改写同一卷。
    - 导出前必须校验介质：MSC 单元在位、共享卷挂载成功、剩余空间可容纳全部病历；校验过程按 `病历列表页UI规格.md` 4.5 纳入导出进度条。
@@ -357,7 +360,7 @@
    - 生成头必须满足 `FW_RELEASE_APP_EXACT=1` 或 `FW_RELEASE_BOOT_EXACT=1`，且 `FW_GIT_DIRTY=0`；版本必须与 tag 名一致。
    - 发布构建必须通过 `python MCU_Application/config/gen_version.py --target app|boot --release` 或设置环境变量 `FW_RELEASE_BUILD=1` 后构建；缺少精确 tag 时脚本退出码为 2，构建不得继续产出发布包。
    - 未打 tag、tag 不在 HEAD、工作区脏或存在多个匹配 tag 的构建只能标为 `dev`，不得作为正式固件发布、不得放入发布目录。
-4. **构建顺序（强制）**：先提交代码，再在发布提交上打 annotated tag，然后完整 Rebuild，最后烧录验证并按本章第 9 条归档发布证据。先构建后打 tag 的产物无效，必须重新构建。**补救路径（2026-12-08 所有者确认）**：tag 后构建若不达第 12 章门，不得移动或删除该 tag，须以 `git revert`/修复提交推进 HEAD 并按第 5 条提升版本号重新打 tag；失败 tag 在发布记录中标注作废。
+4. **构建顺序（强制）**：先提交代码，再在发布提交上打 annotated tag，然后完整 Rebuild，最后烧录验证并按本章第 9 条归档发布证据。先构建后打 tag 的产物无效，必须重新构建。**补救路径（2026-12-08 所有者确认）**：tag 后构建若不达第 12 章门，不得移动或删除该 tag，须以 `git revert`/修复提交推进 HEAD 并按第 19 章第 5 条提升版本号重新打 tag；失败 tag 在发布记录中标注作废。
 5. **Tag 不可变**：发布 tag 不得移动、删除、重打或强推；同一版本 tag 已存在时必须提升版本号，不得用同名 tag 覆盖。本地打 tag 后是否推送由仓库所有者决定，AI 不擅自推送。**历史 tag 只读（2026-12-08 所有者确认）**：现有 39 个历史 tag（含 4 个 `APP-..._BOOTLOADER-...` 联合 tag、`frozen/run_treatment` 与 `3.1a*`、`AK22-*`、`Debug-V*`、`Release-V*`、`APP_5.0*` 等 34 个其他历史坐标）只作历史坐标，不删除、不改名、不合并。
 6. **Bootloader 版本容量**：固定地址 `BOOTLOAD_MAIN_ADDRESS`/`BOOTLOAD_MINOR_ADDRESS` 各只有 1 字节，只支持一位主/次版本；`2.10` 这类多位次版本号必须先改固定元数据布局，不能只改 tag。现场设备通常只升级 APP，APP 发布不得无故要求升级 Bootloader；如 APP 有最低 Bootloader 版本要求，应在发布记录中声明并在启动时校验实际读回版本。
 7. **构建钩子**：
