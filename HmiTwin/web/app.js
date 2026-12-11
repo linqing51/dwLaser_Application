@@ -139,12 +139,32 @@
     } catch (e) { return false; }
   }
 
-  function fillPageBg(page) {
+  // 部分老页面在 .tft 中记录为 800×600，但背景整页图和控件坐标实际是
+  // 1024×600。若把 1024 图硬缩到 800，背景按键会整体左移，按下态贴图
+  // 仍按控件坐标绘制，看起来就像“按下的键错位”。这里以已经加载的背景
+  // 图自然尺寸为准，至少保证背景与控件使用同一坐标系。
+  function pageCanvasSize(page) {
+    if (page && page.bg) {
+      const e = imgCache.get(page.bg);
+      if (e && e.loaded && !e.failed && e.img.naturalWidth > 0) {
+        return {
+          w: Math.max(page.w, e.img.naturalWidth),
+          h: Math.max(page.h, e.img.naturalHeight)
+        };
+      }
+    }
+    return { w: page.w, h: page.h };
+  }
+
+  function fillPageBg(page, size) {
     const bgc = cssColor(page.bgColor, '#000000');
     ctx.fillStyle = bgc;
-    ctx.fillRect(0, 0, page.w, page.h);
+    ctx.fillRect(0, 0, size.w, size.h);
     if (page.bg) {
-      if (!drawImage(page.bg, 0, 0, page.w, page.h)) {
+      const e = imgCache.get(page.bg);
+      if (e && e.loaded && !e.failed && e.img.naturalWidth > 0) {
+        ctx.drawImage(e.img, 0, 0, e.img.naturalWidth, e.img.naturalHeight);
+      } else if (!drawImage(page.bg, 0, 0, page.w, page.h)) {
         // Background image may still be loading; keep the configured colour.
       }
     }
@@ -371,20 +391,21 @@
 
   function drawPage(page, states, overlay) {
     if (!page) return;
+    const size = pageCanvasSize(page);
     const smap = stateMapFor(page.id, states);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, page.w, page.h);
+    ctx.rect(0, 0, size.w, size.h);
     ctx.clip();
     if (!overlay) {
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = '#05070a';
       ctx.fillRect(0, 0, W, H);
-      fillPageBg(page);
+      fillPageBg(page, size);
     }
     if (page.transparent && !overlay) {
       ctx.fillStyle = 'rgba(10,18,26,.75)';
-      ctx.fillRect(0, 0, page.w, page.h);
+      ctx.fillRect(0, 0, size.w, size.h);
     }
     for (const c of page.controls) {
       drawControl(c, smap.get(c.id) || defaultState(c));
@@ -421,17 +442,18 @@
     }
 
     // page outline / off-page area
+    const size = pageCanvasSize(page);
     ctx.save();
     ctx.strokeStyle = 'rgba(120,160,200,.18)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(.5, .5, page.w - 1, page.h - 1);
+    ctx.strokeRect(.5, .5, size.w - 1, size.h - 1);
     ctx.restore();
 
     // local press feedback overlay (short-lived)
     if (Date.now() < flashUntil && state && state.page === page.id) {
       ctx.save();
       ctx.fillStyle = 'rgba(56,211,159,.06)';
-      ctx.fillRect(0, 0, page.w, page.h);
+      ctx.fillRect(0, 0, size.w, size.h);
       ctx.restore();
     }
 
@@ -442,8 +464,9 @@
   }
 
   function updateHeader(page, smap) {
+    const size = pageCanvasSize(page);
     $('pageTitle').textContent = page.name;
-    $('pageMeta').textContent = page.w + '×' + page.h + ' · ' + page.controls.length + ' controls';
+    $('pageMeta').textContent = size.w + '×' + size.h + ' · ' + page.controls.length + ' controls';
     $('pageText').textContent = '页面 ' + page.id + ' · ' + page.name;
     if (state) {
       $('frameInfo').textContent = '帧计数 ' + state.frameCount + ' · 当前状态版本 ' + state.version;
