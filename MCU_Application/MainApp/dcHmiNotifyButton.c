@@ -326,6 +326,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           CLR(EM_DC_NEW_PASSCODE0);//清空已输入密码
           CLR(EM_DC_NEW_PASSCODE1);
           CLR(EM_DC_PASSCODE_INDEX);//清空密码显示位索引
+          dispBuf[0] = 0;//清空后必须重置显示缓冲, 否则会把栈上残留的旧密码发给屏幕
           NVRAM0[EM_DC_PAGE] = GDDC_PAGE_PASSCODE;
           SetTextValue(screen_id, GDDC_PAGE_PASSCODE_TEXT_CODE, (uint8_t*)(dispBuf));
           break;
