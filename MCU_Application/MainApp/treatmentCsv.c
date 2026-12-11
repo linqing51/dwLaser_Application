@@ -568,7 +568,7 @@ static treatmentUsbErr_t prvTreatmentLogLoadFromUdisk(uint16_t *loaded){
   }
   f_close(&file);
   if((pass != 0U) || (written < validCount)){
-    //写入段任何中断(拔出/读失败/写失败/行非法): 机内已是"旧数据被清空+部分新数据", 
+    //写入段任何中断(拔出/读失败/写失败/行非法): 机内已是"旧数据被清空+部分新数据",
     //统一回滚清空并置0条, 保证列表/计数/EPROM三者一致; 由调用方提示操作者重新导入。
     uint8_t rolledBack;
     rolledBack = treatmentUsbImportRollback();
