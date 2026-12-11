@@ -247,6 +247,12 @@ extern "C" {
 #define CONFIG_FAN_MIN_DC															0
 
 // --------------------------------------------------------------------------
+// 病历领域参数: 患者姓名最大字符数(不含结束符)
+// 来源: 2026-12-11 与 G5_TRI_A1_20260915/AppConfig.h 同名定义对齐(值 18)。
+//       MainApp/treatment.h 的 name[] 用 TREATMENT_NAME_SIZE=(本值+1), 改此值即改变
+//       EPROM 患者行尺寸(存量病历随固件 CRC 清空)
+#define CONFIG_TREATMENT_NAME_LEN 18
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif

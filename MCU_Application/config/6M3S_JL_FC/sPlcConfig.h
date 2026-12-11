@@ -824,6 +824,9 @@ extern "C" {
 #define T10MS_ACOUSTIC_TIME_ADD_KEYDOWN_DELAY					10
 #define T10MS_ACOUSTIC_TIME_DEC_KEYDOWN_DELAY					11
 // --------------------------------------------------------------------------
+// 2026-12-11 与 G5 同名定义对齐: 单组 1K 字(2K 字节), 两组共 4KB
+#define CONFIG_BKRAM_SIZE 1024L
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif

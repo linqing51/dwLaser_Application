@@ -830,6 +830,33 @@ typedef enum{//风扇通道
 #define T10MS_ACOUSTIC_TIME_ADD_KEYDOWN_DELAY					10
 #define T10MS_ACOUSTIC_TIME_DEC_KEYDOWN_DELAY					11
 // --------------------------------------------------------------------------
+// 备份域 BKRAM(掉电保持寄存器)单组 16 位字数
+// 来源: 2026-12-11 与 G5_TRI_A1_20260915/sPlcConfig.h 同名定义对齐(值 1024L)。
+//       STM32F407 片内 BKPSRAM 共 4KB; sPlc.c 的 BKRAM0/BKRAM1 各 2KB
+//       (0x40024000 / 0x40024800), 与 1024 字 x 2 组恰好铺满
+#define CONFIG_BKRAM_SIZE 1024L
+// --------------------------------------------------------------------------
+// 2026-12-11 补齐主线数据契约（供 MainApp/dcHmiApp.c、treatment 等共享代码使用）
+// 板级差异说明: 本板 DM 段 0..14 已被方案/亮度/密码/激光功率/ADC 偏置占用，
+//   与 G5 的 11..17 布局不同，故病历书统计槽位从 +15 起；R 线圈 0..302 已被
+//   按键与状态位占用，故新增位从 303 起；EM 已用到 305，故从 306 起。
+// 这些偏移是本板内部映射，未纳入既有 HMI/上位机地址表，需规格确认后固化。
+#define DM_TREATMENT_NUM         (DM_START + 15) //已储存治疗记录总数 R
+#define DM_TREATMENT_FW_CRC_L    (DM_START + 16) //上次运行固件CRC32低16位
+#define DM_TREATMENT_FW_CRC_H    (DM_START + 17) //上次运行固件CRC32高16位
+#define DM_TREATMENT_PATIENT_NUM (DM_START + 18) //已储存患者(人数)总数 P
+#define DM_TREATMENT_NEXT_ID     (DM_START + 19) //患者编号高水位(最小空缺回收)
+#define R_LASER_FALG_EMITING                 (R_START * 16 + 303) //激光发射中标志
+#define R_LASER_FLAG_REQUEST                 (R_START * 16 + 304) //激光发射脚踏请求
+#define R_LASER_FLAG_EMITOVER                (R_START * 16 + 305) //激光发射完毕标志
+#define R_EMULATOR_FSW_PRESS                 (R_START * 16 + 306) //工程模式仿真脚踏按下
+#define R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN (R_START * 16 + 307) //进入治疗列表键(需 HMI 同步下发)
+#define EM_ENTER_TREATMENT_HINT_HIDDEN (EM_START + 306) //进入治疗引导高亮已隐藏(掉电不保持, 开机清零)
+#define SPCOIL_DM_CRC_FAIL (SPCOIL_START * 16 + 60) //DM区域校验失败
+#define SPCOIL_MR_CRC_FAIL (SPCOIL_START * 16 + 61) //MR区域校验失败
+#define SPCOIL_FD_CRC_FAIL (SPCOIL_START * 16 + 62) //FD区域校验失败
+#define SPCOIL_BK_CRC_FAIL (SPCOIL_START * 16 + 63) //BK区域校验失败
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif

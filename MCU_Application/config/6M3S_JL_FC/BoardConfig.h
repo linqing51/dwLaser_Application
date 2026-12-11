@@ -402,6 +402,9 @@ extern USBH_HandleTypeDef hUsbHostHS;//WFS
 #define CONFIG_EPROM_LOGINFO_END							(32767L)
 
 // --------------------------------------------------------------------------
+// 2026-12-11 与 G5 同名定义对齐: 备份 SRAM 基址(4KB, 掉电保持, 需 PWR 时钟+备份域使能)
+#define CONFIG_BKSRAM_BASE_ADDR (0x40024000UL)
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
 #endif

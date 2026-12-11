@@ -6,6 +6,11 @@
 #ifndef __BOARDCONFIG_H__
 #define __BOARDCONFIG_H__
 // --------------------------------------------------------------------------
+// 备份域 SRAM 起始地址(掉电保持区)
+// 来源: 2026-12-11 与 G5_TRI_A1_20260915/BoardConfig.h 同名定义对齐;
+//       STM32F407/F405 片内 BKPSRAM 4KB 均位于 0x40024000
+#define CONFIG_BKSRAM_BASE_ADDR  (0x40024000UL)
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 extern "C" {
 #endif
