@@ -1555,6 +1555,20 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
+        case GDDC_PAGE_OPTION_KEY_FSW_WIRED:{//有线脚踏: 按下即选中(与无线键互斥, 两键均需软件弹起)
+          if(state){
+            RRES(MR_FOOTSWITCH_WIRELESS);
+            updateOptionDisplay();
+          }
+          break;
+        }
+        case GDDC_PAGE_OPTION_KEY_FSW_WIRELESS:{//无线脚踏: 按下即选中
+          if(state){
+            SSET(MR_FOOTSWITCH_WIRELESS);
+            updateOptionDisplay();
+          }
+          break;
+        }
         case GDDC_PAGE_OPTION_KEY_ENTER_ENGINEER:{
           if(state){
             SSET(R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN);

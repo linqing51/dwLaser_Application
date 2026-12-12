@@ -860,7 +860,10 @@ void wfswLoop(USBH_HandleTypeDef *phost){//无线脚踏轮询
   // 未收到报文即立即停光, 不等页面状态机扫描; 恢复后必须重新踩下才允许再次出光(press 已清 0)。
   if(s_wfswLinkLostReq != 0U){
     s_wfswLinkLostReq = 0U;
-    if(sPlcLaserIsEmitting() != 0U){
+    //0.5s 停光只对"无线脚踏是当前出光许可来源"生效(AI_RULES 0.7): 有线模式/工程模式仿真/屏蔽脚踏检测下,
+    //适配器插着但射频丢失不得误切有线脚踏正在维持的出光; 无线链路监测本身仍全程进行。
+    if((LD(MR_FOOTSWITCH_WIRELESS) != 0) && (LD(R_ENGINEER_MODE) == 0) && (LD(R_DISABLE_FOOTSWITCH_CHECK) == 0)
+      && (sPlcLaserIsEmitting() != 0U)){
       EDLAR();
       printf("@WFSW link-lost immediate laser off\r\n");
     }

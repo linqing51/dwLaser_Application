@@ -359,12 +359,15 @@ extern "C" {
 #define GDDC_PAGE_OPTION_KEY_ENTER_OK                               6 //返回待机页面
 #define GDDC_PAGE_OPTION_KEY_ENTER_INFORMATION                      7 //进入信息菜单
 #define GDDC_PAGE_OPTION_KEY_HAND_SWITCH_ON                         8 //常开-脉冲 脚踏模式选择
-#define GDDC_PAGE_OPTION_KEY_ENTER_ENGINEER                         9 //进入工程师模式。
-#define GDDC_PAGE_OPTION_TEXT_BEEP_VOLUME                           10 //蜂鸣器音量显示
-#define GDDC_PAGE_OPTION_TEXT_LCD_BRG                               11 //屏幕亮度显示
-#define GDDC_PAGE_OPTION_PROGRESS_BEEP_VOLUME                       12 //蜂鸣器音量调节
-#define GDDC_PAGE_OPTION_PROGRESS_LCD_BRG                           13 //屏幕亮度调节
-#define GDDC_PAGE_OPTION_KEY_RESTORE                                14 //恢复默认设置
+#define GDDC_PAGE_OPTION_KEY_FSW_WIRED                              9 //有线脚踏模式
+#define GDDC_PAGE_OPTION_KEY_FSW_WIRELESS                           10 //无线脚踏模式
+#define GDDC_PAGE_OPTION_KEY_RESTORE                                11 //恢复默认设置
+#define GDDC_PAGE_OPTION_KEY_ENTER_ENGINEER                         12 //进入工程师模式
+
+#define GDDC_PAGE_OPTION_TEXT_BEEP_VOLUME                           20 //蜂鸣器音量显示
+#define GDDC_PAGE_OPTION_TEXT_LCD_BRG                               21 //屏幕亮度显示
+#define GDDC_PAGE_OPTION_PROGRESS_BEEP_VOLUME                       30 //蜂鸣器音量调节
+#define GDDC_PAGE_OPTION_PROGRESS_LCD_BRG                           31 //屏幕亮度调节
 // ***************************************************************************
 #define GDDC_PAGE_RESTORE_KEY_CANCEL                                1 //取消恢复默认值
 #define GDDC_PAGE_RESTORE_KEY_YES                                   2 //确认恢复默认值

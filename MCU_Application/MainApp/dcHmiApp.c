@@ -2539,6 +2539,15 @@ void updateOptionDisplay(void){//更新选项显示
   else{
     SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_TONE, 0x00);
   }
+  //脚踏来源: 两键均为按下置位型(button_style=2), 由软件按选中项置位、并把另一键弹起
+  if(LD(MR_FOOTSWITCH_WIRELESS)){
+    SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_FSW_WIRED, 0x00);
+    SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_FSW_WIRELESS, 0x01);
+  }
+  else{
+    SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_FSW_WIRELESS, 0x00);
+    SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_FSW_WIRED, 0x01);
+  }
   BatchBegin(GDDC_PAGE_OPTION);
   BatchSetProgressValue(GDDC_PAGE_OPTION_PROGRESS_BEEP_VOLUME, NVRAM0[DM_BEEM_VOLUME]);//更新BEEM音量进度条
   BatchSetProgressValue(GDDC_PAGE_OPTION_PROGRESS_LCD_BRG, NVRAM0[DM_LCD_BRG]);//更新LCD亮度

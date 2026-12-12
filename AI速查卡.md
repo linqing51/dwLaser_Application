@@ -70,7 +70,7 @@ tools\rtos_guard.ps1
 | 48 | `DM_HMI_BAUD_100` | HMI 波特率/100，0 = 用板级默认 |
 | 49 | `DM_WATCHDOG_ENABLE` | 独立看门狗上电使能，0 = 不启动 / 1 = 启动（默认 0） |
 
-MR 保持线圈（位地址，`MR_START = 0`，随 EPROM 掉电保持）：`10` `MR_FOOSWITCH_HAND_SWITCH`（脚踏）｜`11` `MR_BEEP_TONE`（蜂鸣器模式）
+MR 保持线圈（位地址，`MR_START = 0`，随 EPROM 掉电保持）：`10` `MR_FOOSWITCH_HAND_SWITCH`（脚踏）｜`11` `MR_BEEP_TONE`（蜂鸣器模式）｜`12` `MR_FOOTSWITCH_WIRELESS`（脚踏来源，0 = 有线(默认) / 1 = 无线）
 
 EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开机清零）：`198` `EM_ENTER_TREATMENT_HINT_HIDDEN`（进入治疗引导本次运行已隐藏，1 = 隐藏；CLI 读其 bit0 `reg_bit 3168`，复位/掉电后回 0 = 按键重新显示）
 

@@ -596,16 +596,22 @@ void statusLoop(void){//温度轮询轮询
       RRES(R_FOOTSWITCH_PRESS);
     }
   }
-  else if(LD(SPCOIL_WFSWITCH_PLUG)){//无线脚踏插入、屏蔽有线脚踏
-    SSET(R_FOOTSWITCH_PLUG);
-    if(LD(SPCOIL_WFSWITCH_NO)){
-      SSET(R_FOOTSWITCH_PRESS);
+  else if(LD(MR_FOOTSWITCH_WIRELESS)){//无线脚踏模式: 无线脚踏是唯一出光许可来源(适配器未插入即判脚踏拔出)
+    if(LD(SPCOIL_WFSWITCH_PLUG)){
+      SSET(R_FOOTSWITCH_PLUG);
+      if(LD(SPCOIL_WFSWITCH_NO)){
+        SSET(R_FOOTSWITCH_PRESS);
+      }
+      else{
+        RRES(R_FOOTSWITCH_PRESS);
+      }
     }
     else{
+      RRES(R_FOOTSWITCH_PLUG);
       RRES(R_FOOTSWITCH_PRESS);
     }
   }
-  else{
+  else{//有线脚踏模式(默认): 只用有线脚踏, 无线适配器插拔不影响出光许可
     if(LD(X_FOOTSWITCH_NC)){//常闭
       SSET(R_FOOTSWITCH_PLUG);
     }
