@@ -219,8 +219,22 @@ void standbyDebugInfoVisiable(int8_t enable){//Standby调试信息可见
   //患者注册/编辑页不再设置调试文本控件, 无需切换可见性
 }
 
+// ---- 校准页功率表分帧填充 ---------------------------------------------------
+// 8 通道 × 20 点共 160 条 SetTextValue, 一次发出约 2.2KB, 超过 HMI TX 环形缓冲(2048B);
+// 背压等待超时(100ms)后剩余字节全部丢弃, 排在最后的 SetScreen(34) 一起丢掉, 屏幕停在
+// 诊断页而状态机已进 FSMSTEP_CORRECTION, 表现为"点校准没反应、OK 也退不出去"
+// (实测 TX_DROP=1145)。改为每个 200ms 节拍填一个通道(20 条 ≈ 260B), 约 1.6s 填满。
+static uint8_t s_caliTableCursor = 8U;//8 = 已填完
+
+static const uint16_t *prv_caliTable(uint8_t ch);
+static void prv_caliTableFillCh(uint8_t ch);
+
 void updateDiagnosisCaliInfo(void){//更新功率校准动态信息
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
+  if(s_caliTableCursor < 8U){//功率表逐通道填充, 每节拍 20 条, 避免单次刷新冲垮 HMI TX 缓冲
+    prv_caliTableFillCh(s_caliTableCursor);
+    s_caliTableCursor++;
+  }
   memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
   sprintf(dispBuf, "%4.1fC", (NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0F));
   SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_TEXT_DIODE_TEMP, (uint8_t*)dispBuf);
@@ -321,50 +335,42 @@ void updateDebugInfo(void){//更新调试栏信息(Standby/Ready/List共用同�
   }
 #endif
 }
-void updateDiagnosisCali(void){//跟新诊断-校准页面静态信息
-  uint8_t i;
+// ---- 校准页功率表分帧填充(实现) ---------------------------------------------
+static const uint16_t *prv_caliTable(uint8_t ch){
+  switch(ch){
+    case 0: return deviceConfig.calibrationPwr0;
+    case 1: return deviceConfig.calibrationPwr1;
+    case 2: return deviceConfig.calibrationPwr2;
+    case 3: return deviceConfig.calibrationPwr3;
+    case 4: return deviceConfig.calibrationPwr4;
+    case 5: return deviceConfig.calibrationPwr5;
+    case 6: return deviceConfig.calibrationPwr6;
+    case 7: return deviceConfig.calibrationPwr7;
+    default: return NULL;
+  }
+}
+
+static void prv_caliTableFillCh(uint8_t ch){
+  const uint16_t *tbl = prv_caliTable(ch);
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
-  //更新功率校正表
-  for(i = 0;i < 20; i++){//CH0
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr0[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P5 + i), (uint8_t*)dispBuf);
+  uint8_t i;
+
+  if(tbl == NULL){
+    return;
   }
-  for(i = 0;i < 20; i++){//CH1
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr1[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P5 + i), (uint8_t*)dispBuf);
+  for(i = 0U; i < 20U; i++){
+    memset(dispBuf, 0x0, sizeof(dispBuf));
+    sprintf(dispBuf, "%4.1f", tbl[i] / 10.0F);
+    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI,
+                 (uint16_t)(GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P5 + ((uint16_t)ch * 20U) + i),
+                 (uint8_t *)dispBuf);
   }
-  for(i = 0;i < 20; i++){//CH2
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr2[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P5 + i), (uint8_t*)dispBuf);
-  }
-  for(i = 0;i < 20; i++){//CH3
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr3[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P5 + i), (uint8_t*)dispBuf);
-  }
-  for(i = 0;i < 20; i++){//CH4
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr4[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P5 + i), (uint8_t*)dispBuf);
-  }
-  for(i = 0;i < 20; i++){//CH5
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr5[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P5 + i), (uint8_t*)dispBuf);
-  }
-  for(i = 0;i < 20; i++){//CH6
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr6[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P5 + i), (uint8_t*)dispBuf);
-  }
-  for(i = 0;i < 20; i++){//CH7
-    memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-    sprintf(dispBuf, "%4.1f", deviceConfig.calibrationPwr7[i] / 10.0F);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, (GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P5 + i), (uint8_t*)dispBuf);
-  }
+}
+
+void updateDiagnosisCali(void){//跟新诊断-校准页面静态信息
+  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
+
+  s_caliTableCursor = 0U;//功率表交由 updateDiagnosisCaliInfo 按节拍分帧填充
 
   memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
   sprintf(dispBuf, "000");
@@ -4931,8 +4937,8 @@ void dcHmiLoop(void){//HMI轮训程序
       NVRAM0[SPREG_DAC_16] = (NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain) + deviceConfig.redAimOffset;
       UPDAC16();
 
-      updateDiagnosisCali();//先刷新校准页控件(指令带screen id,可预刷新)
-      SetScreen(NVRAM0[EM_DC_PAGE]);//再切页,避免控件残留
+      SetScreen(NVRAM0[EM_DC_PAGE]);//先切页: SetScreen 排在任何批量刷新之前, 不会被 TX 背压挤掉
+      updateDiagnosisCali();//再补本页静态控件(功率表由 200ms 节拍分帧填充)
       //刷新页面数据
       RRES(R_DIAGNOSIS_GOTO_CORRECTION_DOWN);
     }
@@ -4954,14 +4960,16 @@ void dcHmiLoop(void){//HMI轮训程序
     return;
   }
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_CORRECTION){//8通道功率校准
-    if(LD(R_DIAGNOSIS_CORRECTION_RETURN_DOWN)){//返回DIAGNOSIS页面
+    // 诊断页 OK 键一并接受: 若 SetScreen(34) 因链路问题未能生效, 屏幕仍停在诊断页,
+    // 用户按 OK 也必须能退出去, 不能把界面锁死在本状态。
+    if(LD(R_DIAGNOSIS_CORRECTION_RETURN_DOWN) || LD(R_DIAGNOSIS_OK_DOWN)){//返回DIAGNOSIS页面
       SET_SAFE_RESET_OFF;
       SET_LASER_CH0_OFF;SET_LASER_CH1_OFF;SET_LASER_CH2_OFF;SET_LASER_CH3_OFF;
       SET_LASER_CH4_OFF;SET_LASER_CH5_OFF;SET_LASER_CH6_OFF;SET_LASER_CH7_OFF;
       NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;//关闭激光
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
-      UPDAC0();UPDAC1();UPDAC2();UPDAC3();UPDAC4();
-      UPDAC4();UPDAC5();UPDAC6();UPDAC6();UPDAC7();
+      UPDAC0();UPDAC1();UPDAC2();UPDAC3();
+      UPDAC4();UPDAC5();UPDAC6();UPDAC7();
       NVRAM0[SPREG_DAC_16] = 0;NVRAM0[SPREG_DAC_17] = 0;
       UPDAC16();UPDAC17();
       SET_RAIM_SHDN_OFF;
@@ -4979,6 +4987,7 @@ void dcHmiLoop(void){//HMI轮训程序
       NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DIAGNOSIS;
       SetScreen(NVRAM0[EM_DC_PAGE]);
       RRES(R_DIAGNOSIS_CORRECTION_RETURN_DOWN);
+      RRES(R_DIAGNOSIS_OK_DOWN);
       return;
     }
     if(GET_LASER_CH0 || GET_LASER_CH1 || GET_LASER_CH2 || GET_LASER_CH3 || GET_LASER_CH4 || GET_LASER_CH5 || GET_LASER_CH6 || GET_LASER_CH7){
