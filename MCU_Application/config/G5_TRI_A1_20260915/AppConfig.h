@@ -129,6 +129,10 @@ extern "C" {
 #define APP_CONFIG_WAVE_1470_635//APP为双波长 1470+650
 #define GDDC_PAGE_POWERUP                               GDDC_PAGE_POWERUP_DUAL_1470_635
 #define GDDC_PAGE_STANDBY                               GDDC_PAGE_STANDBY_DUAL_1470_635
+//待机页(DUAL_1470_635, 页面9)屏工程实际控件编号: 患者姓名=39, 脉冲模式背景图=3
+//(历史默认 39/45, 45 在该屏工程不存在, 导致 MP 背景图永不显示)
+#define GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME             39
+#define GDDC_PAGE_STANDBY_ICON_MPKEY                    3
 // ***************************************************************************
 //配置激光器型号
 #define MODLE_JL_FC_1470_15W_200_22_1S

@@ -21,6 +21,11 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
     case GDDC_PAGE_POPUP_RENAME:{
       switch(control_id){
         case GDDC_PAGE_RENAME_TEXT_NEWNAME:{
+          //防御: 只有自定义方案名可写 FDRAM1, 内置方案分类下忽略改名回写(避免改写自定义方案N)
+          if(NVRAM0[EM_SCHEME_CLASSIFY_TMP] != SCHEME_CUSTIOM){
+            SSET(R_RENAME_TEXTDISPLAY_READ_DONE);
+            break;
+          }
           tmp = NVRAM0[EM_SCHEME_NUM_TMP];
           if(strlen((const char*)str) <= CONFIG_SCHEME_NAME_SIZE){
             strcpy((char*)&FDRAM1[tmp * 64 + FD_LASER_SCHEME_NAME], (char*)str);

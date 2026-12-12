@@ -168,13 +168,19 @@ extern "C" {
 #define GDDC_PAGE_STANDBY_TEXT_POSWIDTH                             36 //正脉宽显示
 #define GDDC_PAGE_STANDBY_TEXT_NEGWIDTH                             37 //负脉宽显示
 #define GDDC_PAGE_STANDBY_TEXT_TOTAL_POWER                          38 //总功率显示
+//患者姓名/脉冲模式背景图的控件编号在各机型屏工程里不一致(9/13=39, 10/11/12=3; MPKEY 9=3,10=44,11=4,12=45,13=4),
+//由板级 AppConfig.h 按实际屏工程覆盖; 未覆盖时沿用历史默认值
+#ifndef GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME
 #define GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME                         39 //患者名字显示
+#endif
 #define GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_SEL                    40 //当前功率设定拖动条
 #define GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_CH0                    41 //功率设定拖动条 1470 /1940
 #define GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_CH1                    42 //功率设定拖动条 980
 #define GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_CH2                    43 //功率设定拖动条 635(工作激光)
 #define GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_AIM                    44 //功率设定拖动条 650(指示激光)
-#define GDDC_PAGE_STANDBY_ICON_MPKEY                                45 //脉冲模式背景图
+#ifndef GDDC_PAGE_STANDBY_ICON_MPKEY
+#define GDDC_PAGE_STANDBY_ICON_MPKEY                                45 //脉冲模式背景图(实屏编号按板级覆盖)
+#endif
 #define GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT                       46 //储存手术记录
 #define GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT                   47 //进入治疗引导高亮按键(点击后永久禁用并隐藏, 掉电保持)
 #define GDDC_PAGE_STANDBY_TEXT_DEBUG                                99 //显示调试信息

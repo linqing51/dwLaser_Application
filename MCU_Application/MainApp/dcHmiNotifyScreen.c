@@ -63,7 +63,9 @@ void NotifyScreen(uint16_t screen_id){
       break;
     }
     case GDDC_PAGE_EDIT_PATIENT:{
-      //患者编辑页无调试控件, 页面加载不做调试刷新
+      //患者编辑页无调试控件, 页面加载不做调试刷新; 但编号/姓名/年龄/性别两键在切页前预写会被整页重载冲掉,
+      //必须在加载完成回调里按当前 treatmentLog 重发(2026-12-12 上板实测: 进入后四栏全空)
+      listTreatmentEditPatientPageReload();
       break;
     }
     case GDDC_PAGE_REGISTER_PATIENT:{
@@ -85,7 +87,19 @@ void NotifyScreen(uint16_t screen_id){
       break;
     }
     case GDDC_PAGE_DELETE_RECORD:{
-      //单条删除确认页内容在进入时已下发, 冷加载无需额外刷新
+      //单条删除确认页文案在进入时预写, 整页重载会清掉, 加载完成后再重发(2026-12-12 同 15/17/39 一类问题)
+      listTreatmentDeleteRecordPageReload();
+      break;
+    }
+    case GDDC_PAGE_DELETE_PATIENT:{
+      //删除患者确认页文案在进入时已预写, 但整页重载会把预写值清掉, 加载完成后再重发一次
+      //(2026-12-12 上板实测: 原实现进入该页四行文案全空)
+      listTreatmentDeletePageReload();
+      break;
+    }
+    case GDDC_PAGE_POPUP_RECORD_SAVE:{
+      //储存提示页"姓名 AR 编号"同理: 切页前预写在整页重载时丢失, 加载完成后重发
+      listTreatmentSavePopupPageReload();
       break;
     }
     case GDDC_PAGE_OPERATOR_USB:{
@@ -105,6 +119,25 @@ void NotifyScreen(uint16_t screen_id){
       //USER页为只读: 重新渲染姓名/ID-年龄-性别/摘要与MSG
       listTreatmentRefreshVerifyDisplay();
       listTreatmentReleaseVerifyKeys();//四键弹起兜底(SAVE/DISCARD/SELECT/MANAGE)
+      break;
+    }
+    case GDDC_PAGE_SCHEME_DETAIL:{
+      //方案详情页(30)的方案名/分类/参数均在切页前预写, 整页重载会清掉, 加载完成后按当前选中方案重发
+      //(2026-12-12 上板实测: 原实现进入后本页除 DETAIL0/DETAIL1 外文本全空; 重发须含 updateSchemeDetail 恢复 16 行名称/使能/可见)
+      updateSchemeDetail(NVRAM0[EM_SCHEME_CLASSIFY_TMP], NVRAM0[EM_SCHEME_NUM_TMP]);
+      seletcSchemeNum(NVRAM0[EM_SCHEME_CLASSIFY_TMP], NVRAM0[EM_SCHEME_NUM_TMP]);
+      break;
+    }
+    case GDDC_PAGE_OPERATOR_USB_SAVE:
+    case GDDC_PAGE_OPERATOR_USB_LOAD:{
+      //USB确认页(21/22)的动态问句同样在切页前预写, 整页重载后需重发(2026-12-12 上板实测 SUMMARY_0 为空)
+      listTreatmentUsbConfirmPageReload();
+      break;
+    }
+    case GDDC_PAGE_POPUP_RENAME:{
+      //改名弹窗(35)预填的当前方案名同样会被整页重载清空, 加载完成后按 EM_SCHEME_NUM_TMP 重发
+      SetTextValue(GDDC_PAGE_POPUP_RENAME, GDDC_PAGE_RENAME_TEXT_NEWNAME,
+                   (uint8_t*)(FDRAM1 + (NVRAM0[EM_SCHEME_NUM_TMP] * 64)));
       break;
     }
     default:break;

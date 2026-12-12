@@ -566,6 +566,11 @@ namespace HmiTwin
                     HandleInjectApi(req, res);
                     return;
                 }
+                if (path == "/api/text")
+                {
+                    HandleTextApi(req, res);
+                    return;
+                }
                 if (path.StartsWith("/assets/"))
                 {
                     string rel = Uri.UnescapeDataString(path.Substring("/assets/".Length)).Replace('/', '\\');
@@ -822,6 +827,39 @@ namespace HmiTwin
                 return;
             }
             SendJson(res, 200, Json(new Dictionary<string, object> { { "ok", true }, { "dropFrames", dropFrames }, { "delayMs", delayMs }, { "frozen", frozen }, { "connected", connected } }));
+        }
+
+        static void HandleTextApi(HttpListenerRequest req, HttpListenerResponse res)
+        {
+            Dictionary<string, object> body = ParseBody(ReadBody(req));
+            int page = BodyInt(body, "page", ParseInt(req.QueryString["page"], currentPage));
+            int ctrl = BodyInt(body, "control", ParseInt(req.QueryString["control"], -1));
+            string name = BodyString(body, "name", req.QueryString["name"]);
+            string text = BodyString(body, "text", req.QueryString["text"]);
+            if (text == null) text = "";
+            if (!string.IsNullOrEmpty(name))
+            {
+                int p2, c2;
+                if (FindByName(name, out p2, out c2)) { page = p2; ctrl = c2; }
+                else { SendJson(res, 404, Json(new Dictionary<string, object> { { "ok", false }, { "error", "control not found: " + name } })); return; }
+            }
+            ControlDef c = FindControl(page, ctrl);
+            if (c == null) { SendJson(res, 404, Json(new Dictionary<string, object> { { "ok", false }, { "error", "control not found" } })); return; }
+            if (!(c.type == "text" || c.type == "text_display")) { SendJson(res, 400, Json(new Dictionary<string, object> { { "ok", false }, { "error", "not a text control: " + c.type } })); return; }
+            byte[] bytes = Encoding.GetEncoding("gb2312").GetBytes(text);
+            List<byte> f = new List<byte>();
+            f.AddRange(new byte[] { 0xEE, 0xB1, 0x11, (byte)(page >> 8), (byte)(page & 0xFF), (byte)(ctrl >> 8), (byte)(ctrl & 0xFF), 0x11 });
+            f.AddRange(bytes);
+            f.Add(0x00);
+            f.AddRange(new byte[] { 0xFF, 0xFC, 0xFF, 0xFF });
+            lock (gate)
+            {
+                ControlState s = GetState(page, ctrl);
+                if (s != null) s.text = text;
+                version++;
+            }
+            WriteSerial(f.ToArray(), "text " + page + "/" + ctrl + " '" + text + "'");
+            SendJson(res, 200, Json(new Dictionary<string, object> { { "ok", true }, { "page", page }, { "control", ctrl }, { "name", c.name }, { "text", text }, { "bytes", f.Count } }));
         }
 
         static int FindFrameTail(byte[] b, int start)

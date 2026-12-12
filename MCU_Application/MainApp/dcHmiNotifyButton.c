@@ -386,6 +386,17 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
             emulatorFswApplyMode();//正常模式: 仿真脚踏隐藏禁用并清零
           }
           else{
+            //密码错误: 清空已输入并复位索引, 让操作者可直接重输。
+            //2026-12-12 修正: 原实现仅 break, 索引停在 4 导致后续数字键全部被忽略且屏幕无任何反馈
+            CLR(EM_DC_NEW_PASSCODE0);
+            CLR(EM_DC_NEW_PASSCODE1);
+            CLR(EM_DC_PASSCODE_INDEX);
+            dispBuf[0] = 0x0;
+            dispBuf[1] = 0x0;
+            dispBuf[2] = 0x0;
+            dispBuf[3] = 0x0;
+            dispBuf[4] = 0x0;
+            SetTextValue(screen_id, GDDC_PAGE_PASSCODE_TEXT_CODE, (uint8_t*)(dispBuf));
             break;
           }
           CLR(EM_DC_NEW_PASSCODE0);//清空已输入密码
@@ -833,7 +844,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_STANDBY_KEY_POWER_CH2_ADD:{
           if(state){
-            if(NVRAM0[EM_LASER_POWER_CH2] < CONFIG_MIN_LASER_POWER_CH2){
+            if(NVRAM0[EM_LASER_POWER_CH2] < CONFIG_MAX_LASER_POWER_CH2){//加功率判上限(CH0/CH1 同), 2026-12-12 修正误用 MIN 导致加键恒无效
               ADDS1(EM_LASER_POWER_CH2);
               NVRAM0[EM_LASER_POWER_TOTAL] = NVRAM0[EM_LASER_POWER_CH0] + NVRAM0[EM_LASER_POWER_CH1] + NVRAM0[EM_LASER_POWER_CH2];
               updateStandbyDisplay();
@@ -1575,6 +1586,13 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           break;
         }
+        case GDDC_PAGE_OPTION_KEY_RESTORE:{//恢复默认设置: 弹确认页(页面36), YES 恢复后重启, CANCEL 回本页
+          //2026-12-12 修正: 原实现本键无任何 case, "恢复默认设置"整条链路不可达(点击无响应)
+          if(state){
+            SetScreen(GDDC_PAGE_POPUP_RESTORE);
+          }
+          break;
+        }
         default:break;
       }
       break;
@@ -1591,8 +1609,10 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_RESTORE_KEY_CANCEL:{
           if(state){
+            //2026-12-12 修正: 原实现只刷新选项页显示, 不切页, 透明弹窗页残留在屏上
+            NVRAM0[EM_DC_PAGE] = GDDC_PAGE_OPTION;
+            SetScreen(GDDC_PAGE_OPTION);
             updateOptionDisplay();
-
           }
           break;
         }
@@ -2446,6 +2466,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         case GDDC_PAGE_POWEROFF_CONFIRM_KEY_CANCEL:{
           if(state){
             NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_STANDBY;//退出关机确认状态
+            //2026-12-12 修正: 原实现 setScreen(EM_DC_PAGE) 而 EM_DC_PAGE 此刻正是弹窗页, 取消后弹窗不消失
+            extern uint16_t gddcPoweroffPrevPage;
+            NVRAM0[EM_DC_PAGE] = gddcPoweroffPrevPage;
             SetScreen(NVRAM0[EM_DC_PAGE]);
           }
           break;

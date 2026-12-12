@@ -103,6 +103,9 @@ extern "C" {
 //设置页面配置
 #define GDDC_PAGE_POWERUP                            GDDC_PAGE_POWERUP_DUAL_450_980
 #define GDDC_PAGE_STANDBY                            GDDC_PAGE_STANDBY_DUAL_450_980
+//待机页(页面11)屏工程实际控件编号: 患者姓名=3, 脉冲模式背景图=4
+#define GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME             3
+#define GDDC_PAGE_STANDBY_ICON_MPKEY                    4
 // --------------------------------------------------------------------------
 //配置蜂鸣器
 #define CONFIG_MAX_SPK_FREQ                          4500L//喇叭最高频率

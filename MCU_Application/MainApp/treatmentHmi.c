@@ -103,6 +103,8 @@ typedef struct{
   uint8_t  savePopupNav;//待执行导航目标(LIST_SAVE_POPUP_NAV_*), 0=空闲
   uint16_t savePopupBackPage;//savePopupNav=NAV_EDIT时的目标页(保存前的editReturnPage快照)
   uint32_t savePopupTick;//弹出页起显时刻(HAL_GetTick毫秒), 满CONFIG_SAVE_POPUP_HOLD_MS后导航
+  char savePopupName[TREATMENT_NAME_SIZE];//弹出页姓名(冷加载后重发用: 切页前预写的文本会被整页重载冲掉)
+  uint16_t savePopupId;//弹出页患者编号(同上)
   char usbText[64];//USB操作页SUMMARY_USB当前应显示的内容(默认U盘在位状态, 导出/导入后为本次结果, 取消后为空)
   uint8_t  usbOp;//1=导出(save) 2=导入(load), 决定确认页文案与轮询执行分支
   uint8_t  usbErr;//U盘操作结果(0=成功)
@@ -119,6 +121,8 @@ typedef struct{
   char selectedPatientName[TREATMENT_NAME_SIZE];
   //删除确认页: deletePatientId缓存待删除患者编号(0=不在删除确认流程), 确认后级联删除该患者及其全部治疗记录
   uint16_t deletePatientId;
+  char deletePatientName[TREATMENT_NAME_SIZE];//删除确认页姓名(冷加载后重发用)
+  uint16_t deletePatientRecords;//删除确认页"该患者记录数"(冷加载后重发用)
   //LIST_RECORD治疗记录列表: recordPatientId为当前查看患者(0=未进入), recordTop为窗口起始(整页),
   //recordCount为该患者记录总数(u16), 不缓存全量索引, 仅按窗口(5)按需扫描, recordWindow存当前窗口全局索引
   uint16_t recordPatientId;
@@ -954,9 +958,18 @@ static void listTreatmentSavePopupShow(uint8_t nav, uint16_t backPage, const cha
   if(nav == LIST_SAVE_POPUP_NAV_NONE){//防御: 无导航目标时按激光流程口径回待机, 避免弹出页永久停留
     nav = LIST_SAVE_POPUP_NAV_STANDBY;
   }
-  memset(dispBuf, 0x0, sizeof(dispBuf));
+  //缓存姓名/编号: 屏工程整页重载会冲掉切页前预写的文本, 由 NotifyScreen(39) 冷加载回调重发
   if(name != NULL){
-    sprintf(dispBuf, "%s  AR %04u", name, (unsigned int)id);
+    strncpy(listTreatmentCtx.savePopupName, name, TREATMENT_NAME_SIZE - 1U);
+    listTreatmentCtx.savePopupName[TREATMENT_NAME_SIZE - 1U] = 0;
+  }
+  else{
+    listTreatmentCtx.savePopupName[0] = 0;
+  }
+  listTreatmentCtx.savePopupId = id;
+  memset(dispBuf, 0x0, sizeof(dispBuf));
+  if(listTreatmentCtx.savePopupName[0] != 0){
+    sprintf(dispBuf, "%s  AR %04u", listTreatmentCtx.savePopupName, (unsigned int)id);
   }
   else{
     sprintf(dispBuf, "AR %04u", (unsigned int)id);
@@ -1743,6 +1756,34 @@ static void enterOperatorUsbConfirmPage(void){
   SetScreen(page);
 }
 
+//USB确认页(21导出/22导入)冷加载重发: 动态问句与进度条0在切页前预写, 整页重载会清空
+//(2026-12-12 上板实测: 进入21页后SUMMARY_0文本为空). 仅在等待确认(usbState==6)时重发, 不影响进度中的页面
+void listTreatmentUsbConfirmPageReload(void){
+  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
+  uint16_t page;
+  if(listTreatmentCtx.usbState != 6U){
+    return;//不在等待确认状态: 进度条/文案由实际导出导入流程维护, 不覆盖
+  }
+  page = listTreatmentUsbPageOf(6U);
+  memset(dispBuf, 0x0, sizeof(dispBuf));
+  if(page == GDDC_PAGE_OPERATOR_USB_LOAD){
+    sprintf(dispBuf, "Replace %u patients and %u records with USB backup?",
+      (unsigned int)treatmentEpromGetPatientCount(), (unsigned int)listTreatmentGetCount());
+    SetTextValue(page, GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0, (uint8_t*)dispBuf);
+    SetProgressValue(page, GDDC_PAGE_OPERATOR_USB_LOAD_PROGRESS_LDISK, 0);
+  }
+  else{
+    sprintf(dispBuf, "Export %u patients and %u records to USB?",
+      (unsigned int)treatmentEpromGetPatientCount(), (unsigned int)listTreatmentGetCount());
+    SetTextValue(page, GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0, (uint8_t*)dispBuf);
+    SetProgressValue(page, GDDC_PAGE_OPERATOR_USB_SAVE_PROGRESS_SDISK, 0);
+  }
+  SetButtonValue(page, GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK, 0);
+  SetButtonValue(page, GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL, 0);
+  SetControlEnable(page, GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK, 1);
+  SetControlEnable(page, GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL, 1);
+}
+
 void listTreatmentSaveUsbStart(void){//SAVE_USB按键: 不立即写盘, 先进入导出确认页, 由用户确认/取消(实际CSV写入在确认后执行)
   if(listTreatmentCtx.usbState != 0U){
     return;//上一次操作未结束
@@ -1814,9 +1855,10 @@ void listTreatmentUsbCancel(void){//确认页"CANCEL"(导出/导入通用): 不�
 //***************************************************************************
 //删除患者确认流程: DELETE_0-4先进入删除确认页(不立即删除), 确认后级联删除患者及其全部病历, 取消则返回列表页
 
+static void listTreatmentDeleteRepaint(void);
+
 //列表页DELETE_0-4: 解析窗口内对应患者, 缓存其id并进入删除确认页(英文文案), 等待确认/取消
 void listTreatmentDeleteStart(uint8_t slot){
-  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
   uint16_t viewPos;
   patientRecord_t pat;
   if(listTreatmentCtx.deletePatientId != 0U){//已有删除流程在等待确认
@@ -1833,21 +1875,39 @@ void listTreatmentDeleteStart(uint8_t slot){
     return;
   }
   listTreatmentCtx.deletePatientId = pat.id;//缓存待删除患者编号(非0=进入删除确认流程)
+  //缓存姓名与记录数: 切页前预写的文本会被整页重载冲掉, 由 NotifyScreen(15) 冷加载回调重发
+  memcpy(listTreatmentCtx.deletePatientName, pat.name, TREATMENT_NAME_SIZE);
+  listTreatmentCtx.deletePatientName[TREATMENT_NAME_SIZE - 1U] = 0;
+  listTreatmentCtx.deletePatientRecords = treatmentGetRecordCountForPatient(pat.id);
+  listTreatmentDeleteRepaint();
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DELETE_PATIENT;
+  SetScreen(GDDC_PAGE_DELETE_PATIENT);
+}
+
+//删除确认页文本重发(进入时预写 + 冷加载回传时各调用一次; 页面整页重载会清掉预写内容)
+static void listTreatmentDeleteRepaint(void){
+  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
+  if(listTreatmentCtx.deletePatientId == 0U){
+    return;
+  }
   SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_NAME_ID,
     (uint8_t*)"Delete Patient?");
   memset(dispBuf, 0x0, sizeof(dispBuf));
-  sprintf(dispBuf, "Delete patient %s and all their treatment records?", pat.name);
+  sprintf(dispBuf, "Delete patient %s and all their treatment records?", listTreatmentCtx.deletePatientName);
   SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_SUMMARY_0,
     (uint8_t*)dispBuf);
   memset(dispBuf, 0x0, sizeof(dispBuf));
-  sprintf(dispBuf, "This patient has %u treatment record(s).",
-    (unsigned int)treatmentGetRecordCountForPatient(pat.id));
+  if(listTreatmentCtx.deletePatientRecords != 0U){
+    sprintf(dispBuf, "This patient has %u treatment record(s).",
+      (unsigned int)listTreatmentCtx.deletePatientRecords);
+  }
+  else{
+    sprintf(dispBuf, "This patient has no treatment record.");
+  }
   SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_SUMMARY_1,
     (uint8_t*)dispBuf);
   SetTextValue(GDDC_PAGE_DELETE_PATIENT, GDDC_PAGE_DELETE_PATIENT_TEXT_SUMMARY_2,
     (uint8_t*)"This action cannot be undone.");
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DELETE_PATIENT;
-  SetScreen(GDDC_PAGE_DELETE_PATIENT);
 }
 
 //删除确认页KEY_DELETE: 确认后级联删除患者及其全部病历, 再重建视图返回列表页
@@ -2217,8 +2277,8 @@ void listTreatmentRecordDeleteKey(uint8_t slot){
 }
 
 //DELETE进入删除确认页(16): slot为记录页窗口内槽位(0-4)
+static void listTreatmentDeleteRecordPaint(uint16_t globalIndex);
 void listTreatmentRecordDeleteStart(uint8_t slot){
-  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
   uint16_t recPos;
   uint16_t globalIndex;
   if(listTreatmentCtx.deleteRecordGlobalIndex != 0xFFFFU){
@@ -2233,6 +2293,22 @@ void listTreatmentRecordDeleteStart(uint8_t slot){
   }
   globalIndex = listTreatmentCtx.recordWindow[slot];
   listTreatmentCtx.deleteRecordGlobalIndex = globalIndex;
+  listTreatmentDeleteRecordPaint(globalIndex);//预写; 屏冷加载会清掉, 由 NotifyScreen(17) 再重发一次
+  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DELETE_RECORD;
+  SetScreen(GDDC_PAGE_DELETE_RECORD);
+}
+
+//冷加载回调(NotifyScreen): 单条记录删除确认页整页重载后重发文案与两键基线
+void listTreatmentDeleteRecordPageReload(void){
+  if(listTreatmentCtx.deleteRecordGlobalIndex == 0xFFFFU){
+    return;
+  }
+  listTreatmentDeleteRecordPaint(listTreatmentCtx.deleteRecordGlobalIndex);
+}
+
+//单条记录删除确认页(17)文案与"未按下"基线: 进入时与冷加载回传后各下发一次
+static void listTreatmentDeleteRecordPaint(uint16_t globalIndex){
+  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
   //TEXT_NAME: 待删记录所属患者"姓名 - AR 编号"(与记录页姓名行同口径); 查不到再回退占位
   {
     uint16_t patientIndex;
@@ -2284,8 +2360,6 @@ void listTreatmentRecordDeleteStart(uint8_t slot){
   //切页前建立确认页两键"未按下"基线(屏幕会保留自锁键运行态), 防止进入即显示CANCEL/OK按下
   SetButtonValue(GDDC_PAGE_DELETE_RECORD, GDDC_PAGE_DELETE_RECORD_KEY_OK, 0U);
   SetButtonValue(GDDC_PAGE_DELETE_RECORD, GDDC_PAGE_DELETE_RECORD_KEY_CANCEL, 0U);
-  NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DELETE_RECORD;
-  SetScreen(GDDC_PAGE_DELETE_RECORD);
 }
 
 //删除确认页OK: 删除该条记录, 切页前完成记录页清零/重渲染/使能恢复, 再回记录页(15)
@@ -2358,6 +2432,34 @@ static void listTreatmentDoEditPatient(void){
 //GDDC_PAGE_LIST_RECORD_KEY_EDIT_PATIENT按下入口: 瞬变按钮按下直接切页(无延迟)
 void listTreatmentRecordEditPatient(void){
   listTreatmentDoEditPatient();
+}
+
+//冷加载回调(NotifyScreen): 删除确认页整页重载后重发文案
+void listTreatmentDeletePageReload(void){
+  listTreatmentDeleteRepaint();
+}
+
+//冷加载回调(NotifyScreen): 病历储存弹出页整页重载后重发"姓名 AR 编号"
+void listTreatmentSavePopupPageReload(void){
+  char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
+  memset(dispBuf, 0x0, sizeof(dispBuf));
+  if(listTreatmentCtx.savePopupName[0] != 0){
+    sprintf(dispBuf, "%s  AR %04u", listTreatmentCtx.savePopupName, (unsigned int)listTreatmentCtx.savePopupId);
+  }
+  else{
+    sprintf(dispBuf, "AR %04u", (unsigned int)listTreatmentCtx.savePopupId);
+  }
+  SetTextValue(GDDC_PAGE_POPUP_RECORD_SAVE, GDDC_PAGE_POPUP_RECORD_SAVE_TEXT_NAME, (uint8_t*)dispBuf);
+}
+
+//冷加载回调(NotifyScreen): 患者编辑页整页重载后按当前 treatmentLog 重发编号/姓名/年龄/性别两键
+void listTreatmentEditPatientPageReload(void){
+  char idBuf[16];
+  if(listTreatmentCtx.editPatientMode == 0U){
+    return;
+  }
+  sprintf(idBuf, "AR %04u", (unsigned int)treatmentLog.id);
+  dcHmiShowTreatmentCommon(GDDC_PAGE_EDIT_PATIENT, idBuf, &treatmentLog);
 }
 
 //患者信息编辑页GDDC_PAGE_EDIT_PATIENT_KEY_OK: 校验后更新患者信息, 回记录页

@@ -23,6 +23,8 @@ uint8_t CcmRamBuf[BOOTLOAD_BUF_SIZE] SPLC_PLACE_AT(10000000);//Bootload 升级�
 // 如需在 CCM 放置普通变量需先在 MDK 目标选项中补充 RW_CCM 执行区；
 // ADC DMA 采样缓冲(adcDmaBuffer0/1)已标注 dma_ram 区强制留在 SRAM。
 uint32_t newBootloadCrc32;
+// 关机确认弹窗前所在页面(取消时回到该页); 弹窗进入时快照, 见 powerManagementLoop
+uint16_t gddcPoweroffPrevPage = GDDC_PAGE_STANDBY;
 // 创建风扇控制器实例
 FanController FanTec;
 // ***************************************************************************
@@ -2072,8 +2074,6 @@ void updateSchemeInfo(int16_t classify, int16_t index){//更新SCHEME 详细参�
   char dispBuf1[CONFIG_DCHMI_DISKBUF_SIZE], dispBuf2[CONFIG_DCHMI_DISKBUF_SIZE];
   int16_t mode, select;
   int16_t power_ch0, power_ch1, power_ch2, posWidth, negWidth;
-  power_ch0 &= power_ch0;
-  power_ch1 &= power_ch1;
   memset(dispBuf1, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
   memset(dispBuf2, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
   switch(classify){
@@ -2539,12 +2539,17 @@ void updateOptionDisplay(void){//更新选项显示
   else{
     SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_HAND_SWITCH_ON, 0x00);
   }
+  //蜂鸣器声光同步(MR_BEEP_TONE): 屏工程 OPTION 页没有 id=1 控件, 原 SetButtonValue(27,1,...)
+  //每次刷新都在向不存在的控件发指令(白占 HMI TX 带宽, 实屏无任何反馈)。保留按键分支与位定义,
+  //待屏工程补上该控件后再恢复同步; 当前不做下发, 见 2026-12-12 HMI 控件实测报告。
+#if 0
   if(LD(MR_BEEP_TONE)){
     SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_TONE, 0x01);
   }
   else{
     SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_TONE, 0x00);
   }
+#endif
   //脚踏来源: 两键均为按下置位型(button_style=2), 由软件按选中项置位、并把另一键弹起
   if(LD(MR_FOOTSWITCH_WIRELESS)){
     SetButtonValue(GDDC_PAGE_OPTION, GDDC_PAGE_OPTION_KEY_FSW_WIRED, 0x00);
@@ -3175,6 +3180,7 @@ static void powerManagementLoop(void){//电源管理轮询程序
       NVRAM0[SPREG_DAC_16] = 0;NVRAM0[SPREG_DAC_17] = 0;
       UPDAC16();UPDAC17();
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_POWEROFF_CONFIRM;//进入关机确认状态
+      gddcPoweroffPrevPage = NVRAM0[EM_DC_PAGE];//快照原页, 供弹窗 CANCEL 返回
       NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POPUP_POWEROFF_CONFIRM;
       SetScreen(NVRAM0[EM_DC_PAGE]);
     }
@@ -4559,13 +4565,17 @@ void dcHmiLoop(void){//HMI轮训程序
       RRES(R_INFORMATION_KEY_OK_DOWN);
     }
     if(LDP(SPCOIL_PS500MS)){//刷新RTC 显示
-      uint8_t year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+      uint16_t year = 0;
+      uint8_t month = 0, day = 0, hour = 0, minute = 0, second = 0;
       char dispBuf[64];
 
-      RtcGetNowTime(&year, &month, &day, &hour, &minute, &second);//获取当前时间可循环调用
+      RtcGetDateTime(&year, &month, &day, &hour, &minute, &second);//获取完整年份(4位)
       memset(dispBuf, 0x0, sizeof(dispBuf));
-      sprintf(dispBuf, "Year:%d-Month:%d-Day:%d  Hour:%d-Minute:%d-Second:%d", year, month, day, hour, minute, second);
-      SetTextValue(GDDC_PAGE_READY, GDDC_PAGE_READY_TEXT_ACOUSTIC_TIME, (uint8_t*)dispBuf);
+      sprintf(dispBuf, "Year:%04u-Month:%02u-Day:%02u  Hour:%02u-Minute:%02u-Second:%02u",
+              (unsigned int)year, (unsigned int)month, (unsigned int)day,
+              (unsigned int)hour, (unsigned int)minute, (unsigned int)second);
+      //2026-12-12 修正: 原实现写 GDDC_PAGE_READY/TEXT_ACOUSTIC_TIME(信息页永不刷新, 且把待机提示音时间刷成RTC串)
+      SetTextValue(GDDC_PAGE_INFORMATION, GDDC_PAGE_INFORMATION_TEXT_RTC, (uint8_t*)dispBuf);
     }
     return;
   }
@@ -4763,11 +4773,15 @@ void dcHmiLoop(void){//HMI轮训程序
       RRES(R_SCHEME_KEY_SCHEME_SELECT_15_DOWN);
     }
     if(LD(R_SCHEME_KEY_RENAME_DOWN)){//改名
-      NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_RENAME;
-      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POPUP_RENAME;
-      //将EM_SCHEME_NUM_TMP指向的名称更新RENAME输入框
-      SetTextValue(GDDC_PAGE_POPUP_RENAME, GDDC_PAGE_RENAME_TEXT_NEWNAME, (uint8_t*)(FDRAM1 + (NVRAM0[EM_SCHEME_NUM_TMP] * 64)));
-      SetScreen(NVRAM0[EM_DC_PAGE]);
+      //仅自定义方案可改名: 内置临床方案名(Phlebology/Proctology...)为常量表, 改名链路只会写 FDRAM1[EM_SCHEME_NUM_TMP],
+      //在内置分类下按改名会静默改写"自定义方案N"的名称并显示无关名字(2026-12-12 上板实测: Proctology 页预填出 "Custom 1")
+      if(NVRAM0[EM_SCHEME_CLASSIFY_TMP] == SCHEME_CUSTIOM){
+        NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_RENAME;
+        NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POPUP_RENAME;
+        //将EM_SCHEME_NUM_TMP指向的名称更新RENAME输入框
+        SetTextValue(GDDC_PAGE_POPUP_RENAME, GDDC_PAGE_RENAME_TEXT_NEWNAME, (uint8_t*)(FDRAM1 + (NVRAM0[EM_SCHEME_NUM_TMP] * 64)));
+        SetScreen(NVRAM0[EM_DC_PAGE]);
+      }
       RRES(R_SCHEME_KEY_RENAME_DOWN);
     }
     return;

@@ -71,6 +71,7 @@ void enterOperatorUsbPage(void);
 void listTreatmentOperatorUsbBack(void);
 void refreshOperatorUsbDisplay(void);
 void listTreatmentSaveUsbStart(void);
+void listTreatmentUsbConfirmPageReload(void);//USB确认页(21/22)冷加载重发动态问句
 void listTreatmentLoadUsbStart(void);
 void listTreatmentUsbConfirm(void);
 void listTreatmentUsbCancel(void);
@@ -101,6 +102,11 @@ void listTreatmentRecordUpdatePageKeys(void);//记录页翻页键按边界收敛
 void listTreatmentUpdatePageKeys(void);
 //病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面39)非阻塞轮询: 主循环每拍调用, 满1秒后执行被延后的导航
 void listTreatmentSavePopupLoop(void);
+//冷加载重发(NotifyScreen): 整页重载会冲掉切页前预写的文本, 各页加载完成回调里重发一次
+void listTreatmentDeletePageReload(void);//删除患者确认页(15)
+void listTreatmentSavePopupPageReload(void);//病历储存弹出页(39)
+void listTreatmentEditPatientPageReload(void);//患者信息编辑页(18)
+void listTreatmentDeleteRecordPageReload(void);//单条记录删除确认页(17)
 //核对页按键基线延迟重发: 进入核对NEW/USER页后 100ms 节拍重发 3 次(三键弹起+性别两键), 防画面加载覆盖切页帧
 void listTreatmentVerifyResendLoop(void);
 //列表页CREATE_NEW/OPERATOR_USB/CLEAR_SELECT的显示与使能收敛: 核对改选模式(verifySelectMode)下隐藏+禁用, 否则恢复
