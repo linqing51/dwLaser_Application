@@ -309,6 +309,26 @@ static void prv_drawFrame(uint32_t periodMs){
               (int)NVRAM0[EM_FAN0_SET_SPEED + 4], (int)NVRAM0[EM_FAN0_SET_SPEED + 5],
               (int)NVRAM0[EM_FAN0_SET_SPEED + 6], (int)NVRAM0[EM_FAN0_SET_SPEED + 7]);
 
+  // ---- 脚踏来源段(有线/无线) ------------------------------------------------
+  // MR 位 12 = 0: 有线(默认); =1: 无线。R_FOOTSWITCH_PLUG/PRESS 是 statusLoop
+  // 按当前来源合成后的"有效值", 出光判定只看它们; 原始输入分开显示便于定位。
+  term_printf(" FSW      src %-8s  eff plug %u  press %u  E63 %u"
+              TERM_CLEAR_LINE_STR "\r\n",
+              (LD(MR_FOOTSWITCH_WIRELESS) != 0U) ? "WIRELESS" : "WIRED",
+              (unsigned)LD(R_FOOTSWITCH_PLUG), (unsigned)LD(R_FOOTSWITCH_PRESS),
+              (unsigned)LD(R_WIRELESS_ADAPTER_FAULT));
+  if(LD(MR_FOOTSWITCH_WIRELESS) != 0U){
+    term_printf("          wfsw plug %u  no %u  adapter %s"
+                TERM_CLEAR_LINE_STR "\r\n",
+                (unsigned)LD(SPCOIL_WFSWITCH_PLUG), (unsigned)LD(SPCOIL_WFSWITCH_NO),
+                (LD(SPCOIL_WFSWITCH_PLUG) != 0U) ? "online" : "offline");
+  }
+  else{
+    term_printf("          wired NC %u  NO %u"
+                TERM_CLEAR_LINE_STR "\r\n",
+                (unsigned)LD(X_FOOTSWITCH_NC), (unsigned)LD(X_FOOTSWITCH_NO));
+  }
+
   // ---- 系统段 --------------------------------------------------------------
   term_printf("---------------------------------------------------------------------------"
               TERM_CLEAR_LINE_STR "\r\n");
@@ -2837,7 +2857,8 @@ static const CLI_Command_Definition_t s_cliMonCommands[] = {
     "mon",
     "\r\nmon [period_ms]:\r\n Live monitor (btop-like): sPLC scan period + CPU usage, RTOS tasks/heap,\r\n"
     " thermal loop, laser/TEC drive currents (LD0/LD1/TEC in A, LPD/FPD raw codes),\r\n"
-    " fan and temperature channels. period_ms 100..5000 (default 500).\r\n"
+    " fan and temperature channels, foot switch source (wired/wireless + E63).\r\n"
+    " period_ms 100..5000 (default 500).\r\n"
     " Exit with q or Ctrl-C/Ctrl-X/Ctrl-Z\r\n",
     prvMonCommand,
     -1
