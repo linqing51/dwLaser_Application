@@ -735,6 +735,7 @@ extern "C" {
 #define R_DCHMI_DISPLAY_WARN                           (R_START * 16 + 89) //HMI显示报警信息
 #define R_DCHMI_KEY_STANDBY_ENABLE                     (R_START * 16 + 90) //STANDBY 使能
 #define R_USB_DISK_PLUG                                (R_START * 16 + 91) //U盘插入标志
+#define R_WIRELESS_ADAPTER_FAULT                       (R_START * 16 + 92) //无线脚踏模式适配器不在线故障
 //激光控制相关状态
 #define R_LASER_FALG_EMITING                           (R_START * 16 + 95) //激光发射中标志(位95-97, 避开R_STANDBY按键位100-124)
 #define R_LASER_FLAG_REQUEST                           (R_START * 16 + 96) //激光发射脚踏请求

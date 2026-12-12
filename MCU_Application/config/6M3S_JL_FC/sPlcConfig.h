@@ -702,6 +702,7 @@ extern "C" {
 #define R_DCHMI_RESTORE_DONE                           (R_START * 16 + 88)//HMI从FLASH中恢复设置完成
 #define R_DCHMI_DISPLAY_WARN                           (R_START * 16 + 89)//HMI显示报警信息
 #define R_DCHMI_KEY_STANDBY_ENABLE                     (R_START * 16 + 90)//STANDBY 使能
+#define R_WIRELESS_ADAPTER_FAULT                       (R_START * 16 + 92) //无线脚踏模式适配器不在线故障
 // --------------------------------------------------------------------------
 #define R_STANDBY_KEY_POSWIDTH_ADD_DOWN                (R_START * 16 + 100)
 #define R_STANDBY_KEY_POSWIDTH_ADD_UP                  (R_START * 16 + 101)

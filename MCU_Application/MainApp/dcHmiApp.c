@@ -3976,6 +3976,9 @@ void dcHmiLoop(void){//HMI轮训程序
         else if(LDB(R_FIBER_PROBE)){//光纤拔出
           updateWarnMsgDisplay(ERR_FIBER_UNPLUG);
         }
+        else if(LD(R_WIRELESS_ADAPTER_FAULT)){//无线脚踏模式: 无线适配器不在线
+          updateWarnMsgDisplay(ERR_WIRELESS_ADAPTER_INVALID);
+        }
         else if(LDB(R_FOOTSWITCH_PLUG)){//脚踏拔出
           updateWarnMsgDisplay(ERR_FOOTSWITCH_UNPLUG);
         }

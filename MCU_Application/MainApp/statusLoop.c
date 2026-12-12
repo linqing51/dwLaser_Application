@@ -626,6 +626,14 @@ void statusLoop(void){//温度轮询轮询
     }
   }
 
+  //无线脚踏模式: 适配器不在线(USB未枚举)按故障处理, 待机页显示 ERR_WIRELESS_ADAPTER_INVALID 并报警
+  if(LD(MR_FOOTSWITCH_WIRELESS) && (!LD(SPCOIL_WFSWITCH_PLUG))){
+    SSET(R_WIRELESS_ADAPTER_FAULT);
+  }
+  else{
+    RRES(R_WIRELESS_ADAPTER_FAULT);
+  }
+
   //屏蔽光纤探测器
   if(LD(R_DISABLE_FIBER_PROBE_CHECK)){
     SSET(R_FIBER_PROBE);
@@ -684,6 +692,7 @@ void statusLoop(void){//温度轮询轮询
   flag |= LD(R_HUMIDITY_FALUT);
   flag |= LD(R_FLOW_FAULT);
   flag |= LDB(R_FOOTSWITCH_PLUG);
+  flag |= LD(R_WIRELESS_ADAPTER_FAULT);
   flag |= LDB(R_FIBER_PROBE);
   //flag |= LDB(R_RFID_PASS);
   flag |= LD(R_ESTOP);

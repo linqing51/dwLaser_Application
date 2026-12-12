@@ -77,6 +77,7 @@ typedef enum{
   ERR_CWATER_FLOW_LOW,
   ERR_LASER_PARAM,//激光脉宽/周期/模式参数非法(拒绝进入READY)
   ERR_SAFE_CHECK_DISABLED,//安全屏蔽未恢复(拒绝进入READY)
+  ERR_WIRELESS_ADAPTER_INVALID,//无线脚踏模式适配器不在线(按故障报警)
   ERR_MAX_COUNT// 错误总数
 }MSG_ID_T;
 
