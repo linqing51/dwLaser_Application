@@ -69,8 +69,16 @@ extern "C" {
 #define HMI_FLASH_DATA_VERSION             0XAABB0000
 #define HMI_FLASH_DATA_ADDR                0X00000000
 // ***************************************************************************
+extern uint8_t hmiCmdBuffer[CMD_MAX_SIZE];//串口屏指令缓存(定义在 dcHmiApp.c, dcHmiProcessMessage.c 使用)
+// ***************************************************************************
 void dcHmiLoop(void);//HMI轮训程序
 void dcHmiLoopInit(void);
+void updateReadyDisplay(void);//刷新 READY 页显示
+void updateDiagnosis(void);//刷新诊断页
+void updateDiagnosisInfoRaw(void);//刷新诊断-RAW值
+void updateDiagnosisCali(void);//刷新诊断-校准页静态信息
+void updateDebugInfo(void);//刷新调试栏信息(Standby/Ready/List 共用同一调试串)
+void timeInputRefreshPageDisplay(void);//时间设置页冷加载重发(五个字段显示值 + 五选一锁存)
 void timeInputHandleKey(uint16_t control_id, uint8_t state);//RTC时间设置页按键处理(仅按下)
 void timeInputRequestPage(void);//请求进入RTC时间设置页(仅开机密码阶段生效, CLI time_input 使用)
 uint8_t timeInputRequestApply(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute);//提交时间值(0已排队/2忙)

@@ -1188,6 +1188,51 @@
               <FilePath>..\..\MainApp\dcHmiNotifyText.c</FilePath>
             </File>
             <File>
+              <FileName>dcHmiNotifyMenu.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifyMenu.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiNotifyMeter.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifyMeter.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiNotifyReadFlash.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifyReadFlash.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiNotifyScreen.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifyScreen.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiNotifySelector.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifySelector.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiNotifySlider.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifySlider.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiNotifyTimer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifyTimer.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiNotifyWriteFlash.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiNotifyWriteFlash.c</FilePath>
+            </File>
+            <File>
+              <FileName>dcHmiProcessMessage.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\MainApp\dcHmiProcessMessage.c</FilePath>
+            </File>
+            <File>
               <FileName>MainApp.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\MainApp\MainApp.c</FilePath>
