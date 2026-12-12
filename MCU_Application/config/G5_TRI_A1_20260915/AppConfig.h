@@ -281,6 +281,23 @@ extern "C" {
 #define CONFIG_STEP_LASER_ENERGY_INTERVAL               10
 #define CONFIG_BEEM_ENERGY_INTERVAL_TIME                1000 //变音持续时间
 // ***************************************************************************
+//激光安全加固: 出光期输出窗口监测(对应 GB 9706.222-2022 201.12.4.2 / 201.13.2.101)
+//本版默认不启用; 置 1 后由 sPlcPort/sPlcLaser.c 用 LASER_LPD(SPREG_ADC_55) 判定,
+//判定门限按整机实测标定后再收紧。关闭时监测代码不参与编译, 无额外开销。
+#define CONFIG_LASER_MON_ENABLE                         0    //0=关闭(默认) 1=启用
+#define CONFIG_LASER_MON_LPD_MIN                        100  //"有光"判定门限(LPD ADC码 0~4095)
+#define CONFIG_LASER_MON_LPD_ABS_MAX                    0    //绝对上限(ADC码), 0=不启用
+#define CONFIG_LASER_MON_BASE_MS                        100  //基线建立窗口(会话起始)
+#define CONFIG_LASER_MON_NO_LIGHT_MS                    300  //点亮但无光的累计时长门限
+#define CONFIG_LASER_MON_WARN_PCT                       20   //超基线警示阈值(%)
+#define CONFIG_LASER_MON_STOP_PCT                       50   //超基线停光阈值(%)
+#define CONFIG_LASER_MON_OVER_MS                        50   //超差持续时长门限
+#define CONFIG_LASER_MON_PERIOD_MS                      10   //采样周期
+//通道DAC硬上限默认值(0x0FFF=12位满码): READY 装订时按标定表收紧到最大额定功率对应码
+#define CONFIG_LASER_DAC_LIMIT_DEFAULT                  0x0FFF
+//诊断页"安全屏蔽"的服务会话时长上限(分钟): 超时自动恢复全部检查, 非工程模式立即恢复
+#define CONFIG_SERVICE_DISABLE_TIMEOUT_MIN              30
+// ***************************************************************************
 //定义指示灯亮度
 #define CONFIG_BLUE_LED_MAX_DC                          100
 #define CONFIG_BLUE_LED_DEFAULT_DC                      50

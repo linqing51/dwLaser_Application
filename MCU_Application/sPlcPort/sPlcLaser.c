@@ -8,6 +8,59 @@
 #include "sPlc.h"
 #include "sPlcTimBase.h"
 // ***************************************************************************
+// 激光安全加固(GB 9706.222-2022 201.12.4.2 / 201.13.2.101 / 201.13.1.101 c):
+// ① 出光期输出窗口监测 CONFIG_LASER_MON_ENABLE, 由各板 AppConfig.h 定义;
+//    未定义即默认关闭, 关闭时本文件不产生任何监测代码(零开销);
+// ② 脉宽/周期参数合法性校验 sPlcLaserParamCheck(), 与宏无关, 常开。
+#ifndef CONFIG_LASER_MON_ENABLE
+#define CONFIG_LASER_MON_ENABLE             0
+#endif
+#if CONFIG_LASER_MON_ENABLE
+#ifndef CONFIG_LASER_MON_LPD_MIN
+#define CONFIG_LASER_MON_LPD_MIN            100    //"有光"判定门限(LPD ADC码, 12bit)
+#endif
+#ifndef CONFIG_LASER_MON_LPD_ABS_MAX
+#define CONFIG_LASER_MON_LPD_ABS_MAX        0      //绝对上限(ADC码), 0=不启用
+#endif
+#ifndef CONFIG_LASER_MON_BASE_MS
+#define CONFIG_LASER_MON_BASE_MS            100    //基线建立窗口(会话起始)
+#endif
+#ifndef CONFIG_LASER_MON_NO_LIGHT_MS
+#define CONFIG_LASER_MON_NO_LIGHT_MS        300    //判"点亮但无光"的累计点亮时长
+#endif
+#ifndef CONFIG_LASER_MON_WARN_PCT
+#define CONFIG_LASER_MON_WARN_PCT           20     //超基线警示阈值(%)
+#endif
+#ifndef CONFIG_LASER_MON_STOP_PCT
+#define CONFIG_LASER_MON_STOP_PCT           50     //超基线停光阈值(%)
+#endif
+#ifndef CONFIG_LASER_MON_OVER_MS
+#define CONFIG_LASER_MON_OVER_MS            50     //超差持续时长门限
+#endif
+#ifndef CONFIG_LASER_MON_PERIOD_MS
+#define CONFIG_LASER_MON_PERIOD_MS          10     //采样周期
+#endif
+#endif
+// 脉宽/周期合法性上下限: 直接复用产品配置里的量程宏(AppConfig.h), 未定义时给兜底值
+#ifndef CONFIG_MIN_LASER_POSWIDTH
+#define CONFIG_MIN_LASER_POSWIDTH           1
+#endif
+#ifndef CONFIG_MAX_LASER_POSWIDTH
+#define CONFIG_MAX_LASER_POSWIDTH           16000
+#endif
+#ifndef CONFIG_MIN_LASER_NEGWIDTH
+#define CONFIG_MIN_LASER_NEGWIDTH           1
+#endif
+#ifndef CONFIG_MAX_LASER_NEGWIDTH
+#define CONFIG_MAX_LASER_NEGWIDTH           16000
+#endif
+#define LASER_PULSE_PERIOD_MAX              30000 //周期上限(int16 计时器, 留裕度)
+// 通道 DAC 硬上限默认值: 0x0FFF = 12 位满码(不收紧)。上层(READY 装订/标定)按标定表
+// 用 sPlcDacSetLaserLimit() 把它收紧到"本通道最大额定功率对应的码", 作为最靠近硬件的兜底。
+#ifndef CONFIG_LASER_DAC_LIMIT_DEFAULT
+#define CONFIG_LASER_DAC_LIMIT_DEFAULT      0x0FFF
+#endif
+// ***************************************************************************
 int8_t LaserTimer_Mode;
 int16_t LaserTimer_TCounter;
 int16_t LaserTimer_TMate;
@@ -137,6 +190,232 @@ static void prvLaserTimerClearPending(void){
     NVIC_ClearPendingIRQ(xIrq);
   }
 }
+// ***************************************************************************
+// 出光期输出窗口监测(可选, 宏关闭时为空实现)
+// 判定对象: SPREG_ADC_55 = LASER_LPD(激光功率监测PD), 只在 R_LASER_FALG_EMITING 点亮段判定,
+// 台架标定出光(therm_cal/pwr_cal)不置该标志, 因此不会误触发。
+// 三条判据:
+//   ① 点亮但无光: LPD < LPD_MIN 且累计点亮时长 >= NO_LIGHT_MS -> 停光(断纤/光头脱落/驱动无输出);
+//   ② 绝对上限: LPD >= LPD_ABS_MAX 持续 OVER_MS -> 停光(默认 0 = 不启用, 由产品按实测标定);
+//   ③ 相对基线: 超过本次会话基线 WARN_PCT% -> 声光警示; 超过 STOP_PCT% 持续 OVER_MS -> 停光。
+// 基线取会话起始 BASE_MS 内的点亮样点均值(健康状态下的真实输出), 因此对"运行中漂移/突增"敏感;
+// 若故障从第一个脉冲就存在, 基线会把它吸收, 这种情况由 ② 绝对上限与 DAC 硬上限(UPDAC0/1)兜住。
+#define LASER_MON_ERR_NO_LIGHT              1U //映射到 ERR_FIBER_UNPLUG
+#define LASER_MON_ERR_OVER                  2U //映射到 ERR_OUT_ENERGY
+#if CONFIG_LASER_MON_ENABLE
+typedef struct{
+  uint8_t  session;  //1=本次出光会话进行中(与激光时基起停同步)
+  uint8_t  baseReady;//1=基线已建立
+  uint8_t  warn;     //1=超差警示中
+  uint8_t  stop;     //1=已判定停光(锁存到下次 READY)
+  uint8_t  err;      //停光原因(LASER_MON_ERR_*)
+  uint16_t baseSum;  //基线累加
+  uint16_t baseCnt;  //基线样点
+  uint16_t baseVal;  //基线 LPD 均值
+  uint32_t sessionMs;//会话已运行时长
+  uint32_t sampleMs; //上次采样时刻
+  uint32_t noLightMs;//累计"点亮但无光"时长
+  uint32_t overMs;   //累计超差时长
+}LASER_MON_T;
+static LASER_MON_T s_laserMon;
+
+static void prvLaserMonSessionStart(void){//会话起点: 重建基线, 保留 stop/err 锁存
+  s_laserMon.session   = 1U;
+  s_laserMon.baseReady = 0U;
+  s_laserMon.warn      = 0U;
+  s_laserMon.baseSum   = 0U;
+  s_laserMon.baseCnt   = 0U;
+  s_laserMon.baseVal   = 0U;
+  s_laserMon.sessionMs = 0U;
+  s_laserMon.sampleMs  = 0U;
+  s_laserMon.noLightMs = 0U;
+  s_laserMon.overMs    = 0U;
+}
+static void prvLaserMonSessionStop(void){//会话结束: 时基已停, 不再判定
+  s_laserMon.session = 0U;
+  s_laserMon.warn    = 0U;
+}
+void sPlcLaserMonReset(void){
+  memset((uint8_t*)&s_laserMon, 0x0, sizeof(s_laserMon));
+}
+uint8_t sPlcLaserMonLoop(void){
+  uint16_t lpd;
+  uint16_t hiWarn;
+  uint16_t hiStop;
+  uint8_t over;
+  uint32_t now;
+  uint32_t dt;
+
+  if(s_laserMon.stop != 0U){//已锁存: 不再重复判定, 由上层停光并回待机
+    return 0U;
+  }
+  if(s_laserMon.session == 0U){
+    return 0U;
+  }
+  now = HAL_GetTick();
+  dt = now - s_laserMon.sampleMs;
+  if(dt < (uint32_t)CONFIG_LASER_MON_PERIOD_MS){//采样周期未到
+    return 0U;
+  }
+  s_laserMon.sampleMs = now;
+  if(sPlcLaserIsEmitting() == 0U){//时基已停: 会话结束(锁存保留到 READY)
+    prvLaserMonSessionStop();
+    return 0U;
+  }
+  s_laserMon.sessionMs += dt;
+  if(LD(R_LASER_FALG_EMITING) == 0U){//MP 的关光段: 本周期不判定, 也不累积
+    return 0U;
+  }
+  lpd = (uint16_t)NVRAM0[SPREG_ADC_55];//LASER_LPD(ADC 一阶滤波值)
+  if(s_laserMon.baseReady == 0U){//---- 基线建立 ----
+    if(s_laserMon.sessionMs <= (uint32_t)CONFIG_LASER_MON_BASE_MS){
+      s_laserMon.baseSum += lpd;
+      s_laserMon.baseCnt ++;
+      return 0U;
+    }
+    if(s_laserMon.baseCnt == 0U){//基线窗口内没有点亮过, 等下一次点亮
+      return 0U;
+    }
+    s_laserMon.baseVal = (uint16_t)(s_laserMon.baseSum / s_laserMon.baseCnt);
+    s_laserMon.baseReady = 1U;
+  }
+  // ---- ① 点亮但无光 ----
+  if(lpd < (uint16_t)CONFIG_LASER_MON_LPD_MIN){
+    s_laserMon.noLightMs += dt;
+    if(s_laserMon.noLightMs >= (uint32_t)CONFIG_LASER_MON_NO_LIGHT_MS){
+      s_laserMon.stop = 1U;
+      s_laserMon.err  = LASER_MON_ERR_NO_LIGHT;
+      printf("%s,%d,%s:laser mon NO LIGHT stop lpd=%u\n", __FILE__, __LINE__, __func__, (unsigned)lpd);
+      return 1U;
+    }
+  }
+  else{
+    s_laserMon.noLightMs = 0U;
+  }
+  // ---- ②/③ 超差 ----
+  over = 0U;
+  if(((uint16_t)CONFIG_LASER_MON_LPD_ABS_MAX != 0U) &&
+     (lpd >= (uint16_t)CONFIG_LASER_MON_LPD_ABS_MAX)){
+    over = 1U;
+  }
+  if(s_laserMon.baseVal != 0U){
+    hiWarn = (uint16_t)(((uint32_t)s_laserMon.baseVal * (100U + (uint32_t)CONFIG_LASER_MON_WARN_PCT)) / 100U);
+    hiStop = (uint16_t)(((uint32_t)s_laserMon.baseVal * (100U + (uint32_t)CONFIG_LASER_MON_STOP_PCT)) / 100U);
+    if(lpd > hiStop){
+      over = 1U;
+    }
+    else if(lpd > hiWarn){
+      s_laserMon.warn = 1U;//仅警示, 不停光
+    }
+  }
+  if(over != 0U){
+    s_laserMon.warn = 1U;
+    s_laserMon.overMs += dt;
+    if(s_laserMon.overMs >= (uint32_t)CONFIG_LASER_MON_OVER_MS){
+      s_laserMon.stop = 1U;
+      s_laserMon.err  = LASER_MON_ERR_OVER;
+      printf("%s,%d,%s:laser mon OVER stop lpd=%u base=%u\n", __FILE__, __LINE__, __func__,
+             (unsigned)lpd, (unsigned)s_laserMon.baseVal);
+      return 1U;
+    }
+  }
+  else{
+    s_laserMon.overMs = 0U;
+  }
+  return 0U;
+}
+uint8_t sPlcLaserMonStopReq(void){
+  return s_laserMon.stop;
+}
+uint8_t sPlcLaserMonErrCode(void){
+  return s_laserMon.err;
+}
+uint8_t sPlcLaserMonWarn(void){
+  return s_laserMon.warn;
+}
+#define LASER_MON_SESSION_START()  prvLaserMonSessionStart()
+#define LASER_MON_SESSION_STOP()   prvLaserMonSessionStop()
+#else
+void sPlcLaserMonReset(void){
+}
+uint8_t sPlcLaserMonLoop(void){
+  return 0U;
+}
+uint8_t sPlcLaserMonStopReq(void){
+  return 0U;
+}
+uint8_t sPlcLaserMonErrCode(void){
+  return 0U;
+}
+uint8_t sPlcLaserMonWarn(void){
+  return 0U;
+}
+#define LASER_MON_SESSION_START()  ((void)0)
+#define LASER_MON_SESSION_STOP()   ((void)0)
+#endif
+// ***************************************************************************
+// 通道 DAC 硬上限(201.10.4.101 i 限制可得到的输出能量 / 14.8 防护性设计)
+// 放在"最靠近硬件的写口"(UPDAC0/1)做钳制, 与 TEC 通道 UPDAC8 的 CONFIG_TEC_DAC_LIMIT_CODE 同思路。
+// 上层(READY 装订)按标定表把上限收紧到本通道最大额定功率对应码; 未收紧时按 12 位满码放行。
+static uint16_t s_laserDacLimit[2] = {(uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT,
+                                      (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT};
+void sPlcDacSetLaserLimit(uint8_t ch, uint16_t code){
+  if(ch > 1U){
+    return;
+  }
+  if(code > 0x0FFFU){
+    code = 0x0FFFU;
+  }
+  s_laserDacLimit[ch] = code;
+}
+uint16_t sPlcLaserDacClamp(uint8_t ch, uint16_t code){
+  uint16_t lim;
+
+  if(code > 0x0FFFU){
+    code = 0x0FFFU;
+  }
+  if(ch > 1U){
+    return code;
+  }
+  lim = s_laserDacLimit[ch];
+  if(code > lim){
+    code = lim;
+  }
+  return code;
+}
+// ***************************************************************************
+// 脉宽/周期/模式合法性校验(常开): 供 READY 装订定时器参数前调用
+uint8_t sPlcLaserParamCheck(int8_t mode, int16_t poswidth, int16_t negwidth){
+  int32_t period;
+
+  // 本固件只实现 CW 与 MP 两种时序(sPlcLaserTimerIsr), 其余模式一律拒绝,
+  // 避免"选了模式却没有脉冲/或出常亮"的不可预期输出
+  if((mode != LASER_MODE_CW) && (mode != LASER_MODE_MP)){
+    return 1U;
+  }
+  if(mode == LASER_MODE_CW){
+    return 0U;
+  }
+  if((poswidth < (int16_t)CONFIG_MIN_LASER_POSWIDTH) ||
+     (poswidth > (int16_t)CONFIG_MAX_LASER_POSWIDTH)){
+    return 2U;
+  }
+  if((negwidth < (int16_t)CONFIG_MIN_LASER_NEGWIDTH) ||
+     (negwidth > (int16_t)CONFIG_MAX_LASER_NEGWIDTH)){
+    return 3U;
+  }
+  period = (int32_t)poswidth + (int32_t)negwidth;
+  // 周期必须严格大于正脉宽: 否则 ISR 里 TCounter>=TOvertime 立刻清零计数,
+  // 而 TCounter<TMate 恒成立 -> 激光常亮(201.13.1.101 c 关断失效)
+  if(period <= (int32_t)poswidth){
+    return 4U;
+  }
+  if(period > (int32_t)LASER_PULSE_PERIOD_MAX){
+    return 5U;
+  }
+  return 0U;
+}
+// ***************************************************************************
 void STLAR(void){//开始发射脉冲
   printf("%s,%d,%s:laser start!\n",__FILE__, __LINE__, __func__);
   if((NVRAM0[DM_SCHEME_CLASSIFY] == SCHEME_PROCTOLOGY) && (NVRAM0[DM_SCHEME_INDEX] <= 2)){
@@ -162,6 +441,7 @@ void STLAR(void){//开始发射脉冲
   //本次立刻多进一次中断, 首个脉冲短 1mS
   prvLaserTimerClearPending();
   __HAL_TIM_SET_COUNTER(&CONFIG_LASER_TIM_HANDLE, 0x0);//清零计数值
+  LASER_MON_SESSION_START();//输出窗口监测: 会话起点(宏关闭时为空)
   HAL_TIM_Base_Start_IT(&CONFIG_LASER_TIM_HANDLE);//打开计时器
 }
 void EDLAR(void){//停止发射脉冲
@@ -172,6 +452,7 @@ void EDLAR(void){//停止发射脉冲
   prvLaserTimerClearPending();
   __HAL_TIM_SET_COUNTER(&CONFIG_LASER_TIM_HANDLE, 0x0);//清零计数值
   laserStop();//关闭DAC输出
+  LASER_MON_SESSION_STOP();//输出窗口监测: 会话结束(宏关闭时为空)
   LaserTimer_TCounter = 0X0;
   LaserTimer_PCounter = 0X0;
   RRES(R_LASER_FALG_EMITING);
@@ -241,7 +522,12 @@ void sPlcLaserTimerIsr(void){//TIM 中断回调 激光发射
       LaserTimer_TCounter ++;
       break;
     }
-    default:break;
+    default:{//未实现的时序模式: 按失效安全处理, 立即关光并清计数
+      //此前是静默 break: 激光停在上一状态且 TCounter 无界增长, 属"关断失效"风险
+      laserStop();
+      LaserTimer_TCounter = -1;
+      break;
+    }
   }
 }
 

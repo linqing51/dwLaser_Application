@@ -19,7 +19,9 @@ void sPlcDacInit(void){//DAC初始化
 }
 void UPDAC0(void){//立即从SPREG_DAC_0中更新DAC0
   uint16_t temp;
-  temp = NVRAM0[SPREG_DAC_0] & 0x0FFF;
+  // 通道硬上限: 本处是 DAC0 唯一写出口, HMI/协议/标定/NVRAM 的码全部经此钳制,
+  // 上限由 sPlcDacSetLaserLimit() 按标定表收紧(见 sPlcLaser.c)
+  temp = sPlcLaserDacClamp(0U, (uint16_t)(NVRAM0[SPREG_DAC_0] & 0x0FFF));
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, temp); // 设置DAC输出值
 #if CONFIG_DEBUG_DAC == 1
   printf("%s,%d,%s:SPREG_DAC_0=%d -> DAC1 OUT=%d(0x%03X)\n",__FILE__, __LINE__, __func__, (int)NVRAM0[SPREG_DAC_0], temp, temp);
@@ -27,7 +29,7 @@ void UPDAC0(void){//立即从SPREG_DAC_0中更新DAC0
 }
 void UPDAC1(void){//立即从SPREG_DAC_1中更新DAC0
   uint16_t temp;
-  temp = NVRAM0[SPREG_DAC_1] & 0x0FFF;
+  temp = sPlcLaserDacClamp(1U, (uint16_t)(NVRAM0[SPREG_DAC_1] & 0x0FFF));
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, temp); // 设置DAC输出值
 #if CONFIG_DEBUG_DAC == 1
   printf("%s,%d,%s:SPREG_DAC_1=%d -> DAC2 OUT=%d(0x%03X)\n",__FILE__, __LINE__, __func__, (int)NVRAM0[SPREG_DAC_1], temp, temp);

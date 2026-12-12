@@ -5,6 +5,7 @@
  // ----------------------------------------------------------------------------
 #include "sPlc.h"
 #include "sPlcEprom.h"
+#include "sPlcWatchdog.h"//长批量访问的进度补喂
 #if !defined(CONFIG_BOOTLOADER_BUILD)
 #include "FreeRTOS.h"
 #include "semphr.h"
@@ -18,9 +19,16 @@
 #if !defined(CONFIG_BOOTLOADER_BUILD)
 static SemaphoreHandle_t s_epromMutex = NULL;
 
+// 等锁切片(ms): 自检/整片擦除会长时间持锁, 主业务任务不能在最外面整段阻塞,
+// 否则 release 版开着看门狗时会被复位(8s 窗口远小于整片 512KB 遍历耗时)。
+// 因此分片等待, 每个切片超时补喂一次看门狗, 直到拿到锁为止。
+#define EPROM_LOCK_WAIT_SLICE_MS             50U
+
 void epromLock(void){
   if(s_epromMutex != NULL){
-    (void)xSemaphoreTakeRecursive(s_epromMutex, portMAX_DELAY);
+    while(xSemaphoreTakeRecursive(s_epromMutex, pdMS_TO_TICKS(EPROM_LOCK_WAIT_SLICE_MS)) != pdTRUE){
+      sPlcWatchdogFeed();//等锁期间本任务不推进主循环, 在此补喂(看门狗未启动时为空操作)
+    }
   }
 }
 
@@ -35,6 +43,23 @@ void epromLock(void){
 
 void epromUnlock(void){
 }
+#endif
+
+// 长批量访问的进度点: 自检/整片清空要遍历整个 EPROM(512KB, 数十万次单字节访问),
+// release 版默认开着 8s 看门狗, 主业务任务长时间得不到调度就会被复位。
+// 这里按"访问次数"记账, 每 1024 次访问喂一次狗: 只有真正有进展才喂,
+// 单次访问内部若卡死(SPI 拿不到数据)则不再喂, 看门狗仍能正常复位。
+#if !defined(CONFIG_BOOTLOADER_BUILD)
+static uint32_t s_epromAccessCnt = 0UL;
+
+static void prvEpromAccessProgress(void){
+  s_epromAccessCnt++;
+  if((s_epromAccessCnt & 0x3FFUL) == 0UL){
+    sPlcWatchdogFeed();//看门狗未启动时为空操作
+  }
+}
+#else
+#define prvEpromAccessProgress()   do{}while(0)
 #endif
 
 typedef enum {
@@ -184,6 +209,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){
   HAL_StatusTypeDef ret;
   uint8_t tempBuf[8], rxBuf[8];//命令+地址+数据一次收发: 必须容纳txLen(3或4)+1字节, 原[4]在24bit地址(txLen=4)时rxBuf[4]越界
   uint16_t txLen;
+  prvEpromAccessProgress();//每1024次访问补喂一次看门狗(自检/整片清空的长遍历不会饿死)
   epromLock();
   EPROM_SPI_NSS_SEL;
   __ASM volatile ("NOP");
@@ -214,6 +240,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){
 SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteByte(uint32_t addr, uint8_t *wdat){//写1字节addr: 24位地址wdat: 输入1字节
   HAL_StatusTypeDef ret;
   uint8_t tempBuf[5];//命令+地址+数据一次发送(减少HAL调用)
+  prvEpromAccessProgress();//每1024次访问补喂一次看门狗
   epromLock();
   epromWriteEnable(true);
   EPROM_SPI_NSS_SEL;

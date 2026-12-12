@@ -68,7 +68,9 @@ const char *errorCodeToString[ERR_MAX_COUNT] = {
   [ERR_DIODE_CH6_OVCP]                    = "E58: ",
   [ERR_DIODE_CH7_OVCP]                    = "E59: ",
   [ERR_HWATER_FLOW_LOW]                   = "E60: Water Flow Low",
-  [ERR_CWATER_FLOW_LOW]          = "E61: "
+  [ERR_CWATER_FLOW_LOW]          = "E61: ",
+  [ERR_LASER_PARAM]                       = "E09: Laser parameter invalid",
+  [ERR_SAFE_CHECK_DISABLED]               = "E62: Safety check disabled"
 };
 
 const INFO_MSG_T info_msg = {

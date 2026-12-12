@@ -4006,6 +4006,28 @@ void dcHmiLoop(void){//HMI轮训程序
       RRES(R_STANDBY_KEY_ENTER_OPTION_DOWN);
     }else
     if(LD(R_STANDBY_KEY_STNADBY_DOWN) && LD(X_ESTOP_NC)){//点击READY 且急停未按下
+      //进入READY前硬断言: 诊断页的安全屏蔽必须全部关闭(不允许带着屏蔽进入临床出光)
+      if(statusSafeCheckDisabledCount() != 0U){
+        printf("%s,%d,%s:ready refused, safety check disabled cnt=%u\n", __FILE__, __LINE__, __func__,
+               (unsigned)statusSafeCheckDisabledCount());
+        updateWarnMsgDisplay(ERR_SAFE_CHECK_DISABLED);
+        return;
+      }
+      //脉宽/周期/模式合法性校验(GB 9706.222-2022 201.13.1.101 c 关断失效):
+      //不合法直接拒绝进入READY, 不装订定时器, 也不改状态机(停在待机页并给错误码)
+      tmp8 = sPlcLaserParamCheck((int8_t)NVRAM0[EM_LASER_PULSE_MODE],
+                                 NVRAM0[EM_LASER_POSWIDTH], NVRAM0[EM_LASER_NEGWIDTH]);
+      if(tmp8 != 0U){
+        printf("%s,%d,%s:param check fail code=%u mode=%d pos=%d neg=%d\n", __FILE__, __LINE__, __func__,
+               (unsigned)tmp8, (int)NVRAM0[EM_LASER_PULSE_MODE],
+               (int)NVRAM0[EM_LASER_POSWIDTH], (int)NVRAM0[EM_LASER_NEGWIDTH]);
+        updateWarnMsgDisplay(ERR_LASER_PARAM);
+        return;
+      }
+      //通道DAC硬上限: 按当前标定表把上限收紧到"本通道最大额定功率"对应的码(UPDAC0/1 写口钳制)
+      sPlcDacSetLaserLimit(0U, fitLaserToCode(LASER_CHANNEL_CH0, CONFIG_MAX_LASER_POWER_CH0, &deviceConfig, true));
+      sPlcDacSetLaserLimit(1U, fitLaserToCode(LASER_CHANNEL_CH1, CONFIG_MAX_LASER_POWER_CH1, &deviceConfig, true));
+      sPlcLaserMonReset();//清上一轮输出监测的锁存与基线(宏关闭时为空)
       SET_SAFE_RESET_ON;//复位急停
       CLRD(EM_LASER_RELEASE_TIME);
       CLRD(EM_LASER_TRIG_TIME);
@@ -4389,12 +4411,15 @@ void dcHmiLoop(void){//HMI轮训程序
     if(LDP(SPCOIL_PS100MS)){//每200mS刷新累计时间和能量(PS100MS为翻转位, LDP上升沿为200mS)
       updateReleaseTimeEnergy();//更新累计发射时间和能量
     }
+    sPlcLaserMonLoop();//出光期输出窗口监测(GB 9706.222-2022 201.12.4.2; 宏关闭时为空实现)
     if(LD(R_ENGINEER_MODE)){//工程模式显示调试信息
       if(LDP(SPCOIL_PS1000MS)){
         updateDebugInfo();
       }
     }
-    if(LDB(X_ESTOP_NC) || LD(R_STANDBY_KEY_STNADBY_UP) || LD(R_FAULT)){//回到等待状态
+    if(LDB(X_ESTOP_NC) || LD(R_STANDBY_KEY_STNADBY_UP) || LD(R_FAULT) ||
+       (sPlcLaserMonStopReq() != 0U)){//回到等待状态(含输出监测判停)
+      tmp8 = sPlcLaserMonStopReq();//1=本次退出由输出监测触发
       EDLAR();//停止发射
       prvSpeakerStop();//停提示音: 光停与音停必须同拍(含弹核对页的早退分支)
       NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;
@@ -4412,7 +4437,13 @@ void dcHmiLoop(void){//HMI轮训程序
       if(LD(R_STANDBY_KEY_STNADBY_UP)){
         RRES(R_STANDBY_KEY_STNADBY_UP);
       }
-      updateWarnMsgDisplay(ERR_NO_ERROR);//显示警告信息
+      //输出监测判停时给出具体原因: 1=点亮但无光(按断纤报) 2=输出超差
+      if(tmp8 != 0U){
+        updateWarnMsgDisplay((sPlcLaserMonErrCode() == 1U) ? ERR_FIBER_UNPLUG : ERR_OUT_ENERGY);
+      }
+      else{
+        updateWarnMsgDisplay(ERR_NO_ERROR);//显示警告信息
+      }
       return;
     }
     else if(LD(MR_FOOSWITCH_HAND_SWITCH)){//上升沿触发

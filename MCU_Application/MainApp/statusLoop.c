@@ -5,6 +5,62 @@
  // ----------------------------------------------------------------------------
 #include "dcHmiApp.h"
 // ***************************************************************************
+// 服务/诊断模式"安全屏蔽"会话守护(GB 9706.1-2020 14.11 / GB 9706.222-2022 201.13.1.101):
+// 诊断页可逐项屏蔽脚踏/温度/急停/联锁/RFID/光纤/湿度/风扇/流量检查, 这类屏蔽只允许
+// 存在于"当次服务会话"内。原实现只在开机时清零, 一旦调试完忘记关闭就会带着屏蔽
+// 进入临床(等于把联锁整条摘掉, 且操作者无感知)。这里加两道兜底:
+//   a) 非工程模式下只要发现屏蔽就立即全清(屏蔽不允许跨越会话边界);
+//   b) 工程模式下持续屏蔽超过 CONFIG_SERVICE_DISABLE_TIMEOUT_MIN 分钟自动全清并记录。
+// 另有一道硬拦截: 进入 READY 前由 dcHmiApp 断言"无任何屏蔽", 有屏蔽直接拒绝。
+static void prvServiceDisableClearAll(const char *why){
+  RRES(R_DISABLE_FOOTSWITCH_CHECK);
+  RRES(R_DISABLE_TEMPERATURE_CHECK);
+  RRES(R_DISABLE_ESTOP_CHECK);
+  RRES(R_DISABLE_INTERLOCK_CHECK);
+  RRES(R_DISABLE_RFID_CHECK);
+  RRES(R_DISABLE_FIBER_PROBE_CHECK);
+  RRES(R_DISABLE_HUMIDITY_CHECK);
+  RRES(R_DISABLE_AUTO_FAN);
+  RRES(R_DISABLE_FLOW_CHECK);
+  printf("%s,%d,%s:safety check disable cleared(%s)\n", __FILE__, __LINE__, __func__, why);
+}
+
+uint8_t statusSafeCheckDisabledCount(void){
+  uint8_t cnt = 0U;
+
+  cnt += (uint8_t)LD(R_DISABLE_FOOTSWITCH_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_TEMPERATURE_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_ESTOP_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_INTERLOCK_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_RFID_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_FIBER_PROBE_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_HUMIDITY_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_AUTO_FAN);
+  cnt += (uint8_t)LD(R_DISABLE_FLOW_CHECK);
+  return cnt;
+}
+
+static void prvServiceDisableGuard(void){
+  static uint16_t s_disableMins = 0U;
+
+  if(statusSafeCheckDisabledCount() == 0U){
+    s_disableMins = 0U;
+    return;
+  }
+  if(!LD(R_ENGINEER_MODE)){//不是工程模式: 屏蔽视为遗留, 立刻全清
+    prvServiceDisableClearAll("not engineer mode");
+    s_disableMins = 0U;
+    return;
+  }
+  if(LDP(SPCOIL_PS1MINS)){
+    s_disableMins++;
+  }
+  if(s_disableMins > (uint16_t)CONFIG_SERVICE_DISABLE_TIMEOUT_MIN){//会话超时, 自动恢复保护
+    prvServiceDisableClearAll("service session timeout");
+    s_disableMins = 0U;
+  }
+}
+// ***************************************************************************
 void statusLoop(void){//温度轮询轮询
   bool flag;
 #if CONFIG_SPLC_USING_HDC1080
@@ -616,6 +672,7 @@ void statusLoop(void){//温度轮询轮询
       }
     }
   }
+  prvServiceDisableGuard();//服务会话屏蔽的兜底复位(必须在故障聚合之前)
   flag = 0;
   flag |= LD(R_TEMP_FAULT);
   flag |= LD(R_HUMIDITY_FALUT);
@@ -639,9 +696,16 @@ void statusLoop(void){//温度轮询轮询
     SSET(Y_RED_LED);//打开红灯
   }
   else if(LD(R_LASER_FALG_EMITING)){
-    SSET(Y_GREEN_LED);//打开绿灯
-    RRES(Y_BLUE_LED);//打开黄灯
-    SSET(Y_RED_LED);//关闭红灯
+    //出光中: 绿灯 500ms 闪烁(与"待机就绪=绿灯常亮"明确区分), 提示当前为辐射危险状态
+    //依据: GB 9706.1-2020 7.1.2 / GB 9706.222-2022 201.7.1(状态指示应可从安全距离辨识)
+    if(LD(SPCOIL_PS500MS)){
+      SSET(Y_GREEN_LED);//打开绿灯
+    }
+    else{
+      RRES(Y_GREEN_LED);//关闭绿灯
+    }
+    SSET(Y_BLUE_LED);//第二色指示"正在出光"(颜色与待机常亮互斥; 该灯未贴装时仍有绿灯闪烁可辨)
+    RRES(Y_RED_LED);//关闭红灯
   }
   else{
     SSET(Y_GREEN_LED);//打开绿灯

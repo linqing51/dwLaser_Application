@@ -12,6 +12,8 @@ __IO static uint16_t adcDmaBuffer1[CONFIG_ADC1_CHANNEL] __attribute__((section("
 __IO static float adcFilterBuf[CONFIG_ADC1_CHANNEL] = {0.0f};  // ADC1浮点滤波缓存
 __IO static uint8_t adcBufferAselect;//ADC BUFFER选择指示
 __IO static uint8_t adcBufferAdone;//ADC 采集完毕
+static uint32_t s_adcTimeoutCnt;//DMA 等待超时计数(仅用于诊断输出)
+#define CONFIG_ADC_WAIT_TIMEOUT_MS            20U//单轮 DMA 转换等待上限(正常<1ms)
 // ***************************************************************************
 void sPlcAdcInit(void){//ADC模块初始化
   uint8_t i;
@@ -38,7 +40,28 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef* hadc){    //ADC转换完成回�
 void sPlcAdcProcessBuffer(void){//循环采集ADC
   uint8_t i;
   float adcRaw;
-  while(adcBufferAdone == 0);
+  uint32_t waitStart = HAL_GetTick();
+  //等待本轮 DMA 转换完成。原实现是死等(while(adcBufferAdone == 0);):
+  //DMA 完成回调一旦丢失, 主业务循环就永久停摆, 既不再扫状态机/联锁, 也不再喂狗
+  //(release 版开着看门狗时表现为反复复位, 关狗时表现为整机假死)。
+  //改为带超时等待: 超时则重起 DMA 并直接返回, 本轮数据不更新, 下一轮再取。
+  while(adcBufferAdone == 0){
+    if((HAL_GetTick() - waitStart) > CONFIG_ADC_WAIT_TIMEOUT_MS){
+      s_adcTimeoutCnt++;
+      if((s_adcTimeoutCnt % 100UL) == 1UL){
+        printf("%s,%d,%s:adc dma wait timeout, restart cnt=%lu\n", __FILE__, __LINE__, __func__, (unsigned long)s_adcTimeoutCnt);
+      }
+      HAL_ADC_Stop_DMA(&hadc1);
+      if(adcBufferAselect == 0){
+        HAL_ADC_Start_DMA(&hadc1, (uint32_t*)&adcDmaBuffer0, CONFIG_ADC1_DMA_BUFFER_SIZE);
+      }
+      else{
+        HAL_ADC_Start_DMA(&hadc1, (uint32_t*)&adcDmaBuffer1, CONFIG_ADC1_DMA_BUFFER_SIZE);
+      }
+      return;
+    }
+    vTaskDelay(pdMS_TO_TICKS(1));//不忙等, 让出 CPU 给同优先级的其他任务
+  }
   adcBufferAdone = 0;
   if(adcBufferAselect == 0){
     HAL_ADC_Stop_DMA(&hadc1);
