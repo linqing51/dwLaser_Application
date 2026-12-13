@@ -603,13 +603,13 @@ void bootLoadProcess(void){//bootload 执行程序
       }
       else{
         printf(TERM_GREEN_STR "Bootloader:Checksum mcu app sucess." TERM_RESET_STR "\n");
-        clearEprom(CLEAR_EPROM_NVRAM);//清除NVRAM掉电储存区
-        if(clearTreatmentBlock() != HAL_OK){//清空病历治疗区块(写0xFF)
+        //口径(AI_RULES 14.7, 2026-12-13 所有者确认): 固件升级一律全片清除 EPROM
+        clearEprom(CLEAR_EPROM_ALL);//整片清除(含 NVRAM/FD/BK/配置/日志/病历 与各区 CRC)
+        if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
           bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
         }
-        clearEprom(CLEAR_EPROM_MCU_FIRMWARE_CRC);
         epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
-        printf("Bootloader:Update new crc32 sucess,0x08%XH\n", crcFlash);
+        printf("Bootloader:Update new crc32 sucess,0x08%XH, eprom full cleared\n", crcFlash);
       }
       bootLoadState = BT_STATE_RESET;//更新APP
       break;
@@ -657,13 +657,14 @@ void bootLoadProcess(void){//bootload 执行程序
         }
         crcEpromMcu = crcFlash;//CRC值写入EPROM
         printf(TERM_GREEN_STR "Bootloader:Check mcu app sucess." TERM_RESET_STR "\n");
-        clearEprom(CLEAR_EPROM_NVRAM);
-        if(clearTreatmentBlock() != HAL_OK){//清空病历治疗区块(写0xFF)
+        //口径(AI_RULES 14.7, 2026-12-13 所有者确认): 固件升级一律全片清除 EPROM,
+        //存量数据/CRC 不做向后兼容。原先只清 NVRAM+病历, 密码/音量/脚踏来源/SN/标定会被带过升级。
+        clearEprom(CLEAR_EPROM_ALL);//整片清除(含 NVRAM/FD/BK/配置/日志/病历 与各区 CRC)
+        if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
           bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
         }
-        clearEprom(CLEAR_EPROM_MCU_FIRMWARE_CRC);
         epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
-        printf("Bootloader:Update mcu app new crc32 sucess.\n");
+        printf("Bootloader:Update mcu app new crc32 sucess, eprom full cleared.\n");
       }
 
       //LCD 更新

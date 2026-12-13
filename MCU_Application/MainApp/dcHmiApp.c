@@ -2727,14 +2727,33 @@ void dcHmiLoopInit(void){//初始化模块
     printf("%s,%d,%s:[DIAG]BK self-heal done (bk=%d)\n",__FILE__, __LINE__, __func__, LD(SPCOIL_BK_CRC_FAIL));
 #endif
   }
-  //固件变化判断: 计算当前固件CRC32与上次保存值比较, 不一致(首次烧录/固件升级/CRC失败恢复默认)则清空病历区块
+  //固件变化判断: 计算当前固件CRC32与上次保存值比较, 不一致(首次烧录/固件升级)则全片清除EPROM
+  //口径(AI_RULES 14.7, 2026-12-13 所有者确认): 固件升级一律全片清除, 存量数据/CRC 不做向后兼容。
+  //SWD 烧录路径不经过 bootloader, 故此处必须在 APP 侧兜住; 清除范围与诊断页 CLEAR_EPROM、
+  //CLI `eprom_clear all` 完全一致(NVRAM+FD+BK+配置+日志+病历), 避免三处口径分叉。
   uint32_t curFwCrc = treatmentEpromCalcFwCrc();
   uint32_t savedFwCrc = (uint32_t)(uint16_t)NVRAM0[DM_TREATMENT_FW_CRC_L]
                      | ((uint32_t)(uint16_t)NVRAM0[DM_TREATMENT_FW_CRC_H] << 16);
   if(curFwCrc != savedFwCrc){
-    treatmentEpromClear();//清空病历区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
+    {
+      //整片清除(约 184KB SPI 流量, 实测约 50ms): 与诊断页清除同样只用 BASEPRI 压 prio>=5
+      uint32_t irqState = sPlcIrqLockLow();
+      sPlcNvramClear();//MR+DM+EM/RAM: 密码/音量/亮度/语言/脚踏来源/方案选择
+      sPlcFdramClear();//FD: 自定义方案
+      sPlcBkramClear();//BK: 掉电保持区与硬件 BKSRAM
+      sPlcDeviceConfigClear();//配置区: SN/功率校准/风扇与热管理标定
+      sPlcDeviceLogClear();//设备日志
+      (void)treatmentEpromClear();//病历/治疗记录
+      sPlcIrqUnlockLow(irqState);
+    }
+    loadDeviceConfig();//空片 -> 按 BoardCalib.h 出厂默认播种(含功率校准基准)
+    restoreDefault();//MR/DM 默认值 + FDSAV + NVFSAVE(含两区 CRC)
+    restoreScheme(1);//自定义方案回 "Custom N" 默认并写回 FD
     NVRAM0[DM_TREATMENT_FW_CRC_L] = (int16_t)(curFwCrc & 0xFFFFu);
     NVRAM0[DM_TREATMENT_FW_CRC_H] = (int16_t)((curFwCrc >> 16) & 0xFFFFu);
+    NVSAVE();
+    printf("[EPROM] firmware changed -> full chip clear + defaults restored (crc=%08lX)\n",
+           (unsigned long)curFwCrc);
   }
   //校准病历数量:扫描EPROM治疗记录区块得到实际有效病历数,写入DM_TREATMENT_NUM。
   //固件变化时已在上一步清空,扫描结果为0; 其余情况NVRAM与实际不一致时,以此处扫描结果为准完成自愈

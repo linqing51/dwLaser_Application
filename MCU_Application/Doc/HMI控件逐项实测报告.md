@@ -182,7 +182,11 @@
 
 附带一处窄口子：`restoreDefault()`（`MainAppLib.c:70`）只 `memset` MR/DM，并未显式写回 `CONFIG_HMI_DEFAULT_PASSWORD*`，密码默认值完全依赖 `FSMSTEP_POWERUP` 里"这 4 个字节是不是数字"的合法性判断补种（`dcHmiApp.c:3634-3646`）。因此只要残留值是 4 个数字，就会被判定为"合规密码"而保留。
 
-建议（属破坏性行为变更，待定）：若要落实"固件升级后统一全片清除、不做向后兼容"的既定规格，应把 SWD 路径也纳入——在 `DM_TREATMENT_FW_CRC` 变化分支里追加 `clearEprom(CLEAR_EPROM_NVRAM)`（代价：每次烧录后音量/亮度/语言/脚踏来源/方案选择与密码一并回默认）；同时把密码默认值显式写进 `restoreDefault()`，摆脱对数字合法性判断的隐式依赖。
+建议（2026-12-13 已由所有者定案并落地，规则见 `AI_RULES.md` 14.7）：固件升级一律全片清除、不做向后兼容，三条通道口径统一——① U 盘 bootloader 升级改为 `clearEprom(CLEAR_EPROM_ALL)`；② SWD 烧录由 APP 侧 `DM_TREATMENT_FW_CRC` 变化分支兜住，清除集合与诊断页 `CLEAR_EPROM`、`eprom_clear all` 一致，随后 `loadDeviceConfig()` → `restoreDefault()` → `restoreScheme(1)` → 写回新 CRC 并 `NVSAVE()` 重建默认态。
+
+实测（本板，SWD 烧录后首次上电）：串口打印 `loadDeviceConfig: crc fail → using default`、`[EPROM] firmware changed -> full chip clear + defaults restored (crc=B0B668FB)`；`@DIAG patientCount=0 recordCount=0`；`reg_dump 38 4` = `3030 3030 3030 3030`（密码回 `0000` 且可登录）；选项页音量 50 / 亮度 100 / 脚踏有线均为出厂默认；`pwr 0` 报价 `VALID`（功率表来自出厂播种，范围 0.1..15.0 W）；`rec_stat` patients=0 / records=0。再次 `reset_mcu`（不重新烧录）不再打印该行，配置保持，确认无开机循环清除。
+
+同时把密码默认值显式写进 `restoreDefault()` 的计划保留为后续加固项（当前仍靠 `FSMSTEP_POWERUP` 的"4 位数字"合法性判断补种，全片清除后结果正确）。
 
 ## 9. 附件
 

@@ -250,6 +250,11 @@
 - **14.4** 容量受 FRAM 物理大小与编译期静态断言约束，改动容量/字段前必须先核算并由所有者拍板。
 - **14.5** **RTC 初始时间取固件构建时刻**：备份域掉电（无电池/首次上电）时由 `RtcInitTimeDefault()` 用 `FW_BUILD_*`（`gen_version.py` 每次构建生成）初始化，`rtc.c` 里 CubeMX 生成的固定日期只作为被立即覆盖的过场；不得把初始时间改回写死常量，也不得依赖 CubeMX 的 RTC 时间设置作为业务时间来源。有效标志（`RTC_BKP_DR19` 魔法字）存在时必须跳过初始化，避免清零既有走时。**唯一允许的写死时刻例外（2026-12-08 所有者确认）**：`sPlcPort/sPlcRtc.c` `RtcInitTimeDefault()` 在 `FW_BUILD_*` 非法时回退 `2026-04-23 12:00:00`（登记见质量门第 3 节）；除此不得写死初始时刻。
 - **14.6** **HMI 交互规则单一事实源（全硬件板通用）**：病历按键互锁、notify 层无条件释放（自锁键经 `treatmentReleaseButton`、异步动作键在其完成路径释放）、页面出口、显示格式等交互行为，以 `MCU_Application/Doc/病历列表页UI规格.md` 为唯一权威；该规格不绑定具体板、对全部硬件板统一生效，本文件不重复其细节。
+- **14.7 固件升级即全片 EPROM 清除（强制，2026-12-13 所有者确认）**：固件 CRC 变化（首次烧录/升级）时**必须整片清除 EPROM**，不区分升级通道、不做旧格式到新格式的迁移，也不保留任何旧数据——包含病历区、NVRAM 保持区（密码/音量/亮度/语言/脚踏来源/方案选择）、FDRAM（自定义方案）、BK/BKSRAM、设备配置区（SN/功率校准/风扇与热管理标定）、设备日志及各区 CRC。
+   - **三条通道口径必须一致**：① U 盘 bootloader 升级（`bootLoader.c` 的 `BT_STATE_UPDATE_MCU_APP`）用 `clearEprom(CLEAR_EPROM_ALL)`；② SWD/ST-Link 烧录（`tools/deploy.ps1`，不经 bootloader）由 APP 在 `dcHmiApp.c` 的 `DM_TREATMENT_FW_CRC` 变化分支兜住，清除集合与诊断页 `CLEAR_EPROM`、CLI `eprom_clear all` 完全一致；③ 诊断页/CLI 显式清除维持现状。禁止只清病历区而把密码/标定带过升级。
+   - **清除后必须重建可用默认态**：`loadDeviceConfig()`（空片按 `BoardCalib.h` 出厂默认播种）→ `restoreDefault()`（MR/DM 默认 + FDSAV + NVFSAVE）→ `restoreScheme(1)`（自定义方案回 `Custom N`）→ 写回新的 `DM_TREATMENT_FW_CRC_*` 并 `NVSAVE()`，避免"清了但机器停在未初始化状态"。
+   - **后果按预期处理，不得当作缺陷**：升级后开机密码回到 `CONFIG_HMI_DEFAULT_PASSWORD*`、SN 与功率校准回到出厂默认/板级预设，`pwr` 在标定前报 `INVALID`（治疗不出光）；现场升级后必须按第 24 章补齐 `cal fan` → `cal therm` 与功率标定，并在记录表登记。
+   - 该条为所有者明确定案，不得为实现调试便利（例如为了少按几次登录键）改回"只清病历"。
 
 ## 第 15 章 接口与 Git 纪律
 - **15.1** 不擅自改变对外函数签名；兼容修复优先用同名薄适配并标注影响面。
