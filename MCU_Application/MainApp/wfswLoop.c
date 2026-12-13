@@ -86,6 +86,12 @@ static volatile uint8_t s_wfswLinkLostReq;// 1=本拍刚判失联, 由 wfswLoop(
 static volatile uint8_t s_wfswLinkLostLatch;// 1=失联过程中的去重锁存(报文恢复后清零)
 static volatile uint8_t s_wfswTrace = 1U;  // 沿打印开关(wfsw trace <0|1>)
 static volatile uint8_t s_wfswEdgeRep[USBH_WFSW_REPORT_SIZE]; // 最近一次沿的原始报文
+static volatile uint8_t s_wfswIdleState;   // SET_IDLE 0=未发, 1=发送中, 2=完成(每次重新枚举清零)
+static volatile uint8_t s_wfswIdleRes;     // SET_IDLE 结果 1=OK, 2=FAIL
+
+// ---- 控制口保活(GET_REPORT) ----
+// 实测(SET_IDLE res=1 但按住 511ms 被判失联, GET_REPORT 恒返回全 0): 本适配器无心跳通道,
+// 控制口保活不可用, 不实现; 详见 USBH_WFSW_BgndProcess 上方取证注释与待办文档。
 
 // HID 控制通道探针状态(定义放在 BgndProcess 之前以便提前引用)
 static volatile uint8_t s_wfswProbeState;   // 0=空闲, 1=SET_IDLE, 2=SET_PROTOCOL, 3=GET_REPORT
@@ -228,6 +234,8 @@ static USBH_StatusTypeDef USBH_WFSW_Init(USBH_HandleTypeDef *phost){
   handle->pressed = 0U;
   handle->timer = phost->Timer;
   handle->lastRx = phost->Timer;
+  s_wfswIdleState = 0U;//重新枚举: idle 设置随适配器掉电丢失, 必须重发
+  s_wfswIdleRes = 0U;
   s_wfswInitCode = 8U;
   return USBH_OK;
 }
@@ -257,9 +265,7 @@ static USBH_StatusTypeDef USBH_WFSW_DeInit(USBH_HandleTypeDef *phost){
 // 设置 HID 的 idle 周期: 适配器按住时只在状态变化时上报, 若不设 idle, 长按期间无报文,
 // 只能靠掉线超时判松开(实测按住 1s 就被判成松开)。设 idle=CONFIG_WFSWITCH_IDLE_DURATION(×4ms)
 // 后适配器会定时重发当前报文, 既可判"还按着", 也能在射频失联时靠超时安全松开。
-static volatile uint8_t s_wfswIdleState;   // 0=未发, 1=发送中, 2=完成
-static volatile uint8_t s_wfswIdleRes;
-
+// 状态定义在文件上方, 每次重新枚举必须清零重发, 否则适配器掉电重插后 idle 设置丢失且不会补发(实测)。
 static USBH_StatusTypeDef USBH_WFSW_Requests(USBH_HandleTypeDef *phost){
   USBH_WFSW_HandleTypeDef *handle = USBH_WFSW_GetHandle(phost);
   USBH_StatusTypeDef st = USBH_BUSY;
@@ -344,11 +350,16 @@ static void USBH_WFSW_ParseReport(USBH_HandleTypeDef *phost, USBH_WFSW_HandleTyp
   }
 }
 
+// 控制口 GET_REPORT 保活: 实测本适配器不可用, 故不启用(AI_RULES 0.7 第 5 条的兜底路径)。
+// 取证(2026-12-13): SET_IDLE 返回 res=1(ACK)但按住期间不重发; 控制口 GET_REPORT
+// 1009 次取样(4 接口 x 2 report id, 含两次 15s 长按期间)全部返回 00 00 00 00 00 00 00 00,
+// 即该报表不反映射频侧按键。若拿它当心跳, 会在 100ms 后把长按误判成松开(实测 hold=110ms)。
+// 因此本适配器只有"按下/松开"两条边沿报文, 无任何可用心跳通道; 长按策略见待办文档。
 static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
   USBH_WFSW_HandleTypeDef *handle = USBH_WFSW_GetHandle(phost);
   uint16_t xferSize;
 
-  // HID 控制通道探针(CLI wfsw probe 触发, 不改变正常轮询)
+  // HID 控制口探针(CLI wfsw probe 触发, 不改变正常轮询)
   if(s_wfswProbeState != 0U){
     USBH_WFSW_ProbeStep(phost);
   }
@@ -356,7 +367,6 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
     s_wfswProbeRepeat--;
     s_wfswProbeState = 1U;
   }
-
   if((handle == NULL) || (handle->active == 0U)){
     return USBH_OK;
   }
@@ -802,6 +812,10 @@ void wfswDiagPrint(char *pcWriteBuffer, size_t xWriteBufferLen){
            (unsigned int)s_wfswSubRet, (unsigned long)s_wfswDoneCnt,
            (unsigned long)s_wfswStallCnt, (unsigned int)s_wfswUrbState,
            (unsigned long)s_wfswChena, (unsigned long)s_wfswRebuildCnt);
+  used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
+  snprintf(line, sizeof(line),
+           "@DIAG wfsw.keep idle=%u/%u (GET_REPORT keepalive disabled: payload always 0)\r\n",
+           (unsigned int)s_wfswIdleState, (unsigned int)s_wfswIdleRes);
   used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
   // 寄存器级取证: HPRT.PCDET(bit1)/PCST(bit0) 直接反映端口上是否有设备电气连接,
   // 与主机软件的枚举状态无关; PB2/PB9 是 HS/FS 的 VBUS 电荷泵使能脚(PB2 低有效)
