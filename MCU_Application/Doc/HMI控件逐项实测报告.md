@@ -66,7 +66,7 @@
 | 9 | 患者信息编辑页（18） | 进入后姓名/年龄/性别预填丢失 | 同上 | 新增 `listTreatmentEditPatientPageReload()` |
 | 10 | 记录保存弹窗（39） | 弹窗内姓名/编号空 | 同上 | 新增 `listTreatmentSavePopupPageReload()`，并缓存 `savePopupName/savePopupId` |
 | 11 | USB 导出/导入确认页（21/22） | 进入后动态问句（"Export N patients and M records to USB?"）为空 | 同上 | 新增 `listTreatmentUsbConfirmPageReload()`，仅 `usbState==6`（等待确认）时重发，并复位 OK/CANCEL 与进度条，避免覆盖导出进度 |
-| 12 | 信息页（31）RTC | RTC 行**不刷新**且年份只有 2 位（`Year:26`） | 500ms 刷新写到 `GDDC_PAGE_READY/TEXT_ACOUSTIC_TIME`（错页错控件），格式 `%02u` 年 | 改为写 `GDDC_PAGE_INFORMATION/TEXT_RTC`，`Year:%04u-Month:%02u-Day:%02u Hour:%02u-Minute:%02u-Second:%02u`；实测两秒后秒值确实变化，且 READY 页 `TEXT_ACOUSTIC_TIME` 不再被 RTC 串污染 |
+| 12 | 信息页（31）RTC | RTC 行**不刷新**且年份只有 2 位（`Year:26`） | 500ms 刷新写到 `GDDC_PAGE_READY/TEXT_ACOUSTIC_TIME`（错页错控件），格式 `%02u` 年 | 改为写 `GDDC_PAGE_INFORMATION/TEXT_RTC`，格式 `YYYY/MM/DD-H/M/S`（`%04u/%02u/%02u-%02u/%02u/%02u`，如 `2026/12/13-11/15/13`）；实测两秒后秒值确实变化，且 READY 页 `TEXT_ACOUSTIC_TIME` 不再被 RTC 串污染 |
 | 13 | 恢复默认设置弹窗（36）取消 | 取消后回到待机而不是选项页，半透明弹窗残留 | 只刷显示，未设 `EM_DC_PAGE` 也未 `SetScreen` | 取消分支补 `EM_DC_PAGE=GDDC_PAGE_OPTION` + `SetScreen()` |
 | 14 | 关机确认弹窗（38）取消 | 取消后回错页（固定回某页而非进入前页面） | 无来源页快照 | `dcHmiApp.c` 新增全局 `gddcPoweroffPrevPage`，进弹窗前快照，取消时回该页 |
 

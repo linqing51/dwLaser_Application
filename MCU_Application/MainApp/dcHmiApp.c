@@ -4571,9 +4571,9 @@ void dcHmiLoop(void){//HMI轮训程序
 
       RtcGetDateTime(&year, &month, &day, &hour, &minute, &second);//获取完整年份(4位)
       memset(dispBuf, 0x0, sizeof(dispBuf));
-      sprintf(dispBuf, "Year:%04u-Month:%02u-Day:%02u  Hour:%02u-Minute:%02u-Second:%02u",
+      sprintf(dispBuf, "%04u/%02u/%02u-%02u/%02u/%02u",
               (unsigned int)year, (unsigned int)month, (unsigned int)day,
-              (unsigned int)hour, (unsigned int)minute, (unsigned int)second);
+              (unsigned int)hour, (unsigned int)minute, (unsigned int)second);//YYYY/MM/DD-H/M/S
       //2026-12-12 修正: 原实现写 GDDC_PAGE_READY/TEXT_ACOUSTIC_TIME(信息页永不刷新, 且把待机提示音时间刷成RTC串)
       SetTextValue(GDDC_PAGE_INFORMATION, GDDC_PAGE_INFORMATION_TEXT_RTC, (uint8_t*)dispBuf);
     }
