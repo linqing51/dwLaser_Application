@@ -5,6 +5,8 @@
  // ----------------------------------------------------------------------------
 #include "dcHmiApp.h"
 #include "usbh_hid.h"
+#include "FreeRTOS.h"//vTaskDelay
+#include "task.h"//pdMS_TO_TICKS
 
 // ----------------------------------------------------------------------------
 // 试验性功能: USB无线脚踏适配器自定义HID类
@@ -688,7 +690,7 @@ void wfswSniff(uint16_t seconds){
         submitted[i] = 0U;
       }
     }
-    HAL_Delay(2U);
+    vTaskDelay(pdMS_TO_TICKS(2));//cliTask 上下文让出 CPU, 控制嗅探轮询节奏(AI_RULES 22.4)
   }
   for(i = 0U; i < n; i++){
     printf("@SNIFF end ep=0x%02X pkts=%u\r\n", (unsigned int)eps[i], (unsigned int)cnt[i]);
