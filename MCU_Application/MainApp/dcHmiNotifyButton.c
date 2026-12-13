@@ -691,6 +691,15 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           break;
         }
         case GDDC_PAGE_NEW_PASSCODE_KEY_SAVE:{
+          //纵深防御(2026-12-13): 保存新密码必须先真的走到"改密码输入"步骤。
+          //原实现只校验"输了4位且非零", 而按键分发按帧内页面号选择分支(dcHmiProcessMessage.c),
+          //故一帧伪造的 page=8 + SAVE 可在未通过旧密码校验的情况下直接改写 DM_DC_OLD_PASSCODE。
+          if(NVRAM0[EM_HMI_OPERA_STEP] != FSMSTEP_PASSCODE_NEW0){
+            CLR(EM_DC_PASSCODE_INDEX);
+            CLR(EM_DC_NEW_PASSCODE0);
+            CLR(EM_DC_NEW_PASSCODE1);
+            break;
+          }
           if((NVRAM0[EM_DC_PASSCODE_INDEX] >= 4) && (NVRAM0[EM_DC_NEW_PASSCODE0] != 0x0000) && (NVRAM0[EM_DC_NEW_PASSCODE0] != 0x0000)){
             NVRAM0[DM_DC_OLD_PASSCODE0] = NVRAM0[EM_DC_NEW_PASSCODE0];
             NVRAM0[DM_DC_OLD_PASSCODE1] = NVRAM0[EM_DC_NEW_PASSCODE1];
@@ -1452,6 +1461,19 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       break;
     }
     case GDDC_PAGE_READY:{
+      //纵深防御(2026-12-13): READY 页所有键(含98 仿真脚踏 EMULATOR_FSW)只在固件真的处于
+      //READY 系列步骤时生效。原实现无任何前置判断, 而分发按帧内页面号(不校验当前页),
+      //故一帧伪造的 page=26 即可在待机/选项等任意状态置位 R_EMULATOR_FSW_PRESS 等与出光相关的线圈。
+      {
+        uint16_t stepNow = NVRAM0[EM_HMI_OPERA_STEP];
+        if((stepNow != FSMSTEP_READY_LOAD_PARA) && (stepNow != FSMSTEP_READY_LOAD_DONE) &&
+           (stepNow != FSMSTEP_LASER_WAIT_TRIGGER) && (stepNow != FSMSTEP_LASER_EMITING) &&
+           (stepNow != FSMSTEP_READY_ERROR)){
+          //不在 READY: 拒绝并把可能残留的仿真脚踏复位, 避免"按下帧"被丢弃后线圈长期保持
+          RRES(R_EMULATOR_FSW_PRESS);
+          break;
+        }
+      }
       switch(control_id){
         case GDDC_PAGE_READY_KEY_READY:{
           if(!state){

@@ -161,11 +161,30 @@
 ## 7. 遗留风险与建议
 
 1. **跨页帧未校验页面号**：`NotifyButton` 按帧内 `screen_id` 分派，不与 `EM_DC_PAGE` 比对。实测中用一个"页面号=8"的帧在固件停留页 7 时成功改写了开机密码，说明该缺口可被非屏端注入利用。真屏不会发出此类帧，故当前不影响操作者，但属安全加固项：建议后续在驱动层加"帧页面号必须等于当前页，或仅接受上一页（允许切页瞬间的迟到帧）"的过滤，并做全页回归。
+   - **2026-12-13 已做第一档（纵深防御，不动分派逻辑）**：① `GDDC_PAGE_NEW_PASSCODE_KEY_SAVE` 增加 `EM_HMI_OPERA_STEP == FSMSTEP_PASSCODE_NEW0` 前置，不满足即清空已输入并返回；② `GDDC_PAGE_READY` 整页按键增加 `STEP ∈ {401,402,403,404,405}` 前置，不满足时置 `RRES(R_EMULATOR_FSW_PRESS)` 后丢弃。上板实测：固件在页 9/STEP400 时注入 `page=8` 数字帧+SAVE，`DM+6/+7` 保持 `3030 3030`（密码未被改写）；注入 `page=26` 控件 98 按下，线圈 `R_EMULATOR_FSW_PRESS`(bit 1634) 保持 0；合法改密码闭环 7→8→7（0000→1234→0000）仍通过。第二档（帧页校验白名单）与第三档（CRC16）尚未实施。
 2. `PASSCODE` 页按"更改密码"时若未先输入旧密码，界面无任何提示（静默无反应）。建议屏工程加一行提示文案，或在固件侧用现有文本控件给出 "Enter current code first"。
 3. 页 34 中 `dcHmiApp.c` 的 CH2/CH4/CH7 关闭分支 printf 通道号打错（仅影响日志，不影响行为）。
 4. 建议把本轮"冷加载重发"模式固化为规则：**凡切页前预写文本，必须在 `dcHmiNotifyScreen.c` 对应页面补重发**，并在代码评审清单里作为一条检查项。
 
-## 8. 附件
+## 8. EPROM 清除语义核查（2026-12-13 追加）
+
+现象：烧录新固件后，开机密码仍是上一轮的旧密码（实测为 `1982`），怀疑"清除后不回落默认"。
+
+核查结论：**"回落默认"的机制本身没坏，是"升级"这条路径根本没有清 NVRAM 区。** 本产品存在三套互不相同的清除语义：
+
+| 路径 | 实际清除范围 | 密码表现 |
+|---|---|---|
+| U 盘 bootloader 升级（`bootLoader.c:606-611`） | `CLEAR_EPROM_NVRAM`（MR+DM）+ 病历区 + 重写 FW CRC | 回落 `0000`（DM 归零后由 `FSMSTEP_POWERUP` 补种默认值） |
+| **SWD/ST-Link 烧录（`tools/deploy.ps1`，本轮全部测试所用）** | **只清病历区**（`dcHmiApp.c:2731-2738`，`DM_TREATMENT_FW_CRC` 变化触发） | **保留旧密码** |
+| CLI `eprom_clear all / nvram`、诊断页 `R_CLEAR_EPROM` | MR+DM(+FDRAM/配置/病历)，并清 CRC → 下次上电 `restoreDefault()` | 回落 `0000` |
+
+实测取证：`eprom_clear nvram` + `reset_mcu` 后 `reg_dump 38 4` 读到 `3030 3030 3030 3030`（`0000`），`0000` 可正常登录；反之仅烧录固件时 DM 区不变，故旧密码存活（`system_info` 中 `store=00000000 match=NA` 说明 bootloader 的 CRC 记录槽从未被写入，SWD 路径绕过了 bootloader 的全部清理逻辑）。
+
+附带一处窄口子：`restoreDefault()`（`MainAppLib.c:70`）只 `memset` MR/DM，并未显式写回 `CONFIG_HMI_DEFAULT_PASSWORD*`，密码默认值完全依赖 `FSMSTEP_POWERUP` 里"这 4 个字节是不是数字"的合法性判断补种（`dcHmiApp.c:3634-3646`）。因此只要残留值是 4 个数字，就会被判定为"合规密码"而保留。
+
+建议（属破坏性行为变更，待定）：若要落实"固件升级后统一全片清除、不做向后兼容"的既定规格，应把 SWD 路径也纳入——在 `DM_TREATMENT_FW_CRC` 变化分支里追加 `clearEprom(CLEAR_EPROM_NVRAM)`（代价：每次烧录后音量/亮度/语言/脚踏来源/方案选择与密码一并回默认）；同时把密码默认值显式写进 `restoreDefault()`，摆脱对数字合法性判断的隐式依赖。
+
+## 9. 附件
 
 - 模拟器源码：`HmiTwin/Program.cs`
 - 测试脚本与静态比对：`out/hmi_test/`（14 个脚本 + `lib.ps1`）、`out/hmi_scan.json`、`out/hmi_test/static_cov.py`、`out/hmi_test/static_targets.py`
