@@ -145,6 +145,13 @@ const char* treatmentLaserWaveName(LASER_WAVE_ENUM wave);
 
 // 物理容量(紧凑索引数组上界): 由区块字节数/患者行尺寸推导, 是物理上限而非业务限制, 不参与写入封顶
 #define TREATMENT_PHYSICAL_PATIENT_CAP            ((uint16_t)(CONFIG_EPROM_TREATMENT_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
+// 患者索引视图上限(静态数组定尺): 自动容量板按编译期 STATIC_MAX_SIZE 推算(2Mbit 片超出部分只扩记录区);
+// 固定容量板等于物理容量。数据层在建患者时同样按此上限封顶, 保证与 HMI 索引数组等长。
+#if defined(CONFIG_EPROM_AUTO_SIZE)
+#define TREATMENT_PATIENT_VIEW_CAP                ((uint16_t)(CONFIG_EPROM_STATIC_MAX_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
+#else
+#define TREATMENT_PATIENT_VIEW_CAP                TREATMENT_PHYSICAL_PATIENT_CAP
+#endif
 
 // 行状态机(刻意避开 0x00 与 0xFF, 使 clearEprom 的 0x00 与空白 FRAM 的 0xFF 都被识别为非有效)
 #define ROW_MAGIC_BLANK                           0xFFu

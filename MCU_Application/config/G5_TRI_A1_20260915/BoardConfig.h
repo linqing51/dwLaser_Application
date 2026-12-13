@@ -346,7 +346,10 @@ extern USBH_HandleTypeDef hUsbHostFS;
 // ***************************************************************************
 //配置EPROM规格
 #define CONFIG_EPROM_SPI
-#define CONFIG_EPROM_SIZE                      CONFIG_MB85RS512TPN_SIZE
+// 本板为"自动容量"板: EPROM 容量不再由编译期 CONFIG_EPROM_SIZE 决定, 而是上电由 RDID 实测,
+// 同一份固件同时支持 512Kbit/1Mbit/2Mbit 三种贴装(见本文件下半部 EPROM 数据地址段)。
+#define CONFIG_EPROM_AUTO_SIZE
+#define CONFIG_EPROM_NOMINAL_SIZE              CONFIG_MB85RS512TPN_SIZE //配置基准容量(RDID 检测失败时的回退值)
 #define CONFIG_AT24C64_SIZE                    8192
 #define CONFIG_AT24C128_SIZE                   16384
 #define CONFIG_AT24C256_SIZE                   32768 //32K*8
@@ -464,50 +467,82 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_DAC_MAXBIT_CH16                 5000
 #define CONFIG_DAC_MAXBIT_CH17                 5000 //NULL
 // ***************************************************************************
-//配置EPROM数据地址(注意: NVRAM索引为16bit字, EPROM地址为字节, 长度须乘2换算)
-#define CONFIG_EPROM_MR_START                  (0x0L) //
-#define CONFIG_EPROM_MR_END                    (CONFIG_EPROM_MR_START + (CONFIG_MR_SIZE * 2L) - 1L)
-#define CONFIG_EPROM_DM_START                  (CONFIG_EPROM_MR_END + 1L) //NVRAM中DM在EPROM储存地址
-#define CONFIG_EPROM_DM_END                    (CONFIG_EPROM_DM_START + (CONFIG_DM_SIZE * 2L) - 1L)
+//配置EPROM数据地址(自动容量布局, 2026-12-13 所有者定案)
+// 同一份固件支持 MB85RS512T(64KB)/MB85RS1MT(128KB)/MB85RS2MTA(256KB) 三种贴装, 不新建 board 分支:
+//   · 上电由 RDID 实测容量, 实测优先; 读不到或不识别时回退 CONFIG_EPROM_NOMINAL_SIZE 并报警, 不阻塞;
+//   · 头部自地址 0 起: MR / DM / FD / BK, 尺寸与芯片容量无关;
+//   · 尾部自 SIZE-1 倒推, 固定 CONFIG_EPROM_FOOTER_BYTES: LOGINFO / CONFIG / CRC 组 / 几何签名;
+//   · 中间的 [BK_END+1, 几何签名-1] 全部为病历区, 容量随实测容量浮动(多余容量自动并入病历)。
+// 地址一律经 epromLayoutGet() 取运行期值; 下方宏只是同一套布局的宏别名, 不得再当编译期常量用。
+// (注意: NVRAM索引为16bit字, EPROM地址为字节, 长度须乘2换算)
+#define CONFIG_EPROM_LAYOUT_VER                1U   //布局版本: 头部/尾部尺寸或CRC排布变更必须+1
+#define CONFIG_EPROM_MIN_SIZE                  CONFIG_MB85RS512TPN_SIZE //编译期算术下限(最小可运行容量)
+#define CONFIG_EPROM_HW_MAX_SIZE               CONFIG_MB85RS2MAT_SIZE   //硬件可接受的最大贴装(RDID 判定上限)
+#define CONFIG_EPROM_STATIC_MAX_SIZE           CONFIG_MB85RS1MT_SIZE    //静态视图缓冲的算术上限(患者索引数组等)；
+                                                                       //2Mbit 片超出部分只扩充记录区, 患者表有效上限按此值
+#define CONFIG_EPROM_HEAD_BYTES                ((CONFIG_MR_SIZE * 2L) + (CONFIG_DM_SIZE * 2L) + (CONFIG_FDRAM_SIZE * 2L) + (CONFIG_BKRAM_SIZE * 4L))
+#define CONFIG_EPROM_FOOTER_LOGINFO_BYTES      64L
+#define CONFIG_EPROM_FOOTER_CONFIG_BYTES       512L
+#define CONFIG_EPROM_FOOTER_CRC_BYTES          (9L * 4L)
+#define CONFIG_EPROM_FOOTER_GEO_BYTES          4L
+#define CONFIG_EPROM_FOOTER_BYTES              (CONFIG_EPROM_FOOTER_LOGINFO_BYTES + CONFIG_EPROM_FOOTER_CONFIG_BYTES + \
+                                                CONFIG_EPROM_FOOTER_CRC_BYTES + CONFIG_EPROM_FOOTER_GEO_BYTES)
+#define CONFIG_EPROM_MIN_TREATMENT_BYTES       1024L //最小病历区: 低于此值判定容量不足
+#if ((CONFIG_EPROM_HEAD_BYTES + CONFIG_EPROM_FOOTER_BYTES + CONFIG_EPROM_MIN_TREATMENT_BYTES) > CONFIG_EPROM_MIN_SIZE)
+  #error "EPROM minimum capacity insufficient: head + footer + min treatment exceeds CONFIG_EPROM_MIN_SIZE"
+#endif
 
-#define CONFIG_EPROM_FD_SCHEME_SIZE            ((FD_SCHEME_END_0 - FD_SCHEME_START_0 + 1) * 2) //单个方案占用的EPROM空间
-#define CONFIG_EPROM_FD_START                  (CONFIG_EPROM_DM_END + 1L)
-#define CONFIG_EPROM_FD_END                    (CONFIG_EPROM_FD_START + (CONFIG_FDRAM_SIZE * 2L) - 1L)
+// 运行期布局(实现见 sPlcPort/sPlcEprom_SPI.c): 由 epromInit 检测容量后重建
+typedef struct {
+  uint32_t capacity;                                                    //实测容量(字节)
+  uint32_t mrStart, mrEnd, dmStart, dmEnd, fdStart, fdEnd, bkStart, bkEnd;
+  uint32_t crcMr, crcDm, crcFd, crcBk, crcMcuFw, crcLcdFw;
+  uint32_t crcTreatment, crcCfg, crcLog;
+  uint32_t geoSig;                                                      //几何签名 magic/容量码/布局版本/校验
+  uint32_t treatmentStart, treatmentEnd, treatmentSize;                 //病历区(浮动)
+  uint32_t configStart, configEnd, configSize;                          //设备配置区
+  uint32_t logInfoStart, logInfoEnd, logInfoSize;                       //记录信息区
+} epromLayout_t;
 
-//BK 4K区块(映射硬件BKSRAM 4K掉电保持区)在EPROM储存地址
-#define CONFIG_EPROM_BK_START                  (CONFIG_EPROM_FD_END + 1L)
-#define CONFIG_EPROM_BK_END                    (CONFIG_EPROM_BK_START + (CONFIG_BKRAM_SIZE * 4L) - 1L)
+const epromLayout_t *epromLayoutGet(void);   //取当前运行期布局(未完成检测时按基准容量推算)
+uint32_t epromCapacity(void);                //取当前实测容量(字节)
 
-//CRC校验区块: 紧跟BK数据区之后, 自低向高依次排布, 各占4字节; 地址随上游分区尺寸自动浮动
-#define CONFIG_EPROM_MR_CRC                    (CONFIG_EPROM_BK_END + 1L) //4B MR NVRAM CRC32 硬件计算
-#define CONFIG_EPROM_DM_CRC                    (CONFIG_EPROM_MR_CRC + 4L) //4B DM NVRAM CRC32 硬件计算
-#define CONFIG_EPROM_FD_CRC                    (CONFIG_EPROM_DM_CRC + 4L) //4B FD NVRAM CRC32 硬件计算
-#define CONFIG_EPROM_BK_CRC                    (CONFIG_EPROM_FD_CRC + 4L) //4B BK NVRAM CRC32 硬件计算
-#define CONFIG_EPROM_MCU_FW_CRC                (CONFIG_EPROM_BK_CRC + 4L) //4B MCU固件CRC32值 软件计算
-#define CONFIG_EPROM_LCD_FW_CRC                (CONFIG_EPROM_MCU_FW_CRC + 4L) //4B LCD固件CRC32值 软件计算
-#define CONFIG_EPROM_TREATMENT_CRC             (CONFIG_EPROM_LCD_FW_CRC + 4L) //4B treatment CRC32值 硬件计算
-#define CONFIG_EPROM_CFG_CRC                   (CONFIG_EPROM_TREATMENT_CRC + 4L) //4B deviceConfig CRC32值 硬件计算
-#define CONFIG_EPROM_LOG_CRC                   (CONFIG_EPROM_CFG_CRC + 4L) //4B logInfo CRC32值 硬件计算
+// 以下为运行期布局的宏别名: 用法与原编译期宏完全一致, 但求值发生在调用点
+#define CONFIG_EPROM_SIZE                      (epromLayoutGet()->capacity)
+#define CONFIG_EPROM_MR_START                  (epromLayoutGet()->mrStart)
+#define CONFIG_EPROM_MR_END                    (epromLayoutGet()->mrEnd)
+#define CONFIG_EPROM_DM_START                  (epromLayoutGet()->dmStart)
+#define CONFIG_EPROM_DM_END                    (epromLayoutGet()->dmEnd)
+#define CONFIG_EPROM_FD_START                  (epromLayoutGet()->fdStart)
+#define CONFIG_EPROM_FD_END                    (epromLayoutGet()->fdEnd)
+#define CONFIG_EPROM_BK_START                  (epromLayoutGet()->bkStart)
+#define CONFIG_EPROM_BK_END                    (epromLayoutGet()->bkEnd)
 
-// 病历(治疗记录)区块: 起始地址紧跟CRC区块之后, 末端到配置区之前; 不再固定32*1536, 自动占满EPROM剩余全部空间
-#define CONFIG_EPROM_TREATMENT_START           (CONFIG_EPROM_LOG_CRC + 4L)
-#define CONFIG_EPROM_TREATMENT_END             (CONFIG_EPROM_CONFIG_START - 1L)
-#define CONFIG_EPROM_TREATMENT_SIZE            (CONFIG_EPROM_TREATMENT_END - CONFIG_EPROM_TREATMENT_START + 1L) //治疗记录区块字节数(浮动:自动占满EPROM剩余空间)
+//CRC校验区块: 锚定在尾部(几何签名之上), 自低向高依次排布, 各占4字节; 地址随实测容量浮动
+#define CONFIG_EPROM_MR_CRC                    (epromLayoutGet()->crcMr)          //4B MR NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_DM_CRC                    (epromLayoutGet()->crcDm)          //4B DM NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_FD_CRC                    (epromLayoutGet()->crcFd)          //4B FD NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_BK_CRC                    (epromLayoutGet()->crcBk)          //4B BK NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_MCU_FW_CRC                (epromLayoutGet()->crcMcuFw)       //4B MCU固件CRC32值 软件计算
+#define CONFIG_EPROM_LCD_FW_CRC                (epromLayoutGet()->crcLcdFw)       //4B LCD固件CRC32值 软件计算
+#define CONFIG_EPROM_TREATMENT_CRC             (epromLayoutGet()->crcTreatment)   //4B treatment CRC32值 硬件计算
+#define CONFIG_EPROM_CFG_CRC                   (epromLayoutGet()->crcCfg)         //4B deviceConfig CRC32值 硬件计算
+#define CONFIG_EPROM_LOG_CRC                   (epromLayoutGet()->crcLog)         //4B logInfo CRC32值 硬件计算
+#define CONFIG_EPROM_GEO_SIG                   (epromLayoutGet()->geoSig)         //4B 几何签名(非CRC)
+
+// 病历(治疗记录)区块: 起始紧跟BK数据区, 末端止于几何签名之前; 自动占满头部与尾部之间的全部剩余空间
+#define CONFIG_EPROM_TREATMENT_START           (epromLayoutGet()->treatmentStart)
+#define CONFIG_EPROM_TREATMENT_END             (epromLayoutGet()->treatmentEnd)
+#define CONFIG_EPROM_TREATMENT_SIZE            (epromLayoutGet()->treatmentSize)  //治疗记录区块字节数(浮动)
 
 // 无患者数/单患者记录数硬上限: 两表按剩余空间动态致密增长, 写入前由 FreeBytesPR 防护, 总量上限即区块物理容量。
 
-#define CONFIG_EPROM_CONFIG_START              (CONFIG_EPROM_CONFIG_END - 512L + 1L) //1024B 配置信息区
-#define CONFIG_EPROM_CONFIG_END                (CONFIG_EPROM_LOGINFO_START - 1L)
-#define CONFIG_EPROM_LOGINFO_START             (CONFIG_EPROM_LOGINFO_END - 64L + 1L) //256B 记录信息区
-#define CONFIG_EPROM_LOGINFO_END               (CONFIG_EPROM_SIZE - 1L)
+#define CONFIG_EPROM_CONFIG_START              (epromLayoutGet()->configStart)
+#define CONFIG_EPROM_CONFIG_END                (epromLayoutGet()->configEnd)
+#define CONFIG_EPROM_LOGINFO_START             (epromLayoutGet()->logInfoStart)
+#define CONFIG_EPROM_LOGINFO_END               (epromLayoutGet()->logInfoEnd)
 
-#if (CONFIG_EPROM_BK_END >= CONFIG_EPROM_MR_CRC)
-  #error "EPROM capacity insufficient: BK data region overlaps CRC block, reduce partition size or use a larger capacity chip"
-#endif
-//病历区块浮动容量校验: 固定数据区+CRC区(即病历起始)不得越过病历末端(配置区), 否则剩余空间不足
-#if (CONFIG_EPROM_TREATMENT_START > CONFIG_EPROM_TREATMENT_END)
-  #error "EPROM capacity insufficient: fixed data region and CRC region intrude into treatment/config region, reduce partition size or use a larger capacity chip"
-#endif
+// 运行期交叉校验在 epromLayoutGet()/epromInit 内完成(编译期只校验最小容量的算术可行性, 见上文 #if)
 // ***************************************************************************
 #ifdef __cplusplus
 }

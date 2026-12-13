@@ -65,6 +65,7 @@ void clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x00->
   switch(cmd){
     case CLEAR_EPROM_ALL:{
       (void)VerifiedClear(0UL, (uint32_t)CONFIG_EPROM_SIZE - 1UL, "ALL");
+      epromGeometrySeal();//整片清除会抹掉尾部几何签名, 立即按当前实测容量/布局版本重写
       break;
     }
     case CLEAR_EPROM_NVRAM:{

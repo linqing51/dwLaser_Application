@@ -115,7 +115,7 @@ typedef struct{
   //窗口/选择直接按索引O(1)定位, 渲染时才回读整行, 不再为每次翻页做全表多轮扫描
   char findText[16];
   uint16_t filteredCount;//过滤后命中的患者数量(视图总数)
-  uint16_t sortedIndex[TREATMENT_PHYSICAL_PATIENT_CAP];//命中患者全局索引, 已按显示顺序排序
+  uint16_t sortedIndex[TREATMENT_PATIENT_VIEW_CAP];//命中患者全局索引, 已按显示顺序排序
   //当前选中患者: selectedPatientId为稳定患者编号(0=未选择), 后续治疗记录以该id为外键归属; selectedPatientName供待机页PATIENT_NAME显示
   uint16_t selectedPatientId;
   char selectedPatientName[TREATMENT_NAME_SIZE];

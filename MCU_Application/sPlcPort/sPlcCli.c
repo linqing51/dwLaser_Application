@@ -2239,8 +2239,10 @@ size_t CliSysInfoAppendTim(char *pcWriteBuffer, size_t xWriteBufferLen,
 const char *CliSysInfoEpromIdText(int status){
   switch(status){
     case EPROM_ID_OK:          return "OK";
+    case EPROM_ID_OK_DIFFERS:  return "OK_AUTO_SIZE";
     case EPROM_ID_ERR_READ:    return "READ_ERR";
     case EPROM_ID_ERR_UNKNOWN: return "UNKNOWN";
+    case EPROM_ID_ERR_INSUFFICIENT: return "INSUFFICIENT";
     case EPROM_ID_ERR_MISMATCH:return "SIZE_MISMATCH";
     default:                   return "?";
   }

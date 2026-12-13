@@ -74,10 +74,13 @@ static uint32_t RecordAddr(uint16_t j){
 }
 // 两表之间剩余空闲字节(计数下, 行已致密时准确)
 static uint32_t FreeBytesPR(uint16_t p, uint16_t r){
+  uint32_t used = (uint32_t)r * REC_BYTES + (uint32_t)p * PAT_BYTES;
+  if((REG_SIZE == 0UL) || (used >= REG_SIZE)){ return 0UL; }//容量不足/占用已满: 防无符号下溢
   return (REG_END + 1U - (uint32_t)r * REC_BYTES) - (REG_START + (uint32_t)p * PAT_BYTES);
 }
 // 区间校验: 行 [addr, addr+n-1] 必须完全落在病历区块内
 static uint8_t InRegion(uint32_t addr, uint16_t n){
+  if(REG_SIZE == 0UL){ return 0U; }//容量不足(INSUFFICIENT): 病历区退化, 一律拒绝写入
   return (addr >= REG_START) && (addr <= REG_END) &&
          ((uint32_t)addr + (uint32_t)n <= REG_END + 1U);
 }
@@ -182,6 +185,8 @@ static void Recovery(void){
   uint16_t wp = 0U, wr = 0U, maxId = 0U;
   uint32_t maxSeq = 0UL;
   uint32_t physPat = REG_SIZE / PAT_BYTES;
+  // 患者表有效上限同时受 HMI 索引视图数组长度约束(2Mbit 片只扩记录区, 不扩患者视图)
+  if(physPat > (uint32_t)TREATMENT_PATIENT_VIEW_CAP){ physPat = (uint32_t)TREATMENT_PATIENT_VIEW_CAP; }
   uint32_t physRec = REG_SIZE / REC_BYTES;
   // 存储计数仅作下界提示(计数总是在提交点之后才递增, 故不会多算; 断电可能少算 1 行)。
   // 这里必须用 RawAt 直读, 不能调 CntP/CntR(二者内部会再次进入 Recovery 形成递归)。
@@ -195,6 +200,14 @@ static void Recovery(void){
   uint32_t recScanMax;
 
   if(g_ready != 0U){ return; }
+
+  if(REG_SIZE < (uint32_t)PAT_BYTES){//容量不足(实测容量小于最小布局要求): 无可写区域, 计数归零
+    SetAt(DM_TREATMENT_PATIENT_NUM, 0U);
+    SetAt(DM_TREATMENT_NUM, 0U);
+    SetAt(DM_TREATMENT_NEXT_ID, 1U);
+    g_ready = 1U;
+    return;
+  }
 
   if(pc > physPat){ pc = physPat; }
   if(rc > physRec){ rc = physRec; }
@@ -306,25 +319,34 @@ static uint16_t CntR(void){ Recovery(); return (uint16_t)RawAt(DM_TREATMENT_NUM)
 static uint16_t CntNext(void){ Recovery(); return (uint16_t)RawAt(DM_TREATMENT_NEXT_ID); }
 
 // 最小空闲患者编号位图尺寸(字节): n 个患者的最小空缺正整数编号恒 <= n+1(抽屉原理),
-// 故按"物理患者容量+1"位预留即可, 最坏约 295 字节
-#define FIRST_FREE_PATIENT_ID_BITMAP_BYTES        (((TREATMENT_PHYSICAL_PATIENT_CAP + 1U) + 7U) / 8U)
+// 故按"物理患者容量+1"位预留即可。自动容量板的物理容量是运行期值, 位图按本构建支持的最大容量
+// 定尺(G5 为 256KB -> 约 1.3KB), 用文件级静态缓冲, 避免把运行期尺寸放到栈上。
+#if defined(CONFIG_EPROM_AUTO_SIZE)
+#define TREATMENT_PATIENT_CAP_MAX                 ((uint32_t)(CONFIG_EPROM_STATIC_MAX_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
+#else
+#define TREATMENT_PATIENT_CAP_MAX                 ((uint32_t)TREATMENT_PHYSICAL_PATIENT_CAP)
+#endif
+#define FIRST_FREE_PATIENT_ID_BITMAP_BYTES        (((TREATMENT_PATIENT_CAP_MAX + 1U) + 7U) / 8U)
+// 仅由 HMI 上下文(建患者/建议编号)与 CLI 串行调用, 与 g_bmp 同一并发假设; 不在中断内使用
+static uint8_t s_patientIdSeen[FIRST_FREE_PATIENT_ID_BITMAP_BYTES];
 
 // 计算最小空闲患者编号: 单遍扫描患者表, 把落在 1..n 内的已用编号置位,
 // 再从编号 1 起找首个未置位者; 若 1..n 全部占用则返回 n+1。
 // 不依赖 NEXT_ID 高水位, 删除患者留下的空缺会被优先复用。
 static uint16_t FirstFreePatientId(void){
   uint16_t n = CntP();
-  uint8_t seen[FIRST_FREE_PATIENT_ID_BITMAP_BYTES];
-  memset(seen, 0, sizeof(seen));
+  uint8_t *seen = s_patientIdSeen;
+  uint32_t seenBits = (uint32_t)sizeof(s_patientIdSeen) * 8U;
+  memset(seen, 0, sizeof(s_patientIdSeen));
   for(uint16_t i = 0U; i < n; i++){
     patientRecord_t row;
     if(RowRead(PatientAddr(i), &row, PAT_BYTES) != TREATMENT_EPROM_OK){ continue; }
-    if((row.id >= 1U) && (row.id <= n)){
+    if((row.id >= 1U) && (row.id <= n) && ((uint32_t)row.id <= seenBits)){
       uint16_t b = (uint16_t)(row.id - 1U);
       seen[b / 8U] |= (uint8_t)(1U << (b % 8U));
     }
   }
-  for(uint16_t b = 0U; b < n; b++){
+  for(uint16_t b = 0U; (b < n) && ((uint32_t)b < seenBits); b++){
     if((seen[b / 8U] & (uint8_t)(1U << (b % 8U))) == 0U){
       return (uint16_t)(b + 1U);
     }
@@ -477,6 +499,7 @@ treatmentEpromErr_t treatmentPatientCreate(const patientRecord_t *in, uint16_t *
     if(ge != TREATMENT_EPROM_OK){ return ge; }
   }
   p = CntP(); r = CntR();
+  if(p >= (uint16_t)TREATMENT_PATIENT_VIEW_CAP){ return TREATMENT_EPROM_ERR_FULL; }//患者索引视图上限
   if(FreeBytesPR(p, r) < PAT_BYTES){ return TREATMENT_EPROM_ERR_FULL; }
   id = FirstFreePatientId();//最小空缺优先, 无空缺取最大+1
   if((id == 0U) || (id == CONFIG_EPROM_TREATMENT_SLOT_EMPTY) || (id > PATIENT_ID_LIMIT)){

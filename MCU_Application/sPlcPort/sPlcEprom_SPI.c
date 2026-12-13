@@ -6,6 +6,7 @@
 #include "sPlc.h"
 #include "sPlcEprom.h"
 #include "sPlcWatchdog.h"//长批量访问的进度补喂
+#include <string.h>
 #if !defined(CONFIG_BOOTLOADER_BUILD)
 #include "FreeRTOS.h"
 #include "semphr.h"
@@ -77,8 +78,163 @@ typedef enum {
 #define CONFIG_EPROM_MANUFACTURER_ID         0x04//富士通/FRAM厂商码(JEP106)
 static epromIdStatus_t epromIdStatus = EPROM_ID_OK;//开机设备ID核对结果
 
-//按RDID密度码解码容量(字节): 富士通MB85RS系列密度字段在Product ID第1字节(id[2])低5位,
-//容量字节=2^(密度码+10); 密度码3=64Kbit(8KB) ... 7=1Mbit(128KB), 厂商不符或不支持返回0
+// 配置基准容量: 自动容量板取名义容量(RDID 失败回退值), 固定容量板即编译期容量
+#if defined(CONFIG_EPROM_AUTO_SIZE)
+  #define EPROM_CFG_BASE_SIZE                  ((uint32_t)CONFIG_EPROM_NOMINAL_SIZE)
+#else
+  #define EPROM_CFG_BASE_SIZE                  ((uint32_t)CONFIG_EPROM_SIZE)
+#endif
+
+// bootloader 分区仅 64KB: 容量检测的诊断字符串在 bootloader 构建中全部剥离(判据与状态码不变)
+#if defined(CONFIG_BOOTLOADER_BUILD)
+  #define EPROM_ID_LOG(...)                    do{}while(0)
+#else
+  #define EPROM_ID_LOG(...)                    printf(__VA_ARGS__)
+#endif
+
+//============================================================================
+// 运行期容量与布局(仅自动容量板)
+//   实测容量决定: ① SPI 地址宽度(16/24bit); ② 尾部锚定的 CRC/配置/签名地址;
+//   ③ 中间病历区大小。头部(MR/DM/FD/BK)尺寸固定, 与容量无关。
+//============================================================================
+#if defined(CONFIG_EPROM_AUTO_SIZE)
+static epromLayout_t s_epromLayout;
+static uint8_t s_epromLayoutReady = 0U;
+
+static void prvEpromBuildLayout(uint32_t capacity){
+  epromLayout_t *L = &s_epromLayout;
+  uint32_t a;
+  memset(L, 0, sizeof(*L));
+  L->capacity = capacity;
+  // 头部: 自 0 起, 尺寸与容量无关
+  a = 0UL;
+  L->mrStart = a;
+  L->mrEnd   = a + (CONFIG_MR_SIZE * 2L) - 1L;
+  a = L->mrEnd + 1L;
+  L->dmStart = a;
+  L->dmEnd   = a + (CONFIG_DM_SIZE * 2L) - 1L;
+  a = L->dmEnd + 1L;
+  L->fdStart = a;
+  L->fdEnd   = a + (CONFIG_FDRAM_SIZE * 2L) - 1L;
+  a = L->fdEnd + 1L;
+  L->bkStart = a;
+  L->bkEnd   = a + (CONFIG_BKRAM_SIZE * 4L) - 1L;
+  // 尾部: 自 SIZE-1 倒推, 总长固定; 由低到高 = 几何签名 / CRC组 / 配置区 / 记录信息区
+  L->logInfoEnd   = capacity - 1UL;
+  L->logInfoStart = capacity - CONFIG_EPROM_FOOTER_LOGINFO_BYTES;
+  L->logInfoSize  = CONFIG_EPROM_FOOTER_LOGINFO_BYTES;
+  L->configEnd    = L->logInfoStart - 1UL;
+  L->configStart  = capacity - CONFIG_EPROM_FOOTER_LOGINFO_BYTES - CONFIG_EPROM_FOOTER_CONFIG_BYTES;
+  L->configSize   = CONFIG_EPROM_FOOTER_CONFIG_BYTES;
+  L->geoSig       = capacity - CONFIG_EPROM_FOOTER_BYTES;
+  // CRC 组: 紧接几何签名之上, 自低向高, 结束于配置区下一字节
+  L->crcMr        = L->geoSig + CONFIG_EPROM_FOOTER_GEO_BYTES;
+  L->crcDm        = L->crcMr + 4L;
+  L->crcFd        = L->crcDm + 4L;
+  L->crcBk        = L->crcFd + 4L;
+  L->crcMcuFw     = L->crcBk + 4L;
+  L->crcLcdFw     = L->crcMcuFw + 4L;
+  L->crcTreatment = L->crcLcdFw + 4L;
+  L->crcCfg       = L->crcTreatment + 4L;
+  L->crcLog       = L->crcCfg + 4L;
+  // 病历区: 头部之后到几何签名之前(容量不足时退化为 0, 写入由 InRegion/FreeBytesPR 拒绝)
+  L->treatmentStart = L->bkEnd + 1UL;
+  L->treatmentEnd   = L->geoSig - 1UL;
+  L->treatmentSize  = (L->treatmentEnd >= L->treatmentStart) ? (L->treatmentEnd - L->treatmentStart + 1UL) : 0UL;
+}
+
+const epromLayout_t *epromLayoutGet(void){
+  if(s_epromLayoutReady == 0U){//检测前的早访问: 先按配置基准容量推算, 检测完成后重建
+    prvEpromBuildLayout(EPROM_CFG_BASE_SIZE);
+    s_epromLayoutReady = 1U;
+  }
+  return &s_epromLayout;
+}
+
+uint32_t epromCapacity(void){
+  return epromLayoutGet()->capacity;
+}
+
+// SPI 地址宽度: 64KB 片用 16bit 地址, >64KB 用 24bit 地址(按实测容量判定, 不按编译期配置)
+static uint8_t prvEpromUse24BitAddr(void){
+  return (epromCapacity() > 0x10000UL) ? 1U : 0U;
+}
+
+#if !defined(CONFIG_BOOTLOADER_BUILD)
+// 容量码(几何签名用): 2^(码+10) = 容量字节, 64KB->6, 128KB->7, 256KB->8
+static uint8_t prvEpromCapCode(uint32_t capacity){
+  uint8_t c = 0U;
+  while((capacity > 1024UL) && (c < 31U)){ capacity >>= 1; c++; }
+  return c;
+}
+
+static void prvEpromGeoExpected(uint8_t out[4]){
+  out[0] = 0x5AU;                                        //magic
+  out[1] = prvEpromCapCode(epromCapacity());             //容量码
+  out[2] = (uint8_t)CONFIG_EPROM_LAYOUT_VER;             //布局版本
+  out[3] = (uint8_t)~(uint8_t)(out[0] + out[1] + out[2]);//校验
+}
+#endif
+
+// bootloader 分区只有 64KB, 几何签名的诊断字符串全部剥离; 签名本体由 APP 开机补写
+#if defined(CONFIG_BOOTLOADER_BUILD)
+  #define EPROM_GEO_LOG(...)   do{}while(0)
+#else
+  #define EPROM_GEO_LOG(...)   printf(__VA_ARGS__)
+#endif
+
+void epromGeometrySeal(void){
+#if defined(CONFIG_BOOTLOADER_BUILD)
+  //bootloader 不维护几何签名(APP 开机负责), 仅保证整片清除后可链接
+#else
+  uint8_t sig[4];
+  prvEpromGeoExpected(sig);
+  (void)epromWrite(CONFIG_EPROM_GEO_SIG, sig, 4U);
+#endif
+}
+
+// 开机几何校验: 签名缺失(新片/刚整片清除)只补写; 签名有效但与当前几何不符(换更大容量片或布局版本变化)
+// 说明旧病历坐标已失效, 按"不留旧数据"清空病历区后重写签名。
+static void prvEpromGeoSync(void){
+#if defined(CONFIG_BOOTLOADER_BUILD)
+  //bootloader 不做几何同步
+#else
+  uint8_t oldSig[4], expSig[4];
+  uint8_t clearOld = 0U;
+  prvEpromGeoExpected(expSig);
+  if(epromRead(CONFIG_EPROM_GEO_SIG, oldSig, 4U) != HAL_OK){
+    EPROM_GEO_LOG("EPROM GEO READ FAIL\n");
+    return;
+  }
+  if(memcmp(oldSig, expSig, 4U) == 0){
+    return;
+  }
+  if((oldSig[0] == 0x5AU) && ((oldSig[1] != expSig[1]) || (oldSig[2] != expSig[2]))){
+    clearOld = 1U;
+  }
+  EPROM_GEO_LOG("EPROM GEO %s: old=%02X%02X%02X%02X exp=%02X%02X%02X%02X\n",
+         (clearOld != 0U) ? "CHANGED" : "NEW",
+         oldSig[0], oldSig[1], oldSig[2], oldSig[3],
+         expSig[0], expSig[1], expSig[2], expSig[3]);
+  if(clearOld != 0U){
+    clearEprom(CLEAR_EPROM_TREATMENT);//几何变了, 旧坐标病历不可读, 清空病历区(含CRC)
+  }
+  epromGeometrySeal();
+#endif
+}
+#else
+// 非自动容量板: 地址宽度仍由编译期容量决定, 几何签名为空操作
+static uint8_t prvEpromUse24BitAddr(void){
+  return (CONFIG_EPROM_SIZE > 0x10000) ? 1U : 0U;
+}
+void epromGeometrySeal(void){
+}
+#endif
+
+//按RDID密度码解码容量(字节): 富士通MB85RS系列 Product ID 第1字节(id[2]) 低5位为密度码,
+//容量字节=2^(密度码+10)。已核对 MB85RS1MT 手册(DS501-00022): RDID 返回 04h/7Fh/27h/03h,
+//密度码 00111b=7 -> 1Mbit(128KB); 512T 为 6 -> 64KB; 2MTA 为 8 -> 256KB(其产品ID编码待手册复核)。
+//厂商码不符或密度码超出支持区间返回0
 uint32_t epromDecodeCapacity(const uint8_t id[4]){
   uint8_t density;
   if(id == NULL){
@@ -88,42 +244,73 @@ uint32_t epromDecodeCapacity(const uint8_t id[4]){
     return 0UL;
   }
   density = id[2] & 0x1FU;
-  //密度码有效区间: 3->8KB(2^13) ... 7->128KB(2^17), 保证移位不溢出uint32
-  if((density < 3U) || (density > 7U)){
+  //密度码有效区间: 3->1KB ... 8->256KB, 保证移位不溢出uint32
+  if((density < 3U) || (density > 8U)){
     return 0UL;
   }
-  return (1UL << (density + 10));
+  return (1UL << (density + 10U));
 }
 
 epromIdStatus_t epromGetIdStatus(void){
   return epromIdStatus;
 }
 
-//读取RDID并核对: 厂商/密度码可识别且解码容量==CONFIG_EPROM_SIZE才置OK, 否则记录对应错误
+//读取RDID并判定容量策略: 自动容量板以实测容量为准(不一致/读取失败只报警不阻塞);
+//固定容量板维持原口径(解码容量必须等于CONFIG_EPROM_SIZE)
 epromIdStatus_t epromVerifyDeviceId(void){
   uint8_t id[4];
   uint32_t decoded;
   if(epromReadDeviceId(id) != HAL_OK){
     epromIdStatus = EPROM_ID_ERR_READ;
-    printf("EPROM ID READ FAIL\n");
+    EPROM_ID_LOG("EPROM ID READ FAIL: fallback capacity=%lu\n", (unsigned long)EPROM_CFG_BASE_SIZE);
     return epromIdStatus;
   }
-  printf("EPROM ID:%02X%02X%02X%02X\n", id[0], id[1], id[2], id[3]);
+  EPROM_ID_LOG("EPROM ID:%02X%02X%02X%02X\n", id[0], id[1], id[2], id[3]);
   decoded = epromDecodeCapacity(id);
   if(decoded == 0UL){
     epromIdStatus = EPROM_ID_ERR_UNKNOWN;
-    printf("EPROM ID:UNKNOWN/UNSUPPORTED DEVICE\n");
+    EPROM_ID_LOG("EPROM ID:UNKNOWN/UNSUPPORTED DEVICE: fallback capacity=%lu\n",
+           (unsigned long)EPROM_CFG_BASE_SIZE);
     return epromIdStatus;
   }
+#if defined(CONFIG_EPROM_AUTO_SIZE)
+  if(decoded > (uint32_t)CONFIG_EPROM_HW_MAX_SIZE){//超出本构建静态缓冲上限, 按基准容量安全降级
+    epromIdStatus = EPROM_ID_ERR_UNKNOWN;
+    EPROM_ID_LOG("EPROM ID:SIZE %lu EXCEEDS MAX %lu: fallback capacity=%lu\n",
+           (unsigned long)decoded, (unsigned long)CONFIG_EPROM_HW_MAX_SIZE,
+           (unsigned long)EPROM_CFG_BASE_SIZE);
+    return epromIdStatus;
+  }
+  prvEpromBuildLayout(decoded);//实测优先: 立即以其为准重建布局(同时决定地址宽度)
+  s_epromLayoutReady = 1U;
+  if(decoded < (uint32_t)CONFIG_EPROM_MIN_SIZE){
+    epromIdStatus = EPROM_ID_ERR_INSUFFICIENT;
+    EPROM_ID_LOG("EPROM ID:INSUFFICIENT: decoded=%lu min=%lu (treatment disabled)\n",
+           (unsigned long)decoded, (unsigned long)CONFIG_EPROM_MIN_SIZE);
+    return epromIdStatus;
+  }
+  if(decoded != (uint32_t)EPROM_CFG_BASE_SIZE){
+    epromIdStatus = EPROM_ID_OK_DIFFERS;
+    EPROM_ID_LOG("EPROM CAPACITY ADOPTED: decoded=%lu configured=%lu treatment=%lu\n",
+           (unsigned long)decoded, (unsigned long)EPROM_CFG_BASE_SIZE,
+           (unsigned long)CONFIG_EPROM_TREATMENT_SIZE);
+    return epromIdStatus;
+  }
+  epromIdStatus = EPROM_ID_OK;
+  EPROM_ID_LOG("EPROM ID VERIFY OK:%lu bytes, treatment=%lu\n",
+         (unsigned long)decoded, (unsigned long)CONFIG_EPROM_TREATMENT_SIZE);
+  return epromIdStatus;
+#else
   if(decoded != (uint32_t)CONFIG_EPROM_SIZE){
     epromIdStatus = EPROM_ID_ERR_MISMATCH;
-    printf("EPROM ID MISMATCH: decoded=%lu configured=%lu\n",
+    EPROM_ID_LOG("EPROM ID MISMATCH: decoded=%lu configured=%lu\n",
       (unsigned long)decoded, (unsigned long)CONFIG_EPROM_SIZE);
     return epromIdStatus;
   }
   epromIdStatus = EPROM_ID_OK;
-  printf("EPROM ID VERIFY OK:%lu bytes\n", (unsigned long)decoded);
+  EPROM_ID_LOG("EPROM ID VERIFY OK:%lu bytes\n", (unsigned long)decoded);
   return epromIdStatus;
+#endif
 }
 
 void epromInit(void){
@@ -134,7 +321,7 @@ void epromInit(void){
   }
 #endif
   EPROM_SPI_NSS_DESEL;
-  epromVerifyDeviceId();//读取并核对设备ID(同时打印), 结果经epromGetIdStatus可查
+  epromVerifyDeviceId();//RDID 实测容量(自动容量板实测优先, 同时重建运行期布局), 结果经epromGetIdStatus可查
   // 关闭硬件块保护: 病历记录从区块高端向下增长, 历史遗留 BP1=1 会保护高1/2阵列(0x8000-0xFFFF),
   // 记录写入被 FRAM 静默拒绝(SPI 仍返回成功), 重启后 Recovery 扫描为空、列表空白。
   // 越界防护由软件 InRegion/FreeBytesPR 保证, 无需硬件块保护, 状态寄存器清0(WPEN/BP1/BP0全0)
@@ -145,6 +332,9 @@ void epromInit(void){
   epromWriteStatusReg(&wtmp);
   epromReadStatusReg(&rtmp);
   printf("NEW STATUS REGISTER:%02X\n", rtmp);
+#if defined(CONFIG_EPROM_AUTO_SIZE)
+  prvEpromGeoSync();//尾部几何签名: 缺失补写; 几何变化则清旧病历坐标后重写
+#endif
   EPROM_SPI_NSS_DESEL;
 }
 
@@ -213,7 +403,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){
   epromLock();
   EPROM_SPI_NSS_SEL;
   __ASM volatile ("NOP");
-  if(CONFIG_EPROM_SIZE > 0x10000){
+  if(prvEpromUse24BitAddr() != 0U){
     tempBuf[0] = READ;
     tempBuf[1] = (addr >> 16) & 0xFF;
     tempBuf[2] = (addr >> 8)  & 0xFF;
@@ -244,7 +434,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteByte(uint32_t addr, uint8_t *wdat)
   epromLock();
   epromWriteEnable(true);
   EPROM_SPI_NSS_SEL;
-  if(CONFIG_EPROM_SIZE > 0x10000){
+  if(prvEpromUse24BitAddr() != 0U){
     tempBuf[0] = WRITE;
     tempBuf[1] = (addr >> 16) & 0xFF;
     tempBuf[2] = (addr >> 8)  & 0xFF;
@@ -272,7 +462,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromRead(uint32_t addr, uint8_t *pBuf, uint
   uint16_t txLen;
   epromLock();
   EPROM_SPI_NSS_SEL;
-  if(CONFIG_EPROM_SIZE > 0x10000){
+  if(prvEpromUse24BitAddr() != 0U){
     tempBuf[0] = READ;
     tempBuf[1] = (addr >> 16) & 0xFF;
     tempBuf[2] = (addr >> 8)  & 0xFF;
@@ -309,7 +499,7 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWrite(uint32_t addr, uint8_t *pBuf, uin
   epromLock();
   epromWriteEnable(true);
   EPROM_SPI_NSS_SEL;
-  if(CONFIG_EPROM_SIZE > 0x10000){
+  if(prvEpromUse24BitAddr() != 0U){
     tempBuf[0] = WRITE;
     tempBuf[1] = (addr >> 16) & 0xFF;
     tempBuf[2] = (addr >> 8)  & 0xFF;

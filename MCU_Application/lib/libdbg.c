@@ -111,28 +111,29 @@ void listNvramTable(void){//输出NVRAM分布表
   printf("FDRAM size:%d byte\n", (uint16_t)(CONFIG_FDRAM_SIZE * 2));
 }
 
-void listEpromTable(void){//输出EPROM分布表
+void listEpromTable(void){//输出EPROM分布表(地址随实测容量浮动, 统一按32位打印)
   printf("************************EPROM MAP****************************\n");
-  printf("MR EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_MR_START, (uint32_t)CONFIG_EPROM_MR_END, (uint16_t)(CONFIG_EPROM_MR_END - CONFIG_EPROM_MR_START + 1L));
-  printf("DM EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_DM_START, (uint32_t)CONFIG_EPROM_DM_END, (uint16_t)(CONFIG_EPROM_DM_END - CONFIG_EPROM_DM_START + 1L));
-  printf("FD EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_FD_START, (uint32_t)CONFIG_EPROM_FD_END, ((uint16_t)CONFIG_EPROM_FD_END - CONFIG_EPROM_FD_START + 1L));
+  printf("CAPACITY:%lu byte\n", (unsigned long)CONFIG_EPROM_SIZE);
+  printf("MR EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_MR_START, (unsigned long)CONFIG_EPROM_MR_END, (unsigned long)(CONFIG_EPROM_MR_END - CONFIG_EPROM_MR_START + 1L));
+  printf("DM EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_DM_START, (unsigned long)CONFIG_EPROM_DM_END, (unsigned long)(CONFIG_EPROM_DM_END - CONFIG_EPROM_DM_START + 1L));
+  printf("FD EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_FD_START, (unsigned long)CONFIG_EPROM_FD_END, (unsigned long)(CONFIG_EPROM_FD_END - CONFIG_EPROM_FD_START + 1L));
 #ifdef CONFIG_EPROM_BK_START
-  printf("BK EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_BK_START, (uint32_t)CONFIG_EPROM_BK_END, ((uint16_t)CONFIG_EPROM_BK_END - CONFIG_EPROM_BK_START + 1L));
+  printf("BK EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_BK_START, (unsigned long)CONFIG_EPROM_BK_END, (unsigned long)(CONFIG_EPROM_BK_END - CONFIG_EPROM_BK_START + 1L));
 #endif
-  printf("MR CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_MR_CRC, (uint32_t)(CONFIG_EPROM_MR_CRC + 3), 4);
-  printf("DM CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_DM_CRC, (uint32_t)(CONFIG_EPROM_DM_CRC + 3), 4);
-  printf("FD CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_FD_CRC, (uint32_t)(CONFIG_EPROM_FD_CRC + 3), 4);
+  printf("MR CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_MR_CRC, (unsigned long)(CONFIG_EPROM_MR_CRC + 3), 4UL);
+  printf("DM CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_DM_CRC, (unsigned long)(CONFIG_EPROM_DM_CRC + 3), 4UL);
+  printf("FD CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_FD_CRC, (unsigned long)(CONFIG_EPROM_FD_CRC + 3), 4UL);
 #ifdef CONFIG_EPROM_BK_CRC
-  printf("BK CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_BK_CRC, (uint32_t)(CONFIG_EPROM_BK_CRC + 3), 4);
+  printf("BK CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_BK_CRC, (unsigned long)(CONFIG_EPROM_BK_CRC + 3), 4UL);
 #endif
-  printf("MCU FW CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_MCU_FW_CRC, (uint32_t)(CONFIG_EPROM_MCU_FW_CRC + 3), 4);
-  printf("LCD FW CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_LCD_FW_CRC, (uint32_t)(CONFIG_EPROM_LCD_FW_CRC + 3), 4);
-  printf("TREATMEN_CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_TREATMENT_CRC, (uint32_t)(CONFIG_EPROM_TREATMENT_CRC + 3), 4);
-  printf("CFG CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_CFG_CRC, (uint32_t)(CONFIG_EPROM_CFG_CRC + 3), 4);
-  printf("LOG CRC EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_LOG_CRC, (uint32_t)(CONFIG_EPROM_LOG_CRC + 3), 4);
-  printf("TREAMENT EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_TREATMENT_START, (uint32_t)CONFIG_EPROM_TREATMENT_END, (uint16_t)(CONFIG_EPROM_TREATMENT_END - CONFIG_EPROM_TREATMENT_START + 1));
-  printf("CONFIG EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_CONFIG_START, (uint32_t)CONFIG_EPROM_CONFIG_END, (uint16_t)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1));
-  printf("LOGINFO EPROM:0x%04X---0x%04X(size:%d byte)\n", (uint32_t)CONFIG_EPROM_LOGINFO_START,(uint32_t)CONFIG_EPROM_LOGINFO_END, (uint16_t)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1));
+  printf("MCU FW CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_MCU_FW_CRC, (unsigned long)(CONFIG_EPROM_MCU_FW_CRC + 3), 4UL);
+  printf("LCD FW CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_LCD_FW_CRC, (unsigned long)(CONFIG_EPROM_LCD_FW_CRC + 3), 4UL);
+  printf("TREATMEN_CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_TREATMENT_CRC, (unsigned long)(CONFIG_EPROM_TREATMENT_CRC + 3), 4UL);
+  printf("CFG CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_CFG_CRC, (unsigned long)(CONFIG_EPROM_CFG_CRC + 3), 4UL);
+  printf("LOG CRC EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_LOG_CRC, (unsigned long)(CONFIG_EPROM_LOG_CRC + 3), 4UL);
+  printf("TREAMENT EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_TREATMENT_START, (unsigned long)CONFIG_EPROM_TREATMENT_END, (unsigned long)(CONFIG_EPROM_TREATMENT_END - CONFIG_EPROM_TREATMENT_START + 1L));
+  printf("CONFIG EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_CONFIG_START, (unsigned long)CONFIG_EPROM_CONFIG_END, (unsigned long)(CONFIG_EPROM_CONFIG_END - CONFIG_EPROM_CONFIG_START + 1L));
+  printf("LOGINFO EPROM:0x%05lX---0x%05lX(size:%lu byte)\n", (unsigned long)CONFIG_EPROM_LOGINFO_START,(unsigned long)CONFIG_EPROM_LOGINFO_END, (unsigned long)(CONFIG_EPROM_LOGINFO_END - CONFIG_EPROM_LOGINFO_START + 1L));
 }
 
 int fputc(int ch,FILE *f){
