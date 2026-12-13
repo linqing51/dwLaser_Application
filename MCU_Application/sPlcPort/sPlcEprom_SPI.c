@@ -232,8 +232,10 @@ void epromGeometrySeal(void){
 #endif
 
 //按RDID密度码解码容量(字节): 富士通MB85RS系列 Product ID 第1字节(id[2]) 低5位为密度码,
-//容量字节=2^(密度码+10)。已核对 MB85RS1MT 手册(DS501-00022): RDID 返回 04h/7Fh/27h/03h,
-//密度码 00111b=7 -> 1Mbit(128KB); 512T 为 6 -> 64KB; 2MTA 为 8 -> 256KB(其产品ID编码待手册复核)。
+//容量字节=2^(密度码+10)。三型手册均已核对(ID[2]含专有位, 必须只取低5位):
+//  MB85RS512T  DS  -> 0x26, 密度 6 -> 64KB   (512Kbit)
+//  MB85RS1MT   DS501-00022 -> 0x27, 密度 7 -> 128KB (1Mbit)
+//  MB85RS2MTA  DS501-00032 -> 0x48, 密度 8 -> 256KB (2Mbit)
 //厂商码不符或密度码超出支持区间返回0
 uint32_t epromDecodeCapacity(const uint8_t id[4]){
   uint8_t density;
