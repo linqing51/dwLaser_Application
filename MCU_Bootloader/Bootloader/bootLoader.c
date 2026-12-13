@@ -603,13 +603,14 @@ void bootLoadProcess(void){//bootload 执行程序
       }
       else{
         printf(TERM_GREEN_STR "Bootloader:Checksum mcu app sucess." TERM_RESET_STR "\n");
-        //口径(AI_RULES 14.7, 2026-12-13 所有者确认): 固件升级一律全片清除 EPROM
-        clearEprom(CLEAR_EPROM_ALL);//整片清除(含 NVRAM/FD/BK/配置/日志/病历 与各区 CRC)
+        //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
+        //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
+        clearEprom(CLEAR_EPROM_ALL);//整片清除, 自动跳过 CONFIG/CFG_CRC(含 NVRAM/FD/BK/日志/病历 与其余 CRC)
         if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
           bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
         }
         epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
-        printf("Bootloader:Update new crc32 sucess,0x08%XH, eprom full cleared\n", crcFlash);
+        printf("Bootloader:Update new crc32 sucess,0x08%XH, session cleared(config kept)\n", crcFlash);
       }
       bootLoadState = BT_STATE_RESET;//更新APP
       break;
@@ -657,14 +658,14 @@ void bootLoadProcess(void){//bootload 执行程序
         }
         crcEpromMcu = crcFlash;//CRC值写入EPROM
         printf(TERM_GREEN_STR "Bootloader:Check mcu app sucess." TERM_RESET_STR "\n");
-        //口径(AI_RULES 14.7, 2026-12-13 所有者确认): 固件升级一律全片清除 EPROM,
-        //存量数据/CRC 不做向后兼容。原先只清 NVRAM+病历, 密码/音量/脚踏来源/SN/标定会被带过升级。
-        clearEprom(CLEAR_EPROM_ALL);//整片清除(含 NVRAM/FD/BK/配置/日志/病历 与各区 CRC)
+        //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
+        //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
+        clearEprom(CLEAR_EPROM_ALL);//整片清除, 自动跳过 CONFIG/CFG_CRC(含 NVRAM/FD/BK/日志/病历 与其余 CRC)
         if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
           bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
         }
         epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
-        printf("Bootloader:Update mcu app new crc32 sucess, eprom full cleared.\n");
+        printf("Bootloader:Update mcu app new crc32 sucess, session cleared(config kept).\n");
       }
 
       //LCD 更新
@@ -750,7 +751,7 @@ void bootLoadProcess(void){//bootload 执行程序
       bootLoadFailHandler(BT_DONE_DUMP_EPROM);
       break;
     }
-    case BT_STATE_CLEAT_ALL:{//清除FLASH和EPROM全部
+    case BT_STATE_CLEAT_ALL:{//清除FLASH和EPROM会话数据(设备配置区按 AI_RULES 0.8 保留)
       clearFlash();
       clearEprom(CLEAR_EPROM_ALL);
       bootLoadFailHandler(BT_DONE_CLEAR_ALL);

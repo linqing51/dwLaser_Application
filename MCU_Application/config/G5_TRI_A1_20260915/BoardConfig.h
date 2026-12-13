@@ -492,6 +492,15 @@ extern USBH_HandleTypeDef hUsbHostFS;
   #error "EPROM minimum capacity insufficient: head + footer + min treatment exceeds CONFIG_EPROM_MIN_SIZE"
 #endif
 
+// 设备配置区(CONFIG + CFG CRC)写保护 —— 至高规则, 见 AI_RULES 0.8:
+// 该区保存已销售设备的序列号、功率校准、风扇/热管理标定等不可再生数据, 发行固件升级绝不允许
+// 重写、改动、清空这两个部分(整片清除必须跳过它)。
+//   1 = 发行(Release)固件: 整片清除跳过该区; 单独清除该区的请求一律拒绝并串口报警;
+//   0 = 开发(Dev)固件: 允许修改, 但 CLI 必须二次确认(eprom_clear dev_cfg confirm);
+#ifndef CONFIG_EPROM_CFG_WRITE_LOCK
+  #define CONFIG_EPROM_CFG_WRITE_LOCK          1U
+#endif
+
 // 运行期布局(实现见 sPlcPort/sPlcEprom_SPI.c): 由 epromInit 检测容量后重建
 typedef struct {
   uint32_t capacity;                                                    //实测容量(字节)

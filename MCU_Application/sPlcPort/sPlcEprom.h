@@ -29,6 +29,12 @@
 extern "C" {
 #endif
 // ***************************************************************************
+// 设备配置区(CONFIG + CFG CRC)写保护开关, 默认按发行固件处理(AI_RULES 0.8)。
+// 板级 BoardConfig.h 可显式定义为 0 生成开发固件; 未定义时一律视为发行(只读)。
+#ifndef CONFIG_EPROM_CFG_WRITE_LOCK
+  #define CONFIG_EPROM_CFG_WRITE_LOCK          1U
+#endif
+// ***************************************************************************
 typedef enum {
   CLEAR_EPROM_ALL               = 0x01,
   CLEAR_EPROM_NVRAM              = 0x02,

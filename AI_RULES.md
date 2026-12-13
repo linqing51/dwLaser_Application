@@ -61,6 +61,13 @@
 5. 心跳来源：类初始化必须发 `SET_IDLE`（周期 ≤ 40 ms，当前值 `CONFIG_WFSWITCH_IDLE_DURATION = 10`（单位 4 ms），以代码为准），使适配器在按住期间定时重发；若适配器不响应 `SET_IDLE`，必须改用控制口 `GET_REPORT` 定时保活。**禁止**用放大超时时间的方式换取长按不中断——长按的可靠性只能由重发/保活保证。
 6. 取证口径：任何"无线脚踏可用"的结论必须附 `wfsw` 输出的 `rx`/`gap`/`maxgap`/`lost`/`cut`/`hold`/`max` 实测值；无 0.5 s 判据实测记录的，只能称"编译级验证"，不得称通过（与 0.4 一致）。
 
+### 0.8 设备配置区（CONFIG + CFG CRC）绝对只读（至高规则，2026-12-13 所有者定案）
+1. **保护对象**：EPROM 尾部的设备配置区 `[CONFIG_START, CONFIG_END]`（512 B）与紧随其前的 `CFG CRC`（4 B）。该区保存**已销售产品的序列号、功率校准、风扇/热管理标定**等不可再生数据，丢失后无法在产线外弥补。
+2. **发行（Release）固件禁令**：任何固件更新/升级/恢复路径——SWD 烧录后的首次启动、U 盘 bootloader 升级、`BT_STATE_CLEAT_ALL`、诊断页 `CLEAR_EPROM`、CLI `eprom_clear all|dev_cfg`、自检/出厂恢复——**一律不得重写、改动、清空**这两个部分。整片清除必须跳过该区；针对该区的单独清除请求必须被拒绝并串口报警（`[EPROM GUARD] REFUSED`），不得静默执行。
+3. **开发（Dev）固件例外**：仅允许在所有者手动授权下修改，且必须有二次确认：编译期 `CONFIG_EPROM_CFG_WRITE_LOCK` 置 0（发行固件恒为 1），运行期还需 CLI 显式输入 `eprom_clear dev_cfg confirm`。授权只在当次命令有效，不得做成开机默认放行。
+4. **唯一允许的写入场景**：① 产线首次生产（该区为空片，无数据可失）；② 正常业务写入（标定保存、序列号写入）；③ 显式签发序列号/标定的工具流程。以上均不属于"固件更新"范畴。
+5. **验证口径**：任何升级类改动必须实测"升级前后 `CFG CRC` 值不变、序列号与标定保留"；只声称"代码已跳过"不算通过（与 0.4 一致）。
+
 # 第一部分：硬约束（代码与显示应当如何）
 
 ## 第 1 章 显示文本一律英文、非 ASCII 符号一律转换
@@ -255,11 +262,11 @@
    - 改动容量/字段前仍须核算并由所有者拍板。
 - **14.5** **RTC 初始时间取固件构建时刻**：备份域掉电（无电池/首次上电）时由 `RtcInitTimeDefault()` 用 `FW_BUILD_*`（`gen_version.py` 每次构建生成）初始化，`rtc.c` 里 CubeMX 生成的固定日期只作为被立即覆盖的过场；不得把初始时间改回写死常量，也不得依赖 CubeMX 的 RTC 时间设置作为业务时间来源。有效标志（`RTC_BKP_DR19` 魔法字）存在时必须跳过初始化，避免清零既有走时。**唯一允许的写死时刻例外（2026-12-08 所有者确认）**：`sPlcPort/sPlcRtc.c` `RtcInitTimeDefault()` 在 `FW_BUILD_*` 非法时回退 `2026-04-23 12:00:00`（登记见质量门第 3 节）；除此不得写死初始时刻。
 - **14.6** **HMI 交互规则单一事实源（全硬件板通用）**：病历按键互锁、notify 层无条件释放（自锁键经 `treatmentReleaseButton`、异步动作键在其完成路径释放）、页面出口、显示格式等交互行为，以 `MCU_Application/Doc/病历列表页UI规格.md` 为唯一权威；该规格不绑定具体板、对全部硬件板统一生效，本文件不重复其细节。
-- **14.7 固件升级即全片 EPROM 清除（强制，2026-12-13 所有者确认）**：固件 CRC 变化（首次烧录/升级）时**必须整片清除 EPROM**，不区分升级通道、不做旧格式到新格式的迁移，也不保留任何旧数据——包含病历区、NVRAM 保持区（密码/音量/亮度/语言/脚踏来源/方案选择）、FDRAM（自定义方案）、BK/BKSRAM、设备配置区（SN/功率校准/风扇与热管理标定）、设备日志及各区 CRC。
-   - **三条通道口径必须一致**：① U 盘 bootloader 升级（`bootLoader.c` 的 `BT_STATE_UPDATE_MCU_APP`）用 `clearEprom(CLEAR_EPROM_ALL)`；② SWD/ST-Link 烧录（`tools/deploy.ps1`，不经 bootloader）由 APP 在 `dcHmiApp.c` 的 `DM_TREATMENT_FW_CRC` 变化分支兜住，清除集合与诊断页 `CLEAR_EPROM`、CLI `eprom_clear all` 完全一致；③ 诊断页/CLI 显式清除维持现状。禁止只清病历区而把密码/标定带过升级。
-   - **清除后必须重建可用默认态**：`loadDeviceConfig()`（空片按 `BoardCalib.h` 出厂默认播种）→ `restoreDefault()`（MR/DM 默认 + FDSAV + NVFSAVE）→ `restoreScheme(1)`（自定义方案回 `Custom N`）→ 写回新的 `DM_TREATMENT_FW_CRC_*` 并 `NVSAVE()`，避免"清了但机器停在未初始化状态"。
-   - **后果按预期处理，不得当作缺陷**：升级后开机密码回到 `CONFIG_HMI_DEFAULT_PASSWORD*`、SN 与功率校准回到出厂默认/板级预设，`pwr` 在标定前报 `INVALID`（治疗不出光）；现场升级后必须按第 24 章补齐 `cal fan` → `cal therm` 与功率标定，并在记录表登记。
-   - 该条为所有者明确定案，不得为实现调试便利（例如为了少按几次登录键）改回"只清病历"。
+- **14.7 固件升级清除会话数据、保留设备配置区（强制，2026-12-13 所有者二次定案，取代原"整片清除"口径）**：固件 CRC 变化（首次烧录/升级）时清除病历区、NVRAM 保持区（密码/音量/亮度/语言/脚踏来源/方案选择）、FDRAM（自定义方案）、BK/BKSRAM、设备日志及这些区的 CRC；**设备配置区（CONFIG/CFG CRC：已销售产品序列号、功率校准、风扇与热管理标定）不得重写、改动、清空**（见 0.8，该条效力更高）。
+   - **清除入口一律走 `clearEprom(CLEAR_EPROM_ALL)` 的"跳过配置区"语义**：① U 盘 bootloader 升级（`bootLoader.c` 的 `BT_STATE_UPDATE_MCU_APP`）；② SWD/ST-Link 烧录由 APP 在 `dcHmiApp.c` 的 `DM_TREATMENT_FW_CRC` 变化分支兜住（只清会话区，不得调用 `sPlcDeviceConfigClear()`）；③ 诊断页 `CLEAR_EPROM`、CLI `eprom_clear all`、自检同口径。禁止任何一处再把 `[CONFIG_START, CONFIG_END]` 与 `CFG CRC` 纳入清除范围。
+   - **清除后必须重建可用会话默认态**：`loadDeviceConfig()`（配置区保留时按原值装载；仅空片首次生产才按 `BoardCalib.h` 播种）→ `restoreDefault()`（MR/DM 默认 + FDSAV + NVFSAVE）→ `restoreScheme(1)`（自定义方案回 `Custom N`）→ 写回新的 `DM_TREATMENT_FW_CRC_*` 并 `NVSAVE()`。
+   - **后果按预期处理**：升级后开机密码、音量、语言、方案选择回默认，病历清空；**序列号与功率/风扇/热管理标定保留**，`pwr` 仍按既有标定出光，无需重做标定。若某台机器实测升级后 `CFG CRC` 变化，按缺陷处理并立即上报，不得以"反正可以重标定"带过。
+   - 该条为所有者明确定案，不得为实现调试便利（例如为了少按几次登录键）改回"整片清除"。
 
 ## 第 15 章 接口与 Git 纪律
 - **15.1** 不擅自改变对外函数签名；兼容修复优先用同名薄适配并标注影响面。
@@ -481,9 +488,9 @@
    - 授权只解除"必须由人手打 CONFIRM"这一条，其余一律不放宽：DAC/时长硬上限、写门控、页面白名单、联锁/温度故障/治疗出光互斥、`prvThermLaserSafety()` 每 250 ms 独立复查、Ctrl-C 立即关光，全部保持。禁止为自动化去改这些保护。
    - 台架记录必须回写：每次开光扫描的 DAC、sec、各档 `duty/diode/tec/hs` 与选定档，记入 `Doc/激光热管理风扇测试手册.md` 第 8 节记录表，便于复跑比对。
 - **24.8 烧录口径（强制，2026-12-04 所有者确认）**：G5 的 APP hex 起始地址是 **0x08010000**，0x08000000–0x0800FFFF 是 Bootloader，其后是 EPROM 区（病历/配置/日志）。
-   - 平时升级只写 APP：`STM32_Programmer_CLI -c port=SWD mode=UR sn=<SN> -w <APP.hex> -v -rst`，**禁止**带 `-e all`；`-e all` 会同时擦掉 Bootloader 与 EPROM（表现为烧完串口全静默、机器不启动）。
+   - 平时升级只写 APP：`STM32_Programmer_CLI -c port=SWD mode=UR sn=<SN> -w <APP.hex> -v -rst`，**禁止**带 `-e all`；`-e all` 会同时擦掉 Bootloader（表现为烧完串口全静默、机器不启动）；外部 FRAM 的配置区不受 `-e all` 影响（0.8）。
    - 只有刻意做全片清除（发布前/换板）才允许 `-e all`，且必须紧接着先烧 **Bootloader hex**（`MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/.../targetBoard_G5_TRI_A1_20260915.hex`，基址 0x08000000）再烧 APP，否则机器停在无 boot 状态。
-   - 全片清除会连带清空 `cal fan`/`cal therm` 标定与病历区，属预期；必须按"`cal fan` → `cal therm run` → `cal therm laser`"顺序重新标定，并在记录表补记。
+   - 全片清除只擦 MCU 内部 Flash（Bootloader+APP）；设备配置区在外部 FRAM，按 0.8 不会被升级流程清除，`cal fan`/`cal therm` 标定保留。首次启动因固件 CRC 变化会清除会话数据与病历区（14.7），属预期；只有人为执行开发固件的 `eprom_clear dev_cfg confirm` 才会丢掉标定，之后必须按"`cal fan` → `cal therm run` → `cal therm laser`"重新标定，并在记录表补记。
 - **24.9 NN-PID 整定值的边界（强制）**：`cal therm tune` 的 PID 结果存 EPROM `thermPidMagic/Eta1..3/K/Deadband`（`DEVICE_CFG_THERM_PID_MAGIC=0x7EA6`），`thermCalFlags` bit1 表示"PID 已验证"。
    - 开机 `laserThermalInit()` 只有在 magic 有效**且** K 在 `CONFIG_THERM_CAL_TUNE_K_MIN..K_MAX`、eta ≥1、deadband 在 50..400 mC 时才用 EPROM 覆盖 `CONFIG_TEMP_CTL_*`；任一越界就整组丢弃回板级默认，禁止"部分字段生效"。
    - 单次整定 K 只允许 10..60（千分之一）、幅度 ±20%（由 `K_UP_PCT`/`K_DN_PCT` 决定），且必须经"改后复测同一阶跃不劣于改前"才允许落盘；`ripple > 0.2 K` 视为数据不可信，一律不动 K。

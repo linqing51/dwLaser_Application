@@ -2727,32 +2727,33 @@ void dcHmiLoopInit(void){//初始化模块
     printf("%s,%d,%s:[DIAG]BK self-heal done (bk=%d)\n",__FILE__, __LINE__, __func__, LD(SPCOIL_BK_CRC_FAIL));
 #endif
   }
-  //固件变化判断: 计算当前固件CRC32与上次保存值比较, 不一致(首次烧录/固件升级)则全片清除EPROM
-  //口径(AI_RULES 14.7, 2026-12-13 所有者确认): 固件升级一律全片清除, 存量数据/CRC 不做向后兼容。
+  //固件变化判断: 计算当前固件CRC32与上次保存值比较, 不一致(首次烧录/固件升级)则清除会话数据
+  //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级不保留病历/NVRAM/FD/BK/日志, 但设备配置区
+  //(CONFIG + CFG CRC: 已销售产品序列号、功率校准、风扇与热管理标定)绝不允许重写、改动、清空。
   //SWD 烧录路径不经过 bootloader, 故此处必须在 APP 侧兜住; 清除范围与诊断页 CLEAR_EPROM、
-  //CLI `eprom_clear all` 完全一致(NVRAM+FD+BK+配置+日志+病历), 避免三处口径分叉。
+  //CLI `eprom_clear all` 完全一致(三者都保留设备配置区), 避免多处口径分叉。
   uint32_t curFwCrc = treatmentEpromCalcFwCrc();
   uint32_t savedFwCrc = (uint32_t)(uint16_t)NVRAM0[DM_TREATMENT_FW_CRC_L]
                      | ((uint32_t)(uint16_t)NVRAM0[DM_TREATMENT_FW_CRC_H] << 16);
   if(curFwCrc != savedFwCrc){
     {
-      //整片清除(约 184KB SPI 流量, 实测约 50ms): 与诊断页清除同样只用 BASEPRI 压 prio>=5
+      //清除会话数据(约 176KB SPI 流量): 与诊断页清除同样只用 BASEPRI 压 prio>=5
       uint32_t irqState = sPlcIrqLockLow();
       sPlcNvramClear();//MR+DM+EM/RAM: 密码/音量/亮度/语言/脚踏来源/方案选择
       sPlcFdramClear();//FD: 自定义方案
       sPlcBkramClear();//BK: 掉电保持区与硬件 BKSRAM
-      sPlcDeviceConfigClear();//配置区: SN/功率校准/风扇与热管理标定
       sPlcDeviceLogClear();//设备日志
       (void)treatmentEpromClear();//病历/治疗记录
+      //注意: 不得再调用 sPlcDeviceConfigClear()。CONFIG/CFG_CRC 保存序列号与标定, 无可再生数据。
       sPlcIrqUnlockLow(irqState);
     }
-    loadDeviceConfig();//空片 -> 按 BoardCalib.h 出厂默认播种(含功率校准基准)
+    loadDeviceConfig();//配置区保留时按原值装载; 仅空片(首次生产)才按 BoardCalib.h 播种默认值
     restoreDefault();//MR/DM 默认值 + FDSAV + NVFSAVE(含两区 CRC)
     restoreScheme(1);//自定义方案回 "Custom N" 默认并写回 FD
     NVRAM0[DM_TREATMENT_FW_CRC_L] = (int16_t)(curFwCrc & 0xFFFFu);
     NVRAM0[DM_TREATMENT_FW_CRC_H] = (int16_t)((curFwCrc >> 16) & 0xFFFFu);
     NVSAVE();
-    printf("[EPROM] firmware changed -> full chip clear + defaults restored (crc=%08lX)\n",
+    printf("[EPROM] firmware changed -> session data cleared, device config preserved (crc=%08lX)\n",
            (unsigned long)curFwCrc);
   }
   //校准病历数量:扫描EPROM治疗记录区块得到实际有效病历数,写入DM_TREATMENT_NUM。
@@ -4837,12 +4838,13 @@ void dcHmiLoop(void){//HMI轮训程序
     else if(LD(R_CLEAR_EPROM)){//
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, false);
       {
-        // 整片 FRAM 验证式清除(0xFF->0x00->回读, 约 184KB SPI 流量)+ 病历区 56KB, 实测约 50ms:
+        // 会话数据验证式清除(0xFF->0x00->回读)+ 病历区, 实测约 50ms:
         // 只能用 BASEPRI 屏蔽 prio>=5(HMI/USB/CLI), 保住 prio0 激光时基、prio1 sPLC 与 PVD 欠压门控
+        // 设备配置区(CONFIG/CFG_CRC: 序列号与标定)按 AI_RULES 0.8 保留, 发行固件下清除请求被拒绝。
         uint32_t irqState = sPlcIrqLockLow();
         sPlcNvramClear();//清空NVRAM
         sPlcFdramClear();//清空FDRAM
-        sPlcDeviceConfigClear();//清空config
+        sPlcDeviceConfigClear();//清空config(发行固件内被 guard 拒绝, 开发固件才生效)
         treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
         sPlcIrqUnlockLow(irqState);
       }

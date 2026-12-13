@@ -63,9 +63,15 @@ static uint8_t VerifiedClear(uint32_t start, uint32_t end, const char *tag){
 
 void clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x00->回读, 失败串口报警)
   switch(cmd){
-    case CLEAR_EPROM_ALL:{
-      (void)VerifiedClear(0UL, (uint32_t)CONFIG_EPROM_SIZE - 1UL, "ALL");
+    case CLEAR_EPROM_ALL:{//整片清除, 但设备配置区(CONFIG..CONFIG_END)与其 CRC 必须保留(AI_RULES 0.8)
+      uint32_t cfgCrcStart = CONFIG_EPROM_CFG_CRC;
+      uint32_t cfgEnd = CONFIG_EPROM_CONFIG_END;
+      if(cfgCrcStart > 0UL){
+        (void)VerifiedClear(0UL, cfgCrcStart - 1UL, "ALL");
+      }
+      (void)VerifiedClear(cfgEnd + 1UL, (uint32_t)CONFIG_EPROM_SIZE - 1UL, "ALL");
       epromGeometrySeal();//整片清除会抹掉尾部几何签名, 立即按当前实测容量/布局版本重写
+      printf("\r\n[EPROM] clear ALL done (CONFIG+CFG_CRC preserved: serial/calibration kept)\r\n");
       break;
     }
     case CLEAR_EPROM_NVRAM:{
@@ -95,8 +101,15 @@ void clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x00->
       (void)VerifiedClear(CONFIG_EPROM_LCD_FW_CRC, CONFIG_EPROM_LCD_FW_CRC + 3UL, "LCD_FW_CRC");
       break;
     }
-    case CLEAR_EPROM_DEVICE_CONFIG:{
+    case CLEAR_EPROM_DEVICE_CONFIG:{//设备配置区: 发行固件只读(序列号/功率校准不可再生, AI_RULES 0.8)
+#if (CONFIG_EPROM_CFG_WRITE_LOCK == 1)
+      printf("\r\n[EPROM GUARD] REFUSED: CONFIG/CFG_CRC are read-only in release firmware "
+             "(serial & calibration preserved)\r\n");
+#else
       (void)VerifiedClear(CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END, "DEV_CFG");
+      (void)VerifiedClear(CONFIG_EPROM_CFG_CRC, CONFIG_EPROM_CFG_CRC + 3UL, "CFG_CRC");
+      printf("\r\n[EPROM] DEV build: CONFIG/CFG_CRC cleared by explicit authorization\r\n");
+#endif
       break;
     }
     case CLEAR_EPROM_LOG_INFO:{
