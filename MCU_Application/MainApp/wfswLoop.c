@@ -88,6 +88,7 @@ static volatile uint8_t s_wfswTrace = 1U;  // 沿打印开关(wfsw trace <0|1>)
 static volatile uint8_t s_wfswEdgeRep[USBH_WFSW_REPORT_SIZE]; // 最近一次沿的原始报文
 static volatile uint8_t s_wfswIdleState;   // SET_IDLE 0=未发, 1=发送中, 2=完成(每次重新枚举清零)
 static volatile uint8_t s_wfswIdleRes;     // SET_IDLE 结果 1=OK, 2=FAIL
+static volatile uint8_t s_wfswPaused;      // CLI wfsw pause: 1=暂停类取数, 让 wfsw sniff 独占端点
 
 // ---- 控制口保活(GET_REPORT) ----
 // 实测(SET_IDLE res=1 但按住 511ms 被判失联, GET_REPORT 恒返回全 0): 本适配器无心跳通道,
@@ -370,6 +371,9 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
   if((handle == NULL) || (handle->active == 0U)){
     return USBH_OK;
   }
+  if(s_wfswPaused != 0U){//诊断: 类取数暂停, 端点交由 wfsw sniff 独占(排除本类抢包)
+    return USBH_OK;
+  }
 
   if(handle->state == USBH_WFSW_STATE_INIT){
     handle->state = USBH_WFSW_STATE_GET_DATA;
@@ -498,7 +502,7 @@ static void USBH_WFSW_RebuildPipe(USBH_HandleTypeDef *phost){
 static USBH_StatusTypeDef USBH_WFSW_SOFProcess(USBH_HandleTypeDef *phost){
   USBH_WFSW_HandleTypeDef *handle = USBH_WFSW_GetHandle(phost);
 
-  if((handle == NULL) || (handle->active == 0U)){
+  if((handle == NULL) || (handle->active == 0U) || (s_wfswPaused != 0U)){
     return USBH_OK;
   }
   if((handle->state == USBH_WFSW_STATE_POLL) &&
@@ -530,6 +534,13 @@ void wfswVbusSet(uint8_t level){
 // CLI wfsw trace <0|1>: 开关按压沿的串口打印(默认开, 踩键测试用)
 void wfswTraceSet(uint8_t on){
   s_wfswTrace = (on != 0U) ? 1U : 0U;
+}
+
+// 诊断用: 暂停/恢复类取数。暂停后 0x81 的 IN 管道不再由本类提交,
+// 由 wfswSniff 独占端点取包, 用于判定"适配器按住期间是否自行重发报文"
+// (不暂停时两者抢同一条管道, sniff 的包数会被类取数吃掉, 不能作为证据)。
+void wfswPauseSet(uint8_t on){
+  s_wfswPaused = (on != 0U) ? 1U : 0U;
 }
 
 // ---- HID 控制通道探针 ----
@@ -769,11 +780,11 @@ void wfswDiagPrint(char *pcWriteBuffer, size_t xWriteBufferLen){
            (int)LD(R_FOOTSWITCH_PLUG), (int)LD(R_FOOTSWITCH_PRESS));
   used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
   snprintf(line, sizeof(line),
-           "@DIAG wfsw.stat rx=%lu press=%lu release=%lu cut=%lu hold=%lu max=%lu trace=%u\r\n",
+           "@DIAG wfsw.stat rx=%lu press=%lu release=%lu cut=%lu hold=%lu max=%lu trace=%u pause=%u\r\n",
            (unsigned long)s_wfswRxCnt, (unsigned long)s_wfswPressCnt,
            (unsigned long)s_wfswReleaseCnt, (unsigned long)s_wfswTimeoutCut,
            (unsigned long)s_wfswHoldMs, (unsigned long)s_wfswMaxHoldMs,
-           (unsigned int)s_wfswTrace);
+           (unsigned int)s_wfswTrace, (unsigned int)s_wfswPaused);
   used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
   snprintf(line, sizeof(line),
            "@DIAG wfsw.linkmon gap=%lu maxgap=%lu lost=%lu timeout=%u\r\n",
