@@ -89,6 +89,7 @@ static volatile uint8_t s_wfswEdgeRep[USBH_WFSW_REPORT_SIZE]; // 最近一次沿
 static volatile uint8_t s_wfswIdleState;   // SET_IDLE 0=未发, 1=发送中, 2=完成(每次重新枚举清零)
 static volatile uint8_t s_wfswIdleRes;     // SET_IDLE 结果 1=OK, 2=FAIL
 static volatile uint8_t s_wfswPaused;      // CLI wfsw pause: 1=暂停类取数, 让 wfsw sniff 独占端点
+static volatile uint32_t s_wfswMonUntil;   // CLI wfsw mon: 逐包打印截止 tick, 0=关闭
 
 // ---- 控制口保活(GET_REPORT) ----
 // 实测(SET_IDLE res=1 但按住 511ms 被判失联, GET_REPORT 恒返回全 0): 本适配器无心跳通道,
@@ -321,6 +322,22 @@ static void USBH_WFSW_ParseReport(USBH_HandleTypeDef *phost, USBH_WFSW_HandleTyp
     }
   }
   s_wfswRxCnt++;
+  if(s_wfswMonUntil != 0U){//逐包取证: 生产取数路径上每个报文的到达时刻与原始字节,
+    uint32_t monNow = HAL_GetTick();//用于判定"按住期间适配器是否自行重发"(只发沿则每次按压仅 2 包)
+    if((int32_t)(s_wfswMonUntil - monNow) > 0){
+      char hex[(USBH_WFSW_REPORT_SIZE * 3U) + 1U];
+      char *ph = hex;
+      uint8_t k;
+      for(k = 0U; k < USBH_WFSW_REPORT_SIZE; k++){
+        (void)snprintf(ph, 4U, "%02X ", (unsigned int)handle->report[k]);
+        ph += 3;
+      }
+      printf("@MON t=%lu %s\r\n", (unsigned long)monNow, hex);
+    }
+    else{
+      s_wfswMonUntil = 0U;
+    }
+  }
   wasPressed = handle->pressed;
   handle->pressed = pressed;
   handle->lastRx = phost->Timer;
@@ -541,6 +558,11 @@ void wfswTraceSet(uint8_t on){
 // (不暂停时两者抢同一条管道, sniff 的包数会被类取数吃掉, 不能作为证据)。
 void wfswPauseSet(uint8_t on){
   s_wfswPaused = (on != 0U) ? 1U : 0U;
+}
+
+// 诊断用: 在生产取数路径上逐包打印(截止 tick), 用于核对适配器在按住期间是否重发报文。
+void wfswMonSet(uint16_t seconds){
+  s_wfswMonUntil = (seconds == 0U) ? 0U : (HAL_GetTick() + ((uint32_t)seconds * 1000U));
 }
 
 // ---- HID 控制通道探针 ----
