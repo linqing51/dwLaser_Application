@@ -398,16 +398,22 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
     if(openRet == (uint8_t)USBH_OK){
       s_wfswSubOkCnt++;
     }
+    // CHENA 是 HCCHAR 的 bit31(bit0-2 是 MPS)。原按 bit0 判读会恒为 0(本适配器 mps=8),
+    // 空闲期每 20 拍就误判"通道未挂起"并重建管道; 重建窗口内到站的单发报文会被丢弃,
+    // 而适配器状态不变不重发 → 松开包丢失后脚踏永久卡在按下(实测 rb 每 5 s +1)。
     s_wfswChena = *(volatile uint32_t *)(USB_OTG_HS_PERIPH_BASE + 0x500U +
-                                         ((uint32_t)handle->inPipe * 0x20U)) & 1U;
-    if(s_wfswChena == 0U){//提交后通道没挂上: HAL 认为通道忙(BUSY), 连续多次则重建管道
+                                         ((uint32_t)handle->inPipe * 0x20U)) & 0x80000000U;
+    if(s_wfswChena == 0U){//提交后通道确实没挂上: HAL 认为通道忙(BUSY), 连续多次则重建管道
       if(s_wfswStuck < 0xFFU){
         s_wfswStuck++;
       }
       if(s_wfswStuck >= 20U){
         s_wfswStuck = 0U;
-        USBH_WFSW_RebuildPipe(phost);
-        return USBH_OK;
+        // 二次保险: 最近 1 s 内还有报文到站说明链路是活的, 此时重建只会白丢一包(适配器不重发)
+        if((uint32_t)(phost->Timer - handle->lastRx) > 1000U){
+          USBH_WFSW_RebuildPipe(phost);
+          return USBH_OK;
+        }
       }
     }
     else{
