@@ -17,13 +17,24 @@
 //       适配器按下时上报HID键盘用法C(0x06), 兼容旧适配器的数字1(0x1E)。
 // ----------------------------------------------------------------------------
 #if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
-// 无线脚踏出光安全红线(AI_RULES 0.7): 必须连续监测 `C` 用法报文, 超过 500ms 无报文即停光。
-// idle 周期必须远小于该判据(40ms << 500ms), 否则长按会被判成失联。
+// 无线脚踏按压语义(AI_RULES 0.7): 适配器只在按键状态变化时上报一包(实测按住期间零重发,
+// SET_IDLE 被 ACK 但不产生周期报文, GET_REPORT 恒零), 因此"按住"只能由报文沿锁存表达:
+//   收到含 C 用法的报文 = 锁存按下, 收到不含 C 的报文 = 解除按下。
+// 报文间隔超时(CONFIG_WFSWITCH_LINK_TIMEOUT_MS)只做诊断与失联计数, 不再清 press,
+// 否则按住 0.5s 就被判成松开, 长按不可用。
+// 适配器仍插着但射频中断(脚踏电池耗尽/超距/关机)时板子无从感知, 由单次按住上限兜底:
+//   CONFIG_WFSWITCH_MAX_HOLD_MS = 0 时不限(与有线脚踏功能完全一致); >0 时超限停光并要求重新踩下。
 #ifndef CONFIG_WFSWITCH_IDLE_DURATION
 #define CONFIG_WFSWITCH_IDLE_DURATION 10
 #endif
 #ifndef CONFIG_WFSWITCH_LINK_TIMEOUT_MS
 #define CONFIG_WFSWITCH_LINK_TIMEOUT_MS 500
+#endif
+#ifndef CONFIG_WFSWITCH_LATCH_HOLD
+#define CONFIG_WFSWITCH_LATCH_HOLD 1
+#endif
+#ifndef CONFIG_WFSWITCH_MAX_HOLD_MS
+#define CONFIG_WFSWITCH_MAX_HOLD_MS 0
 #endif
 enum{
   USBH_WFSW_REPORT_SIZE = 8,
@@ -84,6 +95,9 @@ static volatile uint32_t s_wfswMaxGapMs;   // 历史最大报文间隔(ms): 用�
 static volatile uint32_t s_wfswLinkLostCnt;// 链路超时次数(超过 CONFIG_WFSWITCH_LINK_TIMEOUT_MS 无报文)
 static volatile uint8_t s_wfswLinkLostReq;// 1=本拍刚判失联, 由 wfswLoop(界面任务上下文)取走并立即停光
 static volatile uint8_t s_wfswLinkLostLatch;// 1=失联过程中的去重锁存(报文恢复后清零)
+#if (CONFIG_WFSWITCH_LATCH_HOLD == 1)
+static volatile uint8_t s_wfswHoldBlock;// 1=单次按住已超上限, 必须先收到松开报文才允许再次锁存
+#endif
 static volatile uint8_t s_wfswTrace = 1U;  // 沿打印开关(wfsw trace <0|1>)
 static volatile uint8_t s_wfswEdgeRep[USBH_WFSW_REPORT_SIZE]; // 最近一次沿的原始报文
 
@@ -315,6 +329,16 @@ static void USBH_WFSW_ParseReport(USBH_HandleTypeDef *phost, USBH_WFSW_HandleTyp
   }
   s_wfswRxCnt++;
   wasPressed = handle->pressed;
+#if (CONFIG_WFSWITCH_LATCH_HOLD == 1)
+  if(s_wfswHoldBlock != 0U){
+    if(pressed == 0U){// 收到松开报文: 解除上限封锁, 下一次按下才重新生效
+      s_wfswHoldBlock = 0U;
+    }
+    else{// 超限后仍收到按住报文: 保持停光, 必须真的松开一次
+      pressed = 0U;
+    }
+  }
+#endif
   handle->pressed = pressed;
   handle->lastRx = phost->Timer;
 
@@ -407,36 +431,59 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
     }
   }
 
-  // 连续监测(AI_RULES 0.7): 超过 CONFIG_WFSWITCH_LINK_TIMEOUT_MS 未收到报文即判链路失效。
-  // 失效当拍: 清 press 并置停光请求, 由 wfswLoop(界面任务上下文)立即 EDLAR, 不等页面扫描。
+  // 报文间隔监测(AI_RULES 0.7): 适配器只在状态变化时上报, 按住期间本就零报文,
+  // 所以间隔超时只做诊断与失联计数, 不再清 press(清 press = 按住 0.5s 被判成松开, 长按不可用)。
+  // 松开一律由"不含 C 的报文"表达; 唯一边界是适配器插着但射频中断, 由单次按住上限兜底。
   {
     uint32_t gap = (uint32_t)(phost->Timer - handle->lastRx);
     if(gap > s_wfswMaxGapMs){
       s_wfswMaxGapMs = gap;
     }
     if(gap >= CONFIG_WFSWITCH_LINK_TIMEOUT_MS){
-      uint32_t now = HAL_GetTick();
-      if(s_wfswLinkLostLatch == 0U){// 每个失联过程只计一次, 避免连续采样重复计数
+      if(s_wfswLinkLostLatch == 0U){// 每个静默过程只计一次, 避免连续采样重复计数
         s_wfswLinkLostLatch = 1U;
         s_wfswLinkLostCnt++;
-        s_wfswLinkLostReq = 1U;// 交给 wfswLoop 立即停光
-        printf("@WFSW link-lost gap=%lu pressed=%u\r\n", (unsigned long)gap, (unsigned int)handle->pressed);
+#if (CONFIG_WFSWITCH_LATCH_HOLD == 0)
+        s_wfswLinkLostReq = 1U;// 非锁存模式: 交给 wfswLoop 立即停光
+#endif
+        if(s_wfswTrace != 0U){
+          printf("@WFSW link-idle gap=%lu pressed=%u\r\n", (unsigned long)gap, (unsigned int)handle->pressed);
+        }
       }
+#if (CONFIG_WFSWITCH_LATCH_HOLD == 0)
       if(handle->pressed != 0U){
         handle->pressed = 0U;
         s_wfswTimeoutCut++;
-        s_wfswEdgeTick = now;
-        s_wfswHoldMs = now - s_wfswPressTick;
+        s_wfswEdgeTick = HAL_GetTick();
+        s_wfswHoldMs = s_wfswEdgeTick - s_wfswPressTick;
         if(s_wfswHoldMs > s_wfswMaxHoldMs){
           s_wfswMaxHoldMs = s_wfswHoldMs;
         }
         if(s_wfswTrace != 0U){
-          printf("@WFSW link-lost-cut t=%lu hold=%lu\r\n", (unsigned long)now, (unsigned long)s_wfswHoldMs);
+          printf("@WFSW link-lost-cut t=%lu hold=%lu\r\n", (unsigned long)s_wfswEdgeTick, (unsigned long)s_wfswHoldMs);
         }
       }
+#endif
+#if (CONFIG_WFSWITCH_LATCH_HOLD == 1) && (CONFIG_WFSWITCH_MAX_HOLD_MS > 0)
+      // 锁存模式下的兜底: 单次按住超上限即停光, 并封锁到收到松开报文为止(必须重踩)
+      if((handle->pressed != 0U) && (s_wfswHoldBlock == 0U) &&
+         ((HAL_GetTick() - s_wfswPressTick) >= (uint32_t)CONFIG_WFSWITCH_MAX_HOLD_MS)){
+        s_wfswHoldBlock = 1U;
+        handle->pressed = 0U;
+        s_wfswTimeoutCut++;
+        s_wfswEdgeTick = HAL_GetTick();
+        s_wfswHoldMs = s_wfswEdgeTick - s_wfswPressTick;
+        if(s_wfswHoldMs > s_wfswMaxHoldMs){
+          s_wfswMaxHoldMs = s_wfswHoldMs;
+        }
+        s_wfswLinkLostReq = 1U;// 交给 wfswLoop 立即停光
+        printf("@WFSW max-hold cut t=%lu hold=%lu limit=%u\r\n", (unsigned long)s_wfswEdgeTick,
+               (unsigned long)s_wfswHoldMs, (unsigned int)CONFIG_WFSWITCH_MAX_HOLD_MS);
+      }
+#endif
     }
     else{
-      s_wfswLinkLostLatch = 0U;// 报文恢复: 允许下一次失联重新计数
+      s_wfswLinkLostLatch = 0U;// 报文恢复: 允许下一次静默重新计数
     }
     s_wfswGapMs = gap;
   }
@@ -858,16 +905,17 @@ void wfswLoop(USBH_HandleTypeDef *phost){//无线脚踏轮询
   active = USBH_WFSW_IsActive(phost);
   pressed = USBH_WFSW_IsPressed(phost);
 
-  // 出光安全红线(AI_RULES 0.7): 无线脚踏控制出光时, 超过 CONFIG_WFSWITCH_LINK_TIMEOUT_MS(0.5s)
-  // 未收到报文即立即停光, 不等页面状态机扫描; 恢复后必须重新踩下才允许再次出光(press 已清 0)。
+  // 立即停光请求(AI_RULES 0.7): 锁存模式下只由"单次按住超上限"触发(CONFIG_WFSWITCH_MAX_HOLD_MS>0);
+  // 报文静默本身不再停光——适配器按住期间零重发, 静默是正常现象。
+  // 物理拔插走 active==0 分支(不需要报文), 仍然即刻清 press。
   if(s_wfswLinkLostReq != 0U){
     s_wfswLinkLostReq = 0U;
-    //0.5s 停光只对"无线脚踏是当前出光许可来源"生效(AI_RULES 0.7): 有线模式/工程模式仿真/屏蔽脚踏检测下,
-    //适配器插着但射频丢失不得误切有线脚踏正在维持的出光; 无线链路监测本身仍全程进行。
+    //停光只对"无线脚踏是当前出光许可来源"生效(AI_RULES 0.7): 有线模式/工程模式仿真/屏蔽脚踏检测下,
+    //不得误切有线脚踏正在维持的出光。
     if((LD(MR_FOOTSWITCH_WIRELESS) != 0) && (LD(R_ENGINEER_MODE) == 0) && (LD(R_DISABLE_FOOTSWITCH_CHECK) == 0)
       && (sPlcLaserIsEmitting() != 0U)){
       EDLAR();
-      printf("@WFSW link-lost immediate laser off\r\n");
+      printf("@WFSW cut immediate laser off\r\n");
     }
   }
 
