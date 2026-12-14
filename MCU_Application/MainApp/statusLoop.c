@@ -63,6 +63,8 @@ static void prvServiceDisableGuard(void){
 // ***************************************************************************
 void statusLoop(void){//温度轮询轮询
   bool flag;
+  bool fswPlug;//脚踏在位合成(AI_RULES 10.4 三源并存)
+  bool fswPress;//脚踏踩下合成(AI_RULES 10.4 三源并存)
 #if CONFIG_SPLC_USING_HDC1080
   int16_t temp, humi;
   if(LDP(SPCOIL_PS1000MS)){//1秒间隔
@@ -577,53 +579,46 @@ void statusLoop(void){//温度轮询轮询
     }
   }
 
-  //脚踏检测
-  if(LD(R_ENGINEER_MODE)){//工程模式: 屏幕仿真脚踏优先, 完全替代物理/无线脚踏(远程调试激光发射)
-    SSET(R_FOOTSWITCH_PLUG);
+  //脚踏检测(AI_RULES 10.4, 2026-12-14 所有者定案 三源并存): 仿真/有线/无线任一源踩下即出光, 三源全松才停光
+  fswPlug = false;
+  fswPress = false;
+  if(LD(R_ENGINEER_MODE)){//工程模式: 仿真脚踏可用, 但不再替代物理/无线脚踏
+    fswPlug = true;
     if(LD(R_EMULATOR_FSW_PRESS)){
-      SSET(R_FOOTSWITCH_PRESS);
-    }
-    else{
-      RRES(R_FOOTSWITCH_PRESS);
+      fswPress = true;
     }
   }
-  else if(LD(R_DISABLE_FOOTSWITCH_CHECK)){//屏蔽脚踏插入探测、使能屏幕激光发射控制
-    SSET(R_FOOTSWITCH_PLUG);
+  if(LD(R_DISABLE_FOOTSWITCH_CHECK)){//屏蔽脚踏插入探测: 屏幕激光发射按键控制出光
+    fswPlug = true;
     if(LD(R_HMI_FOOTSWITCH_PRESS)){
-      SSET(R_FOOTSWITCH_PRESS);
-    }
-    else{
-      RRES(R_FOOTSWITCH_PRESS);
+      fswPress = true;
     }
   }
-  else if(LD(MR_FOOTSWITCH_WIRELESS)){//无线脚踏模式: 无线脚踏是唯一出光许可来源(适配器未插入即判脚踏拔出)
-    if(LD(SPCOIL_WFSWITCH_PLUG)){
-      SSET(R_FOOTSWITCH_PLUG);
+  else{
+    if(LD(X_FOOTSWITCH_NC)){//有线脚踏在位时才参与合成, 未接时NO悬空不采信
+      fswPlug = true;
+      if(LD(X_FOOTSWITCH_NO)){
+        fswPress = true;
+      }
+    }
+    if(LD(SPCOIL_WFSWITCH_PLUG)){//无线适配器在线
+      fswPlug = true;
       if(LD(SPCOIL_WFSWITCH_NO)){
-        SSET(R_FOOTSWITCH_PRESS);
+        fswPress = true;
       }
-      else{
-        RRES(R_FOOTSWITCH_PRESS);
-      }
-    }
-    else{
-      RRES(R_FOOTSWITCH_PLUG);
-      RRES(R_FOOTSWITCH_PRESS);
     }
   }
-  else{//有线脚踏模式(默认): 只用有线脚踏, 无线适配器插拔不影响出光许可
-    if(LD(X_FOOTSWITCH_NC)){//常闭
-      SSET(R_FOOTSWITCH_PLUG);
-    }
-    else{
-      RRES(R_FOOTSWITCH_PLUG);
-    }
-    if(LD(X_FOOTSWITCH_NO)){//常开
-      SSET(R_FOOTSWITCH_PRESS);
-    }
-    else{
-      RRES(R_FOOTSWITCH_PRESS);
-    }
+  if(fswPlug){
+    SSET(R_FOOTSWITCH_PLUG);
+  }
+  else{
+    RRES(R_FOOTSWITCH_PLUG);
+  }
+  if(fswPress){
+    SSET(R_FOOTSWITCH_PRESS);
+  }
+  else{
+    RRES(R_FOOTSWITCH_PRESS);
   }
 
   //无线脚踏模式: 适配器不在线(USB未枚举)按故障处理, 待机页显示 ERR_WIRELESS_ADAPTER_INVALID 并报警
