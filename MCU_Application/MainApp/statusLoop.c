@@ -60,6 +60,23 @@ static void prvServiceDisableGuard(void){
     s_disableMins = 0U;
   }
 }
+// 脚踏源"插入后再武装"(DEF-SW-010, 2026-12-15): 某源从不在位变在位(有线脚踏插回/适配器重枚举)时,
+// 若踏板仍被踩着, 该源不得参与 press 合成, 必须先看到一次"松开"才武装, 否则插回瞬间会被当成一次
+// 新的踩下, 在 READY 等待触发步立刻复燃激光(安全规范禁止中断后自动恢复出光)
+static bool prvFswArm(bool plug, bool press, bool armed){
+  if(!plug){//不在位: 解除武装, 且"在位期间是否松开过"清零, 必须重新经历 在位+松开
+    return false;
+  }
+  if(!press){//在位且当前未见踩下: 记为已松开, 允许后续踩下
+    return true;
+  }
+  return armed;//在位且已踩下: 保持原武装状态(未武装则拒绝本次按压)
+}
+
+static bool s_fswWiredArmed = false;//有线脚踏源武装状态
+static bool s_fswWfswArmed = false;//无线脚踏源武装状态
+static bool s_fswEmuArmed = false;//工程模式仿真脚踏源武装状态
+
 // ***************************************************************************
 void statusLoop(void){//温度轮询轮询
   bool flag;
@@ -580,11 +597,13 @@ void statusLoop(void){//温度轮询轮询
   }
 
   //脚踏检测(AI_RULES 10.4, 2026-12-14 所有者定案 三源并存): 仿真/有线/无线任一源踩下即出光, 三源全松才停光
+  //DEF-SW-010: 每个源先过"插入后再武装", 插回时仍被踩住不采信为踩下, 必须先松开再踩
   fswPlug = false;
   fswPress = false;
+  s_fswEmuArmed = prvFswArm(LD(R_ENGINEER_MODE), LD(R_EMULATOR_FSW_PRESS), s_fswEmuArmed);
   if(LD(R_ENGINEER_MODE)){//工程模式: 仿真脚踏可用, 但不再替代物理/无线脚踏
     fswPlug = true;
-    if(LD(R_EMULATOR_FSW_PRESS)){
+    if(s_fswEmuArmed && LD(R_EMULATOR_FSW_PRESS)){
       fswPress = true;
     }
   }
@@ -595,15 +614,17 @@ void statusLoop(void){//温度轮询轮询
     }
   }
   else{
+    s_fswWiredArmed = prvFswArm(LD(X_FOOTSWITCH_NC), LD(X_FOOTSWITCH_NO), s_fswWiredArmed);
     if(LD(X_FOOTSWITCH_NC)){//有线脚踏在位时才参与合成, 未接时NO悬空不采信
       fswPlug = true;
-      if(LD(X_FOOTSWITCH_NO)){
+      if(s_fswWiredArmed && LD(X_FOOTSWITCH_NO)){
         fswPress = true;
       }
     }
+    s_fswWfswArmed = prvFswArm(LD(SPCOIL_WFSWITCH_PLUG), LD(SPCOIL_WFSWITCH_NO), s_fswWfswArmed);
     if(LD(SPCOIL_WFSWITCH_PLUG)){//无线适配器在线
       fswPlug = true;
-      if(LD(SPCOIL_WFSWITCH_NO)){
+      if(s_fswWfswArmed && LD(SPCOIL_WFSWITCH_NO)){
         fswPress = true;
       }
     }

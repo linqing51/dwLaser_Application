@@ -4293,6 +4293,8 @@ void dcHmiLoop(void){//HMI轮训程序
       }
       SetScreen(NVRAM0[EM_DC_PAGE]);//控件刷新后再切页,避免控件残留
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_LASER_WAIT_TRIGGER;
+      //切页时若脚踏已踩着, 同样要求先松开再踩才允许触发(DEF-SW-010, 与 AI_RULES 10.6 同一口径)
+      s_readyPressArmRelease = (LDB(R_FOOTSWITCH_PRESS) != 0U) ? 1U : 0U;
     }
     else{
       if(LD(R_STANDBY_KEY_STNADBY_UP)){//REDAY 弹起
@@ -4446,8 +4448,11 @@ void dcHmiLoop(void){//HMI轮训程序
       updateWarnMsgDisplay(ERR_NO_ERROR);//显示警告信息
       return;
     }
+    if(LDB(R_FOOTSWITCH_PRESS) == 0U){//脚踏已松开: 撤销"需先松开"限制, 允许后续一次新的踩下触发
+      s_readyPressArmRelease = 0U;
+    }
     if(LD(MR_FOOSWITCH_HAND_SWITCH)){//上升沿触发
-      if(LDP(R_FOOTSWITCH_PRESS)){//发射激光
+      if((s_readyPressArmRelease == 0U) && LDP(R_FOOTSWITCH_PRESS)){//发射激光
         sPlcSpeakerVolume(NVRAM0[DM_BEEM_VOLUME]);
         NVRAM0[SPREG_BEEM_FREQ] = CONFIG_DEFAULT_SPK_FREQ;
         sPlcSpeakerFreq(NVRAM0[SPREG_BEEM_FREQ]);
@@ -4457,8 +4462,8 @@ void dcHmiLoop(void){//HMI轮训程序
         SSET(SPCOIL_BEEM_ENABLE);//启动喇叭
       }
     }
-    else{//电平触发
-      if(LD(R_FOOTSWITCH_PRESS)){//发射激光
+    else{//电平触发(踩下沿起光, 松开沿停光; 不允许"电平恒为 1"直接起光, DEF-SW-010)
+      if((s_readyPressArmRelease == 0U) && LDP(R_FOOTSWITCH_PRESS)){//发射激光
         sPlcSpeakerVolume(NVRAM0[DM_BEEM_VOLUME]);
         NVRAM0[SPREG_BEEM_FREQ] = CONFIG_DEFAULT_SPK_FREQ;
         sPlcSpeakerFreq(NVRAM0[SPREG_BEEM_FREQ]);
