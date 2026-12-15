@@ -545,6 +545,8 @@
    - **不碰原表**：20 点只写在 RAM 暂存，`save CONFIRM` 之前任何路径都不改 `deviceConfig.calibrationPwr*`；只有 `abort` / `clear` 才丢弃已测暂存。
    - **落盘闸门**：`save CONFIRM` 前必须同时满足——20 点齐全、首点 > 0、20 点严格递增、`treatmentHmiDebugWriteBlock()==0`；缺一条就拒绝并指出违规点号。通过后整表覆盖 + 一次 `saveDeviceConfig()`，随后必须用 `pwrCalDump()` 回读复核 VALID。
    - **通道**：只允许 CH0/CH1 且该板有物理 DAC（`CONFIG_DAC_MAXBIT_CHn != 0xFFFF`）；`cal pwr ch` 切通道即清暂存，禁止跨通道混录。CH2 起无物理 DAC，不得扩展（625/635 走 DAC16 的另一条链路）。
+   - **满码不得被压小（2026-12-15 增）**：`CONFIG_PWR_CAL_DAC_MAX` 必须恒为 4095（12 bit 满码），第 20 点 100% 的码就等于它；`tempCtrLoop.c` 已有编译期 `#error` 守卫，禁止为任何理由调小。台架出光上限按用途传入、不得串用：`cal therm` 走 `CONFIG_THERM_CAL_LASER_DAC_MAX`（1500，低功率热标定），`cal pwr` 走 `CONFIG_PWR_CAL_DAC_MAX`（4095，20 点要走到满量程）。"therm 那路上限低"不是缺陷，不许拿它当"满码不可达"的依据，也不许把 therm 提到满码。
+   - **表写入唯一入口（2026-12-15 增）**：任何改写 `deviceConfig.calibrationPwr0..7` 的代码路径都必须经 `pwrCalPointSet(tab, idx, p10)`（`MainAppLib.c`，超量程/跳填/破坏严格递增一律拒绝且不落值），落盘前必须经 `pwrCalTableCheck(tab, &bad)`（不严格递增直接拒绝，EPROM 与 CFG CRC 都不动）。HMI 校准页 8×20 逐点手填已全部收口到 `dcHmiNotifyText.c::prvHmiPwrPointSet()`，禁止再出现裸赋值；`sPlcPort/sPlcDeviceCfg.c::saveCalibrationTable()` 的 EPROM 偏移必须是 `CONFIG_EPROM_CONFIG_START + (memberAddr - structAddr)`，反向偏移会把表写到配置区之外而 CFG CRC 照写，下次上电必 `crc fail` 回落默认表（见 `DEF-PWR-013`）。
    - **记录**：整轮结果（码、实测功率、停止点、是否落盘）回写 `Doc/激光热管理风扇测试手册.md` 第 8 节记录表；`guide` 是长时高码出光作业，操作者不得离开。**待所有者上板实测后才可写"已验证"**。
 
 # 第五部分：本地 AI 交叉复核（第 25 章）

@@ -5,6 +5,55 @@
  // ----------------------------------------------------------------------------
 #include "dcHmiNotifyText.h"
 #include "tempCtlParam.h"//板级温控参数表: HMI 可设温度范围随板走(15.0~40.0℃ 等)
+// ***************************************************************************
+// 校准页功率表(8 通道 x 20 点)逐点写入口。
+// 与 cal pwr 向导同一口径: 只允许写入后整表仍严格递增(0<p[0]<p[1]<...<p[19]),
+// 超量程/跳填/破坏单调一律拒绝并保留原值 —— 一个错值不能再把整张表写成 INVALID
+// (INVALID 表反查直接返回 0, 等于该通道失去出光能力, 且诊断页/落盘都不可恢复)。
+static uint16_t *prvHmiPwrTab(uint8_t ch){
+  switch(ch){
+    case 0U: return deviceConfig.calibrationPwr0;
+    case 1U: return deviceConfig.calibrationPwr1;
+    case 2U: return deviceConfig.calibrationPwr2;
+    case 3U: return deviceConfig.calibrationPwr3;
+    case 4U: return deviceConfig.calibrationPwr4;
+    case 5U: return deviceConfig.calibrationPwr5;
+    case 6U: return deviceConfig.calibrationPwr6;
+    case 7U: return deviceConfig.calibrationPwr7;
+    default: return NULL;
+  }
+}
+
+static void prvHmiPwrPointSet(uint8_t ch, uint8_t idx, float value){
+  uint16_t *tab;
+  uint16_t p10;
+  uint8_t rc;
+
+  tab = prvHmiPwrTab(ch);
+  if((tab == NULL) || (idx >= 20U)){
+    return;
+  }
+  if((value < 0.0F) || ((value * 10.0F) > (float)CONFIG_PWR_CAL_PMAX_10)){
+    printf("%s,%d,%s:reject ch%u power[%u]=%.1f W (out of 0..%u.%u W), keep %u\n",
+           __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)idx, (double)value,
+           (unsigned)(CONFIG_PWR_CAL_PMAX_10 / 10), (unsigned)(CONFIG_PWR_CAL_PMAX_10 % 10),
+           (unsigned)tab[idx]);
+    return;
+  }
+  p10 = (uint16_t)((value * 10.0F) + 0.5F);
+  rc = pwrCalPointSet(tab, idx, p10);
+  if(rc != 0U){
+    printf("%s,%d,%s:reject ch%u power[%u]=%u.%u W (breaks strict increase, prev=%u next=%u), keep %u\n",
+           __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)idx,
+           (unsigned)(p10 / 10U), (unsigned)(p10 % 10U),
+           (unsigned)tab[(idx > 0U) ? (idx - 1U) : 0U],
+           (unsigned)tab[(idx < 19U) ? (idx + 1U) : 19U], (unsigned)tab[idx]);
+    return;
+  }
+  printf("%s,%d,%s:set ch%u calibration power table[%u]=%u.%u W\n",
+         __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)idx,
+         (unsigned)(p10 / 10U), (unsigned)(p10 % 10U));
+}
 // !
 // \brief  文本控件通知
 // \details  当文本通过键盘更新(或调用GetControlValue)时，执行此函数
@@ -242,976 +291,816 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
         //CH0 校准数据输入
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[0]);
+          prvHmiPwrPointSet(0U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[1]);
+          prvHmiPwrPointSet(0U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[2]);
+          prvHmiPwrPointSet(0U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[3]);
+          prvHmiPwrPointSet(0U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[4]);
+          prvHmiPwrPointSet(0U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[5]);
+          prvHmiPwrPointSet(0U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[6]);
+          prvHmiPwrPointSet(0U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[7]);
+          prvHmiPwrPointSet(0U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[8]);
+          prvHmiPwrPointSet(0U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[9]);
+          prvHmiPwrPointSet(0U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[10]);
+          prvHmiPwrPointSet(0U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[11]);
+          prvHmiPwrPointSet(0U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[12]);
+          prvHmiPwrPointSet(0U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[13]);
+          prvHmiPwrPointSet(0U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[14]);
+          prvHmiPwrPointSet(0U, 14U, fValue);
           break;
         }
 
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[15]);
+          prvHmiPwrPointSet(0U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[16]);
+          prvHmiPwrPointSet(0U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[17]);
+          prvHmiPwrPointSet(0U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[18]);
+          prvHmiPwrPointSet(0U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr0[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr0[19]);
+          prvHmiPwrPointSet(0U, 19U, fValue);
           break;
         }
         //CH1 校准数据输入
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[0]);
+          prvHmiPwrPointSet(1U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[1]);
+          prvHmiPwrPointSet(1U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[2]);
+          prvHmiPwrPointSet(1U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[3]);
+          prvHmiPwrPointSet(1U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[4]);
+          prvHmiPwrPointSet(1U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[5]);
+          prvHmiPwrPointSet(1U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[6]);
+          prvHmiPwrPointSet(1U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[7]);
+          prvHmiPwrPointSet(1U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[8]);
+          prvHmiPwrPointSet(1U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[9]);
+          prvHmiPwrPointSet(1U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[10]);
+          prvHmiPwrPointSet(1U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[11]);
+          prvHmiPwrPointSet(1U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[12]);
+          prvHmiPwrPointSet(1U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[13]);
+          prvHmiPwrPointSet(1U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[14]);
+          prvHmiPwrPointSet(1U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[15]);
+          prvHmiPwrPointSet(1U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[16]);
+          prvHmiPwrPointSet(1U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[17]);
+          prvHmiPwrPointSet(1U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[18]);
+          prvHmiPwrPointSet(1U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr1[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr1[19]);
+          prvHmiPwrPointSet(1U, 19U, fValue);
           break;
         }
         //CH2 校准数据
           case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[0]);
+          prvHmiPwrPointSet(2U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[1]);
+          prvHmiPwrPointSet(2U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[2]);
+          prvHmiPwrPointSet(2U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[3]);
+          prvHmiPwrPointSet(2U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[4]);
+          prvHmiPwrPointSet(2U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[5]);
+          prvHmiPwrPointSet(2U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[6]);
+          prvHmiPwrPointSet(2U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[7]);
+          prvHmiPwrPointSet(2U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[8]);
+          prvHmiPwrPointSet(2U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[9]);
+          prvHmiPwrPointSet(2U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[10]);
+          prvHmiPwrPointSet(2U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[11]);
+          prvHmiPwrPointSet(2U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[12]);
+          prvHmiPwrPointSet(2U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[13]);
+          prvHmiPwrPointSet(2U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[14]);
+          prvHmiPwrPointSet(2U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[15]);
+          prvHmiPwrPointSet(2U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[16]);
+          prvHmiPwrPointSet(2U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[17]);
+          prvHmiPwrPointSet(2U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[18]);
+          prvHmiPwrPointSet(2U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr2[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr2[19]);
+          prvHmiPwrPointSet(2U, 19U, fValue);
           break;
         }
         //CH3 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch0 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[0]);
+          prvHmiPwrPointSet(3U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch1 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[1]);
+          prvHmiPwrPointSet(3U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch2 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[2]);
+          prvHmiPwrPointSet(3U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[3]);
+          prvHmiPwrPointSet(3U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[4]);
+          prvHmiPwrPointSet(3U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[5]);
+          prvHmiPwrPointSet(3U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[6]);
+          prvHmiPwrPointSet(3U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[7]);
+          prvHmiPwrPointSet(3U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[8]);
+          prvHmiPwrPointSet(3U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[9]);
+          prvHmiPwrPointSet(3U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[10]);
+          prvHmiPwrPointSet(3U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[11]);
+          prvHmiPwrPointSet(3U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[12]);
+          prvHmiPwrPointSet(3U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[13]);
+          prvHmiPwrPointSet(3U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[14]);
+          prvHmiPwrPointSet(3U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[15]);
+          prvHmiPwrPointSet(3U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[16]);
+          prvHmiPwrPointSet(3U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[17]);
+          prvHmiPwrPointSet(3U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[18]);
+          prvHmiPwrPointSet(3U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr3[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch3 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr3[19]);
+          prvHmiPwrPointSet(3U, 19U, fValue);
           break;
         }
         //CH4 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[0]);
+          prvHmiPwrPointSet(4U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[1]);
+          prvHmiPwrPointSet(4U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[2]);
+          prvHmiPwrPointSet(4U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[3]);
+          prvHmiPwrPointSet(4U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[4]);
+          prvHmiPwrPointSet(4U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[5]);
+          prvHmiPwrPointSet(4U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[6]);
+          prvHmiPwrPointSet(4U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[7]);
+          prvHmiPwrPointSet(4U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[8]);
+          prvHmiPwrPointSet(4U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[9]);
+          prvHmiPwrPointSet(4U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[10]);
+          prvHmiPwrPointSet(4U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[11]);
+          prvHmiPwrPointSet(4U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[12]);
+          prvHmiPwrPointSet(4U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[13]);
+          prvHmiPwrPointSet(4U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[14]);
+          prvHmiPwrPointSet(4U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[15]);
+          prvHmiPwrPointSet(4U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[16]);
+          prvHmiPwrPointSet(4U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[17]);
+          prvHmiPwrPointSet(4U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[18]);
+          prvHmiPwrPointSet(4U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr4[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch4 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr4[19]);
+          prvHmiPwrPointSet(4U, 19U, fValue);
           break;
         }
         //CH5 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[0]);
+          prvHmiPwrPointSet(5U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[1]);
+          prvHmiPwrPointSet(5U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[2]);
+          prvHmiPwrPointSet(5U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[3]);
+          prvHmiPwrPointSet(5U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[4]);
+          prvHmiPwrPointSet(5U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[5]);
+          prvHmiPwrPointSet(5U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[6]);
+          prvHmiPwrPointSet(5U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[7]);
+          prvHmiPwrPointSet(5U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[8]);
+          prvHmiPwrPointSet(5U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[9]);
+          prvHmiPwrPointSet(5U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[10]);
+          prvHmiPwrPointSet(5U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[11]);
+          prvHmiPwrPointSet(5U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[12]);
+          prvHmiPwrPointSet(5U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[13]);
+          prvHmiPwrPointSet(5U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[14]);
+          prvHmiPwrPointSet(5U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[15]);
+          prvHmiPwrPointSet(5U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[16]);
+          prvHmiPwrPointSet(5U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[17]);
+          prvHmiPwrPointSet(5U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[18]);
+          prvHmiPwrPointSet(5U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr5[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch5 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr5[19]);
+          prvHmiPwrPointSet(5U, 19U, fValue);
           break;
         }
         //CH6 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[0]);
+          prvHmiPwrPointSet(6U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[1]);
+          prvHmiPwrPointSet(6U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[2]);
+          prvHmiPwrPointSet(6U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[3]);
+          prvHmiPwrPointSet(6U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[4]);
+          prvHmiPwrPointSet(6U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[5]);
+          prvHmiPwrPointSet(6U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[6]);
+          prvHmiPwrPointSet(6U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[7]);
+          prvHmiPwrPointSet(6U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[8]);
+          prvHmiPwrPointSet(6U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[9]);
+          prvHmiPwrPointSet(6U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[10]);
+          prvHmiPwrPointSet(6U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[11]);
+          prvHmiPwrPointSet(6U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[12]);
+          prvHmiPwrPointSet(6U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[13]);
+          prvHmiPwrPointSet(6U, 13U, fValue);
 
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[14]);
+          prvHmiPwrPointSet(6U, 14U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[15]);
+          prvHmiPwrPointSet(6U, 15U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[16]);
+          prvHmiPwrPointSet(6U, 16U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[17]);
+          prvHmiPwrPointSet(6U, 17U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[18]);
+          prvHmiPwrPointSet(6U, 18U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr6[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch6 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr6[19]);
+          prvHmiPwrPointSet(6U, 19U, fValue);
           break;
         }
         //CH7 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P5:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[0] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[0]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[0]);
+          prvHmiPwrPointSet(7U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P10:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[1] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[1]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[1]);
+          prvHmiPwrPointSet(7U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P15:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[2] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[2]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[2]);
+          prvHmiPwrPointSet(7U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P20:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[3] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[3]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[3]);
+          prvHmiPwrPointSet(7U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P25:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[4] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[4]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[4]);
+          prvHmiPwrPointSet(7U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P30:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[5] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[5]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[5]);
+          prvHmiPwrPointSet(7U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P35:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[6] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[6]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[6]);
+          prvHmiPwrPointSet(7U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P40:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[7] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[7]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[7]);
+          prvHmiPwrPointSet(7U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P45:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[8] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[8]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[8]);
+          prvHmiPwrPointSet(7U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P50:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[9] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[9]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[9]);
+          prvHmiPwrPointSet(7U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P55:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[10] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[10]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[10]);
+          prvHmiPwrPointSet(7U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P60:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[11] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[11]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[11]);
+          prvHmiPwrPointSet(7U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P65:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[12] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[12]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[12]);
+          prvHmiPwrPointSet(7U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P70:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[13] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[13]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[13]);
+          prvHmiPwrPointSet(7U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P75:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[14] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[14]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[14]);
+          prvHmiPwrPointSet(7U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P80:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[15] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[15]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[15]);
+          prvHmiPwrPointSet(7U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P85:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[16] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[16]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[16]);
+          prvHmiPwrPointSet(7U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P90:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[17] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[17]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[17]);
+          prvHmiPwrPointSet(7U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P95:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[18] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[18]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[18]);
+          prvHmiPwrPointSet(7U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P100:{
           sscanf((const char*)str, "%f", &fValue);
-          deviceConfig.calibrationPwr7[19] = (uint16_t)(fValue * 10.0F);
-          printf("%s,%d,%s:set ch7 calibration power table[19]:%d!\n",__FILE__, __LINE__, __func__, deviceConfig.calibrationPwr7[19]);
+          prvHmiPwrPointSet(7U, 19U, fValue);
           break;
         }
         default:break;

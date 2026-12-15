@@ -40,6 +40,8 @@ void defaultScheme(void);//恢复默认设置
 void restoreDefault(void);
 uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool caliEna);//功率(0.1W)->DAC 码, 表内 PCHIP 反查
 uint8_t pwrCalTableValid(uint8_t ch);//功率标定表是否可反查(严格递增且首点非 0)
+uint8_t pwrCalTableCheck(const uint16_t *pCal, uint8_t *pBad);//整表状态, pBad=首个坏点(0 起), 可为 NULL
+uint8_t pwrCalPointSet(uint16_t *pCal, uint8_t idx, uint16_t p10);//逐点写表防呆: 0=已写入 1=破坏单调 2=参数非法
 uint16_t pwrCalLookup(uint8_t ch, int16_t power);//按当前 deviceConfig 反查 DAC 码(等价 fitLaserToCode(...,true))
 void pwrCalDump(uint8_t ch);//打印某通道标定表与代表点反查结果(CLI pwr 用)
 uint8_t saveSchemeToUdisk(void);//将FDRAM写入USB DISK

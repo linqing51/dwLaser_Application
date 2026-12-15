@@ -84,6 +84,17 @@ static uint16_t s_thermLaserDac = 0U;
 static uint8_t  s_thermLaserCh = 0U;//本次台架出光的通道(0/1), 关光时按记录清对应 DAC
 static volatile uint8_t s_estopIsrHit = 0U;//1=急停 EXTI 已硬关光, 待主循环清 DAC 并留日志
 
+// 满码守卫: 功率标定第 20 点(100%)的基准码 = CONFIG_PWR_CAL_DAC_MAX(见 sPlcMon.c prvPwrCalCode),
+// 必须等于 12 bit 满码, 否则"100% 点"永远走不到满量程, 功率表末点与物理上限错位。
+// 台架出光上限按用途传入, 两者不串用: therm_cal 用 CONFIG_THERM_CAL_LASER_DAC_MAX(低功率热标定),
+// pwr_cal 用 CONFIG_PWR_CAL_DAC_MAX(满码, 全部 20 点都要能走到)。
+#if (CONFIG_PWR_CAL_DAC_MAX != 4095)
+#error "CONFIG_PWR_CAL_DAC_MAX must be 4095 (12-bit DAC full scale) for power calibration"
+#endif
+#if (CONFIG_THERM_CAL_LASER_DAC_MAX > CONFIG_PWR_CAL_DAC_MAX)
+#error "CONFIG_THERM_CAL_LASER_DAC_MAX must not exceed CONFIG_PWR_CAL_DAC_MAX"
+#endif
+
 // 台架出光唯一实现: 调用者只能经 laserThermalLaserOn / laserBenchLaserOn 进入,
 // 两者共用同一个出光状态、同一套 250ms 独立复查与关断路径, 差别只在 DAC 上限的用途。
 // 返回 0=成功 1=已在出光 2=时长非法 3=参数/DAC 非法 4=治疗出光在跑 5=急停/故障/联锁

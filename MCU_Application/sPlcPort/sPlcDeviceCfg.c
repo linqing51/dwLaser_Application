@@ -7,6 +7,7 @@
 // 职责: 上电载入配置与 CRC 校验/缺省填充、写回配置、按通道保存功率校准表; 配置区地址与 CRC 位置来自 CONFIG_EPROM_*
 #include "sPlc.h"
 #include "usbh_core.h"
+#include "MainAppLib.h"//pwrCalTableCheck: 功率表落盘前整表校验
 // 出厂标定默认值 BOARD_CAL_*(config/<板>/AppConfig.h 引入 BoardCalib.h);
 // 其它板型没有 BoardCalib.h 时不定义 BOARD_CAL_PRESENT, 空片播种逻辑不参与编译。
 
@@ -561,56 +562,80 @@ void saveDeviceConfig(void){//将配置写入EPROM
 }
 void saveCalibrationTable(uint8_t channel){//储存选定通道的功率校准表
   uint32_t crc32_cfg;
-  uint8_t *memberAddr;//成员地址
+  uint8_t *memberAddr = NULL;//成员地址
   uint8_t *structAddr;//结构体地址
-  uint32_t writeSize, epromWriteAddr;
+  uint32_t writeSize = 0U, epromWriteAddr;
+  const uint16_t *pTab = NULL;//同通道的表首地址(落盘前校验用)
+  uint8_t badIdx = 0U;
   structAddr = (uint8_t*)&deviceConfig;
   switch(channel){
     case LASER_DAC_CHANNEL_CH0:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr0;
       writeSize = sizeof(deviceConfig.calibrationPwr0);
+      pTab = deviceConfig.calibrationPwr0;
       break;
     }
     case LASER_DAC_CHANNEL_CH1:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr1;
       writeSize = sizeof(deviceConfig.calibrationPwr1);
+      pTab = deviceConfig.calibrationPwr1;
       break;
     }
     case LASER_DAC_CHANNEL_CH2:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr2;
       writeSize = sizeof(deviceConfig.calibrationPwr2);
+      pTab = deviceConfig.calibrationPwr2;
       break;
     }
     case LASER_DAC_CHANNEL_CH3:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr3;
       writeSize = sizeof(deviceConfig.calibrationPwr3);
+      pTab = deviceConfig.calibrationPwr3;
       break;
     }
     case LASER_DAC_CHANNEL_CH4:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr4;
       writeSize = sizeof(deviceConfig.calibrationPwr4);
+      pTab = deviceConfig.calibrationPwr4;
       break;
     }
     case LASER_DAC_CHANNEL_CH5:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr5;
       writeSize = sizeof(deviceConfig.calibrationPwr5);
+      pTab = deviceConfig.calibrationPwr5;
       break;
     }
     case LASER_DAC_CHANNEL_CH6:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr6;
       writeSize = sizeof(deviceConfig.calibrationPwr6);
+      pTab = deviceConfig.calibrationPwr6;
       break;
     }
     case LASER_DAC_CHANNEL_CH7:{
       memberAddr = (uint8_t*)deviceConfig.calibrationPwr7;
       writeSize = sizeof(deviceConfig.calibrationPwr7);
+      pTab = deviceConfig.calibrationPwr7;
       break;
     }
     default:break;
   }
-  epromWriteAddr = CONFIG_EPROM_CONFIG_START + structAddr - memberAddr;//计算EPROM
+  if((memberAddr == NULL) || (pTab == NULL) || (writeSize == 0U)){//非法通道: 不能拿未初始化的指针去写 EPROM
+    printf("%s,%d,%s:invalid channel:0x%02X, nothing written\n",__FILE__, __LINE__, __func__, channel);
+    return;
+  }
+  // 落盘前整表校验: 表不严格递增(首点 0 / 有回落点)时拒绝写 EPROM。
+  // 原实现直接写, 错值一旦落盘, 该通道反查返回 0 -> 整通道失去出光能力, 现场只能重标定。
+  if(pwrCalTableCheck(pTab, &badIdx) == 0U){
+    printf("%s,%d,%s:refuse save ch:0x%02X power table invalid at point %u, eprom untouched\n",
+           __FILE__, __LINE__, __func__, channel, (unsigned)badIdx);
+    return;
+  }
+  // 偏移必须"成员地址 - 结构体起始地址"; 原实现写反(起始 - 成员)得到负偏移, 表会被写到
+  // 配置区之前的错误地址, 而 CFG CRC 仍按内存结构体计算 -> 下次上电 CRC 失败回落默认配置(标定丢失)
+  epromWriteAddr = CONFIG_EPROM_CONFIG_START + (uint32_t)(memberAddr - structAddr);//计算EPROM
   epromWrite(epromWriteAddr, memberAddr, writeSize);//写入EPROM
   crc32_cfg = sPlcCrc32Calc((uint32_t *)&deviceConfig, (sizeof(deviceConfig) / 4));
   epromWriteDword(CONFIG_EPROM_CFG_CRC, &crc32_cfg);//写入校验值
-  printf("%s,%d,%s:save laser channle:%d calibration table to eprom done...(CRC:0x%08X)\n",__FILE__, __LINE__, __func__, channel,crc32_cfg);
+  printf("%s,%d,%s:save laser channle:%d calibration table to eprom done @0x%08X (CRC:0x%08X)\n",
+         __FILE__, __LINE__, __func__, channel, (unsigned)epromWriteAddr, crc32_cfg);
 }

@@ -299,6 +299,55 @@ static float prv_pwrCalRatio(const uint16_t *pCal, float power){
 
 // 下列三个对外接口的 ch 均为"逻辑通道号 0..7"; 内部转成 LASER_DAC_CHANNEL_CHn 位掩码
 // (fitLaserToCode 的 ch 沿用它原有的位掩码语义, 调用点 dcHmiApp.c 传 LASER_DAC_CHANNEL_CH0 等)
+// 整表状态 + 首个坏点(0 起): 0=INVALID 1=VALID。pBad 可为 NULL。
+// 与 prv_pwrCalCheck 同口径(首点非 0 + 严格递增), 额外给出出错点号供日志/拒绝提示用。
+uint8_t pwrCalTableCheck(const uint16_t *pCal, uint8_t *pBad){
+  uint8_t i;
+
+  if(pBad != NULL){
+    *pBad = 0U;
+  }
+  if(pCal == NULL){
+    return 0U;
+  }
+  if(pCal[0] == 0U){
+    return 0U;
+  }
+  for(i = 1U; i < PWR_CAL_POINTS; i++){
+    if(pCal[i] <= pCal[i - 1U]){
+      if(pBad != NULL){
+        *pBad = i;
+      }
+      return 0U;
+    }
+  }
+  return 1U;
+}
+
+// 逐点写功率表防呆(HMI 校准页手填与 CLI 共用): 只允许写入后整表仍严格递增。
+//   0=已写入 1=破坏单调(未写入, 原值保留) 2=参数非法(未写入)
+//   未填点(0) 视为空位不参与约束; 但前一点必须已填, 不允许跳着填。
+uint8_t pwrCalPointSet(uint16_t *pCal, uint8_t idx, uint16_t p10){
+  if((pCal == NULL) || (idx >= PWR_CAL_POINTS) || (p10 == 0U) ||
+     (p10 > (uint16_t)CONFIG_PWR_CAL_PMAX_10)){
+    return 2U;
+  }
+  if(idx > 0U){
+    if(pCal[idx - 1U] == 0U){
+      return 2U;//前点未填: 拒绝跳填, 否则表里会留洞
+    }
+    if(p10 <= pCal[idx - 1U]){
+      return 1U;
+    }
+  }
+  if((((uint8_t)(idx + 1U)) < PWR_CAL_POINTS) && (pCal[idx + 1U] != 0U) &&
+     (p10 >= pCal[idx + 1U])){
+    return 1U;
+  }
+  pCal[idx] = p10;
+  return 0U;
+}
+
 uint8_t pwrCalTableValid(uint8_t ch){
   int16_t pmin = 0;
   int16_t pmax = 0;
