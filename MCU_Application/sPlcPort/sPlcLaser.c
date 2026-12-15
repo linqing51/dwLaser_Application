@@ -445,7 +445,8 @@ void STLAR(void){//开始发射脉冲
   HAL_TIM_Base_Start_IT(&CONFIG_LASER_TIM_HANDLE);//打开计时器
 }
 void EDLAR(void){//停止发射脉冲
-  printf("%s,%d,%s:laser stop!\n",__FILE__, __LINE__, __func__);
+  //安全动作先执行、后记录(DEF-SW-008): 本函数会被任务/中断/栈溢出钩子调用,
+  //UART 拥塞时 printf 阻塞会把停表与关断推迟到打印返回之后
   HAL_TIM_Base_Stop_IT(&CONFIG_LASER_TIM_HANDLE);//停止计时器
   //停表只关 UIE, 不清 UIF/NVIC 挂起位: 不清的话中断仍会补进一次,
   //CW 模式里 TCounter==0 会把激光重新点亮(松开脚踏后仍有出光), 必须一并清掉
@@ -457,6 +458,8 @@ void EDLAR(void){//停止发射脉冲
   LaserTimer_PCounter = 0X0;
   RRES(R_LASER_FALG_EMITING);
   SSET(R_LASER_FLAG_EMITOVER);
+  //停表与关断全部完成后再打印(DEF-SW-008)
+  printf("%s,%d,%s:laser stop!\n",__FILE__, __LINE__, __func__);
 }
 uint8_t sPlcLaserIsEmitting(void){//1=激光时基正在跑(CR1.CEN=1), 即可能正在出光
   // 以硬件计数器使能位为准: STLAR 后为1, EDLAR 后为0; 不依赖页面状态或软件标志
@@ -479,15 +482,20 @@ void laserStart(void){//按通道选择打开激光
   }
 }
 void laserStop(void){//按通道选择关闭激光
+  //关断一律无条件执行(DEF-SW-009): R_LASER_FALG_EMITING 可被校正页/CLI 分支直接
+  //RRES, 标志与 GPIO 一旦失同步, 原写法会让关断整个变成空操作。8 路写低幂等,
+  //只写 GPIO 寄存器, 不依赖任何软件标志。
+  SET_LASER_CH0_OFF;
+  SET_LASER_CH1_OFF;
+  SET_LASER_CH2_OFF;
+  SET_LASER_CH3_OFF;
+  SET_LASER_CH4_OFF;
+  SET_LASER_CH5_OFF;
+  SET_LASER_CH6_OFF;
+  SET_LASER_CH7_OFF;
+  //红瞄准 DAC16 复位、发射标志与发射灯仍按标志收口: 这三项是状态记账,
+  //标志已为 0 时重复执行无意义(初始化/栈溢出钩子里还会引入多余的外设访问)
   if(LD(R_LASER_FALG_EMITING) == true){
-    SET_LASER_CH0_OFF;
-    SET_LASER_CH1_OFF;
-    SET_LASER_CH2_OFF;
-    SET_LASER_CH3_OFF;
-    SET_LASER_CH4_OFF;
-    SET_LASER_CH5_OFF;
-    SET_LASER_CH6_OFF;
-    SET_LASER_CH7_OFF;
     NVRAM0[SPREG_DAC_16] = NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain + deviceConfig.redAimOffset;
     UPDAC16();
     RRES(R_LASER_FALG_EMITING);
