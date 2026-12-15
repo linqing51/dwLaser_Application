@@ -227,6 +227,10 @@ void standbyDebugInfoVisiable(int8_t enable){//Standby调试信息可见
 // 诊断页而状态机已进 FSMSTEP_CORRECTION, 表现为"点校准没反应、OK 也退不出去"
 // (实测 TX_DROP=1145)。改为每个 200ms 节拍填一个通道(20 条 ≈ 260B), 约 1.6s 填满。
 static uint8_t s_caliTableCursor = 8U;//8 = 已填完
+//进 READY 的脚踏判据(AI_RULES 10.6): 按 READY 键那一刻若脚踏已处踩下态(无线锁存按住 / 有线一直踩着),
+//必须先松开一次, 再用一次新的踩下进 READY; 防止待机期锁存的 press 让页面自动切换、并立刻起光
+static uint8_t s_readyPressArmRelease = 0U;
+static uint8_t s_readyRefuseHoldTicks = 0U;//E64"先松开脚踏"提示保持节拍(200ms 一拍, 5 拍≈1s)
 
 static const uint16_t *prv_caliTable(uint8_t ch);
 static void prv_caliTableFillCh(uint8_t ch);
@@ -4023,15 +4027,23 @@ void dcHmiLoop(void){//HMI轮训程序
         SSET(SPCOIL_BEEM_ENABLE);//启动喇叭
       }
       else{//无故障显示
-        RRES(SPCOIL_BEEM_ENABLE);
-        updateWarnMsgDisplay(ERR_NO_ERROR);
-        standbyKeyTouchEnable(true);
+        if(s_readyRefuseHoldTicks == 0U){//E64 提示保持期内不覆盖(AI_RULES 10.6)
+          RRES(SPCOIL_BEEM_ENABLE);
+          updateWarnMsgDisplay(ERR_NO_ERROR);
+          standbyKeyTouchEnable(true);
+        }
       }
     }
-    if(LDB(R_FAULT) && LDP(SPCOIL_PS100MS)){//无故障显示
+    if((s_readyRefuseHoldTicks == 0U) && LDB(R_FAULT) && LDP(SPCOIL_PS100MS)){//无故障显示
       RRES(SPCOIL_BEEM_ENABLE);
       updateWarnMsgDisplay(ERR_NO_ERROR);
       standbyKeyTouchEnable(true);
+    }
+    if(s_readyRefuseHoldTicks != 0U){//E64 提示保持约 1 s, 每拍重下发布局避免被无故障刷新冲掉
+      if(LDP(SPCOIL_PS100MS)){
+        s_readyRefuseHoldTicks--;
+      }
+      updateWarnMsgDisplay(ERR_FOOTSWITCH_PRESSED);
     }
     if(LD(R_STANDBY_KEY_ENTER_OPTION_DOWN)){//点击OPTION
       RRES(SPCOIL_BEEM_ENABLE);//关闭蜂鸣器
@@ -4050,6 +4062,14 @@ void dcHmiLoop(void){//HMI轮训程序
       RRES(R_STANDBY_KEY_ENTER_OPTION_DOWN);
     }else
     if(LD(R_STANDBY_KEY_STNADBY_DOWN) && LD(X_ESTOP_NC)){//点击READY 且急停未按下
+      //脚踏已踩着(无线脚踏锁存按住/有线脚踏一直踩着)时直接拒绝: 必须先松开再踩, 三源行为一致(AI_RULES 10.6)
+      if(LD(R_FOOTSWITCH_PRESS)){
+        printf("%s,%d,%s:ready refused, footswitch already pressed\n", __FILE__, __LINE__, __func__);
+        updateWarnMsgDisplay(ERR_FOOTSWITCH_PRESSED);
+        s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 否则下一拍无故障刷新会把它冲掉
+        RRES(R_STANDBY_KEY_STNADBY_DOWN);
+        return;
+      }
       //进入READY前硬断言: 诊断页的安全屏蔽必须全部关闭(不允许带着屏蔽进入临床出光)
       if(statusSafeCheckDisabledCount() != 0U){
         printf("%s,%d,%s:ready refused, safety check disabled cnt=%u\n", __FILE__, __LINE__, __func__,
@@ -4196,6 +4216,8 @@ void dcHmiLoop(void){//HMI轮训程序
       printf("%s,%d,%s:SPREG_DAC_16=0x%04X\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_DAC_16]);
       printf("%s,%d,%s:SPREG_DAC_17=0x%04X\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_DAC_17]);
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_READY_LOAD_PARA;
+      //进入本步时若脚踏已踩着(无线锁存按住最典型), 必须先松开才允许用它切到 READY(AI_RULES 10.6)
+      s_readyPressArmRelease = (LDB(R_FOOTSWITCH_PRESS) != 0U) ? 1U : 0U;
       RRES(R_STANDBY_KEY_STNADBY_DOWN);
       standbyKeyValue(0);
       //先刷新READY页控件(指令带screen id,可预刷新后台页面)
@@ -4249,7 +4271,10 @@ void dcHmiLoop(void){//HMI轮训程序
       }
     }
     T100MS(T100MS_READY_BEEM_DELAY, true, CONFIG_STANDBY_BEEM_DELAY_TIME);//启动计时器延时2000mS 打开计时器
-    if(LD(T_100MS_START * 16 + T100MS_READY_BEEM_DELAY) && LDB(R_FOOTSWITCH_PRESS)){
+    if(LDB(R_FOOTSWITCH_PRESS) == 0U){
+      s_readyPressArmRelease = 0U;//脚踏已松开, 允许后续踩下进 READY(AI_RULES 10.6)
+    }
+    if((s_readyPressArmRelease == 0U) && LD(T_100MS_START * 16 + T100MS_READY_BEEM_DELAY) && LDB(R_FOOTSWITCH_PRESS)){
       T100MS(T100MS_READY_BEEM_DELAY, false, 3);
       readyPageTouchEnable(1);
       NVRAM0[EM_DC_PAGE] = GDDC_PAGE_READY;//指定目标页面

@@ -218,6 +218,7 @@
    - 工程模式不得掩盖告警：`R_WIRELESS_ADAPTER_FAULT`（E63）由 `SPCOIL_WFSWITCH_PLUG` 独立判定，任何模式下都不因仿真脚踏而失效；
    - 退出工程模式、恢复默认（`restoreDefault`）、开机初始化时必须清零仿真状态，防止激光被非预期触发；
    - 本条只授权调试入口与仿真链路，不借调试之名改动与调试无关的业务逻辑；激光发射仍受急停、安全连锁、故障等既有安全门约束。
+- **10.6 进入 READY 的脚踏判据（强制，2026-12-15 所有者定案）**：从待机进入 READY 的过程（`FSMSTEP_READY_LOAD_PARA` / `FSMSTEP_READY_LOAD_DONE`）里，脚踏必须表达成"**一次新的踩下**"：进入该步时若 `R_FOOTSWITCH_PRESS` 已为 1（无线脚踏锁存按住，或有线脚踏一直被踩着），必须先松开（判据归零）再用踩下才能切页；**禁止**用"电平恒为 1"直接切页——否则待机期锁存的 `press` 会让页面在 2 s 蜂鸣结束后自动进 READY，并在 `FSMSTEP_LASER_WAIT_TRIGGER` 的电平分支立刻起光。该判据对仿真 / 有线 / 无线三源一视同仁（三源已在上游合成为同一个 `R_FOOTSWITCH_PRESS`），实现落点为 `dcHmiApp.c` 的 `s_readyPressArmRelease`。
 
 # 第三部分：通用工程纪律（第 11–19 章）
 

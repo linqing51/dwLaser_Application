@@ -71,7 +71,8 @@ const char *errorCodeToString[ERR_MAX_COUNT] = {
   [ERR_HWATER_FLOW_LOW]                   = "E60: Water Flow Low",
   [ERR_CWATER_FLOW_LOW]                   = "E61: ",
   [ERR_SAFE_CHECK_DISABLED]               = "E62: Safety check disabled",
-  [ERR_WIRELESS_ADAPTER_INVALID]          = "E63: Wireless adapter invalid"
+  [ERR_WIRELESS_ADAPTER_INVALID]          = "E63: Wireless adapter invalid",
+  [ERR_FOOTSWITCH_PRESSED]                = "E64: Release footswitch first"
 };
 
 const INFO_MSG_T info_msg = {
