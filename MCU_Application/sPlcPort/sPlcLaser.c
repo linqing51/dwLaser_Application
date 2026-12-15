@@ -483,7 +483,7 @@ void laserStart(void){//按通道选择打开激光
 }
 void laserStop(void){//按通道选择关闭激光
   //关断一律无条件执行(DEF-SW-009): R_LASER_FALG_EMITING 可被校正页/CLI 分支直接
-  //RRES, 标志与 GPIO 一旦失同步, 原写法会让关断整个变成空操作。8 路写低幂等,
+  //RRES, 标志与 GPIO/DAC 一旦失同步, 原写法会让关断整个变成空操作。8 路写低幂等,
   //只写 GPIO 寄存器, 不依赖任何软件标志。
   SET_LASER_CH0_OFF;
   SET_LASER_CH1_OFF;
@@ -493,14 +493,13 @@ void laserStop(void){//按通道选择关闭激光
   SET_LASER_CH5_OFF;
   SET_LASER_CH6_OFF;
   SET_LASER_CH7_OFF;
-  //红瞄准 DAC16 复位、发射标志与发射灯仍按标志收口: 这三项是状态记账,
-  //标志已为 0 时重复执行无意义(初始化/栈溢出钩子里还会引入多余的外设访问)
-  if(LD(R_LASER_FALG_EMITING) == true){
-    NVRAM0[SPREG_DAC_16] = NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain + deviceConfig.redAimOffset;
-    UPDAC16();
-    RRES(R_LASER_FALG_EMITING);
-    SET_BEEM_LED_OFF;
-  }
+  //红瞄准 DAC16 复位同样无条件: G5 的 CH2 红激光功率由 DAC16 承载、CH2 关断宏是空宏,
+  //只关 GPIO 覆盖不到这一路; setRedLaserPwm 只写 CCR/GPIO, 无总线访问,
+  //初始化与栈溢出钩子里重复执行代价可忽略
+  NVRAM0[SPREG_DAC_16] = NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain + deviceConfig.redAimOffset;
+  UPDAC16();
+  RRES(R_LASER_FALG_EMITING);
+  SET_BEEM_LED_OFF;
 }
 void sPlcLaserTimerIsr(void){//TIM 中断回调 激光发射
   //计时器已停(停表后迟到的更新中断): 直接丢弃, 不得再点亮激光
