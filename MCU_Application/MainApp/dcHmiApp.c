@@ -4015,6 +4015,9 @@ void dcHmiLoop(void){//HMI轮训程序
         else if(LD(R_WIRELESS_ADAPTER_FAULT)){//无线脚踏模式: 无线适配器不在线
           updateWarnMsgDisplay(ERR_WIRELESS_ADAPTER_INVALID);
         }
+        else if(statusFootswitchSrcLost()){//在用脚踏源被拔出(有线插头/无线适配器, DEF-SW-010)
+          updateWarnMsgDisplay(ERR_FOOTSWITCH_SRC_LOST);
+        }
         else if(LDB(R_FOOTSWITCH_PLUG)){//脚踏拔出
           updateWarnMsgDisplay(ERR_FOOTSWITCH_UNPLUG);
         }
@@ -4067,6 +4070,13 @@ void dcHmiLoop(void){//HMI轮训程序
         printf("%s,%d,%s:ready refused, footswitch already pressed\n", __FILE__, __LINE__, __func__);
         updateWarnMsgDisplay(ERR_FOOTSWITCH_PRESSED);
         s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 否则下一拍无故障刷新会把它冲掉
+        RRES(R_STANDBY_KEY_STNADBY_DOWN);
+        return;
+      }
+      //在用脚踏源被拔出(有线插头/无线适配器)时拒绝进入 READY: 即使另一路仍在线也不放宽(AI_RULES 10.4, DEF-SW-010)
+      if(statusFootswitchSrcLost()){
+        printf("%s,%d,%s:ready refused, footswitch source unplugged\n", __FILE__, __LINE__, __func__);
+        updateWarnMsgDisplay(ERR_FOOTSWITCH_SRC_LOST);
         RRES(R_STANDBY_KEY_STNADBY_DOWN);
         return;
       }

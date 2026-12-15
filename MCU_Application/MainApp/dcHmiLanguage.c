@@ -72,7 +72,8 @@ const char *errorCodeToString[ERR_MAX_COUNT] = {
   [ERR_CWATER_FLOW_LOW]                   = "E61: ",
   [ERR_SAFE_CHECK_DISABLED]               = "E62: Safety check disabled",
   [ERR_WIRELESS_ADAPTER_INVALID]          = "E63: Wireless adapter invalid",
-  [ERR_FOOTSWITCH_PRESSED]                = "E64: Release footswitch first"
+  [ERR_FOOTSWITCH_PRESSED]                = "E64: Release footswitch first",
+  [ERR_FOOTSWITCH_SRC_LOST]               = "E65: Footswitch unplugged"
 };
 
 const INFO_MSG_T info_msg = {

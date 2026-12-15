@@ -85,6 +85,7 @@ uint8_t timeInputRequestApply(uint16_t year, uint8_t month, uint8_t day, uint8_t
 int8_t timeInputApplyStatus(void);//回读提交结果(-1等待, 0非法, 1成功, 2早于构建时刻, 0x7F页面不在)
 void statusLoop(void);
 uint8_t statusSafeCheckDisabledCount(void);//当前处于"屏蔽"状态的安全检查项数量(0=全部生效)
+bool statusFootswitchSrcLost(void);//在用脚踏源(有线插头/无线适配器)当前是否被拔出
 void tempControlLoop(void);//温度风扇控制循环
 void updateStandbyDisplay(void);
 void standbyTouchEnable(int8_t enable);

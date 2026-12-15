@@ -77,6 +77,16 @@ static bool s_fswWiredArmed = false;//有线脚踏源武装状态
 static bool s_fswWfswArmed = false;//无线脚踏源武装状态
 static bool s_fswEmuArmed = false;//工程模式仿真脚踏源武装状态
 
+// "在用脚踏源被拔出"故障(2026-12-15 所有者定案, DEF-SW-010): 任一路从"见过在位"变为不在位即置位,
+// 即使还有其它源在位也不得放宽(AI_RULES 10.4); 该位并入 R_FAULT, 使状态机退出 READY 回待机并报警
+static bool s_fswWiredSeen = false;//有线脚踏曾经在位
+static bool s_fswWfswSeen = false;//无线适配器曾在线
+static bool s_fswSrcLost = false;//当前存在"在用源被拔出"
+
+bool statusFootswitchSrcLost(void){
+  return s_fswSrcLost;
+}
+
 // ***************************************************************************
 void statusLoop(void){//温度轮询轮询
   bool flag;
@@ -629,6 +639,25 @@ void statusLoop(void){//温度轮询轮询
       }
     }
   }
+  //在用源被拔出: 有线插头(站台踏板插座)或无线适配器, 任一路掉线按故障处理, 不因另一路在位而放宽
+  if(LD(X_FOOTSWITCH_NC)){
+    s_fswWiredSeen = true;
+  }
+  if(LD(SPCOIL_WFSWITCH_PLUG)){
+    s_fswWfswSeen = true;
+  }
+  if(LD(R_DISABLE_FOOTSWITCH_CHECK)){//屏幕按键出光(脚踏检测被屏蔽)时不报脚踏拔出
+    s_fswSrcLost = false;
+  }
+  else if(s_fswWiredSeen && (!LD(X_FOOTSWITCH_NC))){
+    s_fswSrcLost = true;
+  }
+  else if(s_fswWfswSeen && (!LD(SPCOIL_WFSWITCH_PLUG))){
+    s_fswSrcLost = true;
+  }
+  else{
+    s_fswSrcLost = false;
+  }
   if(fswPlug){
     SSET(R_FOOTSWITCH_PLUG);
   }
@@ -708,6 +737,7 @@ void statusLoop(void){//温度轮询轮询
   flag |= LD(R_HUMIDITY_FALUT);
   flag |= LD(R_FLOW_FAULT);
   flag |= LDB(R_FOOTSWITCH_PLUG);
+  flag |= s_fswSrcLost;//在用脚踏源被拔出(有线插头/无线适配器): 与脚踏拔出同级, 退出 READY 并报警
   flag |= LD(R_WIRELESS_ADAPTER_FAULT);
   flag |= LDB(R_FIBER_PROBE);
   //flag |= LDB(R_RFID_PASS);

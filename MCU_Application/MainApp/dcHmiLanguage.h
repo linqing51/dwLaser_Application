@@ -79,6 +79,7 @@ typedef enum{
   ERR_SAFE_CHECK_DISABLED,//安全屏蔽未恢复(拒绝进入READY)
   ERR_WIRELESS_ADAPTER_INVALID,//无线脚踏模式适配器不在线(按故障报警)
   ERR_FOOTSWITCH_PRESSED,//按READY时脚踏已踩着: 必须先松开(AI_RULES 10.6)
+  ERR_FOOTSWITCH_SRC_LOST,//在用脚踏源被拔出(有线插头/无线适配器): 立即退出READY并报警(DEF-SW-010)
   ERR_MAX_COUNT// 错误总数
 }MSG_ID_T;
 
