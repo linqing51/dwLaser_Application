@@ -5029,7 +5029,7 @@ void dcHmiLoop(void){//HMI轮训程序
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
       if(s_clearEpromWaiting != 0U){//CLEAR_EPROM 的 YES: 执行整清并重启(AI_RULES 0.8.3)
-        uint8_t cfgOk;
+        uint8_t nvOk, fdOk, cfgOk;
         treatmentEpromErr_t recErr;
         s_clearEpromWaiting = 0U;
         printf("%s,%d,%s:erase ALL confirmed by YES (serial='%s')\n",
@@ -5040,20 +5040,21 @@ void dcHmiLoop(void){//HMI轮训程序
           // 会话数据验证式清除(0xFF->0x00->回读)+ 配置区 + 病历区, 实测约 50ms:
           // 只能用 BASEPRI 屏蔽 prio>=5(HMI/USB/CLI), 保住 prio0 激光时基、prio1 sPLC 与 PVD 欠压门控
           uint32_t irqState = sPlcIrqLockLow();
-          sPlcNvramClear();//清空NVRAM
-          sPlcFdramClear();//清空FDRAM
+          nvOk = sPlcNvramClear();//清空NVRAM
+          fdOk = sPlcFdramClear();//清空FDRAM
           cfgOk = sPlcDeviceConfigClear();//清空config(序列号/功率表/标定, 人工维护口显式确认后放行)
           recErr = treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
           sPlcIrqUnlockLow(irqState);
         }
-        if((cfgOk == 0U) || (recErr != TREATMENT_EPROM_OK)){
+        if((nvOk == 0U) || (fdOk == 0U) || (cfgOk == 0U) || (recErr != TREATMENT_EPROM_OK)){
           //失败不得重启: 重启会让操作者以为已经清完。停在确认页, YES=重试, NO=退出(AI_RULES 0.8.3 "失败必须报警")
           char failBuf[96];
           s_clearEpromWaiting = 1U;//保持等待态, 让 YES 走重试分支而不是 Bootload 更新
-          printf("%s,%d,%s:erase FAILED (cfg=%u rec=%u), NOT rebooting\n",
-                 __FILE__, __LINE__, __func__, (unsigned)cfgOk, (unsigned)recErr);
-          sprintf(failBuf, "Erase FAILED (cfg=%u rec=%u). YES=retry, NO=quit",
-                  (unsigned)cfgOk, (unsigned)recErr);
+          printf("%s,%d,%s:erase FAILED (nv=%u fd=%u cfg=%u rec=%u), NOT rebooting\n",
+                 __FILE__, __LINE__, __func__, (unsigned)nvOk, (unsigned)fdOk,
+                 (unsigned)cfgOk, (unsigned)recErr);
+          sprintf(failBuf, "Erase FAILED (nv=%u fd=%u cfg=%u rec=%u) YES=retry NO=quit",
+                  (unsigned)nvOk, (unsigned)fdOk, (unsigned)cfgOk, (unsigned)recErr);
           SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)failBuf);
           SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
           SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);

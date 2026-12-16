@@ -223,10 +223,10 @@ extern void sPlcNvramUpdate(void);//更新NVRAM->EPROM
 extern void sPlcNvramLoad(void);
 extern void sPlcNvramSave(void);
 extern uint32_t sPlcCrc32Calc(uint32_t *pBuffer, uint32_t BufferLength);//EPROM CRC32计算(纯软件实现, 不碰CRC外设: CRC硬件模块已移除, 无hcrc参数; 可重入, 可多任务并发)
-extern void sPlcNvramClear(void);//清除NVRAM数据
+extern uint8_t sPlcNvramClear(void);//清除NVRAM数据, 返回1=成功
 extern void sPlcFdramLoad(void);
 extern void sPlcFdramSave(void);
-extern void sPlcFdramClear(void);
+extern uint8_t sPlcFdramClear(void);
 #ifdef CONFIG_BKRAM_SIZE
 extern void sPlcBkramLoad(void);//从EPROM中载入BK(映射BKSRAM)
 extern void sPlcBkramSave(void);//BKSRAM->EPROM 强制保存

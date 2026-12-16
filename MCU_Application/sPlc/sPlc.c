@@ -283,13 +283,14 @@ void sPlcNvramUpdate(void){//更新NVRAM->EPROM(优化: 连续变化字节合并
   }
 #endif
 }
-void sPlcNvramClear(void){//清除NVRAM数据
-  clearEprom(CLEAR_EPROM_NVRAM);//clear mr dm
+uint8_t sPlcNvramClear(void){//清除NVRAM数据; 返回1=EPROM 段全部清除成功
+  uint8_t ok = clearEprom(CLEAR_EPROM_NVRAM);//clear mr dm
   memset((uint8_t*)NVRAM0, 0x0, (CONFIG_NVRAM_SIZE * 2));//初始化NVRAM0
   memset((uint8_t*)NVRAM1, 0x0, (CONFIG_NVRAM_SIZE * 2));//初始化NVRAM1
 #if (CONFIG_DEBUG_NVRAM == 1)
   printf("%s,%d,%s:clear NVRAM done...\n",__FILE__, __LINE__, __func__);
 #endif
+  return ok;
 }
 void sPlcFdramLoad(void){//从EPROM中载入FDRAM
   uint32_t crc32_fd;
@@ -365,13 +366,14 @@ void sPlcFdramSave(void){//强制将FDRAM存入EPROM
   }
 #endif
 }
-void sPlcFdramClear(void){//清除FDRAM数据
-  clearEprom(CLEAR_EPROM_FDRAM);//clear mr dm
+uint8_t sPlcFdramClear(void){//清除FDRAM数据; 返回1=EPROM 段全部清除成功
+  uint8_t ok = clearEprom(CLEAR_EPROM_FDRAM);//clear mr dm
   memset(FDRAM0, 0x0, (CONFIG_FDRAM_SIZE * 2));//初始化FDRAM
   memset(FDRAM1, 0x0, (CONFIG_FDRAM_SIZE * 2));//初始化FDRAM
 #if (CONFIG_DEBUG_NVRAM == 1)
   printf("%s,%d,%s:clear FD NVRAM done...\n",__FILE__, __LINE__, __func__);
 #endif
+  return ok;
 }
 
 void sPlcBkramLoad(void){//从EPROM中载入BK(映射BKSRAM)

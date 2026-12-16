@@ -99,7 +99,7 @@ static BaseType_t prvDbgDone(char *pcWriteBuffer);
 static const CLI_Command_Definition_t s_cliCommands[] = {
   {
     "eprom_clear",
-    "\r\neprom_clear <region> [confirm]:\r\n Clears an EPROM region (all nvram fdram bkram mcu_crc lcd_crc dev_cfg log_info treatment)\r\n dev_cfg needs a trailing 'confirm' on DEV builds (release builds refuse it).\r\n",
+    "\r\neprom_clear <region> [confirm]:\r\n Clears an EPROM region (all nvram fdram bkram mcu_crc lcd_crc dev_cfg log_info treatment)\r\n dev_cfg is the return-to-factory maintenance entry (serial + calibration): needs a trailing 'confirm'.\r\n",
     prvEpromClearCommand,
     -1//参数数不限: dev_cfg 的二次确认要读第 2 个参数, 固定 1 会让 confirm 形式被 CLI 核心直接拒掉
   },
