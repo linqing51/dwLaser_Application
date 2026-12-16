@@ -101,15 +101,17 @@ void clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x00->
       (void)VerifiedClear(CONFIG_EPROM_LCD_FW_CRC, CONFIG_EPROM_LCD_FW_CRC + 3UL, "LCD_FW_CRC");
       break;
     }
-    case CLEAR_EPROM_DEVICE_CONFIG:{//设备配置区: 发行固件只读(序列号/功率校准不可再生, AI_RULES 0.8)
-#if (CONFIG_EPROM_CFG_WRITE_LOCK == 1)
-      printf("\r\n[EPROM GUARD] REFUSED: CONFIG/CFG_CRC are read-only in release firmware "
-             "(serial & calibration preserved)\r\n");
-#else
-      (void)VerifiedClear(CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END, "DEV_CFG");
-      (void)VerifiedClear(CONFIG_EPROM_CFG_CRC, CONFIG_EPROM_CFG_CRC + 3UL, "CFG_CRC");
-      printf("\r\n[EPROM] DEV build: CONFIG/CFG_CRC cleared by explicit authorization\r\n");
-#endif
+    case CLEAR_EPROM_DEVICE_CONFIG:{//设备配置区: 仅人工维护入口显式确认后清除(序列号/功率校准/标定, AI_RULES 0.8.3)
+      printf("\r\n[EPROM] maintenance clear: CONFIG [0x%08lX..0x%08lX] + CFG_CRC, serial='%s'\r\n",
+             (unsigned long)CONFIG_EPROM_CONFIG_START, (unsigned long)CONFIG_EPROM_CONFIG_END,
+             deviceConfig.serialNumber);
+      if((VerifiedClear(CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END, "DEV_CFG") != 0U) &&
+         (VerifiedClear(CONFIG_EPROM_CFG_CRC, CONFIG_EPROM_CFG_CRC + 3UL, "CFG_CRC") != 0U)){
+        printf("[EPROM] CONFIG/CFG_CRC cleared by explicit maintenance confirmation\r\n");
+      }
+      else{
+        printf("[EPROM ALARM] CONFIG/CFG_CRC clear FAILED, re-run or use SWD\r\n");
+      }
       break;
     }
     case CLEAR_EPROM_LOG_INFO:{

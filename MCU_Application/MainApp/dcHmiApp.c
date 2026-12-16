@@ -231,6 +231,8 @@ static uint8_t s_caliTableCursor = 8U;//8 = 已填完
 //必须先松开一次, 再用一次新的踩下进 READY; 防止待机期锁存的 press 让页面自动切换、并立刻起光
 static uint8_t s_readyPressArmRelease = 0U;
 static uint8_t s_readyRefuseHoldTicks = 0U;//E64"先松开脚踏"提示保持节拍(200ms 一拍, 5 拍≈1s)
+//诊断页 CLEAR_EPROM 二次确认等待态(AI_RULES 0.8.3): 1 = 已上屏确认提示, 等 YES/NO
+static uint8_t s_clearEpromWaiting = 0U;
 
 static const uint16_t *prv_caliTable(uint8_t ch);
 static void prv_caliTableFillCh(uint8_t ch);
@@ -491,6 +493,8 @@ void updateDiagnosis(void){//更新诊断信信息
 
   SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, true);
   SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, false);
+
+  s_clearEpromWaiting = 0U;//进页复位 CLEAR_EPROM 确认等待态, 防止上次残留
 
   SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
   SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
@@ -4668,11 +4672,18 @@ void dcHmiLoop(void){//HMI轮训程序
       SetScreen(NVRAM0[EM_DC_PAGE]);
       RRES(R_OPTION_KEY_ENTER_INFORMATION_DOWN);
     }
-    if(LD(R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN)){//进入诊断状态
-      NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_DIAGNOSIS;
-      NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DIAGNOSIS;
-      updateDiagnosis();//先刷新诊断页控件(指令带screen id,可预刷新)
-      SetScreen(NVRAM0[EM_DC_PAGE]);//再切页,避免控件残留
+    if(LD(R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN)){//进入诊断状态: 仅工程模式(开机管理员密码)可进
+      //屏上已把该键在非工程模式下隐藏, 这里再做 MCU 侧二次校验(AI_RULES 0.8.3):
+      //不依赖"屏幕藏按钮", 防止冷加载异常或按键值残留绕过密码门禁
+      if(LD(R_ENGINEER_MODE)){
+        NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_DIAGNOSIS;
+        NVRAM0[EM_DC_PAGE] = GDDC_PAGE_DIAGNOSIS;
+        updateDiagnosis();//先刷新诊断页控件(指令带screen id,可预刷新)
+        SetScreen(NVRAM0[EM_DC_PAGE]);//再切页,避免控件残留
+      }
+      else{
+        printf("%s,%d,%s:diagnosis refused, engineer mode required\n",__FILE__, __LINE__, __func__);
+      }
       RRES(R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN);
     }
     return;
@@ -4936,22 +4947,20 @@ void dcHmiLoop(void){//HMI轮训程序
       SetScreen(NVRAM0[EM_DC_PAGE]);
       RRES(R_DIAGNOSIS_GOTO_RAW_DOWN);
     }
-    else if(LD(R_CLEAR_EPROM)){//
+    else if(LD(R_CLEAR_EPROM)){//清EPROM请求: 先上屏二次确认, YES 才执行(AI_RULES 0.8.3)
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, false);
-      {
-        // 会话数据验证式清除(0xFF->0x00->回读)+ 病历区, 实测约 50ms:
-        // 只能用 BASEPRI 屏蔽 prio>=5(HMI/USB/CLI), 保住 prio0 激光时基、prio1 sPLC 与 PVD 欠压门控
-        // 设备配置区(CONFIG/CFG_CRC: 序列号与标定)按 AI_RULES 0.8 保留, 发行固件下清除请求被拒绝。
-        uint32_t irqState = sPlcIrqLockLow();
-        sPlcNvramClear();//清空NVRAM
-        sPlcFdramClear();//清空FDRAM
-        sPlcDeviceConfigClear();//清空config(发行固件内被 guard 拒绝, 开发固件才生效)
-        treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
-        sPlcIrqUnlockLow(irqState);
-      }
-      resetGddcHmi();
-      softDelayMs(1000);
-      REBOOT();
+      SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, false);
+      SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, true);
+      SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO,
+                   (uint8_t*)("Erase session+records+serial+cal? YES or NO!!!"));
+      SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
+      SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
+      SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
+      SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
+      s_clearEpromWaiting = 1U;
+      printf("%s,%d,%s:erase ALL requested, waiting YES/NO confirm (serial='%s')\n",
+             __FILE__, __LINE__, __func__, deviceConfig.serialNumber);
+      RRES(R_CLEAR_EPROM);
     }
     else if(LD(R_SAVE_EPROM)){//储存配制到EPROM
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, false);
@@ -5011,24 +5020,59 @@ void dcHmiLoop(void){//HMI轮训程序
       }
       RRES(R_UPDATE_BOOTLOAD_REQ);
     }
-    else if(LD(R_UPDATE_BOOTLOAD_YES)){//执行Bootload更新
+    else if(LD(R_UPDATE_BOOTLOAD_YES)){//执行Bootload更新 / 清EPROM确认
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
-      confirmBootloadUpdate();
+      if(s_clearEpromWaiting != 0U){//CLEAR_EPROM 的 YES: 执行整清并重启(AI_RULES 0.8.3)
+        s_clearEpromWaiting = 0U;
+        printf("%s,%d,%s:erase ALL confirmed by YES (serial='%s')\n",
+               __FILE__, __LINE__, __func__, deviceConfig.serialNumber);
+        SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO,
+                     (uint8_t*)("Erasing, do not power off..."));
+        {
+          // 会话数据验证式清除(0xFF->0x00->回读)+ 配置区 + 病历区, 实测约 50ms:
+          // 只能用 BASEPRI 屏蔽 prio>=5(HMI/USB/CLI), 保住 prio0 激光时基、prio1 sPLC 与 PVD 欠压门控
+          uint32_t irqState = sPlcIrqLockLow();
+          sPlcNvramClear();//清空NVRAM
+          sPlcFdramClear();//清空FDRAM
+          sPlcDeviceConfigClear();//清空config(序列号/功率表/标定, 人工维护口显式确认后放行)
+          treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
+          sPlcIrqUnlockLow(irqState);
+        }
+        resetGddcHmi();
+        softDelayMs(1000);
+        REBOOT();
+      }
+      else{
+        confirmBootloadUpdate();
+      }
     }
-    else if(LD(R_UPDATE_BOOTLOAD_NO)){//错误Bootload更新序列
+    else if(LD(R_UPDATE_BOOTLOAD_NO)){//取消: CLEAR_EPROM 确认 / 错误Bootload更新序列
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
+      if(s_clearEpromWaiting != 0U){//CLEAR_EPROM 的 NO: 只撤确认提示, 不动 EPROM
+        s_clearEpromWaiting = 0U;
+        printf("%s,%d,%s:erase ALL cancelled by NO\n",__FILE__, __LINE__, __func__);
+        SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
+        SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
+        SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, false);
+        SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"");
+        SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, false);
+        SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, true);
+        SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, true);
+        RRES(R_UPDATE_BOOTLOAD_NO);
+      }
+      else{
+        exitBootloadUpdate();
 
-      exitBootloadUpdate();
+        SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, false);
+        SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, true);
 
-      SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, false);
-      SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, true);
-
-      SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
-      SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
-      SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, true);
-      RRES(R_UPDATE_BOOTLOAD_NO);
+        SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
+        SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
+        SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, true);
+        RRES(R_UPDATE_BOOTLOAD_NO);
+      }
     }
     else if(LDP(R_DIAGNOSIS_GOTO_CORRECTION_DOWN)){//进入校正页面
       SET_SAFE_RESET_ON;

@@ -65,13 +65,16 @@
 6. 已明示接受的残留风险：适配器仍插在 USB 上、但射频链路中断（脚踏电池耗尽/超距/关机）时，主机收不到任何报文，也无从区分"一直按住"与"没有信号"，此时按压状态保持为按住。本条按所有者 2026-12-14 定案接受该风险；需要闭合的机型必须启用第 4 条上限。风险登记见 `MCU_Application/Doc/软件缺陷列表.md` 的 `DEF-WFSW-006`。
 7. 取证口径：任何"无线脚踏可用"的结论必须附 `wfsw` 输出的 `rx`/`press`/`release`/`hold`/`max`/`gap`/`maxgap`/`lost`/`cut` 实测值，并附"按住 ≥5 s 期间 `press=1` 保持且 `press`/`release`/`cut` 计数不增长，松开后 `release` +1 且 `hold` 落定到实际按住时长"与"出光中拔适配器即刻停光"两条记录；缺任一条只能称"编译级验证"，不得称通过（与 0.4 一致）。
 
-### 0.8 设备配置区（CONFIG + CFG CRC）绝对只读（至高规则，2026-12-13 所有者定案）
+### 0.8 设备配置区（CONFIG + CFG CRC）：固件不得自发改动，人工维护口显式确认后可清（至高规则，2026-12-16 修订）
 1. **保护对象**：EPROM 尾部的设备配置区 `[CONFIG_START, CONFIG_END]`（512 B）与紧随其前的 `CFG CRC`（4 B）。该区保存**已销售产品的序列号、功率校准、风扇/热管理标定**等不可再生数据，丢失后无法在产线外弥补。
-2. **发行（Release）固件禁令**：任何固件更新/升级/恢复路径——SWD 烧录后的首次启动、U 盘 bootloader 升级、`BT_STATE_CLEAT_ALL`、诊断页 `CLEAR_EPROM`、CLI `eprom_clear all|dev_cfg`、自检/出厂恢复——**一律不得重写、改动、清空**这两个部分。整片清除必须跳过该区；针对该区的单独清除请求必须被拒绝并串口报警（`[EPROM GUARD] REFUSED`），不得静默执行。
-3. **开发（Dev）固件例外**：仅允许在所有者手动授权下修改，且必须有二次确认：编译期 `CONFIG_EPROM_CFG_WRITE_LOCK` 置 0（发行固件恒为 1），运行期还需 CLI 显式输入 `eprom_clear dev_cfg confirm`。授权只在当次命令有效，不得做成开机默认放行。
-4. **唯一允许的写入场景**：① 产线首次生产（该区为空片，无数据可失）；② 正常业务写入（标定保存、序列号写入）；③ 显式签发序列号/标定的工具流程。以上均不属于"固件更新"范畴。
+2. **固件自发路径禁令**：任何固件更新/升级/恢复路径——SWD 烧录后的首次启动、U 盘 bootloader 升级、`BT_STATE_CLEAT_ALL`、自检/出厂恢复——**一律不得重写、改动、清空**这两个部分；整片清除必须分段并跳过该区。本条不含人工维护入口（见第 3 条）。
+3. **人工维护入口（允许显式清除）**：
+   - ① 诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_CLEAR_EPROM`：诊断页本身即供应商维护口，进入必须先以管理员密码开机（`CONFIG_HMI_ADMIN_PASSWORD*` → `R_ENGINEER_MODE`）；MCU 侧在 `R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN` 分支二次校验 `R_ENGINEER_MODE`，不得只依赖屏幕隐藏按钮。执行前必须上屏二次确认（复用 `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES` / `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO` 与 `GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO`），按 YES 才执行，按 NO 只撤提示、不动 EPROM。
+   - ② CLI `eprom_clear dev_cfg confirm`：串口为机内接口，接触即视同授权，不另设密码门禁；但必须带 `confirm` 二次确认，发行固件同样有效。
+   - 两个入口执行时都必须打印审计行（清除范围与清除前序列号），清除失败必须报警，不得静默执行。
+4. **唯一允许的自动写入场景**：① 产线首次生产（该区为空片，无数据可失）；② 正常业务写入（标定保存、序列号写入）；③ 显式签发序列号/标定的工具流程；④ **配置区 `CFG CRC` 校验失败或空片时，`loadDeviceConfig()` 按 `BoardCalib.h` 播种默认值并回写**（属不可用数据的恢复，不属于自发重写，必须串口打印现场可查）。
 5. **验证口径**：任何升级类改动必须实测"升级前后 `CFG CRC` 值不变、序列号与标定保留"；只声称"代码已跳过"不算通过（与 0.4 一致）。
-6. **已知冲突（已登记待解决）**：本条的默认拒绝与工程页/售后既有的"手动清空配置""恢复出厂"路径存在冲突，且发行固件尚无运行时授权通道；边界与候选方案见 `MCU_Application/Doc/软件缺陷列表.md` 的 `DEF-CFG-001`。在该缺陷关闭前，本条默认拒绝口径不得放宽；正常业务写入（序列号、光纤阈值、`cal fan`/`cal therm`/`cal pwr` 保存，均经 `saveDeviceConfig()`）不在限制范围内。
+6. **边界**：本条只管"谁可以改配置区"；升级/恢复时清除会话数据与病历的口径见 14.7。诊断页 `CLEAR_EPROM` 会同时清会话数据、配置区与病历区，屏幕提示必须写明这一点。
 
 # 第一部分：硬约束（代码与显示应当如何）
 
@@ -280,7 +283,7 @@
 - **14.5** **RTC 初始时间取固件构建时刻**：备份域掉电（无电池/首次上电）时由 `RtcInitTimeDefault()` 用 `FW_BUILD_*`（`gen_version.py` 每次构建生成）初始化，`rtc.c` 里 CubeMX 生成的固定日期只作为被立即覆盖的过场；不得把初始时间改回写死常量，也不得依赖 CubeMX 的 RTC 时间设置作为业务时间来源。有效标志（`RTC_BKP_DR19` 魔法字）存在时必须跳过初始化，避免清零既有走时。**唯一允许的写死时刻例外（2026-12-08 所有者确认）**：`sPlcPort/sPlcRtc.c` `RtcInitTimeDefault()` 在 `FW_BUILD_*` 非法时回退 `2026-04-23 12:00:00`（登记见质量门第 3 节）；除此不得写死初始时刻。
 - **14.6** **HMI 交互规则单一事实源（全硬件板通用）**：病历按键互锁、notify 层无条件释放（自锁键经 `treatmentReleaseButton`、异步动作键在其完成路径释放）、页面出口、显示格式等交互行为，以 `MCU_Application/Doc/病历列表页UI规格.md` 为唯一权威；该规格不绑定具体板、对全部硬件板统一生效，本文件不重复其细节。
 - **14.7 固件升级清除会话数据、保留设备配置区（强制，2026-12-13 所有者二次定案，取代原"整片清除"口径）**：固件 CRC 变化（首次烧录/升级）时清除病历区、NVRAM 保持区（密码/音量/亮度/语言/脚踏来源/方案选择）、FDRAM（自定义方案）、BK/BKSRAM、设备日志及这些区的 CRC；**设备配置区（CONFIG/CFG CRC：已销售产品序列号、功率校准、风扇与热管理标定）不得重写、改动、清空**（见 0.8，该条效力更高）。
-   - **清除入口一律走 `clearEprom(CLEAR_EPROM_ALL)` 的"跳过配置区"语义**：① U 盘 bootloader 升级（`bootLoader.c` 的 `BT_STATE_UPDATE_MCU_APP`）；② SWD/ST-Link 烧录由 APP 在 `dcHmiApp.c` 的 `DM_TREATMENT_FW_CRC` 变化分支兜住（只清会话区，不得调用 `sPlcDeviceConfigClear()`）；③ 诊断页 `CLEAR_EPROM`、CLI `eprom_clear all`、自检同口径。禁止任何一处再把 `[CONFIG_START, CONFIG_END]` 与 `CFG CRC` 纳入清除范围。
+   - **清除入口**：升级/自检等固件自发路径一律走 `clearEprom(CLEAR_EPROM_ALL)` 的"跳过配置区"语义——① U 盘 bootloader 升级（`bootLoader.c` 的 `BT_STATE_UPDATE_MCU_APP`）；② SWD/ST-Link 烧录由 APP 在 `dcHmiApp.c` 的 `DM_TREATMENT_FW_CRC` 变化分支兜住（不得调用 `sPlcDeviceConfigClear()`）；③ 自检/出厂恢复；这些路径都不得把 `[CONFIG_START, CONFIG_END]` 与 `CFG CRC` 纳入清除范围。**人工维护入口**（诊断页 `CLEAR_EPROM` 的 YES 确认、CLI `eprom_clear dev_cfg confirm`）是唯一可清配置区的通道，口径统一见 0.8.3，本条不再重复。
    - **清除后必须重建可用会话默认态**：`loadDeviceConfig()`（配置区保留时按原值装载；仅空片首次生产才按 `BoardCalib.h` 播种）→ `restoreDefault()`（MR/DM 默认 + FDSAV + NVFSAVE）→ `restoreScheme(1)`（自定义方案回 `Custom N`）→ 写回新的 `DM_TREATMENT_FW_CRC_*` 并 `NVSAVE()`。
    - **后果按预期处理**：升级后开机密码、音量、语言、方案选择回默认，病历清空；**序列号与功率/风扇/热管理标定保留**，`pwr` 仍按既有标定出光，无需重做标定。若某台机器实测升级后 `CFG CRC` 变化，按缺陷处理并立即上报，不得以"反正可以重标定"带过。
    - 该条为所有者明确定案，不得为实现调试便利（例如为了少按几次登录键）改回"整片清除"。

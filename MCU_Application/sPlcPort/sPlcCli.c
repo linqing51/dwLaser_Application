@@ -295,18 +295,13 @@ static BaseType_t prvEpromClearCommand(char *pcWriteBuffer, size_t xWriteBufferL
   for(i = 0; i < (sizeof(map) / sizeof(map[0])); i++){
     if((strncmp(pcParameter, map[i].name, xParameterStringLength) == 0) &&
        (strlen(map[i].name) == (size_t)xParameterStringLength)){
-      if(map[i].cmd == CLEAR_EPROM_DEVICE_CONFIG){//设备配置区: 序列号/功率校准不可再生(AI_RULES 0.8)
-#if (CONFIG_EPROM_CFG_WRITE_LOCK == 1)
-        sprintf(pcWriteBuffer, "REFUSED: CONFIG/CFG_CRC read-only in release firmware (serial kept).\r\n");
-        return pdFALSE;
-#else
+      if(map[i].cmd == CLEAR_EPROM_DEVICE_CONFIG){//设备配置区: 人工维护入口, 必须二次确认(AI_RULES 0.8.3)
         BaseType_t xConfirmLen;
         const char *pcConfirm = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xConfirmLen);
         if((pcConfirm == NULL) || (xConfirmLen != 7) || (strncmp(pcConfirm, "confirm", 7) != 0)){
-          sprintf(pcWriteBuffer, "DEV build: this erases serial & calibration. Type 'eprom_clear dev_cfg confirm'.\r\n");
+          sprintf(pcWriteBuffer, "This erases serial & power/fan/therm calibration. Type 'eprom_clear dev_cfg confirm'.\r\n");
           return pdFALSE;
         }
-#endif
       }
       clearEprom(map[i].cmd);
       sprintf(pcWriteBuffer, "EPROM region '%s' cleared.\r\n", map[i].name);
