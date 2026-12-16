@@ -232,7 +232,7 @@ extern void sPlcBkramLoad(void);//从EPROM中载入BK(映射BKSRAM)
 extern void sPlcBkramSave(void);//BKSRAM->EPROM 强制保存
 extern void sPlcBkramClear(void);//清除BK数据(含EPROM BK区)
 #endif
-extern void sPlcDeviceConfigClear(void);
+extern uint8_t sPlcDeviceConfigClear(void);
 extern void sPlcDeviceLogClear(void);
 extern void mucReboot(void);//软件复位
 extern void resetInit(void);

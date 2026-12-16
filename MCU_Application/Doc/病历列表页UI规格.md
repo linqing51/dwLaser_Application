@@ -469,6 +469,7 @@
 7. **明示全清入口（2026-12-16 所有者定案，不属于第 1–5 条禁止范围）**：诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_CLEAR_EPROM`（屏上文案 `Clear EPROM`，按下态 `Clearing`）的语义固定为“**清除 EPROM 内全部数据，包括机内病历**”——会话数据（NVRAM/FDRAM）+ 设备配置区（序列号/功率表/风扇与热管理标定）+ 病历区一次清完并重启，不提供“保留病历”选项。它属人工维护口，不是导出流程，按下列条件执行：
    - **前置条件**：仅工程模式可进诊断页（开机管理员密码 → `R_ENGINEER_MODE`；MCU 侧在 `R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN` 分支二次校验，非工程模式打印 `diagnosis refused, engineer mode required` 并拒绝）。
    - **二次确认**：按下 `Clear EPROM` 不立即执行，只上屏确认提示（复用 `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES/NO` 与 `GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO`）；提示文案必须写明将清除**全部数据（含病历、序列号与标定）**；按 YES 才执行，按 NO 只撤提示、不动 EPROM。
+   - **确认与失败处理**：确认提示必须带数量（`Erase ALL: <patients> patients, <records> records, serial & cal? YES/NO`）；执行后若配置区或病历区任一段清除失败，**不得重启**——停在确认页显示 `Erase FAILED (cfg=x rec=y)`，YES 为重试、NO 为退出，防止操作者误以为已清完。
    - **审计**：执行前后必须串口打印清除范围与清除前序列号，清除失败必须报警，不得静默重启。
    - **数据后果（执行前已知）**：病历区整区写空、`DM_TREATMENT_PATIENT_NUM`/`DM_TREATMENT_NUM` 归零、下一个患者 ID 从 1 开始（`treatmentEpromClear()`），不做逐条墓碑；配置区清空后按 `BoardCalib.h` 默认值播种，未标定通道不出光。
    - **适用前提（2026-12-16 所有者澄清）**：本入口只用于设备已**退出现役、返厂维护**的场景（供应商/厂家在自有工位操作），此时不存在“终端临床用户是否同意清空”的授权问题，因此不要求用户确认、也不需要为此另改规格；返厂前是否导出备份属厂家维护流程，不由本规格约束。除此之外任何新增清空病历路径（尤其是设备仍在现役现场的）仍须先改本节并经所有者重新确认。

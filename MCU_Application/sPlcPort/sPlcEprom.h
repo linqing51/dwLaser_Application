@@ -76,7 +76,7 @@ void epromLock(void);//取EPROM独占锁(递归); 自检整段持锁, 其他任�
 void epromUnlock(void);//释放EPROM独占锁
 // ***************************************************************************
 uint8_t checkBlank(uint32_t adr, uint32_t size);//MCU Flash 查空
-void clearEprom(clarmEpromCmd_t cmd);//清除EPROM内容
+uint8_t clearEprom(clarmEpromCmd_t cmd);//清除EPROM内容, 返回1=全部成功/0=有失败段
 uint8_t sPlcEpromTest(uint32_t loops);//EPROM 读写自测试(loops: 性能基准读写次数)
 
 #ifdef __cplusplus

@@ -61,52 +61,54 @@ static uint8_t VerifiedClear(uint32_t start, uint32_t end, const char *tag){
   return VerifyRangeZero(start, end, tag);
 }
 
-void clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x00->回读, 失败串口报警)
+uint8_t clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x00->回读, 失败串口报警); 返回1=全部成功, 0=有失败段
+  uint8_t ok = 1U;
   switch(cmd){
     case CLEAR_EPROM_ALL:{//整片清除, 但设备配置区(CONFIG..CONFIG_END)与其 CRC 必须保留(AI_RULES 0.8)
       uint32_t cfgCrcStart = CONFIG_EPROM_CFG_CRC;
       uint32_t cfgEnd = CONFIG_EPROM_CONFIG_END;
       if(cfgCrcStart > 0UL){
-        (void)VerifiedClear(0UL, cfgCrcStart - 1UL, "ALL");
+        ok &= VerifiedClear(0UL, cfgCrcStart - 1UL, "ALL");
       }
-      (void)VerifiedClear(cfgEnd + 1UL, (uint32_t)CONFIG_EPROM_SIZE - 1UL, "ALL");
+      ok &= VerifiedClear(cfgEnd + 1UL, (uint32_t)CONFIG_EPROM_SIZE - 1UL, "ALL");
       epromGeometrySeal();//整片清除会抹掉尾部几何签名, 立即按当前实测容量/布局版本重写
       printf("\r\n[EPROM] clear ALL done (CONFIG+CFG_CRC preserved: serial/calibration kept)\r\n");
       break;
     }
     case CLEAR_EPROM_NVRAM:{
-      (void)VerifiedClear(CONFIG_EPROM_MR_START, CONFIG_EPROM_MR_END, "MR");
-      (void)VerifiedClear(CONFIG_EPROM_DM_START, CONFIG_EPROM_DM_END, "DM");
-      (void)VerifiedClear(CONFIG_EPROM_MR_CRC, CONFIG_EPROM_MR_CRC + 3UL, "MR_CRC");
-      (void)VerifiedClear(CONFIG_EPROM_DM_CRC, CONFIG_EPROM_DM_CRC + 3UL, "DM_CRC");
+      ok &= VerifiedClear(CONFIG_EPROM_MR_START, CONFIG_EPROM_MR_END, "MR");
+      ok &= VerifiedClear(CONFIG_EPROM_DM_START, CONFIG_EPROM_DM_END, "DM");
+      ok &= VerifiedClear(CONFIG_EPROM_MR_CRC, CONFIG_EPROM_MR_CRC + 3UL, "MR_CRC");
+      ok &= VerifiedClear(CONFIG_EPROM_DM_CRC, CONFIG_EPROM_DM_CRC + 3UL, "DM_CRC");
       break;
     }
     case CLEAR_EPROM_FDRAM:{
-      (void)VerifiedClear(CONFIG_EPROM_FD_START, CONFIG_EPROM_FD_END, "FD");
-      (void)VerifiedClear(CONFIG_EPROM_FD_CRC, CONFIG_EPROM_FD_CRC + 3UL, "FD_CRC");
+      ok &= VerifiedClear(CONFIG_EPROM_FD_START, CONFIG_EPROM_FD_END, "FD");
+      ok &= VerifiedClear(CONFIG_EPROM_FD_CRC, CONFIG_EPROM_FD_CRC + 3UL, "FD_CRC");
       break;
     }
 #ifdef CONFIG_EPROM_BK_START
     case CLEAR_EPROM_BKRAM:{
-      (void)VerifiedClear(CONFIG_EPROM_BK_START, CONFIG_EPROM_BK_END, "BK");
-      (void)VerifiedClear(CONFIG_EPROM_BK_CRC, CONFIG_EPROM_BK_CRC + 3UL, "BK_CRC");
+      ok &= VerifiedClear(CONFIG_EPROM_BK_START, CONFIG_EPROM_BK_END, "BK");
+      ok &= VerifiedClear(CONFIG_EPROM_BK_CRC, CONFIG_EPROM_BK_CRC + 3UL, "BK_CRC");
       break;
     }
 #endif
     case CLEAR_EPROM_MCU_FIRMWARE_CRC:{
-      (void)VerifiedClear(CONFIG_EPROM_MCU_FW_CRC, CONFIG_EPROM_MCU_FW_CRC + 3UL, "MCU_FW_CRC");
+      ok &= VerifiedClear(CONFIG_EPROM_MCU_FW_CRC, CONFIG_EPROM_MCU_FW_CRC + 3UL, "MCU_FW_CRC");
       break;
     }
     case CLEAR_EPROM_LCD_FIRMWARE_CRC:{
-      (void)VerifiedClear(CONFIG_EPROM_LCD_FW_CRC, CONFIG_EPROM_LCD_FW_CRC + 3UL, "LCD_FW_CRC");
+      ok &= VerifiedClear(CONFIG_EPROM_LCD_FW_CRC, CONFIG_EPROM_LCD_FW_CRC + 3UL, "LCD_FW_CRC");
       break;
     }
     case CLEAR_EPROM_DEVICE_CONFIG:{//设备配置区: 仅人工维护入口显式确认后清除(序列号/功率校准/标定, AI_RULES 0.8.3)
       printf("\r\n[EPROM] maintenance clear: CONFIG [0x%08lX..0x%08lX] + CFG_CRC, serial='%s'\r\n",
              (unsigned long)CONFIG_EPROM_CONFIG_START, (unsigned long)CONFIG_EPROM_CONFIG_END,
              deviceConfig.serialNumber);
-      if((VerifiedClear(CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END, "DEV_CFG") != 0U) &&
-         (VerifiedClear(CONFIG_EPROM_CFG_CRC, CONFIG_EPROM_CFG_CRC + 3UL, "CFG_CRC") != 0U)){
+      ok &= VerifiedClear(CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END, "DEV_CFG");
+      ok &= VerifiedClear(CONFIG_EPROM_CFG_CRC, CONFIG_EPROM_CFG_CRC + 3UL, "CFG_CRC");
+      if(ok != 0U){
         printf("[EPROM] CONFIG/CFG_CRC cleared by explicit maintenance confirmation\r\n");
       }
       else{
@@ -115,18 +117,19 @@ void clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x00->
       break;
     }
     case CLEAR_EPROM_LOG_INFO:{
-      (void)VerifiedClear(CONFIG_EPROM_LOGINFO_START, CONFIG_EPROM_LOGINFO_END, "LOG_INFO");
+      ok &= VerifiedClear(CONFIG_EPROM_LOGINFO_START, CONFIG_EPROM_LOGINFO_END, "LOG_INFO");
       break;
     }
 #ifdef CONFIG_EPROM_TREATMENT_START
     case CLEAR_EPROM_TREATMENT:{//清除病历/治疗记录数据区与CRC
-      (void)VerifiedClear(CONFIG_EPROM_TREATMENT_START, CONFIG_EPROM_TREATMENT_END, "TREATMENT");
-      (void)VerifiedClear(CONFIG_EPROM_TREATMENT_CRC, CONFIG_EPROM_TREATMENT_CRC + 3UL, "TREATMENT_CRC");
+      ok &= VerifiedClear(CONFIG_EPROM_TREATMENT_START, CONFIG_EPROM_TREATMENT_END, "TREATMENT");
+      ok &= VerifiedClear(CONFIG_EPROM_TREATMENT_CRC, CONFIG_EPROM_TREATMENT_CRC + 3UL, "TREATMENT_CRC");
       break;
     }
 #endif
     default:break;
   }
+  return ok;
 }
 
 uint8_t checkBlank(uint32_t adr, uint32_t size){//MCU Flash 查空

@@ -446,11 +446,12 @@ void sPlcBkramClear(void){//清除BK数据(含EPROM BK区)
 #endif
 }
 
-void sPlcDeviceConfigClear(void){//清除设备配置参数
-  clearEprom(CLEAR_EPROM_DEVICE_CONFIG);
+uint8_t sPlcDeviceConfigClear(void){//清除设备配置参数; 返回1=成功/0=失败(人工维护口需据此决定是否重启)
+  uint8_t ok = clearEprom(CLEAR_EPROM_DEVICE_CONFIG);
 #if (CONFIG_DEBUG_NVRAM == 1)
   printf("%s,%d,%s:clear FD NVRAM done...\n",__FILE__, __LINE__, __func__);
 #endif
+  return ok;
 }
 void sPlcDeviceLogClear(void){//清除设备记录
   clearEprom(CLEAR_EPROM_LOG_INFO);

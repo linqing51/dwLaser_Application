@@ -4948,18 +4948,23 @@ void dcHmiLoop(void){//HMI轮训程序
       RRES(R_DIAGNOSIS_GOTO_RAW_DOWN);
     }
     else if(LD(R_CLEAR_EPROM)){//清EPROM请求: 先上屏二次确认, YES 才执行(AI_RULES 0.8.3)
+      char infoBuf[96];
+      uint16_t patCnt = treatmentEpromGetPatientCount();
+      uint16_t recCnt = (NVRAM0[DM_TREATMENT_NUM] < 0) ? 0U : (uint16_t)NVRAM0[DM_TREATMENT_NUM];
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, false);
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_REQ, false);
       SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, true);
-      SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO,
-                   (uint8_t*)("Erase session+records+serial+cal? YES or NO!!!"));
+      //条数是唯一能让操作者确认"清的就是这台机器这份数据"的信息, 与导出/导入确认页同口径
+      sprintf(infoBuf, "Erase ALL: %u patients, %u records, serial & cal? YES/NO",
+              (unsigned)patCnt, (unsigned)recCnt);
+      SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)infoBuf);
       SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
       SetControlVisiable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
       s_clearEpromWaiting = 1U;
-      printf("%s,%d,%s:erase ALL requested, waiting YES/NO confirm (serial='%s')\n",
-             __FILE__, __LINE__, __func__, deviceConfig.serialNumber);
+      printf("%s,%d,%s:erase ALL requested, %u patients/%u records, waiting YES/NO confirm (serial='%s')\n",
+             __FILE__, __LINE__, __func__, (unsigned)patCnt, (unsigned)recCnt, deviceConfig.serialNumber);
       RRES(R_CLEAR_EPROM);
     }
     else if(LD(R_SAVE_EPROM)){//储存配制到EPROM
@@ -5024,6 +5029,8 @@ void dcHmiLoop(void){//HMI轮训程序
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, false);
       SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, false);
       if(s_clearEpromWaiting != 0U){//CLEAR_EPROM 的 YES: 执行整清并重启(AI_RULES 0.8.3)
+        uint8_t cfgOk;
+        treatmentEpromErr_t recErr;
         s_clearEpromWaiting = 0U;
         printf("%s,%d,%s:erase ALL confirmed by YES (serial='%s')\n",
                __FILE__, __LINE__, __func__, deviceConfig.serialNumber);
@@ -5035,13 +5042,28 @@ void dcHmiLoop(void){//HMI轮训程序
           uint32_t irqState = sPlcIrqLockLow();
           sPlcNvramClear();//清空NVRAM
           sPlcFdramClear();//清空FDRAM
-          sPlcDeviceConfigClear();//清空config(序列号/功率表/标定, 人工维护口显式确认后放行)
-          treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
+          cfgOk = sPlcDeviceConfigClear();//清空config(序列号/功率表/标定, 人工维护口显式确认后放行)
+          recErr = treatmentEpromClear();//清空病历治疗区块(逐槽写0xFF,并置DM_TREATMENT_NUM=0)
           sPlcIrqUnlockLow(irqState);
         }
-        resetGddcHmi();
-        softDelayMs(1000);
-        REBOOT();
+        if((cfgOk == 0U) || (recErr != TREATMENT_EPROM_OK)){
+          //失败不得重启: 重启会让操作者以为已经清完。停在确认页, YES=重试, NO=退出(AI_RULES 0.8.3 "失败必须报警")
+          char failBuf[96];
+          s_clearEpromWaiting = 1U;//保持等待态, 让 YES 走重试分支而不是 Bootload 更新
+          printf("%s,%d,%s:erase FAILED (cfg=%u rec=%u), NOT rebooting\n",
+                 __FILE__, __LINE__, __func__, (unsigned)cfgOk, (unsigned)recErr);
+          sprintf(failBuf, "Erase FAILED (cfg=%u rec=%u). YES=retry, NO=quit",
+                  (unsigned)cfgOk, (unsigned)recErr);
+          SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)failBuf);
+          SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES, true);
+          SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
+          RRES(R_UPDATE_BOOTLOAD_YES);//清掉按键锁存, 避免每拍重试
+        }
+        else{
+          resetGddcHmi();
+          softDelayMs(1000);
+          REBOOT();
+        }
       }
       else{
         confirmBootloadUpdate();
