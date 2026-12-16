@@ -2550,6 +2550,7 @@ void updateStandbyDisplay(void){//更新方案显示
     SetButtonValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_SELECT_CH1, false);
     SetButtonValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_SELECT_CH2, false);
   }
+#if ((CONFIG_MAX_LASER_POWER_CH1) > 0)//单路配置 CH1 上限为 0: 整段按编译期剔除, 免得 0 做除数
   if(NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH1){
     sprintf(dispBuf, "%3.1f W\n", ((float)(NVRAM0[EM_LASER_POWER_CH1]) / 10));
     SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_SET_POWER_SEL, (uint8_t*)dispBuf);
@@ -2562,6 +2563,7 @@ void updateStandbyDisplay(void){//更新方案显示
     SetButtonValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_SELECT_CH1, true);
     SetButtonValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_KEY_SELECT_CH2, false);
   }
+#endif
   if(NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH2){//635
     sprintf(dispBuf, "%3.1f W\n", ((float)(NVRAM0[EM_LASER_POWER_CH2]) / 10));
     SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_SET_POWER_SEL, (uint8_t*)dispBuf);
@@ -4153,7 +4155,10 @@ void dcHmiLoop(void){//HMI轮训程序
       }
       //通道DAC硬上限: 按当前标定表把上限收紧到"本通道最大额定功率"对应的码(UPDAC0/1 写口钳制)
       sPlcDacSetLaserLimit(0U, fitLaserToCode(LASER_CHANNEL_CH0, CONFIG_MAX_LASER_POWER_CH0, &deviceConfig, true));
-      sPlcDacSetLaserLimit(1U, fitLaserToCode(LASER_CHANNEL_CH1, CONFIG_MAX_LASER_POWER_CH1, &deviceConfig, true));
+      // 单路配置不含 CH1: 硬上限直接 0(不看表), 与 CONFIG_LASER_CH_MASK bit1=0 一致
+      sPlcDacSetLaserLimit(1U, ((((CONFIG_LASER_CH_MASK) & 0x02U) != 0U)
+                               ? fitLaserToCode(LASER_CHANNEL_CH1, CONFIG_MAX_LASER_POWER_CH1, &deviceConfig, true)
+                               : 0U));
       sPlcLaserMonReset();//清上一轮输出监测的锁存与基线(宏关闭时为空)
       SET_SAFE_RESET_ON;//复位急停
       CLRD(EM_LASER_RELEASE_TIME);

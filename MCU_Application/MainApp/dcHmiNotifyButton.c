@@ -799,7 +799,12 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_STANDBY_KEY_SELECT_CH1:{
           if(state){
-            NVRAM0[EM_LASER_CHANNEL_SELECT] = LASER_CHANNEL_CH1;
+            if(((CONFIG_LASER_CH_MASK) & 0x02U) != 0U){//单路配置不含 980: 键仍在屏上, 但不接受选择
+              NVRAM0[EM_LASER_CHANNEL_SELECT] = LASER_CHANNEL_CH1;
+            }
+            else{
+              NVRAM0[EM_LASER_CHANNEL_SELECT] = LASER_CHANNEL_CH0;
+            }
             updateStandbyDisplay();
           }
           break;

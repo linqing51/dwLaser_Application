@@ -470,7 +470,8 @@ void laserStart(void){//按通道选择打开激光
     if(NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH0){
       SET_LASER_CH0_ON;
     }
-    if(NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH1){
+    if((((CONFIG_LASER_CH_MASK) & 0x02U) != 0U) && (NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH1)){
+      // 单路配置不含 980: 不拉驱动使能(GPIO 与 DAC 都保持关断, 不依赖上层是否拦住选择)
       SET_LASER_CH1_ON;
     }
     if(NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH2){//打开红激光

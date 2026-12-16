@@ -111,7 +111,29 @@ $summary = ($text -split "`r?`n" | Where-Object { $_ -match 'Error\(s\),' } | Se
 $sizeLine = ($text -split "`r?`n" | Where-Object { $_ -match 'Program Size:' } | Select-Object -Last 1)
 $errors = @($text -split "`r?`n" | Where-Object { $_ -match ':\s*error:\s*#' })
 
+# 变体标识(双固件): 打印本板当前选中的激光器型号宏与 CONFIG_VARIANT_NAME/位图,
+# 防止"编出来的是哪一路"只存在于 AppConfig.h 的注释里(见 Doc/G5配置与双固件方案.md 4.5)
+$variant = 'unknown'
+$cfgApp = Join-Path $repoRoot 'MCU_Application\config\G5_TRI_A1_20260915\AppConfig.h'
+if (Test-Path -LiteralPath $cfgApp) {
+  $cfgTxt = [System.IO.File]::ReadAllText($cfgApp)
+  $mm = [regex]::Match($cfgTxt, '(?m)^\s*#define\s+(MODLE_\w+)')
+  if ($mm.Success) {
+    # 变体名/位图按“该型号所属的 #if/#elif defined(<型号>) 分支”定位,
+    # 不能从型号宏位置往后找第一个(那是别的分支的名字)
+    $model = $mm.Groups[1].Value
+    $branch = [regex]::Match($cfgTxt, ('#(?:if|elif)\s+defined\s*\(\s*' + $model + '\s*\)'))
+    $start = if ($branch.Success) { $branch.Index } else { $mm.Index }
+    $tail = $cfgTxt.Substring($start)
+    $vn = [regex]::Match($tail, 'CONFIG_VARIANT_NAME\s+"([^"]+)"')
+    $mk = [regex]::Match($tail, 'CONFIG_LASER_CH_MASK\s+(0[xX][0-9A-Fa-f]+|\d+)')
+    $maskTxt = if ($mk.Success) { $mk.Groups[1].Value } else { '?' }
+    $nameTxt = if ($vn.Success) { $vn.Groups[1].Value } else { '?' }
+    $variant = ('{0} [variant={1} mask={2}]' -f $mm.Groups[1].Value, $nameTxt, $maskTxt)
+  }
+}
 Write-Host ("build: mode={0} uv4={1}" -f $Mode, $uv4Exe)
+Write-Host ("build: variant={0}" -f $variant)
 if ($sizeLine) { Write-Host ("build: {0}" -f $sizeLine.Trim()) }
 if ($summary) { Write-Host ("build: {0}" -f $summary.Trim()) } else { Write-Host 'build: no summary line found' -ForegroundColor Yellow }
 if ($errors.Count -gt 0) {

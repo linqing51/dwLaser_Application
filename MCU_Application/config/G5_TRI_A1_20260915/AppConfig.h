@@ -243,9 +243,24 @@ extern "C" {
 
 #define CONFIG_FAN_CURVE_POINTS                         10 //定义温度-转速曲线
 // ***************************************************************************
+// 通道存在性位图 + 变体名(双固件): 本板元件全部贴装, 差别只是"第二只 980 激光器装不装"。
+// CONFIG_LASER_CH_MASK: bit0=CH0(1470) bit1=CH1(980) bit2=CH2(635), 置 1 = 该通道在本配置里存在。
+// 全部"通道是否存在"的判断只读本宏, 不得用 CONFIG_MAX_LASER_POWER_CHn != 0 代替(那只能算派生结果)。
+// CH3..CH7 无物理 DAC(CONFIG_DAC_MAXBIT_CHn = 0xFFFF), 不参与位图, 其上限宏保持历史值 1。
+#if defined(MODLE_JL_FC_1470_15W_200_22_1S)//1470 单路: 只有 1470 + 红指示
+#define CONFIG_VARIANT_NAME                             "1470-15W"
+#define CONFIG_LASER_CH_MASK                            0x05U
+#define CONFIG_MAX_LASER_POWER_CH1                      0 //通道980不在本配置(必须为 0, 与 mask bit1=0 对应)
+#elif defined(MODLE_M1470_980_640_10_15_35_05_D200_22_G5W_PK)//1470+980 双路
+#define CONFIG_VARIANT_NAME                             "1470+980"
+#define CONFIG_LASER_CH_MASK                            0x07U
+#define CONFIG_MAX_LASER_POWER_CH1                      300 //通道980最大激光功率 30.0W
+#else
+#error "no laser model selected: define exactly one MODLE_* in AppConfig.h"
+#endif
+// ***************************************************************************
 //配置激光参数
 #define CONFIG_MAX_LASER_POWER_CH0                      150 //通道1470最大激光功率
-#define CONFIG_MAX_LASER_POWER_CH1                      300 //通道980最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH2                      5 //通道635最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH3                      1 //通道3最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH4                      1 //通道4最大激光功率
@@ -411,6 +426,12 @@ extern "C" {
 //重装值(12bit): 与分频共同决定窗口。PR=4(/64) + RLR=4000 => 4000*64/32000 = 8.0s(标称)
 //窗口必须覆盖"主循环单轮最长耗时", 擦除/写入等长操作按分块点补喂, 不得靠加大本值掩盖
 #define CONFIG_WATCHDOG_RELOAD                          4000
+// ***************************************************************************
+// 编译期自洽: 通道位图 bit 必须与"该通道上限 > 0"一致(只校验有物理 DAC 的 CH0..CH2)。
+// bit=1 而上限=0 => 会出光却没有量程; bit=0 而上限>0 => 有量程却被封锁。
+typedef char assert_ch0_present_matches_mask[(((CONFIG_LASER_CH_MASK & 0x01U) != 0U) == (CONFIG_MAX_LASER_POWER_CH0 > 0)) ? 1 : -1];
+typedef char assert_ch1_present_matches_mask[(((CONFIG_LASER_CH_MASK & 0x02U) != 0U) == (CONFIG_MAX_LASER_POWER_CH1 > 0)) ? 1 : -1];
+typedef char assert_ch2_present_matches_mask[(((CONFIG_LASER_CH_MASK & 0x04U) != 0U) == (CONFIG_MAX_LASER_POWER_CH2 > 0)) ? 1 : -1];
 // ***************************************************************************
 #ifdef __cplusplus
 }

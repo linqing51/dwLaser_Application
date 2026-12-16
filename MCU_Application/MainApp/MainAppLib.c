@@ -357,6 +357,9 @@ uint8_t pwrCalTableValid(uint8_t ch){
   if(ch > 7U){
     return 0U;
   }
+  if(((CONFIG_LASER_CH_MASK >> ch) & 0x01U) == 0U){
+    return 0U;//本固件变体不含该通道(单路配置的 CH1): 对外一律报 INVALID, 与"表未标定"同一条封锁路径
+  }
   pCal = prv_pwrCalGet((uint8_t)(1U << ch), &deviceConfig, &pmin, &pmax, &dacMax);
   (void)pmin;
   (void)pmax;
@@ -374,6 +377,11 @@ uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool ca
 
   if(pcfg == NULL){
     pcfg = &deviceConfig;
+  }
+  if((ch == 0U) || (((uint16_t)CONFIG_LASER_CH_MASK & (uint16_t)ch) == 0U)){
+    // ch 是位掩码(LASER_CHANNEL_CHn = 1 << n); 位图里没有的通道(单路配置的 CH1)一律不给码,
+    // 不管驱动级是否关断, 也不管表是否标定过。
+    return 0U;
   }
   pCal = prv_pwrCalGet(ch, pcfg, &pmin, &pmax, &dacMax);
   (void)pmin;//量程只供 pwr 诊断显示, 不参与反查/限幅(限幅属上层)

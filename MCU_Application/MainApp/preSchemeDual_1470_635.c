@@ -444,7 +444,13 @@ void loadSelectScheme(int16_t classify, int16_t index){//将方案写入EM
   // 见 AI_RULES.md 第 24 章第 12 条)。方案/EPROM 里的超范围旧数据在此收口,
   // 不让它一路传到 fitLaserToCode() 变成满码。
   NVRAM0[EM_LASER_POWER_CH0] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH0], CONFIG_MIN_LASER_POWER_CH0, CONFIG_MAX_LASER_POWER_CH0);
+#if ((CONFIG_MAX_LASER_POWER_CH1) > 0)
   NVRAM0[EM_LASER_POWER_CH1] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH1], CONFIG_MIN_LASER_POWER_CH1, CONFIG_MAX_LASER_POWER_CH1);
+#else
+  // 单路配置不含 980: 上限为 0 而最小功率仍是 1, 夹取会先命中 lo 把设定值抬到 1(0.1W)。
+  // 该通道恒不出光, 设定值直接归 0, 免得显示与日志里留一个"有功率但没通道"的假象。
+  NVRAM0[EM_LASER_POWER_CH1] = 0;
+#endif
   NVRAM0[EM_LASER_POWER_CH2] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH2], CONFIG_MIN_LASER_POWER_CH2, CONFIG_MAX_LASER_POWER_CH2);
   NVRAM0[EM_LASER_POWER_CH3] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH3], CONFIG_MIN_LASER_POWER_CH3, CONFIG_MAX_LASER_POWER_CH3);
   NVRAM0[EM_LASER_POWER_CH4] = prv_schemeClampPower(NVRAM0[EM_LASER_POWER_CH4], CONFIG_MIN_LASER_POWER_CH4, CONFIG_MAX_LASER_POWER_CH4);

@@ -306,6 +306,40 @@ if ((Test-Path -LiteralPath $hmiResPath) -and (Test-Path -LiteralPath $prjPath))
   }
 }
 
+# 16) 通道存在性位图与功率上限自洽(AI_RULES 13.1 / Doc/G5配置与双固件方案.md):
+#     每个 config/<板>/AppConfig.h 必须显式定义 CONFIG_LASER_CH_MASK(公共头兜底只保证编过, 不算声明);
+#     bit0/bit2(CH0/CH2 红指示)必须置 1; bit1(CH1=980)必须与同分支内 CONFIG_MAX_LASER_POWER_CH1 > 0 一致。
+$cfgRoot = Join-Path $repoRoot 'MCU_Application\config'
+if (Test-Path -LiteralPath $cfgRoot) {
+  foreach ($cd in (Get-ChildItem -LiteralPath $cfgRoot -Directory)) {
+    $appCfg = Join-Path $cd.FullName 'AppConfig.h'
+    if (-not (Test-Path -LiteralPath $appCfg)) { continue }
+    $relPath = $appCfg.Substring($repoRoot.Length).TrimStart('\')
+    $txt = [System.IO.File]::ReadAllText($appCfg)
+    $maskDefs = [regex]::Matches($txt, '#define\s+CONFIG_LASER_CH_MASK\s+(0[xX][0-9A-Fa-f]+|\d+)')
+    if ($maskDefs.Count -eq 0) {
+      Add-Finding 'CHMASK' $relPath 0 '未显式定义 CONFIG_LASER_CH_MASK(板级 AppConfig.h 必须声明通道存在性位图)'
+      continue
+    }
+    foreach ($m in $maskDefs) {
+      $raw = $m.Groups[1].Value
+      $val = if ($raw -like '0[xX]*') { [Convert]::ToInt32($raw.Substring(2), 16) } else { [int]$raw }
+      $lineNo = ($txt.Substring(0, $m.Index) -split "`n").Count
+      if (($val -band 0x05) -ne 0x05) {
+        Add-Finding 'CHMASK' $relPath $lineNo ('位图 0x{0:X2} 未包含 CH0/CH2(1470 与红指示必须存在)' -f $val)
+      }
+      $ch1 = [regex]::Match($txt.Substring($m.Index), '#define\s+CONFIG_MAX_LASER_POWER_CH1\s+(\d+)')
+      if ($ch1.Success) {
+        $v1 = [int]$ch1.Groups[1].Value
+        $bit1 = (($val -band 0x02) -ne 0)
+        if (($v1 -gt 0) -ne $bit1) {
+          Add-Finding 'CHMASK' $relPath $lineNo ('位图 0x{0:X2} 的 CH1 位与 CONFIG_MAX_LASER_POWER_CH1={1} 不一致' -f $val, $v1)
+        }
+      }
+    }
+  }
+}
+
 # ---------------------------- 输出 ----------------------------
 $checkNames = [ordered]@{
   'BOM'          = '编码 BOM'
@@ -323,6 +357,7 @@ $checkNames = [ordered]@{
   'DELAY'        = '软件延时统一'
   'PUBLIC'       = '公共区跨板可用'
   'PAGEMAP'      = 'HMI页号与屏幕工程一致'
+  'CHMASK'       = '通道位图与功率上限自洽'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)

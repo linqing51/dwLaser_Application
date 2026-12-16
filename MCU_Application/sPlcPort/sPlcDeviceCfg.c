@@ -53,6 +53,11 @@ static void prvPwrTableWarn(uint8_t ch, const uint16_t *pTab, uint16_t dacMaxBit
   if(dacMaxBit == 0xFFFFU){//该通道没有物理 DAC, 表不参与出光, 不必告警
     return;
   }
+  if(((CONFIG_LASER_CH_MASK >> ch) & 0x01U) == 0U){//本固件变体不含该通道(单路配置的 CH1)
+    printf("%s,%d,%s:CH%u not present in firmware variant %s (CONFIG_LASER_CH_MASK=0x%02X), channel driver kept disabled\n",
+           __FILE__, __LINE__, __func__, (unsigned)ch, CONFIG_VARIANT_NAME, (unsigned)CONFIG_LASER_CH_MASK);
+    return;
+  }
   if(pwrCalTableCheck(pTab, &bad) == 0U){
     printf("%s,%d,%s:CH%u power table NOT calibrated (first bad point %u), laser on this channel blocked; run 'cal pwr ch %u' or fill+SAVE on the HMI calibration page\n",
            __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)((uint16_t)bad + 1U), (unsigned)ch);

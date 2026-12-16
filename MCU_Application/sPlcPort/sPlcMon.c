@@ -2031,8 +2031,11 @@ static uint16_t s_pwrCalStage[PWR_CAL_POINTS];       //本次实测暂存(0.1 W)
 static uint8_t  s_pwrCalDone = 0U;                   //已按顺序测完的点数
 static uint8_t  s_pwrCalAct = 0U;                    //1=有未落盘数据
 
-// 该通道是否有物理 DAC(0xFFFF 表示无)
+// 该通道在本固件变体里是否存在且有物理 DAC(0xFFFF 表示无)
 static uint8_t prvPwrCalChOk(uint8_t ch){
+  if(((CONFIG_LASER_CH_MASK >> ch) & 0x01U) == 0U){
+    return 0U;//位图里没有该通道(单路配置的 CH1): 不给标定入口, 免得标出一张永远不会用的表
+  }
   if(ch == 0U){
     return (uint8_t)((CONFIG_DAC_MAXBIT_CH0 == 0xFFFF) ? 0U : 1U);
   }

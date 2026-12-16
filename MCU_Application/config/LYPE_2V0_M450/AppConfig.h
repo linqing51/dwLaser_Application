@@ -184,6 +184,10 @@ extern "C" {
 
 #define CONFIG_FAN_CURVE_POINTS                      10//定义温度-转速曲线
 
+// 通道存在性位图(见 AI_RULES.md 13.1): 本板“通道↔波长”归属尚未经硬件核实(型号名写 450+980+635,
+// 注释写 CH0=1470/CH1=1940, 两者矛盾, 待所有者裁定)。此处按现有 CONFIG_MAX_LASER_POWER_CHn > 0
+// 的事实推导为 0x07, 行为与引入位图之前逐字等价; 裁定后必须改为经核实的显式值。
+#define CONFIG_LASER_CH_MASK                            0x07U
 //配置激光参数
 #define CONFIG_MAX_LASER_POWER_CH0                   70//通道1470最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH1                   150//通道1940最大激光功率

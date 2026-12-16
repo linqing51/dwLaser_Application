@@ -43,6 +43,23 @@
 // ***************************************************************************
 //lib
 #include "..\config\myConfig.h"
+// 通道存在性位图兜底(见 AI_RULES.md 13.1 与 Doc/G5配置与双固件方案.md):
+// 老板(非 G5)未显式声明时, 按"该通道上限 > 0 即存在"推导, 与引入位图之前的行为逐字等价。
+// 兜底只保证其它板零改动编过, 不作为语义依据; 新板/新型号必须在板级 AppConfig.h 显式定义。
+#ifndef CONFIG_LASER_CH_MASK
+#define CONFIG_LASER_CH_MASK                            ((uint16_t)( \
+        (((CONFIG_MAX_LASER_POWER_CH0) > 0) ? 0x01U : 0x00U) | \
+        (((CONFIG_MAX_LASER_POWER_CH1) > 0) ? 0x02U : 0x00U) | \
+        (((CONFIG_MAX_LASER_POWER_CH2) > 0) ? 0x04U : 0x00U) | \
+        (((CONFIG_MAX_LASER_POWER_CH3) > 0) ? 0x08U : 0x00U) | \
+        (((CONFIG_MAX_LASER_POWER_CH4) > 0) ? 0x10U : 0x00U) | \
+        (((CONFIG_MAX_LASER_POWER_CH5) > 0) ? 0x20U : 0x00U) | \
+        (((CONFIG_MAX_LASER_POWER_CH6) > 0) ? 0x40U : 0x00U) | \
+        (((CONFIG_MAX_LASER_POWER_CH7) > 0) ? 0x80U : 0x00U)))
+#endif
+#ifndef CONFIG_VARIANT_NAME
+#define CONFIG_VARIANT_NAME                             "default"
+#endif
 #include "sPlcEprom.h"
 #include "libcrc.h"
 #include "libdbg.h"

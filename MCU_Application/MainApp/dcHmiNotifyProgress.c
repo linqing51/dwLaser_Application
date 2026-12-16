@@ -27,7 +27,7 @@ void NotifyProgress(uint16_t screen_id, uint16_t control_id, uint32_t value){
             }
             NVRAM0[EM_LASER_POWER_CH0] = (int16_t)fpwr;
           }
-          if(NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH1){
+          if((((CONFIG_LASER_CH_MASK) & 0x02U) != 0U) && (NVRAM0[EM_LASER_CHANNEL_SELECT] == LASER_CHANNEL_CH1)){
             fpwr = (float)value / 100 * CONFIG_MAX_LASER_POWER_CH1;
             if(fpwr < CONFIG_MIN_LASER_POWER_CH1){
               fpwr = CONFIG_MIN_LASER_POWER_CH1;

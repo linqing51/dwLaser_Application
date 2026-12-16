@@ -400,9 +400,9 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_NTC_R25                         10000.0F //25摄氏度时电阻
 #define CONFIG_NTC_VREF                        3300L //
 
-#if defined(MODLE_JL_FC_1470_15W_200_22_1S)
-  #define CONFIG_FIBER_PD_THRESHOLD            50 //光纤插入时ADC阈值
-#endif
+// 光纤插入 ADC 阈值是本板常量(SPREG_ADC_54, 12 位), 与装 1470 单路还是 1470+980 双路无关,
+// 故不再按 MODLE_* 收窄: 原先只对 0xA0 定义, 0xA2(双路) 从未编过(2026-12-16 双固件改造中发现)
+#define CONFIG_FIBER_PD_THRESHOLD            50 //光纤插入时ADC阈值
 #define CONFIG_FIBER_DETECT_MAX                4095 //光纤探测阈值上限 = 12 位 ADC 满量程(SPREG_ADC_54), 板级常量不进公共代码
 
 // ***************************************************************************
