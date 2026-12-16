@@ -136,6 +136,7 @@ extern "C" {
 // ***************************************************************************
 //配置激光器型号
 #define MODLE_JL_FC_1470_15W_200_22_1S
+//#define MODLE_JL_FC_980_1470_30W_200_22_1B
 // ***************************************************************************
 //配置无线脚踏USB接口
 #define APP_CONFIG_WFSW_PORT                            hUsbHostHS
@@ -251,13 +252,14 @@ extern "C" {
 #define CONFIG_VARIANT_NAME                             "1470-15W"
 #define CONFIG_LASER_CH_MASK                            0x05U
 #define CONFIG_MAX_LASER_POWER_CH1                      0 //通道980不在本配置(必须为 0, 与 mask bit1=0 对应)
-#elif defined(MODLE_M1470_980_640_10_15_35_05_D200_22_G5W_PK)//1470+980 双路
+#elif defined(MODLE_JL_FC_980_1470_30W_200_22_1B)//1470+980 双路
 #define CONFIG_VARIANT_NAME                             "1470+980"
 #define CONFIG_LASER_CH_MASK                            0x07U
-#define CONFIG_MAX_LASER_POWER_CH1                      300 //通道980最大激光功率 30.0W
+#define CONFIG_MAX_LASER_POWER_CH1                      150 //通道980最大激光功率 15.0W
 #else
 #error "no laser model selected: define exactly one MODLE_* in AppConfig.h"
 #endif
+
 // ***************************************************************************
 //配置激光参数
 #define CONFIG_MAX_LASER_POWER_CH0                      150 //通道1470最大激光功率
@@ -271,11 +273,11 @@ extern "C" {
 #define CONFIG_MIN_LASER_POWER_CH0                      1 //通道1470最小激光功率
 #define CONFIG_MIN_LASER_POWER_CH1                      1 //通道980最小激光功率
 #define CONFIG_MIN_LASER_POWER_CH2                      1 //通道635最小激光功率
-#define CONFIG_MIN_LASER_POWER_CH3                      1 //通道3最小激光功率
-#define CONFIG_MIN_LASER_POWER_CH4                      1 //通道4最小激光功率
-#define CONFIG_MIN_LASER_POWER_CH5                      1 //通道5最小激光功率
-#define CONFIG_MIN_LASER_POWER_CH6                      1 //通道6最小激光功率
-#define CONFIG_MIN_LASER_POWER_CH7                      1 //通道7最小激光功率
+#define CONFIG_MIN_LASER_POWER_CH3                      0 //通道3最小激光功率
+#define CONFIG_MIN_LASER_POWER_CH4                      0 //通道4最小激光功率
+#define CONFIG_MIN_LASER_POWER_CH5                      0 //通道5最小激光功率
+#define CONFIG_MIN_LASER_POWER_CH6                      0 //通道6最小激光功率
+#define CONFIG_MIN_LASER_POWER_CH7                      0 //通道7最小激光功率
 
 #define CONFIG_MAX_LASER_POWER_GAIM                     0 //绿指示激光最大功率档
 #define CONFIG_MAX_LASER_POWER_RAIM                     10 //指示激光最大功率

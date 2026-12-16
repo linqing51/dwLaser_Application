@@ -124,9 +124,61 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     // 管芯、L-I 斜率都不同, 且末点低于声明上限时 15.0..30.0 W 会一路给满码(设 20 W 实际出满码),
     // 属超量输出。故此处不填表: 自检判 INVALID → 该通道封锁, 必须 'cal pwr ch 1' 或用校准页
     // 实测 20 点后 SAVE 才能出光(与 DEF-PWR-003 的"未标定不出光"一致)。
-    for(i = 0;i <= 19;i ++){
+    for(i = 0;i <= 19;i ++){//清空其他波长
       deviceConfig.calibrationPwr1[i] = 0;
+      deviceConfig.calibrationPwr2[i] = i;
+      deviceConfig.calibrationPwr3[i] = i;
+      deviceConfig.calibrationPwr4[i] = i;
+      deviceConfig.calibrationPwr5[i] = i;
+      deviceConfig.calibrationPwr6[i] = i;
+      deviceConfig.calibrationPwr7[i] = i;
     }
+    deviceConfig.redLaserDecay = 63;//0.63
+#endif
+
+#if defined(MODLE_JL_FC_980_1470_30W_200_22_1B)
+    deviceConfig.calibrationPwr0[0] = 1;
+    deviceConfig.calibrationPwr0[1] = 8;
+    deviceConfig.calibrationPwr0[2] = 18;
+    deviceConfig.calibrationPwr0[3] = 28;
+    deviceConfig.calibrationPwr0[4] = 37;
+    deviceConfig.calibrationPwr0[5] = 47;
+    deviceConfig.calibrationPwr0[6] = 57;
+    deviceConfig.calibrationPwr0[7] = 67;
+    deviceConfig.calibrationPwr0[8] = 76;
+    deviceConfig.calibrationPwr0[9] = 86;
+    deviceConfig.calibrationPwr0[10] = 96;
+    deviceConfig.calibrationPwr0[11] = 105;
+    deviceConfig.calibrationPwr0[12] = 114;
+    deviceConfig.calibrationPwr0[13] = 123;
+    deviceConfig.calibrationPwr0[14] = 132;
+    deviceConfig.calibrationPwr0[15] = 141;
+    deviceConfig.calibrationPwr0[16] = 151;
+    deviceConfig.calibrationPwr0[17] = 160;
+    deviceConfig.calibrationPwr0[18] = 167;
+    deviceConfig.calibrationPwr0[19] = 169;
+
+    //980
+    deviceConfig.calibrationPwr1[0] = 9;
+    deviceConfig.calibrationPwr1[1] = 15;
+    deviceConfig.calibrationPwr1[2] = 22;
+    deviceConfig.calibrationPwr1[3] = 28;
+    deviceConfig.calibrationPwr1[4] = 38;
+    deviceConfig.calibrationPwr1[5] = 48;
+    deviceConfig.calibrationPwr1[6] = 58;
+    deviceConfig.calibrationPwr1[7] = 68;
+    deviceConfig.calibrationPwr1[8] = 77;
+    deviceConfig.calibrationPwr1[9] = 87;
+    deviceConfig.calibrationPwr1[10] = 96;
+    deviceConfig.calibrationPwr1[11] = 105;
+    deviceConfig.calibrationPwr1[12] = 113;
+    deviceConfig.calibrationPwr1[13] = 120;
+    deviceConfig.calibrationPwr1[14] = 126;
+    deviceConfig.calibrationPwr1[15] = 133;
+    deviceConfig.calibrationPwr1[16] = 138;
+    deviceConfig.calibrationPwr1[17] = 144;
+    deviceConfig.calibrationPwr1[18] = 149;
+    deviceConfig.calibrationPwr1[19] = 153;
 
     for(i = 0;i <= 19;i ++){//清空其他波长
       deviceConfig.calibrationPwr2[i] = i;
