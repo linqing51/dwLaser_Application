@@ -340,6 +340,45 @@ if (Test-Path -LiteralPath $cfgRoot) {
   }
 }
 
+# 17) 出厂功率表末点必须覆盖该型号声明上限(AI_RULES 13.1 / Doc/G5配置与双固件方案.md 第 9 章):
+#     MainAppLib.c 的 fitLaserToCode 守卫把"表末点(满码功率) < 声明上限"当成"该通道未标定"而整通道封锁,
+#     所以出厂表末点低于 CONFIG_MAX_LASER_POWER_CH1 的型号一装机就不出光(0xA2 双路开箱不出光的根因)。
+#     本项只查"型号分支内声明"的通道上限(公共区只能声明 CH0 这类全型号共用值, 不在本项范围)。
+$devCfgPath = Join-Path $repoRoot 'MCU_Application\sPlcPort\sPlcDeviceCfg.c'
+if ((Test-Path -LiteralPath $cfgRoot) -and (Test-Path -LiteralPath $devCfgPath)) {
+  # 型号 -> 出厂表 CH1 末点 calibrationPwr1[19](同一型号出现多个分支时取最后一个)
+  $tblLast = @{}
+  $curModel = $null
+  foreach ($ln in [System.IO.File]::ReadAllLines($devCfgPath)) {
+    if ($ln -match '^\s*#\s*(?:if|elif)\b.*defined\s*\(\s*(MODLE_\w+)\s*\)') { $curModel = $Matches[1]; continue }
+    if ($ln -match '^\s*#\s*endif\b') { $curModel = $null; continue }
+    if ($null -ne $curModel -and $ln -match 'calibrationPwr1\s*\[\s*19\s*\]\s*=\s*(\d+)') { $tblLast[$curModel] = [int]$Matches[1] }
+  }
+  foreach ($cd in (Get-ChildItem -LiteralPath $cfgRoot -Directory)) {
+    $appCfg = Join-Path $cd.FullName 'AppConfig.h'
+    if (-not (Test-Path -LiteralPath $appCfg)) { continue }
+    $relPath = $appCfg.Substring($repoRoot.Length).TrimStart('\')
+    $cfgLines = [System.IO.File]::ReadAllLines($appCfg)
+    $curModel = $null
+    for ($i = 0; $i -lt $cfgLines.Count; $i++) {
+      $ln = $cfgLines[$i]
+      if ($ln -match '^\s*#\s*(?:if|elif)\b.*defined\s*\(\s*(MODLE_\w+)\s*\)') { $curModel = $Matches[1]; continue }
+      if ($ln -match '^\s*#\s*(?:if|elif|ifdef|ifndef)\b') { continue }
+      if ($ln -match '^\s*#\s*endif\b') { $curModel = $null; continue }
+      if ($null -eq $curModel) { continue }
+      $m1 = [regex]::Match($ln, '#define\s+CONFIG_MAX_LASER_POWER_CH1\s+(\d+)')
+      if (-not $m1.Success) { continue }
+      $v1 = [int]$m1.Groups[1].Value
+      if ($v1 -le 0) { continue }
+      if (-not $tblLast.ContainsKey($curModel)) {
+        Add-Finding 'PWRTLB' $relPath ($i + 1) ('型号 {0} 在 sPlcDeviceCfg.c 无出厂功率表分支(装机无可用表)' -f $curModel)
+      } elseif ($tblLast[$curModel] -lt $v1) {
+        Add-Finding 'PWRTLB' $relPath ($i + 1) ('型号 {0} 出厂表 CH1 末点 {1}({2:0.0}W) < 声明上限 {3}({4:0.0}W): 装机即整通道封锁, 需改上限或实测标定到上限' -f $curModel, $tblLast[$curModel], ($tblLast[$curModel] / 10.0), $v1, ($v1 / 10.0))
+      }
+    }
+  }
+}
+
 # ---------------------------- 输出 ----------------------------
 $checkNames = [ordered]@{
   'BOM'          = '编码 BOM'
@@ -358,6 +397,7 @@ $checkNames = [ordered]@{
   'PUBLIC'       = '公共区跨板可用'
   'PAGEMAP'      = 'HMI页号与屏幕工程一致'
   'CHMASK'       = '通道位图与功率上限自洽'
+  'PWRTLB'       = '出厂功率表末点覆盖声明上限'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)

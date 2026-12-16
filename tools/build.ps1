@@ -121,9 +121,17 @@ if (Test-Path -LiteralPath $cfgApp) {
   if ($mm.Success) {
     # 变体名/位图按“该型号所属的 #if/#elif defined(<型号>) 分支”定位,
     # 不能从型号宏位置往后找第一个(那是别的分支的名字)
+    # 同一型号宏可能出现在多处 #if/#elif(波长配置块与变体块各一处): 必须挑"带 CONFIG_VARIANT_NAME 的那一段",
+    # 否则会从先出现的块往后找, 读到另一个变体的名字(0xA7 曾因此打印成 1470-15W)
     $model = $mm.Groups[1].Value
-    $branch = [regex]::Match($cfgTxt, ('#(?:if|elif)\s+defined\s*\(\s*' + $model + '\s*\)'))
-    $start = if ($branch.Success) { $branch.Index } else { $mm.Index }
+    $start = -1
+    foreach ($br in [regex]::Matches($cfgTxt, ('#(?:if|elif)\s+defined\s*\(\s*' + $model + '\s*\)'))) {
+      $chunk = $cfgTxt.Substring($br.Index)
+      $end = $chunk.IndexOf('#endif')
+      if ($end -lt 0) { $end = $chunk.Length }
+      if ($chunk.Substring(0, $end) -match 'CONFIG_VARIANT_NAME') { $start = $br.Index; break }
+    }
+    if ($start -lt 0) { $start = $mm.Index }
     $tail = $cfgTxt.Substring($start)
     $vn = [regex]::Match($tail, 'CONFIG_VARIANT_NAME\s+"([^"]+)"')
     $mk = [regex]::Match($tail, 'CONFIG_LASER_CH_MASK\s+(0[xX][0-9A-Fa-f]+|\d+)')

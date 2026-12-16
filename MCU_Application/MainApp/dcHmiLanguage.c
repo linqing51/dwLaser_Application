@@ -119,6 +119,12 @@ const INFO_MSG_T info_msg = {
   .WAVELENGTH             = "WAVE LENGTH: 1470nm+980nm+635nm"
 #endif
 
+#if defined(MODLE_JL_FC_980_1470_30W_200_22_1B)
+  .TYPE                = "TYPE: PVGLS 1470+980/15",
+  .LASER_POWER             = "LASER_POWER: 15w+15w+0.5w",
+  .WAVELENGTH             = "WAVE LENGTH: 1470nm+980nm+635nm"
+#endif
+
 #if defined(LDR2P1_G5_A1_20250910_TRIP)
   .TYPE                = "TYPE: PVGLS - TRI",
   .LASER_POWER             = "LASER_POWER: 15w+30w+0.5w",

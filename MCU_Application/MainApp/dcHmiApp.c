@@ -2249,6 +2249,8 @@ void updateSchemeInfo(int16_t classify, int16_t index){//更新SCHEME 详细参�
       mode = sTherapy[index].pulse_mode;
       break;
     }
+    // 1470+980+635 预设方案集没有 Endolift 类目(sEndolift 未在该方案集文件里定义): 与方案详情页同条件排除
+#if defined(APP_CONFIG_WAVE_1470_635) || defined(APP_CONFIG_WAVE_1940_1470_635)
     case SCHEME_ENDOLIFT:{
       if(index > (CONFIG_ENDOLIFT_SIZE - 1)){
         index = (CONFIG_ENDOLIFT_SIZE - 1);
@@ -2262,6 +2264,7 @@ void updateSchemeInfo(int16_t classify, int16_t index){//更新SCHEME 详细参�
       mode = sEndolift[index].pulse_mode;
       break;
     }
+#endif
 #endif
     case SCHEME_CUSTIOM:{
       if(index < 0)

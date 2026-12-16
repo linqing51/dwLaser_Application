@@ -125,18 +125,26 @@ extern "C" {
 // 患者表批量读: 单次 FRAM 事务(地址自增)连续读取的患者行数, 患者行 24B 在低端连续致密存储
 #define CONFIG_LIST_TREATMENT_PATIENT_CHUNK_ROWS        16
 // ***************************************************************************
-//波长配置
-#define APP_CONFIG_WAVE_1470_635//APP为双波长 1470+650
-#define GDDC_PAGE_POWERUP                               GDDC_PAGE_POWERUP_DUAL_1470_635
-#define GDDC_PAGE_STANDBY                               GDDC_PAGE_STANDBY_DUAL_1470_635
-//待机页(DUAL_1470_635, 页面9)屏工程实际控件编号: 患者姓名=39, 脉冲模式背景图=3
-//(历史默认 39/45, 45 在该屏工程不存在, 导致 MP 背景图永不显示)
-#define GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME             39
-#define GDDC_PAGE_STANDBY_ICON_MPKEY                    3
-// ***************************************************************************
 //配置激光器型号
 #define MODLE_JL_FC_1470_15W_200_22_1S
 //#define MODLE_JL_FC_980_1470_30W_200_22_1B
+// ***************************************************************************
+//波长配置: 由所选激光器型号决定(纯双固件方案, 见 Doc/G5配置与双固件方案.md 第 9 章)
+//  1470 单路    -> APP_CONFIG_WAVE_1470_635      + 双通道待机页(DUAL_1470_635,  屏工程页 1/9)
+//  1470+980 双路 -> APP_CONFIG_WAVE_1470_980_635 + 三通道待机页(TRI_1470_980_635, 屏工程页 4/12)
+//  必须写在型号宏之后: 本文件按预处理顺序生效, 写在前面会因型号尚未定义而恒取 #else
+#if defined(MODLE_JL_FC_980_1470_30W_200_22_1B)
+#define APP_CONFIG_WAVE_1470_980_635//APP为三波长 1470+980+635
+#define GDDC_PAGE_POWERUP                               GDDC_PAGE_POWERUP_TRI_1470_980_635
+#define GDDC_PAGE_STANDBY                               GDDC_PAGE_STANDBY_TRI_1470_980_635
+#else
+#define APP_CONFIG_WAVE_1470_635//APP为双波长 1470+650
+#define GDDC_PAGE_POWERUP                               GDDC_PAGE_POWERUP_DUAL_1470_635
+#define GDDC_PAGE_STANDBY                               GDDC_PAGE_STANDBY_DUAL_1470_635
+#endif
+//待机页实屏控件编号: 两种页型共用一套编号; TRI(1470+980) 页的实际控件号需在屏幕工程上核对
+#define GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME             39
+#define GDDC_PAGE_STANDBY_ICON_MPKEY                    3
 // ***************************************************************************
 //配置无线脚踏USB接口
 #define APP_CONFIG_WFSW_PORT                            hUsbHostHS
@@ -153,11 +161,21 @@ extern "C" {
 #define CONFIG_GYNECOLOGY_SIZE                          23
 #define CONFIG_ENT_SIZE                                 16
 #define CONFIG_ENDOLIFT_SIZE                            11
+// 神经外科/治疗方案条目数: 1470+980 三通道预设方案集比单路多(CH1=980 条目),
+// 取值必须与 config/myConfig.h 同名宏一致: 两处取值不同会 #47 重定义, 且数组长度跨 TU 不一致
+#if defined(APP_CONFIG_WAVE_1470_980_635)
+#define CONFIG_NEUROSURGERY_SIZE                        5
+#else
 #define CONFIG_NEUROSURGERY_SIZE                        3
+#endif
 #define CONFIG_DERMATOLOGY_SIZE                         9
 #define CONFIG_LIPOSUCTION_SIZE                         7
 #define CONFIG_DENTISTRY_SIZE                           23
+#if defined(APP_CONFIG_WAVE_1470_980_635)
+#define CONFIG_THERAPY_SIZE                             8
+#else
 #define CONFIG_THERAPY_SIZE                             3
+#endif
 // ***************************************************************************
 // 配置蜂鸣器
 #define CONFIG_MAX_SPK_FREQ                             4500L //喇叭最高频率
