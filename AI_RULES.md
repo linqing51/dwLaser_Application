@@ -548,6 +548,7 @@
    - **满码不得被压小（2026-12-15 增）**：`CONFIG_PWR_CAL_DAC_MAX` 必须恒为 4095（12 bit 满码），第 20 点 100% 的码就等于它；`tempCtrLoop.c` 已有编译期 `#error` 守卫，禁止为任何理由调小。台架出光上限按用途传入、不得串用：`cal therm` 走 `CONFIG_THERM_CAL_LASER_DAC_MAX`（1500，低功率热标定），`cal pwr` 走 `CONFIG_PWR_CAL_DAC_MAX`（4095，20 点要走到满量程）。"therm 那路上限低"不是缺陷，不许拿它当"满码不可达"的依据，也不许把 therm 提到满码。
    - **表写入唯一入口（2026-12-15 增）**：任何改写 `deviceConfig.calibrationPwr0..7` 的代码路径都必须经 `pwrCalPointSet(tab, idx, p10)`（`MainAppLib.c`，超量程/跳填/破坏严格递增一律拒绝且不落值），落盘前必须经 `pwrCalTableCheck(tab, &bad)`（不严格递增直接拒绝，EPROM 与 CFG CRC 都不动）。HMI 校准页 8×20 逐点手填已全部收口到 `dcHmiNotifyText.c::prvHmiPwrPointSet()`，禁止再出现裸赋值；`sPlcPort/sPlcDeviceCfg.c::saveCalibrationTable()` 的 EPROM 偏移必须是 `CONFIG_EPROM_CONFIG_START + (memberAddr - structAddr)`，反向偏移会把表写到配置区之外而 CFG CRC 照写，下次上电必 `crc fail` 回落默认表（见 `DEF-PWR-013`）。
    - **记录**：整轮结果（码、实测功率、停止点、是否落盘）回写 `Doc/激光热管理风扇测试手册.md` 第 8 节记录表；`guide` 是长时高码出光作业，操作者不得离开。**待所有者上板实测后才可写"已验证"**。
+- **24.14 自锁按钮的复位口径（强制，2026-12-16）**：屏工程里的自锁按钮（`button_type="1"`，带 `text_state_up`/`text_state_down` 两套文案）由屏幕在**手指抬起后**锁存控件值 1；按键通知到达时立刻回写 0 会被这次锁存覆盖，表现为键永久停在按下态（校准页 8 个 SAVE 键曾一直停在 `SAVING`）。凡"按一下就复位"的自锁键，复位必须走 `dcHmiApp.c::hmiButtonRelease(page, ctrl)`——立即写 0 一次 + 挂 200 ms 节拍重发（15 拍 = 3 s，`dcHmiLoop()` 内 `prvButtonReleaseService()` 消费），禁止只调一次裸 `SetButtonValue(..., false)`；动作本身耗时到秒级、复位天然晚于抬手的分支（如 `AUTOFILL`）可不改，但新增同类逻辑一律按本条写。进页/切页统一重写的批量复位（如 `updateDiagnosisCali()` 对 8 个 SAVE 键）不受此限，它本来就在抬手之后。判据与现场证据见 `DEF-HMI-007`。
 
 # 第五部分：本地 AI 交叉复核（第 25 章）
 

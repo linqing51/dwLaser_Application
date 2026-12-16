@@ -2258,56 +2258,56 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH0:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH0);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH0, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH0);//自锁键: 按下瞬间写0会被屏幕抬手锁存覆盖, 走延迟复位
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH1:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH1);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH1, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH1);//自锁键: 见 CH0 说明
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH2:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH2);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH2, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH2);//自锁键: 见 CH0 说明
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH3:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH3);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH3, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH3);//自锁键: 见 CH0 说明
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH4:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH4);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH4, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH4);//自锁键: 见 CH0 说明
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH5:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH5);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH5, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH5);//自锁键: 见 CH0 说明
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH6:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH6);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH6, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH6);//自锁键: 见 CH0 说明
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH7:{
           if(state){
             saveCalibrationTable(LASER_DAC_CHANNEL_CH7);
-            SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH7, false);
+            hmiButtonRelease(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_SAVE_CH7);//自锁键: 见 CH0 说明
           }
           break;
         }
