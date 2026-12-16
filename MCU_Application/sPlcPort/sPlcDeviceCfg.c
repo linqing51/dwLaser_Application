@@ -88,8 +88,28 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.calibrationPwr0[18] = 167;
     deviceConfig.calibrationPwr0[19] = 169;
 
+    deviceConfig.calibrationPwr1[0] = 9;
+    deviceConfig.calibrationPwr1[1] = 15;
+    deviceConfig.calibrationPwr1[2] = 21;
+    deviceConfig.calibrationPwr1[3] = 27;
+    deviceConfig.calibrationPwr1[4] = 36;
+    deviceConfig.calibrationPwr1[5] = 45;
+    deviceConfig.calibrationPwr1[6] = 54;
+    deviceConfig.calibrationPwr1[7] = 62;
+    deviceConfig.calibrationPwr1[8] = 71;
+    deviceConfig.calibrationPwr1[9] = 79;
+    deviceConfig.calibrationPwr1[10] = 88;
+    deviceConfig.calibrationPwr1[11] = 96;
+    deviceConfig.calibrationPwr1[12] = 104;
+    deviceConfig.calibrationPwr1[13] = 112;
+    deviceConfig.calibrationPwr1[14] = 120;
+    deviceConfig.calibrationPwr1[15] = 127;
+    deviceConfig.calibrationPwr1[16] = 134;
+    deviceConfig.calibrationPwr1[17] = 140;
+    deviceConfig.calibrationPwr1[18] = 145;
+    deviceConfig.calibrationPwr1[19] = 150;
+
     for(i = 0;i <= 19;i ++){//清空其他波长
-      deviceConfig.calibrationPwr1[i] = i;
       deviceConfig.calibrationPwr2[i] = i;
       deviceConfig.calibrationPwr3[i] = i;
       deviceConfig.calibrationPwr4[i] = i;
