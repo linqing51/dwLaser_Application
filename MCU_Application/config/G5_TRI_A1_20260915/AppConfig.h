@@ -268,10 +268,12 @@ extern "C" {
 // CH3..CH7 无物理 DAC(CONFIG_DAC_MAXBIT_CHn = 0xFFFF), 不参与位图, 其上限宏保持历史值 1。
 #if defined(MODLE_JL_FC_1470_15W_200_22_1S)//1470 单路: 只有 1470 + 红指示
 #define CONFIG_VARIANT_NAME                             "1470-15W"
+#define CONFIG_LASER_VENDOR_CODE                        0xA0U //激光器型号识别码: 烧进 bootloader 的 BOOTLOAD_LASER_VENDOR, 与 BoardConfig.h LASER_VENDOR_ENUM 同值
 #define CONFIG_LASER_CH_MASK                            0x05U
 #define CONFIG_MAX_LASER_POWER_CH1                      0 //通道980不在本配置(必须为 0, 与 mask bit1=0 对应)
 #elif defined(MODLE_JL_FC_980_1470_30W_200_22_1B)//1470+980 双路
 #define CONFIG_VARIANT_NAME                             "1470+980"
+#define CONFIG_LASER_VENDOR_CODE                        0xA7U //激光器型号识别码: 烧进 bootloader 的 BOOTLOAD_LASER_VENDOR, 与 BoardConfig.h LASER_VENDOR_ENUM 同值
 #define CONFIG_LASER_CH_MASK                            0x07U
 #define CONFIG_MAX_LASER_POWER_CH1                      150 //通道980最大激光功率 15.0W
 #else

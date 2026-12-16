@@ -83,7 +83,13 @@ const char BootLoadMainVer __attribute__((at(BOOTLOAD_MAIN_ADDRESS)))  = FW_RELE
 const char BootLoadMinorVer __attribute__((at(BOOTLOAD_MINOR_ADDRESS))) = FW_RELEASE_BOOT_MINOR;
 const char BootLoadGitVer[BOOTLOAD_GIT_VERSION_SIZE] __attribute__((at(BOOTLOAD_GIT_VERSION_ADDRESS))) = FW_VERSION_GIT;//Git版本: 构建号-g短哈希[-dirty]
 const char BoardVendor __attribute__((at(BOOTLOAD_BOARD_VENDOR)))       = 0x10;
-const char LaserVendor __attribute__((at(BOOTLOAD_LASER_VENDOR)))       = 0xA0;
+// 激光器型号识别码: 单一事实源是板级 MCU_Application/config/<board>/AppConfig.h 的 CONFIG_LASER_VENDOR_CODE
+// (随所选 MODLE_* 型号变化, 与 BoardConfig.h 的 LASER_VENDOR_ENUM 同值), 不再在此写死 0xA0。
+// 该字节同时是 bootload.bin 的镜像尾字节: APP 侧 sPlcBoot.c 升级时用它做 vendor mismatch 校验。
+#ifndef CONFIG_LASER_VENDOR_CODE
+#define CONFIG_LASER_VENDOR_CODE                       0xA0U //旧板级配置未提供型号码时的历史缺省值
+#endif
+const char LaserVendor __attribute__((at(BOOTLOAD_LASER_VENDOR)))       = CONFIG_LASER_VENDOR_CODE;
 // ----------------------------------------------------------------------------
 uint8_t cmdShakeHandOp[] = {0xEE,0x04,0xFF,0xFC,0xFF,0xFF};
 uint8_t cmdShakeHandRespondOp[] = {0xEE,0x55,0xFF,0xFC,0xFF,0xFF};

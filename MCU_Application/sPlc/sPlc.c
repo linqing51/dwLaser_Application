@@ -593,6 +593,14 @@ void sPlcInit(void){//软逻辑初始化
   RRES(Y_TICK_LED);
   NVRAM0[SPREG_BOARD_VENDOR] = *((char*)(BOOTLOAD_BOARD_VENDOR));//读取BOARD VENDOR
   NVRAM0[SPREG_LASER_VENDOR] = *((char*)(BOOTLOAD_LASER_VENDOR));//读取LASER VENDOR
+#if defined(CONFIG_LASER_VENDOR_CODE)//固件所选型号 vs bootloader 声明型号: 不一致 = 错配烧录, 出厂/售后据此拦下
+  if((uint8_t)NVRAM0[SPREG_LASER_VENDOR] != (uint8_t)CONFIG_LASER_VENDOR_CODE){
+    printf("%s,%d,%s:laser vendor mismatch: bootloader 0x%02X, firmware 0x%02X\n",
+           __FILE__, __LINE__, __func__,
+           (unsigned int)(uint8_t)NVRAM0[SPREG_LASER_VENDOR],
+           (unsigned int)(uint8_t)CONFIG_LASER_VENDOR_CODE);
+  }
+#endif
   sPlcWatchdogInit();//独立看门狗: 按DM配置决定是否启动(寄存器级, 不依赖CubeMX); 必须在NVRAM载入之后
 }
 // ***************************************************************************
