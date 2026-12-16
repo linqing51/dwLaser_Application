@@ -24,6 +24,18 @@ static uint16_t *prvHmiPwrTab(uint8_t ch){
   }
 }
 
+// 把该点当前生效值回写到屏幕输入框: 被拒绝时屏幕必须立刻跳回原值
+// (否则屏上仍停在用户刚输入的错误值, 要退出本页再进才被 updateDiagnosisCali 刷回, 2026-12-16 上板)
+static void prvHmiPwrPointShow(uint8_t ch, uint8_t idx, uint16_t p10){
+  char dispBuf[12];
+
+  memset(dispBuf, 0x0, sizeof(dispBuf));
+  sprintf(dispBuf, "%4.1f", p10 / 10.0F);
+  SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI,
+               (uint16_t)(GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P5 + ((uint16_t)ch * 20U) + (uint16_t)idx),
+               (uint8_t *)dispBuf);
+}
+
 static void prvHmiPwrPointSet(uint8_t ch, uint8_t idx, float value){
   uint16_t *tab;
   uint16_t p10;
@@ -38,6 +50,7 @@ static void prvHmiPwrPointSet(uint8_t ch, uint8_t idx, float value){
            __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)idx, (double)value,
            (unsigned)(CONFIG_PWR_CAL_PMAX_10 / 10), (unsigned)(CONFIG_PWR_CAL_PMAX_10 % 10),
            (unsigned)tab[idx]);
+    prvHmiPwrPointShow(ch, idx, tab[idx]);//屏幕跳回原值
     return;
   }
   p10 = (uint16_t)((value * 10.0F) + 0.5F);
@@ -48,11 +61,13 @@ static void prvHmiPwrPointSet(uint8_t ch, uint8_t idx, float value){
            (unsigned)(p10 / 10U), (unsigned)(p10 % 10U),
            (unsigned)tab[(idx > 0U) ? (idx - 1U) : 0U],
            (unsigned)tab[(idx < 19U) ? (idx + 1U) : 19U], (unsigned)tab[idx]);
+    prvHmiPwrPointShow(ch, idx, tab[idx]);//屏幕跳回原值
     return;
   }
   printf("%s,%d,%s:set ch%u calibration power table[%u]=%u.%u W\n",
          __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)idx,
          (unsigned)(p10 / 10U), (unsigned)(p10 % 10U));
+  prvHmiPwrPointShow(ch, idx, tab[idx]);//按落表值规范化显示(如输 2.80 -> 2.8)
 }
 // !
 // \brief  文本控件通知
