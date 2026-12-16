@@ -29,6 +29,34 @@ size_t get_offset(size_t type_size, void *member_ptr) {
     return (size_t)member_ptr;
 }
 
+// 在用通道(有物理 DAC 的通道)功率表自检: 表 INVALID 时 fitLaserToCode() 一律返回 0 码,
+// 现场表现是"这台机该通道怎么都不出光", 很容易被当硬件故障排查。
+// 表来源优先级: 逐台 EPROM 标定 > 本文件各板 #if 里的出厂默认表 > 占位表 [i]=i(必 INVALID)。
+// 功率计暂不支持与电脑通信(只能手工抄录), 功率表无法走 BOARD_CAL_* 烘焙, 故此处只做告警、不改配置。
+static void prvPwrTableWarn(uint8_t ch, const uint16_t *pTab, uint16_t dacMaxBit){
+  uint8_t bad = 0U;
+
+  if(dacMaxBit == 0xFFFFU){//该通道没有物理 DAC, 表不参与出光, 不必告警
+    return;
+  }
+  if(pwrCalTableCheck(pTab, &bad) != 0U){
+    return;
+  }
+  printf("%s,%d,%s:CH%u power table NOT calibrated (first bad point %u), laser on this channel blocked; run 'cal pwr ch %u' or fill+SAVE on the HMI calibration page\n",
+         __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)((uint16_t)bad + 1U), (unsigned)ch);
+}
+
+static void prvPwrTableSelfCheck(void){
+  prvPwrTableWarn(0U, deviceConfig.calibrationPwr0, CONFIG_DAC_MAXBIT_CH0);
+  prvPwrTableWarn(1U, deviceConfig.calibrationPwr1, CONFIG_DAC_MAXBIT_CH1);
+  prvPwrTableWarn(2U, deviceConfig.calibrationPwr2, CONFIG_DAC_MAXBIT_CH2);
+  prvPwrTableWarn(3U, deviceConfig.calibrationPwr3, CONFIG_DAC_MAXBIT_CH3);
+  prvPwrTableWarn(4U, deviceConfig.calibrationPwr4, CONFIG_DAC_MAXBIT_CH4);
+  prvPwrTableWarn(5U, deviceConfig.calibrationPwr5, CONFIG_DAC_MAXBIT_CH5);
+  prvPwrTableWarn(6U, deviceConfig.calibrationPwr6, CONFIG_DAC_MAXBIT_CH6);
+  prvPwrTableWarn(7U, deviceConfig.calibrationPwr7, CONFIG_DAC_MAXBIT_CH7);
+}
+
 void loadDeviceConfig(void){//从EPROM载入配置文件
   uint32_t crc32_eprom_cfg, crc32_cfg, i;
   epromRead(CONFIG_EPROM_CONFIG_START, (uint8_t*)&deviceConfig, sizeof(deviceConfig));//从EPROM载入设备配置
@@ -552,6 +580,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
   else{
     printf("%s,%d,%s:load device config done...\n",__FILE__, __LINE__, __func__);
   }
+  prvPwrTableSelfCheck();//在用通道功率表自检(缺表就明确报出来, 见函数注释)
 }
 void saveDeviceConfig(void){//将配置写入EPROM
   uint32_t crc32_cfg;
