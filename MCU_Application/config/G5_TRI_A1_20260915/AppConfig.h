@@ -245,7 +245,7 @@ extern "C" {
 // ***************************************************************************
 //配置激光参数
 #define CONFIG_MAX_LASER_POWER_CH0                      150 //通道1470最大激光功率
-#define CONFIG_MAX_LASER_POWER_CH1                      1 //通道980最大激光功率
+#define CONFIG_MAX_LASER_POWER_CH1                      300 //通道980最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH2                      5 //通道635最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH3                      1 //通道3最大激光功率
 #define CONFIG_MAX_LASER_POWER_CH4                      1 //通道4最大激光功率

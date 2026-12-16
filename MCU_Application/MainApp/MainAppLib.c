@@ -377,7 +377,7 @@ uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool ca
   }
   pCal = prv_pwrCalGet(ch, pcfg, &pmin, &pmax, &dacMax);
   (void)pmin;//量程只供 pwr 诊断显示, 不参与反查/限幅(限幅属上层)
-  (void)pmax;
+  // pmax 用于下面的表-量程一致性核对(表末点必须覆盖声明上限)
   if((pCal == NULL) || (dacMax == 0U)){
     return 0U;//非法通道: 不输出, 不拿未初始化量程去驱动激光
   }
@@ -397,6 +397,12 @@ uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool ca
 #else
       return 0U;//表未标定/不单调: 拒绝输出(比猜一个码值安全)
 #endif
+    }
+    else if(pCal[PWR_CAL_POINTS - 1U] < (uint16_t)pmax){
+      // 表末点(满码实测功率)低于本通道声明上限 CONFIG_MAX_LASER_POWER_CHn:
+      // 声明上限之上没有实测点, 按下面的分支会一路给满码, 等价于"设 20 W 实际出满码"的超量输出。
+      // 这种表视为未标定: 拒绝输出, 原因由 loadDeviceConfig() 的自检打印。
+      return 0U;
     }
     else if((float)power >= (float)pCal[PWR_CAL_POINTS - 1U]){
       // 表末点 = 该通道满码(DAC 100%)对应的实测功率; 到达或超过它只能给满码(物理上限)

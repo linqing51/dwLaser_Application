@@ -29,6 +29,20 @@ size_t get_offset(size_t type_size, void *member_ptr) {
     return (size_t)member_ptr;
 }
 
+// 本通道声明上限(0.1 W), 用于与功率表末点做一致性核对
+static uint16_t prvPwrMaxOf(uint8_t ch){
+  switch(ch){
+    case 1U: return (uint16_t)CONFIG_MAX_LASER_POWER_CH1;
+    case 2U: return (uint16_t)CONFIG_MAX_LASER_POWER_CH2;
+    case 3U: return (uint16_t)CONFIG_MAX_LASER_POWER_CH3;
+    case 4U: return (uint16_t)CONFIG_MAX_LASER_POWER_CH4;
+    case 5U: return (uint16_t)CONFIG_MAX_LASER_POWER_CH5;
+    case 6U: return (uint16_t)CONFIG_MAX_LASER_POWER_CH6;
+    case 7U: return (uint16_t)CONFIG_MAX_LASER_POWER_CH7;
+    default: return (uint16_t)CONFIG_MAX_LASER_POWER_CH0;
+  }
+}
+
 // 在用通道(有物理 DAC 的通道)功率表自检: 表 INVALID 时 fitLaserToCode() 一律返回 0 码,
 // 现场表现是"这台机该通道怎么都不出光", 很容易被当硬件故障排查。
 // 表来源优先级: 逐台 EPROM 标定 > 本文件各板 #if 里的出厂默认表 > 占位表 [i]=i(必 INVALID)。
@@ -39,11 +53,23 @@ static void prvPwrTableWarn(uint8_t ch, const uint16_t *pTab, uint16_t dacMaxBit
   if(dacMaxBit == 0xFFFFU){//该通道没有物理 DAC, 表不参与出光, 不必告警
     return;
   }
-  if(pwrCalTableCheck(pTab, &bad) != 0U){
+  if(pwrCalTableCheck(pTab, &bad) == 0U){
+    printf("%s,%d,%s:CH%u power table NOT calibrated (first bad point %u), laser on this channel blocked; run 'cal pwr ch %u' or fill+SAVE on the HMI calibration page\n",
+           __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)((uint16_t)bad + 1U), (unsigned)ch);
     return;
   }
-  printf("%s,%d,%s:CH%u power table NOT calibrated (first bad point %u), laser on this channel blocked; run 'cal pwr ch %u' or fill+SAVE on the HMI calibration page\n",
-         __FILE__, __LINE__, __func__, (unsigned)ch, (unsigned)((uint16_t)bad + 1U), (unsigned)ch);
+  {//表能反查, 但末点(满码实测功率)必须覆盖本通道声明上限, 否则上限之上会一路给满码(超量)
+    uint16_t pmax = prvPwrMaxOf(ch);
+    uint16_t top = pTab[(sizeof(deviceConfig.calibrationPwr0) / sizeof(uint16_t)) - 1U];
+
+    if((pmax != 0U) && (top < pmax)){
+      printf("%s,%d,%s:CH%u power table ends at %u.%uW but channel is declared up to %u.%uW, range above %u.%uW is uncalibrated, laser on this channel blocked; run 'cal pwr ch %u'\n",
+             __FILE__, __LINE__, __func__, (unsigned)ch,
+             (unsigned)(top / 10U), (unsigned)(top % 10U),
+             (unsigned)(pmax / 10U), (unsigned)(pmax % 10U),
+             (unsigned)(top / 10U), (unsigned)(top % 10U), (unsigned)ch);
+    }
+  }
 }
 
 static void prvPwrTableSelfCheck(void){
@@ -88,26 +114,14 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.calibrationPwr0[18] = 167;
     deviceConfig.calibrationPwr0[19] = 169;
 
-    deviceConfig.calibrationPwr1[0] = 9;
-    deviceConfig.calibrationPwr1[1] = 15;
-    deviceConfig.calibrationPwr1[2] = 21;
-    deviceConfig.calibrationPwr1[3] = 27;
-    deviceConfig.calibrationPwr1[4] = 36;
-    deviceConfig.calibrationPwr1[5] = 45;
-    deviceConfig.calibrationPwr1[6] = 54;
-    deviceConfig.calibrationPwr1[7] = 62;
-    deviceConfig.calibrationPwr1[8] = 71;
-    deviceConfig.calibrationPwr1[9] = 79;
-    deviceConfig.calibrationPwr1[10] = 88;
-    deviceConfig.calibrationPwr1[11] = 96;
-    deviceConfig.calibrationPwr1[12] = 104;
-    deviceConfig.calibrationPwr1[13] = 112;
-    deviceConfig.calibrationPwr1[14] = 120;
-    deviceConfig.calibrationPwr1[15] = 127;
-    deviceConfig.calibrationPwr1[16] = 134;
-    deviceConfig.calibrationPwr1[17] = 140;
-    deviceConfig.calibrationPwr1[18] = 145;
-    deviceConfig.calibrationPwr1[19] = 150;
+    // CH1(980 nm, CONFIG_MAX_LASER_POWER_CH1=300 即 30.0 W): 本板没有出厂实测表, 显式清 0。
+    // 2026-12-16 曾按 0xA1 分支(通道1940/15 W)抄过一张末点 15.0 W 的表, 但 980 通道的波长、
+    // 管芯、L-I 斜率都不同, 且末点低于声明上限时 15.0..30.0 W 会一路给满码(设 20 W 实际出满码),
+    // 属超量输出。故此处不填表: 自检判 INVALID → 该通道封锁, 必须 'cal pwr ch 1' 或用校准页
+    // 实测 20 点后 SAVE 才能出光(与 DEF-PWR-003 的"未标定不出光"一致)。
+    for(i = 0;i <= 19;i ++){
+      deviceConfig.calibrationPwr1[i] = 0;
+    }
 
     for(i = 0;i <= 19;i ++){//清空其他波长
       deviceConfig.calibrationPwr2[i] = i;
@@ -176,26 +190,26 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.calibrationPwr0[17] = 125;
     deviceConfig.calibrationPwr0[18] = 138;
     deviceConfig.calibrationPwr0[19] = 150;
-    //980nm
+    //980nm(0xA2 变体出厂表, 末点 15.0 W; 若 980 额定改成 30 W 必须用 cal pwr 重测整表)
     deviceConfig.calibrationPwr1[0] = 9;
-    deviceConfig.calibrationPwr1[0] = 15;
-    deviceConfig.calibrationPwr1[0] = 21;
+    deviceConfig.calibrationPwr1[1] = 15;
+    deviceConfig.calibrationPwr1[2] = 21;
     deviceConfig.calibrationPwr1[3] = 27;
-    deviceConfig.calibrationPwr1[0] = 36;
+    deviceConfig.calibrationPwr1[4] = 36;
     deviceConfig.calibrationPwr1[5] = 45;
-    deviceConfig.calibrationPwr1[0] = 54;
+    deviceConfig.calibrationPwr1[6] = 54;
     deviceConfig.calibrationPwr1[7] = 62;
-    deviceConfig.calibrationPwr1[0] = 71;
+    deviceConfig.calibrationPwr1[8] = 71;
     deviceConfig.calibrationPwr1[9] = 79;
-    deviceConfig.calibrationPwr1[0] = 88;
+    deviceConfig.calibrationPwr1[10] = 88;
     deviceConfig.calibrationPwr1[11] = 96;
-    deviceConfig.calibrationPwr1[0] = 104;
+    deviceConfig.calibrationPwr1[12] = 104;
     deviceConfig.calibrationPwr1[13] = 112;
-    deviceConfig.calibrationPwr1[0] = 120;
+    deviceConfig.calibrationPwr1[14] = 120;
     deviceConfig.calibrationPwr1[15] = 127;
-    deviceConfig.calibrationPwr1[0] = 134;
+    deviceConfig.calibrationPwr1[16] = 134;
     deviceConfig.calibrationPwr1[17] = 140;
-    deviceConfig.calibrationPwr1[0] = 145;
+    deviceConfig.calibrationPwr1[18] = 145;
     deviceConfig.calibrationPwr1[19] = 150;
 
     for(i = 0;i <= 19;i ++){//清空其他波长
