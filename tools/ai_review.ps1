@@ -163,7 +163,7 @@ if ($PromptFile) {
 }
 
 if ($MaxTokens -lt 1 -or $MaxTokens -gt 32768) {
-  Write-Host 'ai_review: MaxTokens 必须在 1..32768（服务端单请求输出上限）。' -ForegroundColor Red
+  Write-Host 'ai_review: MaxTokens 必须在 1..32768（客户端输出口径上限；服务端 limit.output=524280，留 32K 预算才有稳定输出）。' -ForegroundColor Red
   exit 2
 }
 
