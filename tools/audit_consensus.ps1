@@ -9,7 +9,8 @@
 #   tools\audit_consensus.ps1 -Scope Code -Material a.md,b.md -DoubaoVerdict out\doubao_r2.json -Round 2 -Previous out\audit_consensus\round1_qwen38.json,out\audit_consensus\round1_qwen4.json,out\doubao_r1.json
 #   tools\audit_consensus.ps1 -Compare -Verdict out\doubao_r1.json,out\audit_consensus\round1_qwen38.json,out\audit_consensus\round1_qwen4.json
 # 说明:
-#   - 两路本地模型由 tools\ai_review.ps1 执行(-Profile qwen38 / qwen4), 本脚本只做材料分发、取回与三方比对
+#   - 两路本地模型由 tools\ai_review.ps1 执行(-Profile qwen38 / qwen4), 一律经公网 IP 连接
+#     (47.122.104.97:8080 / :8081, 2026-12-17 定案), 本脚本只做材料分发、取回与三方比对
 #   - 豆包一方(本方)的结论必须由本会话主模型亲自出具并写成同一格式 JSON, 不由任何本地模型代填
 #   - 材料三方同一份、同一轮次; 轮次>1 时自动附加三方上一轮原文, 只重审未一致条目
 #   - 密钥严禁入库: -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
@@ -31,7 +32,8 @@ param(
   [string]$ApiKey,
   [switch]$Probe,
   [switch]$Compare,
-  [switch]$KeepReasoning
+  [switch]$KeepReasoning,
+  [switch]$AllowLan
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,7 +82,10 @@ function Write-TextFile {
 
 # ---------------- 探测 ----------------
 if ($Probe) {
-  if ($ApiKey) { & $aiReview -Probe -ApiKey $ApiKey } else { & $aiReview -Probe }
+  $pArgs = @{ Probe = $true }
+  if ($ApiKey) { $pArgs['ApiKey'] = $ApiKey }
+  if ($AllowLan) { $pArgs['AllowLan'] = $true }
+  & $aiReview @pArgs
   exit $LASTEXITCODE
 }
 
@@ -383,6 +388,7 @@ foreach ($name in @('qwen38', 'qwen4')) {
   }
   if ($ApiKey) { $aArgs['ApiKey'] = $ApiKey }
   if ($KeepReasoning) { $aArgs['KeepReasoning'] = $true }
+  if ($AllowLan) { $aArgs['AllowLan'] = $true }
   & $aiReview @aArgs
   if ($LASTEXITCODE -ne 0) {
     Write-Host ("audit_consensus: {0} 调用失败，三方会诊不成立（按 25.11 记受阻）。" -f $name) -ForegroundColor Red

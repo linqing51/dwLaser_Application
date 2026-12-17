@@ -10,9 +10,10 @@
 #   tools\ai_review.ps1 -PromptFile x.md -MaxTokens 16384 -Temperature 0.3
 #   tools\ai_review.ps1 -Profile qwen38 -BaseUrl http://192.168.11.125:8080/v1
 # 说明:
-#   - -Profile 决定模型与端点候选: qwen38 = qwen3.8-flash-next-iq3_s(192.168.11.125),
-#     qwen4 = qwen4-35b-a3b(192.168.11.148); 端点按 本机 -> 内网 -> 公网 顺序探测,
-#     取首个 /v1/models 含该模型 ID 的端点(只看 /health 会把另一台模型误判成本模型)
+#   - -Profile 决定模型与端点候选: qwen38 = qwen3.8-flash-next-iq3_s(192.168.11.125, 公网 :8080),
+#     qwen4 = qwen4-35b-a3b(192.168.11.148, 公网 :8081); 一律经公网 IP 连接(2026-12-17 定案),
+#     端点判定用 GET /v1/models 是否列出该模型 ID(只看 /health 会把另一台服务误判成本模型);
+#     -AllowLan 才把内网/本机加为回退候选(公网故障排查用), 默认不回退
 #   - 服务窗口 524288; qwen4 客户端预算按 491520(预留 32K 输出, 服务端超窗会缩 max_tokens)
 #   - 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 窗口
 #   - 并发各 2 槽位, 第 3 路排队; 默认超时 900 s(600 s 在满窗场景会先超时)
@@ -33,7 +34,8 @@ param(
   [int]$TimeoutSec = 900,
   [string]$ApiKey,
   [switch]$Probe,
-  [switch]$KeepReasoning
+  [switch]$KeepReasoning,
+  [switch]$AllowLan
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,27 +59,33 @@ if (-not $ApiKey) {
 }
 
 # ---------------- 模型档位（两台本地服务，模型 ID 与端点各一套） ----------------
+# 2026-12-17 所有者定案: 一律经公网 IP 连接(47.122.104.97, frp tcp), 不走本机/内网;
+# 仅当显式加 -AllowLan 时才把内网/本机作为回退候选(公网故障排查用), 不得默认回退
 $profiles = @{
   qwen38 = @{
     Model      = 'qwen3.8-flash-next-iq3_s'
-    Label      = 'Qwen3.8-Flash-Next IQ3_S (192.168.11.125)'
+    Label      = 'Qwen3.8-Flash-Next IQ3_S (192.168.11.125, 公网 :8080)'
     Window     = 524288
     Budget     = 524288
     Candidates = @(
-      @{ Url = 'http://127.0.0.1:8080/v1';      Probe = 2 },
-      @{ Url = 'http://192.168.11.125:8080/v1'; Probe = 4 },
       @{ Url = 'http://47.122.104.97:8080/v1';  Probe = 8 }
+    )
+    LanCandidates = @(
+      @{ Url = 'http://192.168.11.125:8080/v1'; Probe = 4 },
+      @{ Url = 'http://127.0.0.1:8080/v1';      Probe = 2 }
     )
   }
   qwen4 = @{
     Model      = 'qwen4-35b-a3b'
-    Label      = 'Qwen4-35B-A3B (192.168.11.148)'
+    Label      = 'Qwen4-35B-A3B (192.168.11.148, 公网 :8081)'
     Window     = 524288
     Budget     = 491520
     Candidates = @(
-      @{ Url = 'http://127.0.0.1:8080/v1';      Probe = 2 },
-      @{ Url = 'http://192.168.11.148:8080/v1'; Probe = 4 },
       @{ Url = 'http://47.122.104.97:8081/v1';  Probe = 8 }
+    )
+    LanCandidates = @(
+      @{ Url = 'http://192.168.11.148:8080/v1'; Probe = 4 },
+      @{ Url = 'http://127.0.0.1:8080/v1';      Probe = 2 }
     )
   }
 }
@@ -86,6 +94,7 @@ if (-not $Model) { $Model = $prof.Model }
 $ctxWindow = $prof.Window
 $budgetWindow = $prof.Budget
 $candidates = $prof.Candidates
+if ($AllowLan) { $candidates = @($prof.Candidates) + @($prof.LanCandidates) }
 
 # 健康判定: /v1/models 必须列出本档模型且 status.value 为 loaded;
 # 不能只看 /health——同一内网里另一台服务在本机会把 127.0.0.1 误判成本模型
