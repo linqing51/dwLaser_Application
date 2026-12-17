@@ -1,16 +1,21 @@
 ﻿# ----------------------------------------------------------------------------
-# ai_review.ps1 - 本地 AI 复核服务(Qwen3.8-Flash-Next IQ3_S)调用入口
-# 用途: 规则文件审核 / 按规则对代码做全面审计时的强制交叉复核(AI_RULES 第 25 章)
+# ai_review.ps1 - 本地 AI 单模型调用入口(三方会诊的底层执行器)
+# 用途: 规则文件审核 / 按规则对代码做全面审计时的三方会诊(AI_RULES 0.9 与第 25 章);
+#       会诊编排(两路本地模型 + 豆包三方比对)用 tools\audit_consensus.ps1, 本脚本只负责单模型送审
 # 用法:
-#   tools\ai_review.ps1 -Probe                                  # 只做端点连通性探测
+#   tools\ai_review.ps1 -Probe                                  # 探测两路本地模型端点连通性
+#   tools\ai_review.ps1 -Profile qwen4 -PromptFile x.md -OutFile out\q4.md
 #   tools\ai_review.ps1 -PromptFile out\audit_draft.md -OutFile out\audit_review.md
 #   tools\ai_review.ps1 -Prompt "复核这段结论: ..."              # 小体量直接传文本
 #   tools\ai_review.ps1 -PromptFile x.md -MaxTokens 16384 -Temperature 0.3
-#   tools\ai_review.ps1 -PromptFile x.md -BaseUrl http://192.168.11.125:8080/v1
+#   tools\ai_review.ps1 -Profile qwen38 -BaseUrl http://192.168.11.125:8080/v1
 # 说明:
-#   - 端点按 本机 127.0.0.1 -> 内网 192.168.11.125 -> 公网 47.122.104.97 顺序探测, 取首个 /health 为 200 的
-#   - 服务窗口 524288; 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 524288
-#   - 并发 2 槽位, 第 3 路排队; 默认超时 900 s(480K 输入 prefill 约 191 s + 32K 满输出约 468 s ~= 660 s, 600 s 会先超时)
+#   - -Profile 决定模型与端点候选: qwen38 = qwen3.8-flash-next-iq3_s(192.168.11.125),
+#     qwen4 = qwen4-35b-a3b(192.168.11.148); 端点按 本机 -> 内网 -> 公网 顺序探测,
+#     取首个 /v1/models 含该模型 ID 的端点(只看 /health 会把另一台模型误判成本模型)
+#   - 服务窗口 524288; qwen4 客户端预算按 491520(预留 32K 输出, 服务端超窗会缩 max_tokens)
+#   - 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 窗口
+#   - 并发各 2 槽位, 第 3 路排队; 默认超时 900 s(600 s 在满窗场景会先超时)
 #   - 密钥严禁入库(公开仓库): 读取顺序 -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 退出码: 0=成功 1=服务返回错误 2=参数/环境错误
 # ----------------------------------------------------------------------------
@@ -21,7 +26,9 @@ param(
   [int]$MaxTokens = 8192,
   [double]$Temperature = 0.3,
   [double]$TopP = 0.9,
-  [string]$Model = 'qwen3.8-flash-next-iq3_s',
+  [ValidateSet('qwen38', 'qwen4')]
+  [string]$Profile = 'qwen38',
+  [string]$Model,
   [string]$BaseUrl,
   [int]$TimeoutSec = 900,
   [string]$ApiKey,
@@ -38,36 +45,85 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
   exit 2
 }
 
-$ctxWindow = 524288
-$candidates = @(
-  @{ Url = 'http://127.0.0.1:8080/v1';       Probe = 2 },
-  @{ Url = 'http://192.168.11.125:8080/v1';  Probe = 4 },
-  @{ Url = 'http://47.122.104.97:8080/v1';   Probe = 8 }
-)
+# ---------------- 密钥解析（严禁入库，探测与调用都要用） ----------------
+$keyFile = Join-Path $env:LOCALAPPDATA 'dwLaser\strata_ai_key.txt'
+if (-not $ApiKey) { $ApiKey = $env:STRATA_AI_KEY }
+if (-not $ApiKey -and [IO.File]::Exists($keyFile)) {
+  $ApiKey = ([IO.File]::ReadAllText($keyFile)).Trim()
+}
+if (-not $ApiKey) {
+  Write-Host "ai_review: 缺少 API Key。请设环境变量 STRATA_AI_KEY，或写入 $keyFile（该文件在仓库外，切勿把 Key 提交到本公开仓库）。" -ForegroundColor Red
+  exit 2
+}
 
+# ---------------- 模型档位（两台本地服务，模型 ID 与端点各一套） ----------------
+$profiles = @{
+  qwen38 = @{
+    Model      = 'qwen3.8-flash-next-iq3_s'
+    Label      = 'Qwen3.8-Flash-Next IQ3_S (192.168.11.125)'
+    Window     = 524288
+    Budget     = 524288
+    Candidates = @(
+      @{ Url = 'http://127.0.0.1:8080/v1';      Probe = 2 },
+      @{ Url = 'http://192.168.11.125:8080/v1'; Probe = 4 },
+      @{ Url = 'http://47.122.104.97:8080/v1';  Probe = 8 }
+    )
+  }
+  qwen4 = @{
+    Model      = 'qwen4-35b-a3b'
+    Label      = 'Qwen4-35B-A3B (192.168.11.148)'
+    Window     = 524288
+    Budget     = 491520
+    Candidates = @(
+      @{ Url = 'http://127.0.0.1:8080/v1';      Probe = 2 },
+      @{ Url = 'http://192.168.11.148:8080/v1'; Probe = 4 },
+      @{ Url = 'http://47.122.104.97:8081/v1';  Probe = 8 }
+    )
+  }
+}
+$prof = $profiles[$Profile]
+if (-not $Model) { $Model = $prof.Model }
+$ctxWindow = $prof.Window
+$budgetWindow = $prof.Budget
+$candidates = $prof.Candidates
+
+# 健康判定: /v1/models 必须列出本档模型且 status.value 为 loaded;
+# 不能只看 /health——同一内网里另一台服务在本机会把 127.0.0.1 误判成本模型
 function Test-Endpoint {
-  param([string]$V1, [int]$ProbeSec)
-  $root = ($V1 -replace '/v1$', '')
+  param([string]$V1, [int]$ProbeSec, [string]$Key, [string]$ExpectModel)
   try {
-    $r = Invoke-WebRequest -Uri "$root/health" -TimeoutSec $ProbeSec -UseBasicParsing
-    return ($r.StatusCode -eq 200)
+    $r = Invoke-RestMethod -Uri "$V1/models" -Headers @{ Authorization = "Bearer $Key" } -TimeoutSec $ProbeSec
   } catch {
     return $false
   }
+  if (-not $r -or -not $r.data) { return $false }
+  # 模型 ID 按前缀匹配: qwen4 服务端回全名 qwen4-35b-a3b-custom-qwen4-35b-uncensored-iq4xs
+  $hit = $r.data | Where-Object { $_.id -like "$ExpectModel*" } | Select-Object -First 1
+  if (-not $hit) { return $false }
+  if ($hit.status -and $hit.status.value -and $hit.status.value -ne 'loaded') { return $false }
+  return $true
 }
 
 if ($Probe) {
-  foreach ($c in $candidates) {
-    $ok = Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe
-    $tag = if ($ok) { 'OK   ' } else { 'FAIL ' }
-    Write-Host ("{0}{1}" -f $tag, $c.Url) -ForegroundColor $(if ($ok) { 'Green' } else { 'DarkGray' })
+  $bad = 0
+  foreach ($name in @('qwen38', 'qwen4')) {
+    $p = $profiles[$name]
+    Write-Host ("--- {0} | model={1}" -f $p.Label, $p.Model) -ForegroundColor Cyan
+    $ok = $false
+    foreach ($c in $p.Candidates) {
+      if (-not $ok) {
+        $ok = Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe -Key $ApiKey -ExpectModel $p.Model
+        $tag = if ($ok) { 'OK   ' } else { 'FAIL ' }
+        Write-Host ("{0}{1}" -f $tag, $c.Url) -ForegroundColor $(if ($ok) { 'Green' } else { 'DarkGray' })
+      }
+    }
+    if (-not $ok) {
+      $bad++
+      Write-Host ("ai_review: {0} 无可用端点/未 loaded。按 AI_RULES 25.11 记为受阻，不得以单方结论充数。" -f $p.Model) -ForegroundColor Red
+    }
   }
-  $hit = $candidates | Where-Object { Test-Endpoint -V1 $_.Url -ProbeSec $_.Probe } | Select-Object -First 1
-  if (-not $hit) {
-    Write-Host 'ai_review: 无可用端点（三条链路均不通）。按 AI_RULES 第 25 章第 10 条按“本地复核未执行”处理。' -ForegroundColor Red
-    exit 1
-  }
-  Write-Host "ai_review: 可用端点 = $($hit.Url)" -ForegroundColor Green
+  if ($bad -gt 0) { exit 1 }
+  Write-Host 'ai_review: 两路本地模型均可用。' -ForegroundColor Green
   exit 0
 }
 
@@ -78,23 +134,12 @@ if ($BaseUrl) {
 } else {
   $endpoint = $null
   foreach ($c in $candidates) {
-    if (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe) { $endpoint = $c.Url; break }
+    if (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe -Key $ApiKey -ExpectModel $Model) { $endpoint = $c.Url; break }
   }
   if (-not $endpoint) {
-    Write-Host 'ai_review: 无可用端点（127.0.0.1 / 内网 / 公网均不通）。' -ForegroundColor Red
+    Write-Host ("ai_review: {0} 无可用端点（本机 / 内网 / 公网均不通或未 loaded）。" -f $Model) -ForegroundColor Red
     exit 1
   }
-}
-
-# ---------------- 密钥解析（严禁入库） ----------------
-$keyFile = Join-Path $env:LOCALAPPDATA 'dwLaser\strata_ai_key.txt'
-if (-not $ApiKey) { $ApiKey = $env:STRATA_AI_KEY }
-if (-not $ApiKey -and [IO.File]::Exists($keyFile)) {
-  $ApiKey = ([IO.File]::ReadAllText($keyFile)).Trim()
-}
-if (-not $ApiKey) {
-  Write-Host "ai_review: 缺少 API Key。请设环境变量 STRATA_AI_KEY，或写入 $keyFile（该文件在仓库外，切勿把 Key 提交到本公开仓库）。" -ForegroundColor Red
-  exit 2
 }
 
 # ---------------- 待复核材料 ----------------
@@ -114,9 +159,10 @@ if ($MaxTokens -lt 1 -or $MaxTokens -gt 32768) {
 }
 
 # 粗估 token 数(中文约 1 字 1 token, 英文约 4 字 1 token, 取偏保守的 1.2 字/token)
+# 预算窗口: qwen38 按 524288 硬约束, qwen4 按 491520 预留 32K 输出(服务端超窗会缩 max_tokens 截短输出)
 $estTokens = [int]($text.Length / 1.2)
-if ($estTokens + $MaxTokens -gt $ctxWindow) {
-  Write-Host ("ai_review: 估计输入 {0} token + 输出 {1} 超窗口 {2}，请拆分材料后再送。" -f $estTokens, $MaxTokens, $ctxWindow) -ForegroundColor Red
+if ($estTokens + $MaxTokens -gt $budgetWindow) {
+  Write-Host ("ai_review: 估计输入 {0} token + 输出 {1} 超预算窗口 {2}（模型 {3}），请拆分材料后再送。" -f $estTokens, $MaxTokens, $budgetWindow, $Model) -ForegroundColor Red
   exit 2
 }
 
@@ -166,7 +212,7 @@ if (-not $content -or $content.Trim().Length -eq 0) {
 # ---------------- 输出 ----------------
 $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 $sb = [Text.StringBuilder]::new()
-[void]$sb.AppendLine('# 本地 AI 复核意见（Qwen3.8-Flash-Next IQ3_S）')
+[void]$sb.AppendLine(('# 本地 AI 会诊意见（{0}）' -f $prof.Label))
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine("- 调用时间: $stamp")
 [void]$sb.AppendLine("- 端点: $endpoint")
