@@ -24,7 +24,7 @@
 | `reg_bit` | `<bit_addr>` | 只读 | 读 1 个线圈位 |
 | `reg_bit_set` | `<bit_addr> <0\|1\|t> confirm` | **写** | 线圈位复位 / 置位 / 翻转 |
 | `hmi_baud` | `[<rate>\|default] confirm` | 只读 / **写** | 查看或运行期修改 HMI 串口（USART1）波特率并落盘 NVRAM |
-| `watchdog` | `[status\|on\|off] [confirm]` | 只读 / **写** | 查看独立看门狗（IWDG）状态；`on/off` 写 DM 使能开关并落盘 |
+| `watchdog` | `[status]` | 只读 | 查看独立看门狗（IWDG）状态；使能开关仅经诊断页按键 `GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG` 写入 |
 | `delay_test` | `[<us> <loops>]` | 只读 | 用 DWT CYCCNT 实测 `softDelayUs/softDelayMs` 的 nominal/measured/相对误差；带参跑自定义组合，另给 `tick=`（HAL 毫秒交叉验证）与 `req=`（请求周期数） |
 | `cal therm` | 见第 8 节 | 只读 / **开激光写** | 激光热管理标定：`run confirm` 无激光基线、`laser <dac> <sec> CONFIRM` 人工开光扫描、`tune <dac> <sec> CONFIRM` 一次同时整定最低噪音风扇档与 NN-PID（开两次光，硬上限 120s/次）、`clear confirm` 清标定、`abort` 立即关光 |
 
@@ -182,19 +182,18 @@ boot_update restore CONFIRM     // 用 /bootload.bak 回滚引导区
 ```
 watchdog                        // 等同 watchdog status
 watchdog status                 // 只读：cfg / running / timeout / pr / reload / feeds / lastreset
-watchdog on confirm             // 写 DM 使能开关=1 并落盘；当轮立即启动 IWDG
-watchdog off confirm            // 写 DM 使能开关=0 并落盘；本次运行无法停狗，下次上电才不启动
 ```
 
 规则：
 
+- **CLI 只读**：固件（release 与 dev）不自动开启看门狗（所有者 2026-12-18 裁决），使能开关的**唯一**写入口是诊断页状态保持型按键 `GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG`（控件 ID 317，管理员密码进入）：按下置 1、弹起置 0，均落盘，**重启后生效**。原 `watchdog on|off confirm` 写命令已移除，传入其他参数回 `read-only` 提示。
 - 实现为寄存器级自管理（`sPlcPort/sPlcWatchdog.c` 直接写 `IWDG->KR/PR/RLR/SR`），**不依赖** STM32CubeMX 的 `.ioc`/`MX_IWDG_Init`，也没有打开 `HAL_IWDG_MODULE_ENABLED`；重新生成 CubeMX 代码不会丢掉看门狗。
-- 使能开关存 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START + 17`，即字地址 49；0=下次上电不启动，1=启动），无有效值时按 `CONFIG_WATCHDOG_DEFAULT_ENABLE` 兜底（当前 =0，即默认不启动；需要时用 `watchdog on confirm` 显式开启并落盘）。
+- 使能开关存 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START + 17`，即字地址 49；0=下次上电不启动，1=启动），固件无默认开启来源（`CONFIG_WATCHDOG_DEFAULT_ENABLE` 已删除），无有效值时不启动。
 - 窗口 = `CONFIG_WATCHDOG_PRESCALER`(/64) + `CONFIG_WATCHDOG_RELOAD`(4000)，标称 `4000*64/32000 = 8.0s`；`timeout` 字段由寄存器回读换算，不是写死的常量。
 - 喂狗点只有 `mainAppTask` 主循环每轮一次；引导区擦除按扇区、镜像校验/备份/写入按块在循环内补喂（`flash_if.c` 的 `FLASH_If_EraseHook` + `sPlcBoot.c` 各分块点），因此 boot 更新这类长操作不会误触发复位。
 - `lastreset` 为 `IWDG` 表示上次复位由看门狗触发（上电最早时刻捕获 `RCC_FLAG_IWDGRST` 后清标志）；`other` 表示普通上电/引脚复位等。
-- `on/off` 属破坏性写命令，走 `treatmentHmiDebugWriteBlock()` 门控：治疗/核对/删除确认流程与 USB 导入导出期间拒绝执行。
-- **IWDG 一旦启动只能靠复位停止**：`off` 只是把“下次上电是否启动”置 0，本次运行仍继续计数并从当前窗口开始要求喂狗。
+- 本命令不再有写子命令；诊断页按键写入时不受 `treatmentHmiDebugWriteBlock()` 门控（诊断页按第 17 章第 7 条必须放行），配置只在重启后生效。
+- **IWDG 一旦启动只能靠复位停止**：按键弹起（置 0）只是把“下次上电是否启动”置 0，本次运行仍继续计数并从当前窗口开始要求喂狗。
 
 ## 8. 编译与验证
 
