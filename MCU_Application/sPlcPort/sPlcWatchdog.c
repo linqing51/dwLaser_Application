@@ -6,7 +6,6 @@
 #include "sPlcWatchdog.h"
 #include "sPlc.h"
 #include "elog_ext.h"
-#include "version_generated.h"//构建时自动生成的版本信息, 用于判定发布版/开发版
 
 // 独立看门狗(IWDG)寄存器级自管理, 刻意不走 HAL:
 // - 不打开 HAL_IWDG_MODULE_ENABLED, 也不依赖 CubeMX 生成 MX_IWDG_Init,
@@ -64,16 +63,12 @@ void sPlcWatchdogFeed(void){
   s_wdgFeedCount++;
 }
 
-// 默认开关口径(GB 9706.1-2020 14.11 程序失效/自检可查性):
-// - 发布版(release)默认开启, 一旦软件跑飞由硬件复位兜底;
-// - 开发版(dev)默认关闭, 便于断点/单步与长耗时台架操作, 需要时可经 DM 区打开;
-// 发布/开发版判定复用 gen_version.py 生成的 FW_RELEASE_APP_EXACT, 不再新造宏。
+// 默认开关口径(AI_RULES.md 17.9「默认不启动」):
+// - 上电默认不启动, 须经 CLI "watchdog on confirm" 显式开启(配置落 DM 区);
+// - 发布版(release)与开发版(dev)一律取 CONFIG_WATCHDOG_DEFAULT_ENABLE(当前为 0), 不按构建类型分支;
+// - DM_WATCHDOG_ENABLE 仍可逐台覆盖(见 sPlcWatchdogInit)。
 static uint8_t prvWdgDefaultEnable(void){
-#if defined(FW_RELEASE_APP_EXACT) && (FW_RELEASE_APP_EXACT != 0)
-  return 1U;
-#else
   return (uint8_t)((CONFIG_WATCHDOG_DEFAULT_ENABLE != 0) ? 1U : 0U);
-#endif
 }
 
 void sPlcWatchdogInit(void){
