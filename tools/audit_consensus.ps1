@@ -12,6 +12,8 @@
 #   - 两路本地模型由 tools\ai_review.ps1 执行(-Profile qwen38 / qwen4), 一律经公网 IP 连接
 #     (47.122.104.97:8080 / :8081, 2026-12-17 定案), 本脚本只做材料分发、取回与三方比对
 #   - 豆包一方(本方)的结论必须由本会话主模型亲自出具并写成同一格式 JSON, 不由任何本地模型代填
+#   - 25.5 机检: 顶层/条目字段固定(缺字段、自造字段退回), verdict 限 PASS/FAIL/WARN/NA 四值,
+#     evidence 不得为空; 25.6③ 建议按"坐标+动作"归一签名比对, 措辞不同但指向同一 id/动作视为一致
 #   - 材料三方同一份、同一轮次; 轮次>1 时自动附加三方上一轮原文, 只重审未一致条目
 #   - 密钥严禁入库: -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 输出目录(默认 out\, 不入库)存 prompt、三方原始意见与 consensus_roundN.md
@@ -144,6 +146,85 @@ function Get-VerdictTag {
   return $ModelId
 }
 
+# 25.5 字段固定: 缺字段或自造字段一律按"格式不合规"退回该方重出
+$script:allowedTopFields = @('model', 'scope', 'round', 'items')
+$script:allowedItemFields = @('id', 'verdict', 'evidence', 'suggestion')
+$script:verdictEnum = @('PASS', 'FAIL', 'WARN', 'NA')
+
+function Test-VerdictKeys {
+  param($Obj, [string[]]$Allowed, [string]$Ctx, [string]$Path)
+  $keys = @($Obj.PSObject.Properties.Name)
+  $missing = @($Allowed | Where-Object { $keys -notcontains $_ })
+  $extra = @($keys | Where-Object { $Allowed -notcontains $_ })
+  if ($missing.Count -eq 0 -and $extra.Count -eq 0) { return }
+  $parts = @()
+  if ($missing.Count -gt 0) { $parts += ('缺字段: ' + ($missing -join ', ')) }
+  if ($extra.Count -gt 0) { $parts += ('自造字段: ' + ($extra -join ', ')) }
+  Write-Host ("audit_consensus: {0} 的{1} {2}，按 25.5 格式不合规退回重出。" -f $Path, $Ctx, ($parts -join '；')) -ForegroundColor Red
+  exit 2
+}
+
+# 25.6③ 建议指向: 从建议文本提取坐标(条款 id/文件:行/反引号符号/章节引用)与动作类型,
+# 归一为签名; 措辞不同但指向同一 id、同一动作 -> 一致, 指向不同 -> 不一致
+function Get-SuggestionTarget {
+  param([string]$Text)
+  if ([string]::IsNullOrWhiteSpace($Text)) {
+    return [pscustomobject]@{ Coords = @(); Actions = @(); Sig = '##' }
+  }
+  $coordPatterns = @(
+    '[RSC]-[0-9A-Za-z_./\\:]+',         # R-25.6 / C-sPlcPort/sPlcEprom.c:108 / S-...（含冒号行号）
+    '`[^`]+`',                            # 反引号包裹的符号/文件名
+    '[\w./\\-]+\.(?:c|h|ps1|py|md)(?::\d+)?',  # 文件路径(可带行号)
+    '第\s*[0-9]+\s*章(?:\s*第\s*[0-9]+\s*条)?'  # 第 N 章第 M 条
+  )
+  $rawCoords = New-Object System.Collections.Generic.List[string]
+  foreach ($p in $coordPatterns) {
+    foreach ($m in [regex]::Matches($Text, $p)) {
+      $val = $m.Value.Trim().Replace('\', '/')
+      if (-not $rawCoords.Contains($val)) { $rawCoords.Add($val) }
+    }
+  }
+  # 归一: 条款 id(R-)/章节引用保留原文小写; 文件类坐标统一为"文件名(:行号)"，
+  # 使 C-前缀/全路径/裸文件名三种写法指向同一坐标
+  $coords = New-Object System.Collections.Generic.List[string]
+  foreach ($rc in $rawCoords) {
+    $v = $rc.Trim('`')
+    if ($v -match '^R-' -or $v -match '^第') {
+      $canon = $v.ToLowerInvariant()
+    } else {
+      $v = $v -replace '^[CS]-', ''
+      $fm = [regex]::Match($v, '([^/]+?\.(?:c|h|ps1|py|md))(?::(\d+))?', 'IgnoreCase')
+      if ($fm.Success) {
+        $canon = $fm.Groups[1].Value.ToLowerInvariant()
+        if ($fm.Groups[2].Success) { $canon += (':' + $fm.Groups[2].Value) }
+      } else { $canon = $v.ToLowerInvariant() }
+    }
+    if (-not $coords.Contains($canon)) { $coords.Add($canon) }
+  }
+  $coords.Sort()
+  $actionLex = [ordered]@{
+    '守卫' = '守卫|guard|#if'
+    '删除' = '删除|删掉|移除|去掉|去除|delete|remove'
+    '新增' = '新增|添加|补[齐充录]?|增加|add'
+    '修改' = '修改|改[为写成进]|修订|调整|重写|重命名|rename|change|modify|update'
+    '校验' = '校验|验证|检查|validate|check'
+  }
+  $actions = New-Object System.Collections.Generic.List[string]
+  foreach ($k in $actionLex.Keys) {
+    if ([regex]::IsMatch($Text, $actionLex[$k], 'IgnoreCase')) { $actions.Add($k) }
+  }
+  # 守卫是具体动作时，"加 guard/去掉引用"之类的新增删除措辞属附带表述，归并到守卫，避免误判
+  if ($actions.Contains('守卫')) {
+    foreach ($generic in @('新增', '删除', '修改')) { $actions.Remove($generic) | Out-Null }
+  }
+  $actions.Sort()
+  return [pscustomobject]@{
+    Coords  = @($coords)
+    Actions = @($actions)
+    Sig     = (($coords -join '|') + '##' + ($actions -join '|'))
+  }
+}
+
 function Import-Verdict {
   param([string]$Path, [string]$ExpectTag)
   if (-not [IO.File]::Exists($Path)) { Write-Host "audit_consensus: 找不到 verdict 文件 $Path" -ForegroundColor Red; exit 2 }
@@ -153,17 +234,32 @@ function Import-Verdict {
     Write-Host "audit_consensus: $Path 不是合法 JSON：$($_.Exception.Message)" -ForegroundColor Red
     exit 2
   }
+  # 25.5 顶层字段固定: model/scope/round/items, 缺字段或自造字段一律格式不合规
+  Test-VerdictKeys $obj $script:allowedTopFields '顶层' $Path
   if (-not $obj.items) { Write-Host "audit_consensus: $Path 缺少 items 数组" -ForegroundColor Red; exit 2 }
   $tag = $ExpectTag
   if (-not $tag) { $tag = Get-VerdictTag -ModelId $obj.model -Path $Path }
   $map = @{}
   foreach ($it in $obj.items) {
-    if (-not $it.id) { continue }
+    # 25.5 条目字段固定: id/verdict/evidence/suggestion
+    Test-VerdictKeys $it $script:allowedItemFields 'items 条目' $Path
+    if (-not $it.id) {
+      Write-Host "audit_consensus: $Path 存在无 id 的条目，按 25.5 格式不合规退回重出。" -ForegroundColor Red; exit 2
+    }
+    $v = ([string]$it.verdict).Trim().ToUpper()
+    if ($script:verdictEnum -notcontains $v) {
+      Write-Host ("audit_consensus: {0} 条目 {1} 的 verdict='{2}' 不在四值枚举 PASS/FAIL/WARN/NA，按 25.5 退回重出。" -f $Path, $it.id, $it.verdict) -ForegroundColor Red
+      exit 2
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$it.evidence)) {
+      Write-Host ("audit_consensus: {0} 条目 {1} 的 evidence 为空（25.5/硬性要求：evidence 必须可复核），按格式不合规退回重出。" -f $Path, $it.id) -ForegroundColor Red
+      exit 2
+    }
     $sug = ''
     if ($it.suggestion) { $sug = ([string]$it.suggestion).Trim() }
     $map[[string]$it.id] = [pscustomobject]@{
       Id        = [string]$it.id
-      Verdict   = ([string]$it.verdict).Trim().ToUpper()
+      Verdict   = $v
       Evidence  = [string]$it.evidence
       Suggestion = $sug
       HasSug    = ($sug.Length -gt 0)
@@ -230,21 +326,41 @@ function Compare-Trio {
       if ($v.Items.ContainsKey($id)) { $row += $v.Items[$id].Verdict } else { $row += '—'; $absent += $c }
     }
     $sugFlags = @()
+    $sugTargets = @{}
     foreach ($c in $cols) {
       $v = $byTag[$c]
-      if ($v.Items.ContainsKey($id)) { if ($v.Items[$id].HasSug) { $sugFlags += $c } }
+      if ($v.Items.ContainsKey($id) -and $v.Items[$id].HasSug) {
+        $sugFlags += $c
+        $sugTargets[$c] = Get-SuggestionTarget $v.Items[$id].Suggestion
+      }
     }
     $sugText = '无'
     if ($sugFlags.Count -gt 0) { $sugText = ($sugFlags -join '/') + ' 有建议' }
     $verdict = '不一致'
     if ($absent.Count -eq 0) {
       $same = ($row[0] -eq $row[1]) -and ($row[1] -eq $row[2])
-      $sugSame = ($sugFlags.Count -eq 0) -or ($sugFlags.Count -eq 3)
+      # 25.6③ 建议比对: 全无建议 -> 一致; 三方均有建议 -> 指向(坐标+动作)签名全同才一致;
+      # 一方有两方无 -> 不一致(建议有无); 指向不同 -> 不一致(建议指向)
+      $sugSame = $false
+      $sugReason = ''
+      if ($sugFlags.Count -eq 0) {
+        $sugSame = $true
+      } elseif ($sugFlags.Count -eq 3) {
+        $sigs = @($sugTargets[$cols[0]].Sig, $sugTargets[$cols[1]].Sig, $sugTargets[$cols[2]].Sig)
+        if (($sigs[0] -eq $sigs[1]) -and ($sigs[1] -eq $sigs[2])) {
+          $sugSame = $true
+          if ($sugTargets[$cols[0]].Coords.Count -gt 0) { $sugText += '（指向同，措辞略异视为一致）' }
+        } else {
+          $sugReason = '建议指向'
+        }
+      } else {
+        $sugReason = '建议有无'
+      }
       if ($same -and $sugSame) {
         $verdict = '一致'
         $agree.Add($id) | Out-Null
       } else {
-        if ($same -and -not $sugSame) { $verdict = '不一致(建议)' }
+        if ($same -and -not $sugSame) { $verdict = '不一致(' + $sugReason + ')' }
         $disagree.Add($id) | Out-Null
       }
     } else {
@@ -267,7 +383,12 @@ function Compare-Trio {
         $v = $byTag[$c]
         if ($v.Items.ContainsKey($id)) {
           $it = $v.Items[$id]
-          [void]$sb.AppendLine(('- {0}: verdict={1} | evidence={2} | suggestion={3}' -f $c, $it.Verdict, $it.Evidence, $(if ($it.HasSug) { $it.Suggestion } else { '（无）' })))
+          if ($it.HasSug) {
+            $sig = (Get-SuggestionTarget $it.Suggestion).Sig
+            [void]$sb.AppendLine(('- {0}: verdict={1} | evidence={2} | suggestion={3} | 建议指向签名={4}' -f $c, $it.Verdict, $it.Evidence, $it.Suggestion, $sig))
+          } else {
+            [void]$sb.AppendLine(('- {0}: verdict={1} | evidence={2} | suggestion=（无）' -f $c, $it.Verdict, $it.Evidence))
+          }
         } else {
           [void]$sb.AppendLine(('- {0}: 未给出该条结论（漏条）' -f $c))
         }

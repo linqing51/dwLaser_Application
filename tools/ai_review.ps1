@@ -17,7 +17,7 @@
 #     -AllowLan 才把内网/本机加为回退候选(公网故障排查用), 默认不回退
 #   - 服务窗口 524288; qwen4 客户端预算按 491520(预留 32K 输出, 服务端超窗会缩 max_tokens)
 #   - 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 窗口
-#   - 并发各 2 槽位, 第 3 路排队; 默认超时 900 s(600 s 在满窗场景会先超时)
+#   - 并发各 2 槽位, 第 3 路排队; 默认超时 900 s, 下限 600 s(25.7); 超时按 25.11 重试一次(600..1200 s)
 #   - 密钥严禁入库(公开仓库): 读取顺序 -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 退出码: 0=成功 1=服务返回错误 2=参数/环境错误
 # ----------------------------------------------------------------------------
@@ -47,6 +47,12 @@ $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) {
   Write-Host 'ai_review: 本脚本需要 PowerShell 7 运行，请改用 pwsh（pwsh tools\ai_review.ps1）。' -ForegroundColor Yellow
   Write-Host 'ai_review: PowerShell 7 or newer is required; run this script with pwsh.'
+  exit 2
+}
+
+# 超时下限守卫(25.7/25.11): 单次超时不得低于 600 s, 否则满窗长输出会被误判失败
+if ($TimeoutSec -lt 600) {
+  Write-Host 'ai_review: TimeoutSec 不得低于 600 s（AI_RULES 25.7：满窗长输出约需 5–8 分钟）。' -ForegroundColor Red
   exit 2
 }
 
@@ -196,17 +202,39 @@ $json = $payload | ConvertTo-Json -Depth 8 -Compress
 $bodyBytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
 
 $headers = New-AuthHeaders $ApiKey $AuthScheme
-$sw = [Diagnostics.Stopwatch]::StartNew()
-try {
-  $resp = Invoke-RestMethod -Method Post -Uri "$endpoint/chat/completions" -Headers $headers `
-    -ContentType 'application/json; charset=utf-8' -Body $bodyBytes -TimeoutSec $TimeoutSec
-} catch {
-  $sw.Stop()
-  $msg = $_.Exception.Message
-  if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $msg = $_.ErrorDetails.Message }
-  Write-Host ("ai_review: 请求失败（{0} s）：{1}" -f [int]$sw.Elapsed.TotalSeconds, $msg) -ForegroundColor Red
-  Write-Host 'ai_review: 401=Key 错；404=BaseUrl 缺 /v1；400=输入+max_tokens 超 524288；超时=排队或长 prefill（可加大 -TimeoutSec）。'
-  exit 1
+
+# 超时判定: PS7 的 Invoke-RestMethod 走 HttpClient, 超时抛 TaskCanceled/OperationCanceled
+function Test-IsTimeout([Management.Automation.ErrorRecord]$err) {
+  $typeNames = @($err.Exception.GetType().FullName, $err.Exception.GetType().Name)
+  if ($typeNames -match 'TaskCanceledException|OperationCanceledException') { return $true }
+  if ($err.Exception.Message -match 'timed out|timeout|操作超时|已取消|canceled') { return $true }
+  return $false
+}
+
+$resp = $null
+$maxAttempts = 2  # 首次 + 超时重试一次(25.11)
+for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+  # 重试超时取 600..1200 s 区间内的值(25.11: 600 s≤T≤1200 s)
+  $callTimeout = if ($attempt -eq 1) { $TimeoutSec } else { [Math]::Min($TimeoutSec, 1200) }
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  try {
+    $resp = Invoke-RestMethod -Method Post -Uri "$endpoint/chat/completions" -Headers $headers `
+      -ContentType 'application/json; charset=utf-8' -Body $bodyBytes -TimeoutSec $callTimeout
+    $sw.Stop()
+    break
+  } catch {
+    $sw.Stop()
+    if ((Test-IsTimeout $_) -and $attempt -lt $maxAttempts) {
+      $retryTimeout = [Math]::Min($TimeoutSec, 1200)
+      Write-Host ("ai_review: 请求超时（{0} s，timeout={1}），按 25.11 重试一次（timeout={2}）。" -f [int]$sw.Elapsed.TotalSeconds, $callTimeout, $retryTimeout) -ForegroundColor Yellow
+      continue
+    }
+    $msg = $_.Exception.Message
+    if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $msg = $_.ErrorDetails.Message }
+    Write-Host ("ai_review: 请求失败（{0} s）：{1}" -f [int]$sw.Elapsed.TotalSeconds, $msg) -ForegroundColor Red
+    Write-Host 'ai_review: 401=Key 错；404=BaseUrl 缺 /v1；400=输入+max_tokens 超窗口；超时重试后仍超时=按 25.11 记受阻。'
+    exit 1
+  }
 }
 $sw.Stop()
 
