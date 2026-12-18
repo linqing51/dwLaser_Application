@@ -60,7 +60,7 @@
 7. 取证口径：任何"无线脚踏可用"的结论必须附 `wfsw` 输出的 `rx`/`press`/`release`/`hold`/`max`/`gap`/`maxgap`/`lost`/`cut` 实测值，并附"按住 ≥5 s 期间 `press=1` 保持且 `press`/`release`/`cut` 计数不增长，松开后 `release` +1 且 `hold` 落定到实际按住时长"与"出光中拔适配器即刻停光"两条记录；缺任一条只能称"编译级验证"，不得称通过（与 0.4 一致）。
 
 ### 0.8 设备配置区（CONFIG + CFG CRC）：固件不得自发改动，人工维护口显式确认后可清（至高规则，2026-12-16 修订）
-1. **保护对象**：EPROM 尾部的设备配置区 `[CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END]`（512 B）与紧随其前的 `CFG CRC`（4 B）。该区保存**已销售产品的序列号、功率校准、风扇/热管理标定**等不可再生数据，丢失后无法在产线外弥补。
+1. **保护对象**：EPROM 尾部的设备配置区 `[CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END]`（512 B 口径，2026-12-18 按 N-08 核实统一：G5 板配置区整区即 `CONFIG_EPROM_FOOTER_CONFIG_BYTES = 512`；LYPE/6M3S 两板宏区地址跨度 1024 B，其中前 512 B 为设备配置口径、后 512 B 为保留区，实际 `deviceConfig_t` 为 392 B，落在前 512 B 内）与紧随其前的 `CFG CRC`（4 B）。该区保存**已销售产品的序列号、功率校准、风扇/热管理标定**等不可再生数据，丢失后无法在产线外弥补。
 2. **固件自发路径禁令**：任何固件更新/升级/恢复路径——SWD 烧录后的首次启动、U 盘 bootloader 升级、`BT_STATE_CLEAT_ALL`、自检/出厂恢复——**一律不得重写、改动、清空**这两个部分；整片清除必须分段并跳过该区。本条不含人工维护入口（见第 3 条）。
 3. **人工维护入口（允许显式清除）**：
    - ① 诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_CLEAR_EPROM`：诊断页本身即供应商维护口，进入必须先以管理员密码开机（`CONFIG_HMI_ADMIN_PASSWORD*` → `R_ENGINEER_MODE`）；MCU 侧在 `R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN` 分支二次校验 `R_ENGINEER_MODE`，不得只依赖屏幕隐藏按钮。执行前必须上屏二次确认（复用 `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES` / `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO` 与 `GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO`），按 YES 才执行，按 NO 只撤提示、不动 EPROM。
@@ -191,7 +191,7 @@
 
 ## 第 9 章 未经所有者明确授权，禁止修改 VisualTFT 屏幕工程文件
 
-- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`（bootloader 屏幕工程）、`vTFT_HMI_Demo/`（演示副本，默认只读）**三目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对其执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应；无宏页面（如 `GDDC_PAGE_STANDBY_MP`）必须在 `病历列表页UI规格.md` 登记用途，命名分叉的收口方向见质量门 6.1 登记（涉及屏幕工程与 git 路径改名须另行授权）。
+- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`（bootloader 屏幕工程）、`vTFT_HMI_Demo/`（演示副本，默认只读）**三目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对其执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应；无宏页面（如 `GDDC_PAGE_STANDBY_MP`）必须在 `病历列表页UI规格.md` 登记用途，命名分叉的收口方向见质量门 6.1 登记（涉及屏幕工程与 git 路径改名须另行授权）。**2026-12-18 所有者裁决（R6-Q2）：`GDDC_PAGE_STANDBY_MP.tft` 确认废弃**；AI 不删除、不改动该文件，屏幕工程内的删除由所有者在 VisualTFT 手工完成并在待办文档登记，废弃结论与处置口径同时登记于《病历列表页UI规格.md》附录 B。
 - **9.2 授权要求（强制）**：
    - 所有者的授权必须明确到“改哪个文件、改什么内容”；模糊或一次性的默许不构成对其他文件或后续改动的授权；
    - 授权范围之外的文件保持只读，AI 不得借任务之名顺手改动；授权任务结束后，未列入授权的改动一律不得保留。
@@ -411,7 +411,7 @@
    - 发布构建必须通过 `python MCU_Application/config/gen_version.py --target app|boot --release` 或设置环境变量 `FW_RELEASE_BUILD=1` 后构建；缺少精确 tag 时脚本退出码为 2，构建不得继续产出发布包。
    - 未打 tag、tag 不在 HEAD、工作区脏或存在多个匹配 tag 的构建只能标为 `dev`，不得作为正式固件发布、不得放入发布目录。
 - **19.4 构建顺序（强制）**：先提交代码，再在发布提交上打 annotated tag，然后完整 Rebuild，最后烧录验证并按本章第 9 条归档发布证据。先构建后打 tag 的产物无效，必须重新构建。**补救路径（2026-12-08 所有者确认）**：tag 后构建若不达第 12 章门，不得移动或删除该 tag，须以 `git revert`/修复提交推进 HEAD 并按第 19 章第 5 条提升版本号重新打 tag；失败 tag 在发布记录中标注作废。
-- **19.5 Tag 不可变**：发布 tag 不得移动、删除、重打或强推；同一版本 tag 已存在时必须提升版本号，不得用同名 tag 覆盖。本地打 tag 后是否推送由仓库所有者决定，AI 不擅自推送。**历史 tag 只读（2026-12-08 所有者确认）**：现有 39 个历史 tag（含 4 个 `APP-..._BOOTLOADER-...` 联合 tag、`frozen/run_treatment` 与 `3.1a*`、`AK22-*`、`Debug-V*`、`Release-V*`、`APP_5.0*` 等 35 个其他历史坐标）只作历史坐标，不删除、不改名、不合并。
+- **19.5 Tag 不可变**：发布 tag 不得移动、删除、重打或强推；同一版本 tag 已存在时必须提升版本号，不得用同名 tag 覆盖。本地打 tag 后是否推送由仓库所有者决定，AI 不擅自推送。**历史 tag 只读（2026-12-08 所有者确认；2026-12-18 按 R6-10 修订）**：历史 tag（含 `APP-..._BOOTLOADER-...` 联合 tag、`frozen/run_treatment` 与 `3.1a*`、`AK22-*`、`Debug-V*`、`Release-V*`、`APP_5.0*` 等历史坐标）只作历史坐标，不删除、不改名、不合并；历史 tag 的确切数量与清单以 `git tag` 与 `release/` 清单为准，本条不写绝对计数。
 - **19.6 Bootloader 版本容量**：固定地址 `BOOTLOAD_MAIN_ADDRESS`/`BOOTLOAD_MINOR_ADDRESS` 各只有 1 字节，只支持一位主/次版本；`2.10` 这类多位次版本号必须先改固定元数据布局，不能只改 tag。现场设备通常只升级 APP，APP 发布不得无故要求升级 Bootloader；如 APP 有最低 Bootloader 版本要求，应在发布记录中声明并在启动时校验实际读回版本。
 - **19.7 构建钩子**：
    - APP：`python ..\..\config\gen_version.py --target app`
@@ -422,7 +422,7 @@
 
 # 第四部分：时基、温控与标定（领域规则，第 20–24 章）
 
-- **19.10 测试 tag 与发布 tag 的区分（2026-12-11 所有者确认）**：只有确定要批量部署的版本才允许使用 `app/`、`boot/` 前缀的发布 tag；仅为验证发布机制、构建钩子或归档流程而打的 tag，一律用 `test/` 前缀（如 `test/app/v4.1a0b3`）或加 `-dryrun` 后缀，不进入版本序列、不要求 `release/<tag>/` 清单、不得作为 19.3 发布门禁的依据，也不得据此宣称某版本已发布。**既有两个新格式 tag 经所有者确认为正式发布版本且已批量部署**：`app/v4.1a0b2`（`3c9f1097`）与 `boot/v2.4`（`c8c14194`），按 19.5 不得移动、删除或重打；其 `release/<tag>/manifest.md` 按 19.9 事后补录，补录件须在文件内注明补录日期与“tag 与二进制未改动”，补录前的状态记为“已发布、归档欠账”，不得因缺清单否定其已部署事实。今后凡发布 tag，manifest 必须与 tag 同批入库，不再接受事后补录。
+- **19.10 测试 tag 与发布 tag 的区分（2026-12-11 所有者确认）**：只有确定要批量部署的版本才允许使用 `app/`、`boot/` 前缀的发布 tag；仅为验证发布机制、构建钩子或归档流程而打的 tag，一律用 `test/` 前缀（如 `test/app/v4.1a0b3`）或加 `-dryrun` 后缀，不进入版本序列、不要求 `release/<tag>/` 清单、不得作为 19.3 发布门禁的依据，也不得据此宣称某版本已发布。**既有两个新格式 tag 经所有者确认为正式发布版本且已批量部署**：`app/v4.1a0b2`（`3c9f1097`）与 `boot/v2.4`（`c8c14194`），按 19.5 不得移动、删除或重打；其 `release/<tag>/manifest.md` 按 19.9 事后补录，补录件须在文件内注明补录日期与“tag 与二进制未改动”，补录前的状态记为“已发布、归档欠账”，不得因缺清单否定其已部署事实。今后凡发布 tag，manifest 必须与 tag 同批入库，不再接受事后补录。**旧式联合 tag 允许新打（2026-12-18 所有者确认，R6-Q1）**：除 `app/`、`boot/` 新格式发布 tag 外，允许按旧式联合格式新打同时标识 APP 与 Bootloader 版本的发布 tag，格式为 `APP-<APP版本>_BOOTLOADER-<Bootloader版本>`（如 `APP-4.1a0b1_BOOTLOADER-2.4`）；联合 tag 与其他发布 tag 同受 19.5 不可变约束，发布证据按 19.9 归档，仅为测试用途时仍须用 `test/` 前缀或 `-dryrun` 后缀。
 
 ## 第 20 章 定时器时基（强制）
 

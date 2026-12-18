@@ -9,6 +9,7 @@
 #   tools\ai_review.ps1 -Prompt "复核这段结论: ..."              # 小体量直接传文本
 #   tools\ai_review.ps1 -PromptFile x.md -MaxTokens 16384 -Temperature 0.3
 #   tools\ai_review.ps1 -Profile qwen38 -BaseUrl http://192.168.11.125:8080/v1
+#   tools\ai_review.ps1 -PromptFile x.md -AuthScheme x-api-key   # 鉴权头改用 x-api-key（25.8，默认 Bearer）
 # 说明:
 #   - -Profile 决定模型与端点候选: qwen38 = qwen3.8-flash-next-iq3_s(192.168.11.125, 公网 :8080),
 #     qwen4 = qwen4-35b-a3b(192.168.11.148, 公网 :8081); 一律经公网 IP 连接(2026-12-17 定案),
@@ -35,7 +36,9 @@ param(
   [string]$ApiKey,
   [switch]$Probe,
   [switch]$KeepReasoning,
-  [switch]$AllowLan
+  [switch]$AllowLan,
+  [ValidateSet('Bearer', 'x-api-key')]
+  [string]$AuthScheme = 'Bearer'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -98,10 +101,15 @@ if ($AllowLan) { $candidates = @($prof.Candidates) + @($prof.LanCandidates) }
 
 # 健康判定: /v1/models 必须列出本档模型且 status.value 为 loaded;
 # 不能只看 /health——同一内网里另一台服务在本机会把 127.0.0.1 误判成本模型
+# 鉴权头: 默认 Bearer（与既有调用完全一致）；-AuthScheme x-api-key 时按 25.8 改用 x-api-key 头
+function New-AuthHeaders([string]$Key, [string]$Scheme) {
+  if ($Scheme -eq 'x-api-key') { return @{ 'x-api-key' = $Key } }
+  return @{ Authorization = "Bearer $Key" }
+}
 function Test-Endpoint {
-  param([string]$V1, [int]$ProbeSec, [string]$Key, [string]$ExpectModel)
+  param([string]$V1, [int]$ProbeSec, [string]$Key, [string]$ExpectModel, [hashtable]$Headers)
   try {
-    $r = Invoke-RestMethod -Uri "$V1/models" -Headers @{ Authorization = "Bearer $Key" } -TimeoutSec $ProbeSec
+    $r = Invoke-RestMethod -Uri "$V1/models" -Headers $Headers -TimeoutSec $ProbeSec
   } catch {
     return $false
   }
@@ -121,7 +129,7 @@ if ($Probe) {
     $ok = $false
     foreach ($c in $p.Candidates) {
       if (-not $ok) {
-        $ok = Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe -Key $ApiKey -ExpectModel $p.Model
+        $ok = Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe -Key $ApiKey -ExpectModel $p.Model -Headers (New-AuthHeaders $ApiKey $AuthScheme)
         $tag = if ($ok) { 'OK   ' } else { 'FAIL ' }
         Write-Host ("{0}{1}" -f $tag, $c.Url) -ForegroundColor $(if ($ok) { 'Green' } else { 'DarkGray' })
       }
@@ -143,7 +151,7 @@ if ($BaseUrl) {
 } else {
   $endpoint = $null
   foreach ($c in $candidates) {
-    if (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe -Key $ApiKey -ExpectModel $Model) { $endpoint = $c.Url; break }
+    if (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe -Key $ApiKey -ExpectModel $Model -Headers (New-AuthHeaders $ApiKey $AuthScheme)) { $endpoint = $c.Url; break }
   }
   if (-not $endpoint) {
     Write-Host ("ai_review: {0} 无可用端点（本机 / 内网 / 公网均不通或未 loaded）。" -f $Model) -ForegroundColor Red
@@ -187,7 +195,7 @@ $payload = [ordered]@{
 $json = $payload | ConvertTo-Json -Depth 8 -Compress
 $bodyBytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
 
-$headers = @{ Authorization = "Bearer $ApiKey" }
+$headers = New-AuthHeaders $ApiKey $AuthScheme
 $sw = [Diagnostics.Stopwatch]::StartNew()
 try {
   $resp = Invoke-RestMethod -Method Post -Uri "$endpoint/chat/completions" -Headers $headers `
