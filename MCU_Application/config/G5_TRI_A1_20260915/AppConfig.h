@@ -441,8 +441,8 @@ extern "C" {
 #define CONFIG_PWR_CAL_FAN_DUTY                         100 //标定期风扇占空比(%), 取满速优先保散热
 // ***************************************************************************
 //独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
-//是否启用由 DM 区 DM_WATCHDOG_ENABLE 决定, 本宏只作 EPROM 全清/无有效配置时的默认值(0=默认不启动)
-#define CONFIG_WATCHDOG_DEFAULT_ENABLE                  0
+//是否启用只由 DM 区 DM_WATCHDOG_ENABLE 决定: 固件任何构建类型都不自动开启(无板级默认开启来源),
+//开关入口仅诊断页按键 GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG
 //IWDG_PR 编码: 0=/4 1=/8 2=/16 3=/32 4=/64 5=/128 6=/256
 #define CONFIG_WATCHDOG_PRESCALER                       4
 //重装值(12bit): 与分频共同决定窗口。PR=4(/64) + RLR=4000 => 4000*64/32000 = 8.0s(标称)

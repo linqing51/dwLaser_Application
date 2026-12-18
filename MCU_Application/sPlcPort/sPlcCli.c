@@ -19,7 +19,7 @@
 #include "dcHmiApp.h"     //time_input: 开机密码阶段强制进入RTC时间设置页(页面6)
 #include "tempCtrLoop.h"  //cal fan: 标定结果接入风扇闭环(fanCalApply)与控制器实例
 #include "hmiLib.h"       //HMI串口运行期波特率(hmiUartGetBaud/hmiUartSetBaud)
-#include "sPlcWatchdog.h" //独立看门狗状态查询与使能开关(watchdog 命令)
+#include "sPlcWatchdog.h" //独立看门狗状态只读查询(watchdog 命令)
 #include "term.h"         //统一终端输出: 彩色/串行化, 多行输出走 term_printf 不经共享输出缓冲
 #include <stdio.h>
 #include <string.h>
@@ -232,7 +232,7 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
   },
   {
     "watchdog",
-    "\r\nwatchdog [status|on|off] [confirm]:\r\n Shows IWDG state (cfg/running/timeout/reset cause); on|off persist the boot enable flag in NVRAM\r\n",
+    "\r\nwatchdog [status]:\r\n Shows IWDG state (cfg/running/timeout/reset cause); read-only, boot enable is set on the diagnosis page key\r\n",
     prvWatchdogCommand,
     -1
   }
@@ -1282,7 +1282,7 @@ static BaseType_t prvHmiBaudCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 //============================================================================
 // 独立看门狗命令: 寄存器级 IWDG(见 sPlcWatchdog.c), 不依赖 CubeMX 配置
 //   status  : 只读打印配置/运行/窗口/喂狗次数/上次复位是否由看门狗触发
-//   on|off  : 写 DM 区使能开关并落盘(需 confirm); on 立即启动, off 仅对下次上电生效
+//   CLI 不提供开关写入口: 使能开关仅经诊断页按键 GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG 修改
 //============================================================================
 static void prvWatchdogPrint(void){
   term_printf("watchdog: cfg=%u running=%u timeout=%lums pr=%lu reload=%lu feeds=%lu lastreset=%s\r\n",
@@ -1297,45 +1297,16 @@ static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen
                                      const char *pcCommandString){
   const char *p;
   BaseType_t len;
-  const char *p2;
-  BaseType_t len2;
-  uint8_t en;
 
   (void)xWriteBufferLen;
   p = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
   if((p == NULL) || (prvParamIs(p, len, "status") != 0U)){
     prvWatchdogPrint();
-    term_printf(" usage: watchdog on|off confirm\r\n");
+    term_printf("watchdog: boot enable is set only on the diagnosis page key,"
+                " no CLI write access\r\n");
     return prvDbgDone(pcWriteBuffer);
   }
-  if(prvParamIs(p, len, "on") != 0U){
-    en = 1U;
-  }
-  else if(prvParamIs(p, len, "off") != 0U){
-    en = 0U;
-  }
-  else{
-    term_printf("watchdog: bad argument, usage: watchdog [status|on|off] [confirm]\r\n");
-    return prvDbgDone(pcWriteBuffer);
-  }
-  p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len2);
-  if(prvParamIs(p2, len2, "confirm") == 0U){
-    term_printf("watchdog: refused, append 'confirm' (watchdog %s confirm)\r\n",
-                (en != 0U) ? "on" : "off");
-    return prvDbgDone(pcWriteBuffer);
-  }
-  if(prvWriteGated("watchdog") != 0U){
-    return prvDbgDone(pcWriteBuffer);
-  }
-  if(sPlcWatchdogSetEnableCfg(en) != 0U){
-    term_printf("watchdog: failed to store config\r\n");
-    return prvDbgDone(pcWriteBuffer);
-  }
-  prvWatchdogPrint();
-  if(en == 0U){
-    term_printf("watchdog: stored off for next power-up; a running IWDG cannot be stopped"
-                " (only reset clears it)\r\n");
-  }
+  term_printf("watchdog: read-only, usage: watchdog [status]\r\n");
   return prvDbgDone(pcWriteBuffer);
 }
 

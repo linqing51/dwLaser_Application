@@ -63,16 +63,13 @@ void sPlcWatchdogFeed(void){
   s_wdgFeedCount++;
 }
 
-// 默认开关口径(AI_RULES.md 17.9「默认不启动」):
-// - 上电默认不启动, 须经 CLI "watchdog on confirm" 显式开启(配置落 DM 区);
-// - 发布版(release)与开发版(dev)一律取 CONFIG_WATCHDOG_DEFAULT_ENABLE(当前为 0), 不按构建类型分支;
-// - DM_WATCHDOG_ENABLE 仍可逐台覆盖(见 sPlcWatchdogInit)。
-static uint8_t prvWdgDefaultEnable(void){
-  return (uint8_t)((CONFIG_WATCHDOG_DEFAULT_ENABLE != 0) ? 1U : 0U);
-}
-
+// 默认开关口径(AI_RULES.md 17.9):
+// - 固件在任何构建类型(release/dev)下都不得自动开启看门狗, 不存在板级默认开启来源;
+// - 是否启动只由 DM 区 DM_WATCHDOG_ENABLE 决定, 唯一开关入口是诊断页按键
+//   GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG(按下=下次上电启动, 弹起=下次上电不启动);
+// - 目的: 避免固件自动启动看门狗后, 引导区升级等与时序相关的操作无法进行。
 void sPlcWatchdogInit(void){
-  uint8_t en = prvWdgDefaultEnable();
+  uint8_t en = 0U;// 固件不自动开启: 仅 DM 区有效值(0/1)可改变
 
   // 复位原因必须最先读: 后续任何清标志动作都会把它抹掉
   s_wdgLastResetIwdg = (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST) != RESET) ? 1U : 0U;
@@ -97,7 +94,7 @@ uint8_t sPlcWatchdogGetEnableCfg(void){
     return (uint8_t)NVRAM0[DM_WATCHDOG_ENABLE];
   }
 #endif
-  return prvWdgDefaultEnable();
+  return 0U;// 无有效配置(如 EPROM 全清后): 下次上电不启动
 }
 
 uint8_t sPlcWatchdogSetEnableCfg(uint8_t en){
@@ -106,12 +103,12 @@ uint8_t sPlcWatchdogSetEnableCfg(uint8_t en){
   }
 #ifdef DM_WATCHDOG_ENABLE
   NVRAM0[DM_WATCHDOG_ENABLE] = (int16_t)en;
-  sPlcNvramSave();// 立即落盘(整片 MR+DM+CRC), 下次上电按新值决定是否启动
-#endif
-  if(en != 0U){
-    sPlcWatchdogStart();// 允许"当轮立即开狗": IWDG 随时可启动
-  }
+  sPlcNvramSave();// 立即落盘(整片 MR+DM+CRC), 下次上电按新值决定是否启动; 当轮不启动也不停止
   return 0U;
+#else
+  (void)en;
+  return 1U;// 本板无 DM_WATCHDOG_ENABLE 定义, 无法保存
+#endif
 }
 
 uint8_t sPlcWatchdogIsRunning(void){
