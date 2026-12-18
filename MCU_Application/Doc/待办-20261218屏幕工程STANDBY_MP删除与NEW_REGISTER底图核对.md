@@ -24,3 +24,21 @@
   - [ ] 重新编译屏幕工程并下载；
   - [ ] 完成后通知 AI 做修订后核对并收口 N-27。
 - AI 侧：不直接改屏幕工程与底图。
+
+### 二（续）2026-12-18 所有者二次指示：方案 A 落实状态（三页统一）
+
+- 裁决口径：采用方案 A——删除 `Optional`，改为 `Gender  *`、`Age  *`，星号与 Patient name 旁现有必填星号同色同字形；范围由两页扩为**三页**：NEW（页面 23）、REGISTER（页面 19，实测编号；页面 18 为 EDIT）、EDIT（页面 18，同类问题一并收口）。
+- AI 已完成（不入库/入库分开）：
+  - [x] 《文字规格表.csv》L134-135、L177-178 共 4 行文字列已改为 `Gender  *`、`Age  *`（X/Y/字体/字号/颜色列不动，文件 BOM + CRLF 保持），Optional 残留 0；
+  - [x] 三张底图修改草稿已出（out/ 草稿目录，文件名含「草稿」，未覆盖 `vTFT_HMI/Images/` 正式图）：
+    - `out/audit_rules_20261217/draft_required_star/草稿_NEW_23_GDDC_PAGE_REVIEW_TREATMENT_NEW_0.png`
+    - `out/audit_rules_20261217/draft_required_star/草稿_REGISTER_19_GDDC_PAGE_REGISTER_PATIENT_0.png`
+    - `out/audit_rules_20261217/draft_required_star/草稿_EDIT_18_GDDC_PAGE_EDIT_PATIENT_0.png`
+    - 草稿做法：逐列插值覆盖原 Optional 区域（无残留），星号字形直接取自同图 Patient name 星号像素（暖色金，同色同形）；同目录附 6 张 `核对裁剪_*.png` 放大图。
+- 页号/文件名说明（避免 18/19 混淆）：REGISTER 实测页面编号为 **19**（目录 `Images/P19/`、`dcHmiRes.h` 宏与 tftprj 页序一致）；该正式图文件名沿用历史前缀 `18_GDDC_PAGE_REGISTER_PATIENT_0.png`（tft 的 bk_image 逐字引用 `Images\P19\18_GDDC_PAGE_REGISTER_PATIENT_0.png`），**正式文件不得改名**，故草稿名按页号标注为 19、所有者正式改图时仍写回原文件名。
+- 待办（所有者操作，AI 未授权不代做）：
+  - [ ] 在 GIMP 中按三张草稿正式修改 `vTFT_HMI/Images/P23/..._0.png`、`P19/..._0.png`、`P18/..._0.png`（保持文件名与 1024×600 尺寸）；
+  - [ ] VisualTFT 重新导入/刷新三张 Images 资源，不改任何控件 id/类型/属性；
+  - [ ] 重新编译屏幕工程并下载到屏幕，目检三页 Gender/Age 星号；
+  - [ ] 完成后通知 AI：AI 将重新解包三页 tft 与底图做最终核对（Optional 零残留、星号同色、控件/CSV 一致、PAGEMAP 与 audit_rules 机检通过），通过后正式收口 N-27。
+- 性质说明：固件侧必填校验已存在（`treatmentHmi.c:1010-1016、1408-1422、833-847`；`treatment.h:165`），本次为纯显示层收口，不改 C 代码、无需 Rebuild。

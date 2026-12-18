@@ -131,8 +131,8 @@
 08 术后核对记录,02-No-Patient-Selected,"Max. 18 characters, including spaces",722,104,Myriad Pro Regular,16,0,#C4C5CD
 08 术后核对记录,02-No-Patient-Selected,AR 0011,48,143,Myriad Pro Regular,18,0,#C4C5CD
 08 术后核对记录,02-No-Patient-Selected,Enter patient name,540,143,Myriad Pro Regular,18,0,#C4C5CD
-08 术后核对记录,02-No-Patient-Selected,Gender   Optional,32,188,Myriad Pro Regular,16,0,#C4C5CD
-08 术后核对记录,02-No-Patient-Selected,Age   Optional,524,188,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Gender  *,32,188,Myriad Pro Regular,16,0,#C4C5CD
+08 术后核对记录,02-No-Patient-Selected,Age  *,524,188,Myriad Pro Regular,16,0,#C4C5CD
 08 术后核对记录,02-No-Patient-Selected,○  Male,48,225,Myriad Pro Regular,18,0,#C4C5CD
 08 术后核对记录,02-No-Patient-Selected,○  Female,288,225,Myriad Pro Regular,18,0,#C4C5CD
 08 术后核对记录,02-No-Patient-Selected,Not specified,540,225,Myriad Pro Regular,18,0,#C4C5CD
@@ -174,8 +174,8 @@
 09 编辑患者资料,01-Edit-Patient,Patient ID,32,103,Myriad Pro Regular,16,0,#C4C5CD
 09 编辑患者资料,01-Edit-Patient,Patient name *,524,103,Myriad Pro Regular,16,0,#C4C5CD
 09 编辑患者资料,01-Edit-Patient,"Max. 18 characters, including spaces",722,103,Myriad Pro Regular,16,0,#C4C5CD
-09 编辑患者资料,01-Edit-Patient,Gender   Optional,32,203,Myriad Pro Regular,16,0,#C4C5CD
-09 编辑患者资料,01-Edit-Patient,Age   Optional,524,203,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Gender  *,32,203,Myriad Pro Regular,16,0,#C4C5CD
+09 编辑患者资料,01-Edit-Patient,Age  *,524,203,Myriad Pro Regular,16,0,#C4C5CD
 09 编辑患者资料,01-Edit-Patient,AR 0002,48,147,Myriad Pro Regular,18,0,#C4C5CD
 09 编辑患者资料,01-Edit-Patient,Ankita,540,147,Myriad Pro Regular,18,0,#C4C5CD
 09 编辑患者资料,01-Edit-Patient,○  Male,48,247,Myriad Pro Regular,18,0,#C4C5CD
