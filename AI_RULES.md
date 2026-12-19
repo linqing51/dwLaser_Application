@@ -212,11 +212,11 @@
    - 密码输入阶段输入管理员密码（`2580`，即 `CONFIG_HMI_ADMIN_PASSWORD0`/`CONFIG_HMI_ADMIN_PASSWORD1`）→ 进入工程模式（`SSET(R_ENGINEER_MODE)`），仿真脚踏按键 `GDDC_PAGE_READY_KEY_EMULATOR_FSW` **可见并使能**；
    - 输入普通用户密码（`DM_DC_OLD_PASSCODE0`/`DM_DC_OLD_PASSCODE1`）→ 进入正常使用模式（`RRES(R_ENGINEER_MODE)`），该按键**隐藏并禁用**。
 - **10.3 按键形态（瞬态）**：`GDDC_PAGE_READY_KEY_EMULATOR_FSW` 必须配置为**瞬变按钮**（屏幕工程 `button_style = 0`，按下自动弹起），不是自锁型；按下产生 `state = 1` 通知、弹起产生 `state = 0` 通知，固件不得对其下发自锁保持或主动清零帧。
-- **10.4 功能（三源并存，2026-12-14 所有者定案）**：
-   - 出光许可来源共三个：工程模式屏幕仿真脚踏（`R_EMULATOR_FSW_PRESS`）、有线脚踏（`X_FOOTSWITCH_NC`/`X_FOOTSWITCH_NO`）、无线脚踏（`SPCOIL_WFSWITCH_PLUG`/`SPCOIL_WFSWITCH_NO`）。三者**同时可用**，任一源踩下即出光、三源全松才停光；
-   - 合成在 `statusLoop` 单点完成：`R_FOOTSWITCH_PRESS` = 三源踩下信号的**或**，`R_FOOTSWITCH_PLUG` = 三源在位信号的**或**（工程模式下仿真源视为在位）；下游激光发射/停止逻辑不改，任一脚踏与仿真走**同一链路**；
-   - 有线源只在"有线脚踏在位"（`X_FOOTSWITCH_NC` = 1）时参与合成，防止未接有线脚踏时 `NO` 悬空被误判成踩下；
-   - 仿真状态由独立继电器 `R_EMULATOR_FSW_PRESS` 承载，与物理/无线脚踏检测解耦，避免被周期扫描覆盖。工程模式**不再**替代物理/无线脚踏，也不再借此掩盖"脚踏拔出"（`ERR_FOOTSWITCH_UNPLUG`）与无线适配器离线（`ERR_WIRELESS_ADAPTER_INVALID`，走 `SPCOIL_WFSWITCH_PLUG`，恒不受工程模式影响）告警。
+- **10.4 功能（仿真与选中源并存，2026-12-14 所有者定案，2026-12-20 来源门控定案）**：
+   - 出光许可来源为两类：工程模式屏幕仿真脚踏（`R_EMULATOR_FSW_PRESS`）与**被选中的物理脚踏**（有线 `X_FOOTSWITCH_NC`/`X_FOOTSWITCH_NO` 或无线 `SPCOIL_WFSWITCH_PLUG`/`SPCOIL_WFSWITCH_NO`，由 `MR_FOOTSWITCH_WIRELESS` 选择、掉电保持、默认有线、OPTION 页两键互斥）。仿真与选中物理源**同时可用**，任一踩下即出光、两者全松才停光；**未被选中的物理源不参与合成——选有线时同场踩无线踏板无动作，选无线时同场踩有线踏板无动作**；
+   - 合成在 `statusLoop` 单点完成：`R_FOOTSWITCH_PRESS` = （仿真+选中源）踩下信号的**或**，`R_FOOTSWITCH_PLUG` = （仿真+选中源）在位信号的**或**（工程模式下仿真源视为在位）；下游激光发射/停止逻辑不改，任一脚踏与仿真走**同一链路**；
+   - 选中源只在"在位"时参与合成（有线：`X_FOOTSWITCH_NC` = 1；无线：`SPCOIL_WFSWITCH_PLUG` = 1），防未接脚踏时 `NO` 悬空被误判成踩下；
+   - 仿真状态由独立继电器 `R_EMULATOR_FSW_PRESS` 承载，与物理/无线脚踏检测解耦，避免被周期扫描覆盖。工程模式**不再**替代物理/无线脚踏，也不再借此掩盖"脚踏拔出"（`ERR_FOOTSWITCH_UNPLUG`）与无线适配器离线（`ERR_WIRELESS_ADAPTER_INVALID`，走 `SPCOIL_WFSWITCH_PLUG`，恒不受工程模式影响）告警。后文 10.5–10.7 的"三源"指仿真与选中物理源，未被选中的物理源不参与出光合成。
 - **10.5 安全边界（强制）**：
    - 仿真脚踏**只在工程模式**（`R_ENGINEER_MODE = 1`）生效；正常模式下按键隐藏且禁用，`R_EMULATOR_FSW_PRESS` 必须为 `0`；
    - 三源并存**不得降低任何单一来源的安全边界**：某一源松开只影响它自身，其它源仍在按则继续出光；任一源的在位判据消失（拔有线脚踏、拔无线适配器、USB 掉枚举）仍必须在该源判据成立的同一处理周期内参与停光/报警，不得因为"还有其它源在位"而放宽；

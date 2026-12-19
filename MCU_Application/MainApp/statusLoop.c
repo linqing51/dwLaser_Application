@@ -1,4 +1,4 @@
-﻿// ----------------------------------------------------------------------------
+// ----------------------------------------------------------------------------
  // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
  // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
@@ -606,7 +606,7 @@ void statusLoop(void){//温度轮询轮询
     }
   }
 
-  //脚踏检测(AI_RULES 10.4, 2026-12-14 所有者定案 三源并存): 仿真/有线/无线任一源踩下即出光, 三源全松才停光
+  //脚踏检测(AI_RULES 10.4): 工程模式仿真脚踏与"被选中的物理源"(有线/无线, 由 MR_FOOTSWITCH_WIRELESS 选择)并存, 任一踩下即出光, 全松才停光
   //DEF-SW-010: 每个源先过"插入后再武装", 插回时仍被踩住不采信为踩下, 必须先松开再踩
   fswPlug = false;
   fswPress = false;
@@ -624,18 +624,22 @@ void statusLoop(void){//温度轮询轮询
     }
   }
   else{
-    s_fswWiredArmed = prvFswArm(LD(X_FOOTSWITCH_NC), LD(X_FOOTSWITCH_NO), s_fswWiredArmed);
-    if(LD(X_FOOTSWITCH_NC)){//有线脚踏在位时才参与合成, 未接时NO悬空不采信
-      fswPlug = true;
-      if(s_fswWiredArmed && LD(X_FOOTSWITCH_NO)){
-        fswPress = true;
+    if(LD(MR_FOOTSWITCH_WIRELESS)){//无线脚踏模式: 只有无线源参与合成, 同场踩有线踏板无动作
+      s_fswWfswArmed = prvFswArm(LD(SPCOIL_WFSWITCH_PLUG), LD(SPCOIL_WFSWITCH_NO), s_fswWfswArmed);
+      if(LD(SPCOIL_WFSWITCH_PLUG)){//无线适配器在线
+        fswPlug = true;
+        if(s_fswWfswArmed && LD(SPCOIL_WFSWITCH_NO)){
+          fswPress = true;
+        }
       }
     }
-    s_fswWfswArmed = prvFswArm(LD(SPCOIL_WFSWITCH_PLUG), LD(SPCOIL_WFSWITCH_NO), s_fswWfswArmed);
-    if(LD(SPCOIL_WFSWITCH_PLUG)){//无线适配器在线
-      fswPlug = true;
-      if(s_fswWfswArmed && LD(SPCOIL_WFSWITCH_NO)){
-        fswPress = true;
+    else{//有线脚踏模式: 只有有线源参与合成, 有线脚踏在位时才采信, 未接时NO悬空不采信
+      s_fswWiredArmed = prvFswArm(LD(X_FOOTSWITCH_NC), LD(X_FOOTSWITCH_NO), s_fswWiredArmed);
+      if(LD(X_FOOTSWITCH_NC)){
+        fswPlug = true;
+        if(s_fswWiredArmed && LD(X_FOOTSWITCH_NO)){
+          fswPress = true;
+        }
       }
     }
   }
