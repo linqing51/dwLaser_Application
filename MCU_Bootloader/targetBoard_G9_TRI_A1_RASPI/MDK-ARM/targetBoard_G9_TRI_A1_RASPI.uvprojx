@@ -890,12 +890,12 @@
             <File>
               <FileName>flash_if.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\Bootloader\flash_if.c</FilePath>
+              <FilePath>..\..\..\MCU_Application\lib\flash_if.c</FilePath>
             </File>
             <File>
               <FileName>libcrc.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\Bootloader\libcrc.c</FilePath>
+              <FilePath>..\..\..\MCU_Application\lib\libcrc.c</FilePath>
             </File>
             <File>
               <FileName>sPlcEprom.c</FileName>

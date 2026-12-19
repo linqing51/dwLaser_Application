@@ -13,8 +13,10 @@
 #   - BOM 口径(2026-12-18 所有者定案, 严格; AI_RULES 第 4 章第 2 条): 扫描根内自编 .c/.h
 #     一律带 BOM, 缺 BOM 即记违规, 不设欠账白名单; 既有无 BOM 文件不做批量转换, 改动时即时补 BOM;
 #     扫描范围与排除项(第三方库 / CubeMX 生成文件)不因该口径变化;
-#   - 只能判"可机检项"（编码、字符、缩进、注释形态、未完成标记、CLI 基线命令）,
+#   - 只能判"可机检项"（编码、字符、缩进、注释形态、未完成标记、CLI 基线命令、工程引用存在性）,
 #     页面流程、门控放行集合、时序与断电原子性仍需上板/人工复核, 本脚本不替代;
+#   - 第 18 项 UVPROJX: 维护集合内 .uvprojx 的 FilePath 存在性机检(2026-12-19 落地,
+#     第四轮复核附录 B 第 10 项); 所有者裁决欠账走脚本内基线, 新增失效机械拦截;
 #   - 退出码: 0=全部通过, 1=存在违规, 2=环境/参数错误。
 # ----------------------------------------------------------------------------
 param(
@@ -382,6 +384,55 @@ if ((Test-Path -LiteralPath $cfgRoot) -and (Test-Path -LiteralPath $devCfgPath))
   }
 }
 
+# 18) uvprojx 构建输入存在性(第四轮复核附录 B 第 10 项, 2026-12-19 落地):
+#     13.1 维护集合内每个 .uvprojx 的 <File>/FilePath 相对其 MDK-ARM 目录必须能解析到真实文件;
+#     新出现的失效条目一律判违规机械拦截。已登记的所有者裁决欠账(见 out/uvprojx_broken_refs_20261219.md
+#     与工程质量门 6.1)列入下方基线, 基线条目消失(已修复/路径变更)同样判违规, 迫使基线同步更新。
+#     维护集合外的历史工程(G5_A0/G5_TRI_A1/M12 等)与 build_logs/out 下的备份不在本项范围。
+$uvprojxScope = Get-ChildItem -LiteralPath $repoRoot -Recurse -Filter *.uvprojx | Where-Object {
+  $_.FullName -notmatch '\\(out|build_logs)\\' -and
+  ($_.FullName -match 'RASPI|rasPi' -or $_.FullName -match 'G5_TRI_A1_20260915')
+}
+# 基线键 = 工程相对路径(/) + '|' + 工程内原始 FilePath
+# 键与待裁决编号的对应(证据见 out/uvprojx_broken_refs_20261219.md B 节, 各键在工程内出现 2 次):
+#   B1 = sPlcAdc.c      B2 = sPlcDac.c        B3 = sPlcI2C_HDC1080.c
+#   B4 = sPlcEprom_I2C.c   B5 = sPlcPMU_STM32.c
+$uvprojxBaseline = @(
+  'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcAdc.c',                # B1
+  'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcDac.c',                # B2
+  'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcEprom_I2C.c',          # B4
+  'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcI2C_HDC1080.c',        # B3
+  'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcPMU_STM32.c'            # B5
+)
+$uvprojxSeen = @{}
+$uvprojxKnown = 0
+foreach ($proj in $uvprojxScope) {
+  $projRel = $proj.FullName.Substring($repoRoot.Length).TrimStart('\') -replace '\\', '/'
+  [xml]$projXml = [IO.File]::ReadAllText($proj.FullName)
+  foreach ($fileNode in $projXml.SelectNodes('//File')) {
+    $fp = $fileNode.FilePath
+    if (-not $fp) { continue }
+    $resolved = [IO.Path]::GetFullPath((Join-Path $proj.DirectoryName $fp))
+    if (Test-Path -LiteralPath $resolved) { continue }
+    $key = $projRel + '|' + $fp
+    $uvprojxSeen[$key] = [int]$uvprojxSeen[$key] + 1
+    if ($uvprojxBaseline -contains $key) {
+      $uvprojxKnown++
+    }
+    else {
+      Add-Finding 'UVPROJX' $projRel 0 ("新增失效工程引用: $fp (文件不存在; 需修复或按所有者裁决登记基线)")
+    }
+  }
+}
+foreach ($baseKey in $uvprojxBaseline) {
+  if (-not $uvprojxSeen.ContainsKey($baseKey)) {
+    Add-Finding 'UVPROJX' ($baseKey.Split('|')[0]) 0 ("机检基线已失效(条目已修复或路径变更): $($baseKey.Split('|')[1]); 请同步更新 uvprojx 基线")
+  }
+}
+if ($uvprojxKnown -gt 0) {
+  Write-Host ("audit: UVPROJX 登记在案的所有者裁决欠账 {0} 条(未判违规, 见工程质量门 6.1)" -f $uvprojxKnown)
+}
+
 # ---------------------------- 输出 ----------------------------
 $checkNames = [ordered]@{
   'BOM'          = '编码 BOM'
@@ -401,6 +452,7 @@ $checkNames = [ordered]@{
   'PAGEMAP'      = 'HMI页号与屏幕工程一致'
   'CHMASK'       = '通道位图与功率上限自洽'
   'PWRTLB'       = '出厂功率表末点覆盖声明上限'
+  'UVPROJX'      = 'uvprojx 引用存在性'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)
