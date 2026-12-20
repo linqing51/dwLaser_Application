@@ -1,4 +1,4 @@
-﻿// ----------------------------------------------------------------------------
+// ----------------------------------------------------------------------------
  // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
  // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
@@ -311,23 +311,17 @@ static void prv_drawFrame(uint32_t periodMs){
 
   // ---- 脚踏来源段(有线/无线) ------------------------------------------------
   // MR 位 12 = 0: 有线(默认); =1: 无线。R_FOOTSWITCH_PLUG/PRESS 是 statusLoop
-  // 按当前来源合成后的"有效值", 出光判定只看它们; 原始输入分开显示便于定位。
+  // 按当前来源合成后的"有效值", 出光判定只看它们; 两路原始输入恒显示便于定位。
   term_printf(" FSW      src %-8s  eff plug %u  press %u  E63 %u"
               TERM_CLEAR_LINE_STR "\r\n",
               (LD(MR_FOOTSWITCH_WIRELESS) != 0U) ? "WIRELESS" : "WIRED",
               (unsigned)LD(R_FOOTSWITCH_PLUG), (unsigned)LD(R_FOOTSWITCH_PRESS),
               (unsigned)LD(R_WIRELESS_ADAPTER_FAULT));
-  if(LD(MR_FOOTSWITCH_WIRELESS) != 0U){
-    term_printf("          wfsw plug %u  no %u  adapter %s"
-                TERM_CLEAR_LINE_STR "\r\n",
-                (unsigned)LD(SPCOIL_WFSWITCH_PLUG), (unsigned)LD(SPCOIL_WFSWITCH_NO),
-                (LD(SPCOIL_WFSWITCH_PLUG) != 0U) ? "online" : "offline");
-  }
-  else{
-    term_printf("          wired NC %u  NO %u"
-                TERM_CLEAR_LINE_STR "\r\n",
-                (unsigned)LD(X_FOOTSWITCH_NC), (unsigned)LD(X_FOOTSWITCH_NO));
-  }
+  term_printf("          wired NC %u  NO %u  wfsw plug %u  no %u  adapter %s"
+              TERM_CLEAR_LINE_STR "\r\n",
+              (unsigned)LD(X_FOOTSWITCH_NC), (unsigned)LD(X_FOOTSWITCH_NO),
+              (unsigned)LD(SPCOIL_WFSWITCH_PLUG), (unsigned)LD(SPCOIL_WFSWITCH_NO),
+              (LD(SPCOIL_WFSWITCH_PLUG) != 0U) ? "online" : "offline");
 
   // ---- 系统段 --------------------------------------------------------------
   term_printf("---------------------------------------------------------------------------"
