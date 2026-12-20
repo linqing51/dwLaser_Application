@@ -1,19 +1,21 @@
-# ----------------------------------------------------------------------------
+﻿# ----------------------------------------------------------------------------
 # rules_index.ps1 - 核心规格文件索引与切片生成器（机械生成，不做语义判断）
 # 用途: 把 AI_RULES / AGENTS / 病历列表页UI规格 / 工程质量门检查清单 拆成"章节表 + 行区间 + 关键词"
 #       与逐章切片, 供任务开工时定点精读、供子 agent 并行通读(见 AI_RULES 第 26 章)
 # 用法:
 #   tools\rules_index.ps1                  # 重建索引与切片, 输出 out\rules_index\
 #   tools\rules_index.ps1 -Check           # 只校验索引是否过期(源文件哈希变了退出码 1)
+#   tools\rules_index.ps1 -CheckRefs      # 生成并校验质量门 6.1 编号引用索引(输出 out\rules_index\QUALITY_GATE_REFS.md)
 #   tools\rules_index.ps1 -NoSlices        # 只出索引, 不切块
 #   tools\rules_index.ps1 -Files AI_RULES.md,AGENTS.md
 # 说明:
 #   - 索引是导航件, 不是规则; 与源文件冲突一律以源文件为准(AI_RULES 0.3)
 #   - 代码围栏(```/~)内的 # 行按注释处理, 不当标题
-#   - 退出码: 0=成功/索引 freshness 通过, 1=索引过期或缺失, 2=参数环境错误
+#   - 退出码: 0=成功/索引 freshness 通过/引用校验通过, 1=索引过期或缺失/引用校验失败, 2=参数环境错误
 # ----------------------------------------------------------------------------
 param(
   [switch]$Check,
+  [switch]$CheckRefs,
   [switch]$NoSlices,
   [string]$Root,
   [string]$OutDir,
@@ -55,6 +57,125 @@ function Read-Lines {
   $t = [IO.File]::ReadAllText($Path, [Text.UTF8Encoding]::new($false))
   $t = $t -replace "`r`n", "`n"
   return ,($t -split "`n")
+}
+
+function Get-QualityGateRefsReport {
+  param([string]$ProjectRoot)
+
+  $issues = [Collections.Generic.List[string]]::new()
+  $report = [Collections.Generic.List[string]]::new()
+  $qgRel = 'MCU_Application/Doc/工程质量门检查清单.md'
+  $qgPath = Join-Path $ProjectRoot $qgRel
+  $archiveRel = 'MCU_Application/Doc/工程质量门6.1历史取证.md'
+  $archivePath = Join-Path $ProjectRoot $archiveRel
+  $activeDocs = @(
+    'AI_RULES.md',
+    'AGENTS.md',
+    'AI速查卡.md',
+    'MCU_Application/Doc/病历列表页UI规格.md',
+    'MCU_Application/Doc/工程质量门检查清单.md',
+    'MCU_Application/Doc/软件缺陷列表.md',
+    'MCU_Application/Doc/待办-20261213HMI抖动与wfsw延时收口.md'
+  )
+
+  [void]$report.Add('<!-- rules_index_quality_gate_refs | 机械生成，请勿手改；用 tools\rules_index.ps1 -CheckRefs 生成并校验 -->')
+  [void]$report.Add('')
+  [void]$report.Add('# 质量门 6.1 交叉引用索引（自动生成）')
+  [void]$report.Add('')
+  [void]$report.Add('> 坐标 = 当前源文件 6.1 节的圈号条目（文件:行 + 编号）；本索引供机检与定位，不是规则，冲突以源文件为准。引用校验只纳入下列现行文档，历史报告与归档中的旧编号不入表。')
+  [void]$report.Add('')
+  [void]$report.Add('## 一、现行 6.1 坐标')
+  [void]$report.Add('')
+  [void]$report.Add('| 编号 | 源位置 | 摘要 |')
+  [void]$report.Add('|---|---|---|')
+
+  $coords = @{}
+  if (-not [IO.File]::Exists($qgPath)) {
+    $issues.Add("缺少质量门清单: $qgRel")
+  } else {
+    $ql = Read-Lines $qgPath
+    $in61 = $false
+    $found = $false
+    for ($i = 0; $i -lt $ql.Count; $i++) {
+      $ln = $ql[$i]
+      if (-not $in61) {
+        if ($ln -match '^###\s+6\.1(?:\s|$)') { $in61 = $true; $found = $true }
+        continue
+      }
+      if ($ln -match '^(#{1,3}\s+|---\s*$)') { break }
+      if ($ln -match '^\s+-\s+([\u2460-\u2473])\s+(.+?)\s*$') {
+        $num = $matches[1]
+        $txt = $matches[2].Replace('|', '\|')
+        if ($txt.Length -gt 72) { $txt = $txt.Substring(0, 72) + '…' }
+        if ($coords.ContainsKey($num)) {
+          $issues.Add("6.1 编号重复: $num (${qgRel}:$($i + 1))")
+        } else {
+          $coords[$num] = [pscustomobject]@{ Num = $num; Line = ($i + 1); Text = $txt }
+        }
+      }
+    }
+    if (-not $found) { $issues.Add("未找到 6.1 节: $qgRel") }
+  }
+  foreach ($c in @($coords.Values | Sort-Object Line)) {
+    [void]$report.Add("| $($c.Num) | ${qgRel}:$($c.Line) | $($c.Text) |")
+  }
+  if ($coords.Count -eq 0) { [void]$report.Add('| （无） | — | 未解析到现行 6.1 圈号条目 |') }
+
+  [void]$report.Add('')
+  [void]$report.Add('## 二、现行文档引用核对')
+  [void]$report.Add('')
+  [void]$report.Add('| 文档 | 行 | 原引用 | 解析编号 | 结果 |')
+  [void]$report.Add('|---|---:|---|---|---|')
+  $refCount = 0
+  $okCount = 0
+  foreach ($rel in $activeDocs) {
+    $path = Join-Path $ProjectRoot $rel
+    if (-not [IO.File]::Exists($path)) { $issues.Add("缺少现行文档: $rel"); continue }
+    $ll = Read-Lines $path
+    for ($i = 0; $i -lt $ll.Count; $i++) {
+      $ln = $ll[$i]
+      foreach ($m in [regex]::Matches($ln, '(?:工程质量门|质量门)\s*6\.1\s*([\u2460-\u2473](?:\s*[/、,，]\s*[\u2460-\u2473])*)')) {
+        $raw = $m.Value.Replace('|', '\|')
+        $nums = @([regex]::Matches($m.Groups[1].Value, '[\u2460-\u2473]') | ForEach-Object { $_.Value })
+        foreach ($n in $nums) {
+          $refCount++
+          if ($coords.ContainsKey($n)) { $status = 'PASS'; $okCount++ }
+          else { $status = 'FAIL（现行 6.1 无此坐标）'; $issues.Add("失效引用: ${rel}:$($i + 1) -> '$raw' (编号 $n)") }
+          [void]$report.Add("| $rel | $($i + 1) | $raw | $n | $status |")
+        }
+      }
+    }
+  }
+
+  $archiveMarkerCount = 0
+  if ([IO.File]::Exists($archivePath)) {
+    $at = [IO.File]::ReadAllText($archivePath, [Text.UTF8Encoding]::new($false))
+    $archiveMarkerCount = @([regex]::Matches($at, '(?m)^> \*\*历史状态，不作为当前验收依据｜H-\d{2}\*\*\s*$')).Count
+  }
+  if ($archiveMarkerCount -ne 5) { $issues.Add("历史归档状态标记应为 H-01..H-05 共 5 处，实得 $archiveMarkerCount 处") }
+
+  [void]$report.Add('')
+  [void]$report.Add('## 三、汇总')
+  [void]$report.Add('')
+  [void]$report.Add("- 现行 6.1 坐标：$(($coords.Values | Sort-Object Line | ForEach-Object { $_.Num }) -join ' ')（$($coords.Count) 个）")
+  [void]$report.Add("- 现行文档：$($activeDocs.Count) 份；检出圈号引用 $refCount 条，通过 $okCount 条")
+  [void]$report.Add("- 历史归档状态标记（仅统计，不作为引用目标）：$archiveMarkerCount 处")
+  if ($issues.Count -gt 0) {
+    [void]$report.Add('')
+    [void]$report.Add('## 四、问题（退出码 1）')
+    [void]$report.Add('')
+    foreach ($it in $issues) { [void]$report.Add("- $it") }
+  } else {
+    [void]$report.Add('')
+    [void]$report.Add('校验结果：PASS（退出码 0）。')
+  }
+  return [pscustomobject]@{
+    Report = ($report -join "`n") + "`n"
+    Issues = $issues
+    RefCount = $refCount
+    Passed = $okCount
+    CoordCount = $coords.Count
+  }
 }
 
 function Get-Sections {
@@ -123,6 +244,22 @@ foreach ($rel in $Files) {
     Sha = Get-Sha12 $path
     Sections = (Get-Sections $lines)
   }
+}
+
+if ($CheckRefs) {
+  $refs = Get-QualityGateRefsReport -ProjectRoot $repoRoot
+  if (-not [IO.Directory]::Exists($outDir)) { [IO.Directory]::CreateDirectory($outDir) | Out-Null }
+  $encRefs = [Text.UTF8Encoding]::new($false)
+  $refsOut = Join-Path $outDir 'QUALITY_GATE_REFS.md'
+  [IO.File]::WriteAllText($refsOut, $refs.Report, $encRefs)
+  Write-Host ("rules_index: 质量门 6.1 坐标 {0} 个，引用 {1} 条，通过 {2} 条；索引 {3}" -f $refs.CoordCount, $refs.RefCount, $refs.Passed, $refsOut)
+  if ($refs.Issues.Count -gt 0) {
+    foreach ($it in $refs.Issues) { Write-Host ("REF  {0}" -f $it) -ForegroundColor Yellow }
+    Write-Host 'rules_index: 质量门 6.1 引用校验失败。' -ForegroundColor Red
+    exit 1
+  }
+  Write-Host 'rules_index: 质量门 6.1 引用校验通过。' -ForegroundColor Green
+  exit 0
 }
 
 if ($Check) {

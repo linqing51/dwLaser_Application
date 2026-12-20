@@ -3,7 +3,7 @@
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
 > 维护：本文件每条事实都必须在改动后同步回写，并更新“核对日期”。发现过期立即修正，不要让这里变成第二个过期规格。
-> 核对日期：2026-12-19（§8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
+> 核对日期：2026-12-20（2026-12-20：废弃 HMI 的 63 张 RGB565 PNG 待办并停用 `tools/hmi565_dither.py`；`tools/hmi565/Hmi565.cs` 与原理图 `SCH_Schematic_2026-12-13.pdf` 已随 `a3d9da83` 入库；质量门 6.1 编号引用改由 `tools/rules_index.ps1 -CheckRefs` 校验；此前 §8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
 
 ## 1. 仓库与构建
 
@@ -140,4 +140,4 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 | `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 15 项机检，需 PowerShell 7；口径见 §7 构建/机检实况条，当前 G5 与 RASPI 板级层均为 0 违规、退出码 0，见质量门 6.1）、`tools/hmi565_dither.py`（HMI 图片 RGB565 Floyd–Steinberg 误差扩散抖动；默认草稿输出到 `out/hmi565_dither/` 不改源图，`--inplace` 仅授权后回写、AI 不得自行启用，回写须先备份并按第 9 章授权，`--icons` 连图标一起处理；依赖 numpy/Pillow）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 15 项机检，需 PowerShell 7；机检实况以当次运行输出为准，见质量门 6.1）、`tools/rules_index.ps1`（规则索引/切片；`-CheckRefs` 生成并校验质量门 6.1 编号引用索引，见 AI_RULES 第 26 章）、`tools/hmi565_dither.py`（2026-12-20 起停用留档：完全放弃由 AI 处理 PNG，HMI 图片处理改由人工用 Photoshop 完成，不再作为正式推荐工具，也不用于打包、目检或提交）。
