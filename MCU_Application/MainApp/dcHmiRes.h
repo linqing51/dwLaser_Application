@@ -492,6 +492,7 @@ extern "C" {
 #define GDDC_PAGE_DIAGNOSIS_KEY_OPEN_ILOCK                          314 //默认常开安全连锁
 #define GDDC_PAGE_DIAGNOSIS_KEY_RAW_DATE                            315 //进去RAW数据信息
 #define GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL                            316 //病历自动填充测试
+#define GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG                            317 //看门狗使能
 #define GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK                            99
 // ***************************************************************************
 #define GDDC_PAGE_DIAGNOSIS_RAW_TEXT_INFO0                          1
