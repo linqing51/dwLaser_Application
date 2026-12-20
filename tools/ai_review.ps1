@@ -10,8 +10,8 @@
 # 说明:
 #   - 端点按 本机 127.0.0.1 -> 内网 192.168.11.125 -> 公网 47.122.104.97 顺序探测; -Probe 的 /health 200 仅证明 HTTP 可达
 #   - 送审前必须 /health 200 且带鉴权 GET /v1/models: 目标模型 id 匹配、status.value=loaded、记录 context_length(或 max_model_len)并据此估算窗口
-#   - 窗口取当次 /v1/models 实测值; 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 实测窗口
-#   - 并发 2 槽位, 第 3 路排队; 默认超时 900 s, 复核不得低于 600 s; 超时按 AI_RULES 25.10 在 600..1200 s 内重试一次
+#   - 窗口取当次 /v1/models 实测值; 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 实测窗口; /v1/models 查询超时由 -ModelsTimeoutSec 控制(默认 30 s), /health 仍用短探活超时
+#   - 并发 2 槽位, 第 3 路排队; 默认超时 900 s, 复核不得低于 600 s; 超时按 AI_RULES 25.10 在 600..1200 s 内重试一次; HTTP 408/504 属服务端已响应, 不按本地超时重试; 仅本地超时异常按该条重试一次
 #   - 密钥严禁入库(公开仓库): 读取顺序 -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 退出码: 0=成功 1=服务返回错误 2=参数/环境错误
 # ----------------------------------------------------------------------------
@@ -25,6 +25,7 @@ param(
   [string]$Model = 'qwen3.8-flash-next-iq3_s',
   [string]$BaseUrl,
   [int]$TimeoutSec = 900,
+  [int]$ModelsTimeoutSec = 30,
   [string]$ApiKey,
   [switch]$Probe,
   [switch]$KeepReasoning
@@ -76,6 +77,10 @@ if ($TimeoutSec -lt 600) {
   Write-Host 'ai_review: TimeoutSec 不得低于 600 s（AI_RULES 第 25 章第 7 条）。' -ForegroundColor Red
   exit 2
 }
+if ($ModelsTimeoutSec -lt 1) {
+  Write-Host 'ai_review: ModelsTimeoutSec 必须不小于 1 s（/v1/models 查询超时）。' -ForegroundColor Red
+  exit 2
+}
 
 # ---------------- 密钥解析（严禁入库） ----------------
 $keyFile = Join-Path $env:LOCALAPPDATA 'dwLaser\strata_ai_key.txt'
@@ -90,9 +95,9 @@ if (-not $ApiKey) {
 $headers = @{ Authorization = "Bearer $ApiKey" }
 
 function Get-ReviewModel {
-  param([string]$V1, [int]$ProbeSec, [string]$ModelName)
+  param([string]$V1, [int]$ModelsTimeoutSec, [string]$ModelName)
   try {
-    $modelsResp = Invoke-WebRequest -Uri "$V1/models" -Headers $headers -TimeoutSec $ProbeSec -UseBasicParsing
+    $modelsResp = Invoke-WebRequest -Uri "$V1/models" -Headers $headers -TimeoutSec $ModelsTimeoutSec -UseBasicParsing
     if ($modelsResp.StatusCode -ne 200) { return $null }
     $body = $modelsResp.Content | ConvertFrom-Json
     $items = @($body.data)
@@ -139,7 +144,7 @@ if ($BaseUrl) {
 }
 foreach ($c in $endpointCandidates) {
   if (-not (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe)) { continue }
-  $mi = Get-ReviewModel -V1 $c.Url -ProbeSec $c.Probe -ModelName $Model
+  $mi = Get-ReviewModel -V1 $c.Url -ModelsTimeoutSec $ModelsTimeoutSec -ModelName $Model
   if ($mi) { $endpoint = $c.Url; $ctxWindow = $mi.ContextWindow; $modelEntry = $mi; break }
   Write-Host ("ai_review: {0} 的 /v1/models 未见 loaded 的目标模型 {1} 或无窗口字段，跳过。" -f $c.Url, $Model) -ForegroundColor Yellow
 }
