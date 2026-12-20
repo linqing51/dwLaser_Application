@@ -6,8 +6,9 @@
 #include "dcHmiNotifyButton.h"
 #include "treatment.h"
 #include "treatmentCsv.h"//U盘CSV导入导出/U盘在位检测(治疗记录)
+#include "sPlcWatchdog.h"//诊断页看门狗上电使能键(写 DM 区并落盘)
 // ***************************************************************************
-//诊断页全部按键ID(与GDDC_PAGE_DIAGNOSIS.tft枚举一致), 共19个, 自动填充期间用于整页锁键
+//诊断页全部按键ID(与GDDC_PAGE_DIAGNOSIS.tft枚举一致), 共21个, 自动填充期间用于整页锁键
 static const uint16_t diagnosisKeyList[] = {
   GDDC_PAGE_DIAGNOSIS_KEY_DISABLE_FLOW,         //6
   GDDC_PAGE_DIAGNOSIS_KEY_DISABLE_HUMIDITY,     //7
@@ -28,7 +29,8 @@ static const uint16_t diagnosisKeyList[] = {
   GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO,   //313
   GDDC_PAGE_DIAGNOSIS_KEY_OPEN_ILOCK,           //314
   GDDC_PAGE_DIAGNOSIS_KEY_RAW_DATE,             //315
-  GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL              //316
+  GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL,             //316
+  GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG             //317
 };
 
 //诊断页按键锁定: enable=0禁用本页按键(自动填充期间防误触), enable=1恢复
@@ -2189,6 +2191,22 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           if(state){
             SSET(R_DIAGNOSIS_GOTO_RAW_DOWN);
           }
+          break;
+        }
+        case GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG:{//看门狗上电使能(自锁键): 按下=DM_WATCHDOG_ENABLE 置1并落盘, 弹起=置0并落盘;
+          //重启后生效, 当轮不启动也不停止(IWDG 启动后只能靠复位停止); 失败时按键回弹为落盘前的值
+          uint8_t wdgErr;
+          wdgErr = sPlcWatchdogSetEnableCfg((state != 0U) ? 1U : 0U);
+          if(wdgErr == 0U){
+            sprintf(dispBuf, "Watchdog boot %s, reboot to apply",
+                    (state != 0U) ? "ON" : "OFF");
+          }
+          else{
+            sprintf(dispBuf, "Watchdog boot cfg ERR:%d", (int)wdgErr);//与上行同为 Watchdog boot 前缀
+            SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG,
+                           (sPlcWatchdogGetEnableCfg() != 0U) ? true : false);
+          }
+          SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_INFO4, (uint8_t*)dispBuf);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL:{//病历自动填充: 按键触发, 先清空再持续新建患者直到区块写满, 每患者随机5-19条记录

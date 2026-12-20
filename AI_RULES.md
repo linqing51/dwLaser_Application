@@ -17,7 +17,7 @@
 4. 发现与任务无关的问题：只记录、不修复，在报告中标注“非本任务范围”。
 5. **任务隔离（控制上下文，省 token）**：相互独立的任务用独立会话或委派子 agent；子 agent 只回传结论与必要坐标，不在单个超长会话里连续堆叠多个任务，避免上下文只增不减导致每轮重读、成本随轮次累积。
 6. **工具输出最小化（强制）**：读文件必带 offset/limit 精准定位；Grep 优先 files_with_matches 或精确 pattern；命令只取需要的行（Select-Object -First/-Last、Where-Object 过滤），禁止把完整日志、整页位图、整文件读入上下文；不重复读同一文件、不反复跑 status/diff 做无增量确认。例外：第 0 章 0.2 第 10 项与第 5 章要求的完整通读仅适用于规则/规格 `.md`；源码与构建日志仍按本条精准读取。工具参数名以当前工具等价能力为准，无该参数时以精确模式代替。
-7. **合并调用、复用脚本（强制）**：相关操作写进一个脚本一次执行，减少往返；优先复用 `tools` 下脚本——`cli_serial.ps1`（串口 CLI 一行调用）、`deploy.ps1`（构建+SWD 烧录+复位）、`ctx.ps1`（开工现状）、`build.ps1`、`audit_rules.ps1`、`ai_review.ps1`（本地模型交叉复核，见第 25 章）、`rules_index.ps1`（规则索引与切片，见第 26 章），禁止重复粘贴 SerialPort 等样板代码。
+7. **合并调用、复用脚本（强制）**：相关操作写进一个脚本一次执行，减少往返；优先复用 `tools` 下脚本——`cli_serial.ps1`（串口 CLI 一行调用）、`deploy.ps1`（构建+SWD 烧录+复位）、`ctx.ps1`（开工现状）、`build.ps1`、`audit_rules.ps1`、`ai_review.ps1`（本地模型交叉复核，见第 25 章）、`audit_consensus.ps1`（可选三方会诊辅助工具，不强制，见 0.9）、`rules_index.ps1`（规则索引与切片，见第 26 章），禁止重复粘贴 SerialPort 等样板代码。
 8. **批量构建（强制）**：一批改动完成并自检后再构建，调试用 Inc、交付才 Full；正式烧录、交付、提测、发布一律 `tools/deploy.ps1 -Mode Full`（第 12 章第 3 条② 要求上述场景烧录前全量 Rebuild；脚本默认已为 Full）；**增量构建后烧录仅限排障**：排障可用 `tools/deploy.ps1 -Mode Inc` 烧录增量构建结果，但须在日志/记录中标注「排障烧录」、不得用于交付举证；`-Mode Inc` 也可仅用于不烧录的语法/链接验证；长耗时操作后台运行，期间处理不依赖其结果的工作。
 9. **高频能力固化（强制）**：常用调试能力固化为正式 CLI/脚本，禁止“临时加命令→测试→删除→再构建”的循环；确需临时命令前，先评估能否复用现有工具，确需保留则直接转为正式命令。
 10. **规则与规格文件的读取范围（按任务区分，替代“全量”模糊口径）**：
@@ -60,7 +60,7 @@
 7. 取证口径：任何"无线脚踏可用"的结论必须附 `wfsw` 输出的 `rx`/`press`/`release`/`hold`/`max`/`gap`/`maxgap`/`lost`/`cut` 实测值，并附"按住 ≥5 s 期间 `press=1` 保持且 `press`/`release`/`cut` 计数不增长，松开后 `release` +1 且 `hold` 落定到实际按住时长"与"出光中拔适配器即刻停光"两条记录；缺任一条只能称"编译级验证"，不得称通过（与第 0 章 0.4 一致）。
 
 ### 0.8 设备配置区（CONFIG + CFG CRC）：固件不得自发改动，人工维护口显式确认后可清（至高规则，2026-12-16 修订）
-1. **保护对象**：EPROM 尾部的设备配置区 `[CONFIG_START, CONFIG_END]`（512 B）与紧随其前的 `CFG CRC`（4 B）。该区保存**已销售产品的序列号、功率校准、风扇/热管理标定**等不可再生数据，丢失后无法在产线外弥补。
+1. **保护对象**：EPROM 尾部的设备配置区 `[CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END]`（512 B 口径，2026-12-18 按 N-08 核实统一：G5 板配置区整区即 `CONFIG_EPROM_FOOTER_CONFIG_BYTES = 512`；LYPE/6M3S 两板宏区地址跨度 1024 B，其中前 512 B 为设备配置口径、后 512 B 为保留区，实际 `deviceConfig_t` 为 392 B，落在前 512 B 内）与紧随其前的 `CFG CRC`（4 B）。该区保存**已销售产品的序列号、功率校准、风扇/热管理标定**等不可再生数据，丢失后无法在产线外弥补。
 2. **固件自发路径禁令**：任何固件更新/升级/恢复路径——SWD 烧录后的首次启动、U 盘 bootloader 升级、`BT_STATE_CLEAT_ALL`、自检/出厂恢复——**一律不得重写、改动、清空**这两个部分；整片清除必须分段并跳过该区。本条不含人工维护入口（见第 0 章 0.8 第 3 项）。
 3. **人工维护入口（允许显式清除）**：
    - ① 诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_CLEAR_EPROM`：诊断页本身即供应商维护口，进入必须先以管理员密码开机（`CONFIG_HMI_ADMIN_PASSWORD*` → `R_ENGINEER_MODE`）；MCU 侧在 `R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN` 分支二次校验 `R_ENGINEER_MODE`，不得只依赖屏幕隐藏按钮。执行前必须上屏二次确认（复用 `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES` / `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO` 与 `GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO`），按 YES 才执行，按 NO 只撤提示、不动 EPROM。
@@ -69,6 +69,9 @@
 4. **唯一允许的自动写入场景**：① 产线首次生产（该区为空片，无数据可失）；② 正常业务写入（标定保存、序列号写入）；③ 显式签发序列号/标定的工具流程；④ **配置区 `CFG CRC` 校验失败或空片时，`loadDeviceConfig()` 按 `BoardCalib.h` 播种默认值并回写**（属不可用数据的恢复，不属于自发重写，必须串口打印现场可查）。
 5. **验证口径**：任何升级类改动必须实测"升级前后 `CFG CRC` 值不变、序列号与标定保留"；只声称"代码已跳过"不算通过（与第 0 章 0.4 一致）。
 6. **边界**：本条只管"谁可以改配置区"；升级/恢复时清除会话数据与病历的口径见第 14 章第 7 条。诊断页 `CLEAR_EPROM`（屏上 `Clear EPROM`）语义固定为"**清除 EPROM 内全部数据，包括机内病历**"：会话数据 + 配置区 + 病历区一次清完，不提供"保留病历"选项，屏幕确认提示必须写明这一后果；该入口是病历区清空的第四类合法路径（见第 14 章第 1 条与 `病历列表页UI规格` 第八节第 7 条），按"设备已退出现役、返厂维护"场景定义（供应商在自有工位操作），不要求终端用户确认，不属"导出后不得清空"的约束范围，也不得以它为理由在其他流程里加清空逻辑。
+
+### 0.9 三方模型会诊辅助工具（可选，不强制）
+仓库保留 `tools/audit_consensus.ps1` 作为可选的三方模型独立会诊编排工具，供具备相应模型接入条件时自愿选用。它不是强制复核制度，不替代本章与第 25 章的本地 AI 交叉复核；任何审计仍按第 25 章执行，自愿使用本工具产生的意见仅作为补充证据。
 
 # 第一部分：硬约束（代码与显示应当如何）
 
@@ -182,16 +185,16 @@
 
 ## 第 9 章 未经所有者明确授权，禁止修改 VisualTFT 屏幕工程文件
 
-- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`（bootloader 屏幕工程）、`vTFT_HMI_Demo/`（演示副本，默认只读）**三目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对其执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应，不得保留无页面宏的屏幕页面，也不在规格或台账中为其登记用途；命名分叉已于 2026-12-20 按所有者授权收口（见质量门 6.1 与历史取证 H-06）；此后新增命名或再次改名仍须逐次授权。
+- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`（bootloader 屏幕工程）、`vTFT_HMI_Demo/`（演示副本，默认只读）**三目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对其执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应；命名分叉已于 2026-12-20 按所有者授权收口（见质量门 6.1 与历史取证 H-06）；此后新增命名或再次改名仍须逐次授权。**所有者裁决（R6-Q2）：`GDDC_PAGE_STANDBY_MP.tft` 确认废弃**；AI 不删除、不改动该文件，屏幕工程内的删除由所有者在 VisualTFT 手工完成并在待办文档登记，废弃结论与处置口径同时登记于《病历列表页UI规格.md》附录 B。
 - **9.2 授权要求（强制）**：
    - 所有者的授权必须明确到“改哪个文件、改什么内容”；模糊或一次性的默许不构成对其他文件或后续改动的授权；
    - 授权范围之外的文件保持只读，AI 不得借任务之名顺手改动；授权任务结束后，未列入授权的改动一律不得保留。
-   - **按键属性不得改（强制）**：无论是否获得改图授权，AI 均不得改动屏幕工程中任何按键的 `button_type` 与 `button_style`；`button_type` 数值语义（当前 0×2 / 1×283 / 2×69）**待所有者确认、只读**，禁止依据手册、类比或推测推断；大彩手册与实机行为存在出入时，以现行屏幕工程配置为准，需要变更按键属性必须由所有者手工在 VisualTFT 中完成。文档凡出现「瞬变/自锁」须注明所指属性（`button_type` 或 `button_style`）。
+   - **按键属性不得改（强制）**：无论是否获得改图授权，AI 均不得改动屏幕工程中任何按键的 `button_type` 与 `button_style`；`button_type` 各数值语义**待所有者确认、只读**，禁止依据手册、类比或推测推断，按键属性的实际分布以屏幕工程本身为事实源；大彩手册与实机行为存在出入时，以现行屏幕工程配置为准，需要变更按键属性必须由所有者手工在 VisualTFT 中完成。文档凡出现「瞬变/自锁」须注明所指属性（`button_type` 或 `button_style`）。
    - **按键样式 `button_style` 语义以所有者口径为准（强制）**：大彩手册对此存在错误，一律不采信；未获所有者确认前，以下表为唯一依据：
      - `button_style="0"` = 瞬变按钮：按下自动弹起，发出 `state=1` 后即回弹（如工程模式仿真脚踏键）；
      - `button_style="2"` = 操作风格"按下置位"：按下保持置位，须由程序下发清零帧或再次点击才复位（如诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL`，设计规则为按下置 1、自动填充完成后由程序置 0）；
-     - `button_style="1"`（当前 32 处在用：DIAGNOSIS×13、DIAGNOSIS_CALI×8、OPTION×1、五个待机页各×2）与 `button_style="3"`（当前 1 处：`GDDC_PAGE_READY_KEY_READY`）语义**待所有者确认、只读**，禁止依据手册、类比或推测推断。
-     - 病历三页性别两键目标风格 = `button_style="2"`（按下置位，按屏工程现状）；UI 规格与质量门按此口径同步。
+     - `button_style="1"` 与 `button_style="3"`（当前 `GDDC_PAGE_READY_KEY_READY`）语义**待所有者确认、只读**，禁止依据手册、类比或推测推断，实际在用分布以屏幕工程为事实源。
+     - 病历三页性别两键目标风格 = `button_style="2"`（按下置位，承认屏工程现状，2026-12-08 所有者确认）；UI 规格与质量门按此口径同步。
    - **`button_style` 同样禁止 AI 修改（强制）**：即便已获改图授权，按键样式一律由所有者在 VisualTFT 中手工设定；AI 只做只读核对，发现疑似不符时报告结论，不得写回 `.tft`。
 - **9.3 允许的只读行为**：不改变文件内容的读取、检索、分析，以及在所有者授权下进行的 VisualTFT 编译级验证，不属本条禁止的“修改”；但编译或工具导致的自动写回仍按第 9 章第 4 条处理。
 - **9.4 自动写回甄别（强制）**：VisualTFT 打开或编译可能自动写回 `.tft` 等文件；提交前必须逐项甄别，凡属与本次授权无关的自动写回改动一律恢复，不得带入提交（与第 8 章第 3 条一致）。
@@ -253,6 +256,7 @@
 ### 13.1 维护集合（唯一来源，允许修改与编译验证）
 - **主力板 G5**：app 工程 `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（芯片 STM32F405，板型宏 `G5_TRI_A1_20260915`），配套 bootloader 工程 `MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（同一芯片与板型宏），板级配置 `MCU_Application/config/G5_TRI_A1_20260915`。bootloader 仅允许维护其**自编源码与构建链**（`.uvprojx` 钩子、`convert.bat`、`.sct`、板级/CLI 移植），不得改动其第三方库、分区与容量配置（microlib/printf 级别见第 12 章）。
 - **G5 通道与配置事实**：G5_TRI_A1 分支 **CH0 = 1470 nm、CH1 = 980 nm**、CH2 = 635 nm（红指示/瞄准）。**同一种 G5 电路板元件全部贴装**（含 980 支路 `PWR_OUT1`/U20 LT3759 与两路 DAC），两种配置的唯一差别是**第二只 980 激光器是否安装**，不得用外设存在性判断 980 是否可用。**980 驱动为降压（buck）拓扑，开路空载不会产生输出过压、无硬件安全风险**，故单路固件封锁 CH1（DAC=0、驱动关断）属**功能一致性要求**而非安全兜底，不得以「防过压」为技术理由。配置差异采用**双固件**（`AppConfig.h` 的 `MODLE_*` 宏编译期切换），通道存在性统一由 `CONFIG_LASER_CH_MASK` 表达，禁止用 `CONFIG_MAX_LASER_POWER_CHn != 0` 代替。0xA7 型号（`MODLE_JL_FC_980_1470_30W_200_22_1B`）的波长与页面由板级常量按型号分支（0xA7 → `APP_CONFIG_WAVE_1470_980_635` + 三通道页 4/12；其余 → `APP_CONFIG_WAVE_1470_635` + 双通道页 1/9），该块必须写在型号宏之后；bootloader 的 `CONFIG_LASER_VENDOR_CODE`（单路 0xA0 / 双路 0xA7，与 `BoardConfig.h` 的 `LASER_VENDOR_ENUM` 同值）派生 `bootload.bin` 尾字节，APP `sPlcInit()` 读回自检，不一致时打印 `laser vendor mismatch`。设计、型号分支、出厂功率表与通道守卫细则见 `MCU_Application/Doc/G5配置与双固件方案.md`。
+   - 变体与机检：位图/变体名/断言/七处判断/单路 CH1 全链封锁已落地；机检项 16「通道位图与功率上限自洽」、机检项 17「出厂功率表末点覆盖声明上限」（型号声明的 CH1 上限必须 ≤ 该型号出厂表 `calibrationPwr1[19]`，否则装机即整通道封锁）；`build.ps1` 打印 variant。
 - **RASPI 系列**：名称含 `RASPI` 的全部 `targetBoard_*` 工程（目录名统一为大写 `RASPI`），app 与 bootloader 两侧均含——`MCU_Application/targetBoard_M450_RASPI_20260106`、`MCU_Application/targetBoard_M450_RASPI_2V0_20260703`、`MCU_Application/targetBoard_G5_TRI_A1_RASPI`、`MCU_Application/targetBoard_G9_TRI_A1_RASPI`、`MCU_Application/targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`MCU_Bootloader/targetBoard_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_G9_TRI_A1_RASPI`；及其配套板级层 `MCU_Application/sPlcPort/M450_RASPI_2V0`、`MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`MCU_Application/config/LYPE_2V0_M450`、`MCU_Application/config/6M3S_JL_FC`。该系列各板芯片与板型宏以各自 `.uvprojx`/`.ioc` 实测为准，改前先探测确认。
 - **板无关公共层**（对全部维护板共用，属维护范围）：`MCU_Application/{MainApp,sPlc,dcHmi,lib}` 与 `MCU_Application/sPlcPort/` 根目录文件、`MCU_Application/config/myConfig.h`。改动须按第 17 章第 2 条用能力开关与 `CONFIG_*` 宏表达板级差异，不得为单块板把裸句柄写进公共区。
 
@@ -265,7 +269,7 @@
 - 本条是维护状态的**唯一来源**：各工程目录内的状态说明（`停止维护说明.md`、`维护状态说明.md` 等）只能逐字引用本条，不得另立口径；维护集合的增减属规则变更，按第 0 章 0.3 由所有者明确授权后修改本条。
 
 ## 第 14 章 EPROM / 病历数据铁律
-- **14.1** 固件升级不保留任何 EPROM 病历数据：固件 CRC 变化（首次烧录/升级/CRC 失败恢复）时 `treatmentEpromClear()` 清空病历区块是**预期设计、不是缺陷**；不得新增旧格式到新格式的数据迁移。病历区清空的合法入口仅四类，不得新增：① 本条的固件 CRC 变化；② U 盘导入按备份重建（导入前清空并回滚）；③ `病历列表页UI规格` 第十四部分的单条记录删除（`GDDC_PAGE_DELETE_RECORD` 确认页 + 墓碑致密）；④ 诊断页 `Clear EPROM` 的**明示全清**（语义为清除 EPROM 内全部数据、包括病历，口径见该规格第八节第 7 条）。
+- **14.1** 固件升级不保留任何 EPROM 病历数据：固件 CRC 变化（首次烧录/升级/CRC 失败恢复）时 `treatmentEpromClear()` 清空病历区块是**预期设计、不是缺陷**；不得新增旧格式到新格式的数据迁移。病历区清空的合法入口仅四类，不得新增：① 本条的固件 CRC 变化；② U 盘导入按备份重建（导入前清空并回滚）；③ `病历列表页UI规格` 第六部分（删除患者确认）与第十四部分（单条治疗记录删除确认）的逐条删除（确认页 + 墓碑致密）；④ 诊断页 `Clear EPROM` 的**明示全清**（语义为清除 EPROM 内全部数据、包括病历，口径见该规格第八节第 7 条）。
 - **14.2** FRAM 硬件块保护（状态寄存器 BP1/BP0）必须保持关闭（状态寄存器写 `0x00`）；存储越界一律由软件 `InRegion`/`FreeBytesPR` 防护，不依赖硬件块保护。
 - **14.3** 患者编号**最小空缺优先回收复用、无空缺才取最大 ID+1**（`treatmentPatientSuggestId` / `FirstFreePatientId`）；`DM_TREATMENT_NEXT_ID` 仅记录高水位，补空缺不拉低它，删除患者留下的编号会被后续新患者优先复用；无实际激光输出不建治疗记录；断电靠 magic 状态机保证原子提交。
 - **14.4** 容量约束分两层：**编译期**只保留 `CONFIG_EPROM_MIN_SIZE`（最小可运行容量）算术校验与静态缓冲定尺；**运行期**由 `epromInit` 的 RDID 实测容量决定布局（自动容量板）。G5 主板一份固件同时支持 512Kbit/1Mbit/2Mbit 三种贴装：
@@ -276,8 +280,8 @@
    - 改动容量/字段前仍须核算并由所有者拍板。
 - **14.5** **RTC 初始时间取固件构建时刻**：备份域掉电（无电池/首次上电）时由 `RtcInitTimeDefault()` 用 `FW_BUILD_*`（`gen_version.py` 每次构建生成）初始化，`rtc.c` 里 CubeMX 生成的固定日期只作为被立即覆盖的过场；不得把初始时间改回写死常量，也不得依赖 CubeMX 的 RTC 时间设置作为业务时间来源。有效标志（`RTC_BKP_DR19` 魔法字）存在时必须跳过初始化，避免清零既有走时。**唯一允许的写死时刻例外**：`sPlcPort/sPlcRtc.c` `RtcInitTimeDefault()` 在 `FW_BUILD_*` 非法时回退 `2026-04-23 12:00:00`（登记见质量门第 3 节）；除此不得写死初始时刻。
 - **14.6** **HMI 交互规则单一事实源（全硬件板通用）**：病历按键互锁、notify 层无条件释放（自锁键经 `treatmentReleaseButton`、异步动作键在其完成路径释放）、页面出口、显示格式等交互行为，以 `MCU_Application/Doc/病历列表页UI规格.md` 为唯一权威；该规格不绑定具体板、对全部硬件板统一生效，本文件不重复其细节。
-- **14.7 固件升级清除会话数据、保留设备配置区（强制）**：固件 CRC 变化（首次烧录/升级）时清除病历区、NVRAM 保持区（密码/音量/亮度/语言/脚踏来源/方案选择）、FDRAM（自定义方案）、BK/BKSRAM、设备日志及这些区的 CRC；**设备配置区（CONFIG/CFG CRC：已销售产品序列号、功率校准、风扇与热管理标定）不得重写、改动、清空**（见第 0 章 0.8，该条效力更高）。
-   - **清除入口**：升级/自检等固件自发路径一律走 `clearEprom(CLEAR_EPROM_ALL)` 的"跳过配置区"语义——① U 盘 bootloader 升级（`bootLoader.c` 的 `BT_STATE_UPDATE_MCU_APP`）；② SWD/ST-Link 烧录由 APP 在 `dcHmiApp.c` 的 `DM_TREATMENT_FW_CRC` 变化分支兜住（不得调用 `sPlcDeviceConfigClear()`）；③ 自检/出厂恢复；这些路径都不得把 `[CONFIG_START, CONFIG_END]` 与 `CFG CRC` 纳入清除范围。**人工维护入口**（诊断页 `CLEAR_EPROM` 的 YES 确认、CLI `eprom_clear dev_cfg confirm`）是唯一可清配置区的通道，口径统一见第 0 章 0.8 第 3 项，本条不再重复。
+- **14.7 固件升级清除会话数据、保留设备配置区（强制）**：固件 CRC 变化（首次烧录/升级）时清除病历区、NVRAM 保持区（密码/音量/亮度/语言/脚踏来源/方案选择）、FDRAM（自定义方案）、BK/BKSRAM、设备日志及这些区的 CRC；**设备配置区（CONFIG/CFG CRC：已销售产品序列号、功率校准、风扇与热管理标定）不得重写、改动、清空**（见第 0 章 0.8 第 3 项，该条效力更高）。
+   - **清除入口**：升级/自检等固件自发路径一律走 `clearEprom(CLEAR_EPROM_ALL)` 的"跳过配置区"语义——① U 盘 bootloader 升级（`bootLoader.c` 的 `BT_STATE_UPDATE_MCU_APP`）；② SWD/ST-Link 烧录由 APP 在 `dcHmiApp.c` 的 `DM_TREATMENT_FW_CRC` 变化分支兜住（不得调用 `sPlcDeviceConfigClear()`）；③ 自检/出厂恢复；这些路径都不得把 `[CONFIG_EPROM_CONFIG_START, CONFIG_EPROM_CONFIG_END]` 与 `CFG CRC` 纳入清除范围。**人工维护入口**（诊断页 `CLEAR_EPROM` 的 YES 确认、CLI `eprom_clear dev_cfg confirm`）是唯一可清配置区的通道，口径统一见第 0 章 0.8 第 3 项，本条不再重复。
    - **清除后必须重建可用会话默认态**：`loadDeviceConfig()`（配置区保留时按原值装载；仅空片首次生产才按 `BoardCalib.h` 播种）→ `restoreDefault()`（MR/DM 默认 + FDSAV + NVFSAVE）→ `restoreScheme(1)`（自定义方案回 `Custom N`）→ 写回新的 `DM_TREATMENT_FW_CRC_*` 并 `NVSAVE()`。
    - **后果按预期处理**：升级后开机密码、音量、语言、方案选择回默认，病历清空；**序列号与功率/风扇/热管理标定保留**，`pwr` 仍按既有标定出光，无需重做标定。若某台机器实测升级后 `CFG CRC` 变化，按缺陷处理并立即上报，不得以"反正可以重标定"带过。
    - 不得为实现调试便利（例如为了少按几次登录键）改回"整片清除"。
@@ -319,7 +323,7 @@
 - **17.2 目录与改动边界**：
    - 官方源文件 `lib/cli/FreeRTOS_CLI.c`、`lib/cli/FreeRTOS_CLI.h` 保持官方版本原样（**允许随官方版本升级**，升级时须核对为上游原版、不得掺入自研改动），**禁止在官方文件内加入自研 API / 结构**；board 无关的控制台引擎、通用命令与端口接口在 `lib/cli`（`cli_console.c`、`cmd_fun.c`、`cliPort.h`）。
    - 产品级公共命令在 `sPlcPort` 根：`sPlcCli.c`（EPROM/RTC/BKRAM 等产品能力命令与注册入口）、`sPlcDisk.c`（全部磁盘命令语义）、`sPlcUsbLock.c`（导出与磁盘命令业务互斥）；这些文件不得直接依赖具体板级 HAL 或全局外设对象。
-   - 板级端口层结构：**主力板 G5** `sPlcPort/G5_TRI_A1_20260915/` 只剩两个端口文件：`sPlcAdc.c`（ADC1 句柄强相关）、`sPlcDac.c`（片内 DAC1/DAC2 与 TEC PWM 的句柄/通道/位宽强相关，不同板 DAC 型号与通道映射不同，故按板一份）；**维护集合其他板允许保留「按板一套端口驱动层」结构**（如 RASPI 系列 `sPlcPort/M450_RASPI_2V0/` 的 `chip*` 命名层、`sPlcPort/CORE_6M3S_JL_FC_1470_1940/`），不强收口成两文件；与公共区同名的历史文件（CORE_6M3S 层 `sPlcIoIn.c`/`sPlcIoOut.c`/`sPlcLaser.c`）保持现状，各板工程实际编译哪一份以其 `.uvprojx` 为准，命名归一与同名收口另见质量门 6.1；新增板必须按 G5 两文件结构。硬件相关命令 `led_ctrl`/`dac_set`/`fan_info`/`irq_info` 与 `system_info` 硬件信息行已在公共区 `sPlcPort/sPlcCliPort.c`，**必须**用能力开关判定后执行（见下条），不得回沉；字符队列、调试串口 ISR 入口、通用命令（`reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`）与 `CliSysInfoAppend`/`CliSysInfoAppendTim`/`CliSysInfoEpromIdText` 在 `sPlcPort/sPlcCli.c`；U 盘在位/挂载/卷根端口 `sPlcDiskPort.c` 亦已在公共区。
+   - 板级端口层结构：**主力板 G5** `sPlcPort/G5_TRI_A1_20260915/` 只剩两个端口文件：`sPlcAdc.c`（ADC1 句柄强相关）、`sPlcDac.c`（片内 DAC1/DAC2 与 TEC PWM 的句柄/通道/位宽强相关，不同板 DAC 型号与通道映射不同，故按板一份）；**维护集合其他板允许保留「按板一套端口驱动层」结构**（如 RASPI 系列 `sPlcPort/M450_RASPI_2V0/` 的 `chip*` 命名层、`sPlcPort/CORE_6M3S_JL_FC_1470_1940/`），不强收口成两文件；与公共区同名的历史文件（CORE_6M3S 层 `sPlcIoIn.c`/`sPlcIoOut.c`/`sPlcLaser.c`）保持现状，各板工程实际编译哪一份以其 `.uvprojx` 为准，命名归一与同名收口另见质量门 6.1；新增板必须按 G5 两文件结构。**本条所列文件均为示例、非穷举：`sPlcPort/` 目录的实际内容是唯一事实源，目录与枚举不一致时一律以目录为准**，新增端口文件不要求回写本条清单。硬件相关命令 `led_ctrl`/`dac_set`/`fan_info`/`irq_info` 与 `system_info` 硬件信息行已在公共区 `sPlcPort/sPlcCliPort.c`，**必须**用能力开关判定后执行（见下条），不得回沉；字符队列、调试串口 ISR 入口、通用命令（`reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`）与 `CliSysInfoAppend`/`CliSysInfoAppendTim`/`CliSysInfoEpromIdText` 在 `sPlcPort/sPlcCli.c`；U 盘在位/挂载/卷根端口 `sPlcDiskPort.c` 亦已在公共区。
    - **板级能力开关（强制）**：公共驱动/命令不得假定外设一定存在。优先用 presence 宏判断（`SET_BLUE_LED_ON`→LED、`CONFIG_FAN0_TIM`→风扇、`CONFIG_RGB_LED_TIM_HANDLE`/`CONFIG_AIM_HANDLE`/`CONFIG_SPK_HANDLE`→对应定时器、`CONFIG_LASER_TIM_HANDLE`/`CONFIG_SPLC_TIM_HANDLE`→业务时基）；板级配置里没有对应宏的外设（片内 DAC、TEC DAC8、ADC 扫描、RTC）统一用 `sPlcPort/sPlcBoardCap.h` 的 `CONFIG_BOARD_HAS_*` 开关，默认 1，缺该硬件的板在自己 `BoardConfig.h` 里**先**定义 0（`#ifndef` 兜底，不覆盖板级定义）。没能力时的行为统一为“命令保留 + 回 `SPLC_CAP_MSG_UNAVAILABLE` 提示”，禁止编译期整条删命令、禁止静默失败。
    - **公共区跨板可用（强制）**：`sPlcPort/` 根目录的 `.c/.h` 里**不得出现裸外设句柄名**（`hadc1`/`hdac`/`huart*`/`htim*`/`hrtc`/`hspi*`/`hi2c*`/`hiwdg` 等），一律经 `sPlcBoardCap.h` 的 `CONFIG_BOARD_*_HANDLE`（`DAC`/`ADC`/`RTC`/`TEC_TIM`，默认 CubeMX 常规名，板级可覆盖）或 `CONFIG_*_HANDLE` presence 宏间接引用；公共层需要读板级状态时优先调用模块访问函数（如 HMI 波特率用 `hmiUartGetBaud()`），不得直接读 `huart1.Init.BaudRate`。板级专属外设（片内 DAC、TEC PWM 等）**必须**留在板型目录，搬公共区之前先证明“换一块板不改这个文件也能编能跑”。此条由机检第 14 项“公共区跨板可用”机械判定（唯一例外 `sPlcBoardCap.h` 本身，它就是映射表）。历史登记（2026-12-03）：`sPlcCliPort.c` 中 `dac.h` 的包含门曾是 `PHY_DAC || TEC_DAC8`；该包含门已于 2026-12-06 收窄为 `#if CONFIG_BOARD_HAS_PHY_DAC`（以现行代码为准），取证见 `MCU_Application/Doc/工程质量门6.1历史取证.md`。改动公共区时仍按质量门 6.1 的现行约束复核。
    - `sPlcPort/` 根目录下的端口驱动文件以目录实际清单为唯一事实源，以下枚举仅作职责示例、不构成完整性判据：`sPlcFanCtrl.c`（FG 测速与占空比）、`sPlcDeviceCfg.c`（设备配置与功率校准表 EPROM 存取）、`sPlcPortInit.c`（毫秒延时、NVIC 优先级收口、端口驱动初始化）、`sPlcCliPort.c`（硬件命令 + 硬件信息行）、`sPlcIoIn.c`/`sPlcIoOut.c`/`sPlcLaser.c`/`sPlcTimer.c`/`sPlcTerm.c`/`sPlcDiskPort.c`。新增/搬迁代码先判断能否只用 `CONFIG_*` 宏表达板级差异，能写成公共实现就不许留在板型目录；反之若差异在“外设句柄/通道/位宽”（如 DAC），一律留板型目录。历史公共文件 `sPlcPort/sPlcMisc.c` 仅为冻结板工程保留，**禁止**再用于本板，也不要删除。
@@ -335,16 +339,17 @@
    - 导出采用“临时文件写完后改名”的原子提交，失败只清理临时文件，不得把半成品留在正式文件名上；导出不得清空机内病历。下次导出挂载成功后必须先恢复上次断电遗留的 `.bak`（正式文件缺失时），不得让旧数据因断电改名窗口丢失。
    - U 盘拔插/换盘时由 `fatfs.c` 失效挂载缓存，下一次挂载强制重新枚举；任何命令不得因缓存命中而继续使用已拔出的卷。
 - **17.6 验证口径**：按第 12 章完成 AC5 完整 Rebuild（0 Error、自编代码零警告、出 hex）；实际收发、热拔插、进度显示与命令副作用按第 0 章 0.4 由所有者上板实测，AI 仅可称编译级验证。
-- **17.7 破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区、整片 EPROM 或引导区的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`watchdog`、`eprom_clear`、`eprom_test`、`bkram_clear`、`cal fan`（`run`/`clear` 写 EPROM 配置区）、`cal therm`（`laser` 分支开激光、`clear` 写 EPROM 配置区）、`cal pwr`（`save` 写 EPROM 配置区）、`cal factory`（`clear` 写 EPROM 配置区，主流程含两次激光）、`boot_update` 的 `backup/update/restore` 三种写模式）执行前**必须**调用固件守卫：病历/寄存器类调用 `treatmentHmiDebugWriteBlock()`，引导区类调用 `treatmentHmiBootUpdateBlock()`。拒绝清单只有两类：①当前页为 READY（可出光）、核对页（`REVIEW_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_PATIENT`/`DELETE_RECORD`）；②USB 导入导出流程在途或位于 USB 操作页（`OPERATOR_USB`/`_SAVE`/`_LOAD`）。**诊断三屏（`DIAGNOSIS` 32、`DIAGNOSIS_RAW` 33、`DIAGNOSIS_CALI` 34）必须放行**：它是 boot 更新的 HMI 唯一入口，不得因加严门控使其按键永久失效。病历/寄存器类的放行集合 = 拒绝清单之外的全部页面（待机页、选项页、信息页、方案页、病历列表/记录/编辑页、诊断三屏等；本句仅描述 `treatmentHmiDebugWriteBlock()` 单层判定，开光类命令另受第 24 章第 5 条页面白名单约束，最终放行＝两层交集，纯病历/寄存器写命令只过本层）；引导区类的放行集合更窄，仅待机五页（9–13）、选项页（27）与诊断三屏（32–34），并**追加工程模式要求**（`R_ENGINEER_MODE`），防止现场误触擦除。守卫属产品级能力，按第 17 章第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
+- **17.7 破坏性写命令的固件门控（强制）**：所有会改写病历区、NVRAM 保持区、整片 EPROM 或引导区的 CLI 命令（`rec_del_pat`、`rec_del_rec`、`rec_demo`、`reg_set`、`reg_bit_set`、`hmi_baud`、`eprom_clear`、`eprom_test`、`bkram_clear`、`cal fan`（`run`/`clear` 写 EPROM 配置区）、`cal therm`（`laser` 分支开激光、`clear` 写 EPROM 配置区）、`cal pwr`（`save` 写 EPROM 配置区）、`cal factory`（`clear` 写 EPROM 配置区，主流程含两次激光）、`boot_update` 的 `backup/update/restore` 三种写模式）执行前**必须**调用固件守卫：病历/寄存器类调用 `treatmentHmiDebugWriteBlock()`，引导区类调用 `treatmentHmiBootUpdateBlock()`。拒绝清单只有两类：①当前页为 READY（可出光）、核对页（`REVIEW_TREATMENT_NEW/USER`）、放弃页（`DISCARD_TREATMENT`）、删除确认页（`DELETE_PATIENT`/`DELETE_RECORD`）；②USB 导入导出流程在途或位于 USB 操作页（`OPERATOR_USB`/`_SAVE`/`_LOAD`）。**诊断三屏（`DIAGNOSIS` 32、`DIAGNOSIS_RAW` 33、`DIAGNOSIS_CALI` 34）必须放行**：它是 boot 更新的 HMI 唯一入口，不得因加严门控使其按键永久失效。病历/寄存器类的放行集合 = 拒绝清单之外的全部页面（待机页、选项页、信息页、方案页、病历列表/记录/编辑页、诊断三屏等；本句仅描述 `treatmentHmiDebugWriteBlock()` 单层判定，开光类命令另受第 24 章第 5 条页面白名单约束，最终放行＝两层交集，纯病历/寄存器写命令只过本层）；引导区类的放行集合更窄，仅待机五页（9–13）、选项页（27）与诊断三屏（32–34），并**追加工程模式要求**（`R_ENGINEER_MODE`），防止现场误触擦除。守卫属产品级能力，按第 17 章第 3 条随移植恢复，不得以“文档已写明”替代固件门控。
 - **17.8 引导区维护的单一实现（强制）**：擦除/写入 bootloader 只允许经 `sPlcPort/sPlcBoot.c` 的 `sPlcBootValidateImage / sPlcBootBackupCurrent / sPlcBootProgramImage`，CLI `boot_update` 与诊断页 `updateBootloadReq/confirmBootloadUpdate` 必须共用该实现，禁止再出现第二套擦写循环。固定顺序为“校验镜像 → 备份当前引导区到 U 盘并回读校验 → 擦写 → 回读整片 CRC 复核 → 失败按备份回滚”，备份失败不得进入擦写。诊断页交互流程不得改动：REQ → 人工 YES/NO 确认 → 执行；回滚成功或校验失败一律不得 `REBOOT()`，只有整片 CRC 复核通过才允许重启。诊断三屏（32/33/34）为 boot 更新的 HMI 入口，门控必须对其放行（含工程模式要求），不得以“仅待机页可写”之名把入口收窄到待机页。
 - **17.9 独立看门狗（强制）**：
    - **实现位置与不依赖 CubeMX**：IWDG 由 `sPlcPort/sPlcWatchdog.c` 以寄存器级方式自管理（直接写 `IWDG->KR/PR/RLR/SR`），**禁止**依赖 STM32CubeMX 的 `.ioc`/`MX_IWDG_Init`，也**禁止**为此打开 `HAL_IWDG_MODULE_ENABLED`；重新生成 CubeMX 代码不得导致看门狗能力丢失或被改回固定配置。
-   - **软件可配置**：是否启用由 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START+17`，0=下次上电不启动 / 1=启动）决定，板级默认值取 `CONFIG_WATCHDOG_DEFAULT_ENABLE`（当前 0，即默认不启动，须 `watchdog on confirm` 显式开启）；窗口由 `CONFIG_WATCHDOG_PRESCALER`/`CONFIG_WATCHDOG_RELOAD` 决定（当前 /64 + 4000 ≈ 8s 标称）。CLI `watchdog status` 只读展示 `cfg/running/timeout/pr/reload/feeds/lastreset`，`watchdog on|off confirm` 写配置并落盘、纳入第 17 章第 7 条写门控。
-   - **语义必须写清**：IWDG 启动后只能靠复位停止；“off” 只表示下次上电不启动，本次运行继续计数；`on` 允许当轮立即启动。CLI 输出与文档不得暗示可软件停狗。
+   - **软件可配置**：是否启用由 DM 区 `DM_WATCHDOG_ENABLE`（`DM_START+17`，0=下次上电不启动 / 1=启动）决定；**固件在任何构建类型（release 与 dev）下都不得自动开启看门狗**，不存在板级默认开启来源，EPROM 全清或无有效值时按不启动处理。**唯一开关入口是诊断页按键 `GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG`**（值 317，状态保持型；诊断页沿用 0.8 的管理员密码门禁）：按下置 1、弹起置 0，均写入 DM 区并落盘，**重启后生效**——当轮不启动也不停止；进页按当前 DM 值回显按键状态与屏上提示（下次上电是否启动）。目的是避免固件自动启动看门狗后，引导区升级等与计时严密相关的操作无法进行。窗口由 `CONFIG_WATCHDOG_PRESCALER`/`CONFIG_WATCHDOG_RELOAD` 决定（当前 /64 + 4000 ≈ 8s 标称）。CLI 只保留只读 `watchdog [status]`，展示 `cfg/running/timeout/pr/reload/feeds/lastreset`；CLI 不提供开关写入口。
+   - **语义必须写清**：IWDG 启动后只能靠复位停止；弹起（置 0）只表示下次上电不启动，本次运行继续计数；按下（置 1）同样在下次上电才启动。CLI 输出、屏上提示与文档不得暗示可软件停狗。
    - **喂狗点固定**：仅 `mainAppTask` 主循环每轮喂一次（`MainApp.c`），用于反映主业务是否在推进；**禁止**把喂狗放进独立“健康任务”或空闲钩子来掩盖主循环停摆，**禁止**靠加大窗口掩盖长操作。
    - **长操作必须分块补喂**：引导区擦除按“一次一个擦除单元”推进并在每个单元前调用 `FLASH_If_EraseHook`（`flash_if.c` 提供 `__weak` 空实现，`sPlcBoot.c` 提供强符号喂狗）；镜像校验、备份写盘、Flash 分块写入均在每块补喂。新增任何可能阻塞超过一个窗口的循环，必须同样在循环内补喂。
    - **复位原因可查**：上电最早时刻捕获 `RCC_FLAG_IWDGRST` 并清标志，经 CLI `watchdog status` 的 `lastreset` 呈现；不得在捕获前清 RCC 复位标志。
    - **调试豁免**：允许置 DBGMCU 的 IWDG 冻结位，使内核被调试器停机时不计数。
+   - **屏幕侧控件（登记项）**：`GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG` 对应的屏幕控件（页 32，控件 ID 317，状态保持型，两态图沿用 `Images\P32_P34\32_DIAGNOSIS_KEY_0.png` / `_1.png`）由所有者在 VisualTFT 中添加；控件属性按第 9 章第 2 条与第 6 条不得由 AI 改动。控件添加并下载屏幕工程前，MCU 侧按键处理与回显不生效。
 
 ## 第 18 章 串口调试终端升级为 VT100/ANSI 兼容（强制）
 
@@ -355,7 +360,7 @@
    - 新增一个**轻量 VT100/ANSI 终端抽象层**（薄封装 SGR 颜色、光标移动、清屏、定位等公共序列，无屏幕缓冲、无动态内存）作为统一终端接口；禁止引入 FabGL、SwiftTerm 等带显示/屏幕缓冲的重型终端库。
 - **18.4 目录与改动边界**：
    - 第三方库（EasyLogger、FreeRTOS_CLI）保持官方原样；
-   - 终端抽象层的 board 无关部分放 `lib`（终端序列头），板级输出 port 放 `sPlcPort/<board>/`（当前 G5 为 USART3）；
+   - 终端抽象层的 board 无关部分放 `lib`（终端序列头），板级输出 port 在 `sPlcPort/` 根目录的 `sPlcTerm.c`（与第 17 章第 2 条的公共文件清单同一归属；当前 G5 为 USART3）；
    - 终端与颜色的全局配置集中在 `config/<board>/`（`CliConfig.h` 或专用终端配置头），经 `FreeRTOSConfig.h` USER CODE 区引入，不散落库文件。
 - **18.5 统一输出通道**：printf（libdbg.c 的 fputc）、EasyLogger（elog_port_output）与 CLI 输出统一走调试串口 `CONFIG_DEBUG_UART`（当前 USART3）；多任务输出须串行化，避免字符交错；输出实现不得在中断中阻塞。
 - **18.6 主机端要求（强制）**：连接工具必须使用支持 VT100/ANSI 的终端（如 PuTTY、Tera Term、MobaXterm、minicom、picocom、VSCode 终端），按 115200 8N1 配置；不支持 ANSI 的工具（如 Arduino Serial Monitor）会显示裸序列，不在兼容范围。

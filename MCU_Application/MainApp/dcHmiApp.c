@@ -9,6 +9,7 @@
 #include "treatmentHmi.h"//病历HMI交互(列表/编辑/核对/U盘页), 实现已平移至treatmentHmi.c
 #include "version_generated.h"//构建时自动生成的Git版本信息(commit/分支/提交数/dirty), 该文件不入库
 #include "sPlcBoot.h"//bootloader 校验/备份/擦写公共核心(与 CLI boot_update 共用)
+#include "sPlcWatchdog.h"//诊断页看门狗上电使能键回显
 #include "dcHmiProcessMessage.h"//指令分派入口(实现已拆分至该文件)
 // ***************************************************************************
 uint8_t hmiCmdBuffer[CMD_MAX_SIZE];//指令缓存
@@ -513,6 +514,14 @@ void updateDiagnosis(void){//更新诊断信信息
   //清空上次运行残留的自动填充结果(GDDC_PAGE_DIAGNOSIS_TEXT_INFO4): 该控件仅AUTOFILL结束时一次性写入,
   //不随updateDiagnosisInfo周期刷新, 故进入本页时主动复位, 避免显示上一次程序的FILL结果
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_INFO4, (uint8_t*)"");
+  //看门狗上电使能键(317)回显: 按当前 DM 区配置显示"下次上电是否启动", 配置只在重启后生效
+  {
+    uint8_t wdgBootEn = sPlcWatchdogGetEnableCfg();
+    SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG, true);
+    SetButtonValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG, (wdgBootEn != 0U) ? true : false);
+    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_INFO4,
+                 (uint8_t*)((wdgBootEn != 0U) ? "Watchdog boot ON" : "Watchdog boot OFF"));
+  }
   //显式使能 OK 键: 该键在 CLEAR/SAVE/CRC/Bootload 等流程会被临时禁用, 此处不依赖屏幕默认态,
   //防止异常中断/复位后控件停在禁用态, 导致进入诊断页无法退出
   SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK, true);

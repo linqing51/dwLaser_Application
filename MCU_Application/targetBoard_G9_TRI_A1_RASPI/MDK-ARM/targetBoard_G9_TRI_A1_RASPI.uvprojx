@@ -861,9 +861,9 @@
               <FilePath>..\..\sPlcPort\sPlcI2C_HDC1080.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcPMU_LTC2955.c</FileName>
+              <FileName>sPlcPMU.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcPMU_LTC2955.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcPMU.c</FilePath>
             </File>
             <File>
               <FileName>sPlcPMU_STM32.c</FileName>
@@ -996,19 +996,19 @@
               <FilePath>..\..\MainApp\MainAppLib.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeDual_1470.c</FileName>
+              <FileName>preSchemeDual_1470_635.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_1470.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeDual_1470_635.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeDual_1940.c</FileName>
+              <FileName>preSchemeDual_1940_635.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_1940.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeDual_1940_635.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeTrip.c</FileName>
+              <FileName>preSchemeTrip_1470_980_635.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeTrip.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeTrip_1470_980_635.c</FilePath>
             </File>
             <File>
               <FileName>statusLoop.c</FileName>
@@ -1021,9 +1021,9 @@
               <FilePath>..\..\MainApp\tempCtrLoop.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeDual_450.c</FileName>
+              <FileName>preSchemeDual_450_980.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_450.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeDual_450_980.c</FilePath>
             </File>
             <File>
               <FileName>wfswLoop.c</FileName>
@@ -6126,9 +6126,9 @@
               <FilePath>..\..\sPlcPort\sPlcI2C_HDC1080.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcPMU_LTC2955.c</FileName>
+              <FileName>sPlcPMU.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\sPlcPMU_LTC2955.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcPMU.c</FilePath>
             </File>
             <File>
               <FileName>sPlcPMU_STM32.c</FileName>
@@ -6261,19 +6261,19 @@
               <FilePath>..\..\MainApp\MainAppLib.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeDual_1470.c</FileName>
+              <FileName>preSchemeDual_1470_635.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_1470.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeDual_1470_635.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeDual_1940.c</FileName>
+              <FileName>preSchemeDual_1940_635.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_1940.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeDual_1940_635.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeTrip.c</FileName>
+              <FileName>preSchemeTrip_1470_980_635.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeTrip.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeTrip_1470_980_635.c</FilePath>
             </File>
             <File>
               <FileName>statusLoop.c</FileName>
@@ -6286,9 +6286,9 @@
               <FilePath>..\..\MainApp\tempCtrLoop.c</FilePath>
             </File>
             <File>
-              <FileName>preSchemeDual_450.c</FileName>
+              <FileName>preSchemeDual_450_980.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\preSchemeDual_450.c</FilePath>
+              <FilePath>..\..\MainApp\preSchemeDual_450_980.c</FilePath>
             </File>
             <File>
               <FileName>wfswLoop.c</FileName>

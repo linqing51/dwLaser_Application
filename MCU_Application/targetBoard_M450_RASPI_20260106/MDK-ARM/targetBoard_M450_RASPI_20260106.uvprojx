@@ -1053,44 +1053,44 @@
               <FilePath>..\..\sPlcPort\sPlcRtc.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcAdc.c</FileName>
+              <FileName>chipAdc.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcAdc.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipAdc.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcDac.c</FileName>
+              <FileName>chipDac.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcDac.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipDac.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcEprom_SPI.c</FileName>
+              <FileName>eprom.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcEprom_SPI.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\eprom.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcIoIn.c</FileName>
+              <FileName>chipIoIn.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcIoIn.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipIoIn.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcIoOut.c</FileName>
+              <FileName>chipIoOut.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcIoOut.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipIoOut.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcLaser.c</FileName>
+              <FileName>chipLaser.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcLaser.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipLaser.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcI2C_HDC1080.c</FileName>
+              <FileName>hdc1080.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcI2C_HDC1080.c</FilePath>
+              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\hdc1080.c</FilePath>
             </File>
             <File>
-              <FileName>sPlcPMU_LTC2955.c</FileName>
+              <FileName>sPlcPMU.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcPMU_LTC2955.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcPMU.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1223,9 +1223,9 @@
               <FilePath>..\..\MainApp\preSchemeTrip_1940_1470_635.c</FilePath>
             </File>
             <File>
-              <FileName>minicsvApp.c</FileName>
+              <FileName>treatmentCsv.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\MainApp\minicsvApp.c</FilePath>
+              <FilePath>..\..\MainApp\treatmentCsv.c</FilePath>
             </File>
             <File>
               <FileName>treatment.c</FileName>

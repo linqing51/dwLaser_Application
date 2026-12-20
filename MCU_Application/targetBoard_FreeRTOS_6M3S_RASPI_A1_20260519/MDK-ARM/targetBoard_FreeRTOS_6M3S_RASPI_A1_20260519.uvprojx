@@ -1125,7 +1125,7 @@
             <File>
               <FileName>sPlcEprom_SPI.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\CORE_6M3S_JL_FC_1470_1940\sPlcEprom_SPI.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcEprom_SPI.c</FilePath>
             </File>
           </Files>
         </Group>

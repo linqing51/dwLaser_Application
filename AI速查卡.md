@@ -68,7 +68,7 @@ tools\rtos_guard.ps1
 | 46 | `DM_TREATMENT_PATIENT_NUM` | 患者数 |
 | 47 | `DM_TREATMENT_NEXT_ID` | 患者编号高水位 |
 | 48 | `DM_HMI_BAUD_100` | HMI 波特率/100，0 = 用板级默认 |
-| 49 | `DM_WATCHDOG_ENABLE` | 独立看门狗上电使能，0 = 不启动 / 1 = 启动（默认 0） |
+| 49 | `DM_WATCHDOG_ENABLE` | 独立看门狗上电使能，0 = 不启动 / 1 = 启动（固件不自动开启，仅经诊断页按键 `GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG` 写入，无有效值时不启动） |
 
 MR 保持线圈（位地址，`MR_START = 0`，随 EPROM 掉电保持）：`10` `MR_FOOSWITCH_HAND_SWITCH`（脚踏）｜`11` `MR_BEEP_TONE`（蜂鸣器模式）｜`12` `MR_FOOTSWITCH_WIRELESS`（脚踏来源，0 = 有线(默认) / 1 = 无线）
 
@@ -81,7 +81,7 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 - 分域：`sPlcCli.c` 产品命令 23 条（新增 `time_input`：开机密码阶段强制进入 RTC 时间设置页 6，`time_input set <yyyy> <mm> <dd> <hh> <mi>` 在页内按 `OK` 路径提交并回读结果（`OK`/`earlier than build time`/`invalid date/time`）；含 `rec_*` 8、`reg_*` 6、`hmi_baud`、`watchdog`、`eprom_*`/`rtc_*`/`bkram_clear`），`sPlcMon.c` 监控命令 5 条（`mon`/`pwr`/`pid`/`tec`/`cal`，`cal` 为 fan/therm/pwr/factory 家族入口）**+ CLI 公共核心**（字符队列、调试串口 ISR、通用命令 `reset_mcu`/`reset_hmi`/`hmi_txstat`/`delay_test`/`boot_update`、`CliSysInfoAppend*` 拼接工具）｜`sPlcDisk.c` 磁盘命令｜`sPlcCliPort.c` 硬件命令（`led_ctrl`/`dac_set`/`fan_info`/`irq_info`、`CliSystemInfoExtra`，全部过 `sPlcBoardCap.h` 能力开关；`wfsw [status]`/`wfsw vbus <0|1>`/`wfsw sniff [sec]`/`wfsw probe [n]` 无线脚踏 HS 口快照、VBUS 电平反证、全端点嗅探、HID 控制口探针（`SET_IDLE`/`SET_PROTOCOL`/`GET_REPORT`），受 `CONFIG_WFSWITCH_EXPERIMENTAL` 门控）｜`cmd_fun.c` 通用。板型目录：主力板 G5 板级层仅 `sPlcAdc.c`/`sPlcDac.c`（DAC 绑句柄/通道/位宽，按板一份，不当公共文件）；维护集合其他板为按板一套端口驱动层（`chip*` 等，见 AI_RULES 第 17 章第 2 条；命名归一登记待办）。
 - 破坏性写命令必须过 `treatmentHmiDebugWriteBlock()` 门控（治疗/核对/删除确认/USB 导入导出期间拒绝）。
 - 引导区维护统一在 `sPlcPort/sPlcBoot.c`（`sPlcBootValidateImage/BackupCurrent/ProgramImage`），CLI `boot_update` 与诊断页共用；写模式过 `treatmentHmiBootUpdateBlock()`（待机/选项/诊断页 + 无导出 + 工程模式）。
-- 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；`watchdog status|on|off confirm`，喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
+- 独立看门狗统一在 `sPlcPort/sPlcWatchdog.c`（寄存器级 IWDG，不经 CubeMX）；固件任何构建类型都不自动开启，唯一开关入口是诊断页状态保持型按键 `GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG`（317，写 DM 并落盘，重启后生效）；CLI 仅只读 `watchdog [status]`；喂狗点 = `mainAppTask` 主循环 + 长操作分块补喂。
 - 调试命令文档：`MCU_Application/Doc/CLI调试命令_病历寄存器与HMI串口.md`。
 - 定时器时基：激光 `CONFIG_LASER_TIM = TIM7`、sPLC `CONFIG_SPLC_TIM = TIM14`；周期宏 `CONFIG_LASER_TIM_PERIOD_US` / `CONFIG_SPLC_TIM_PERIOD_US` 在 `BoardConfig.h`（各 1000us）。PSC/ARR 由 `sPlcPort/sPlcTimBase.c` 在 `sPlcLaserTimInit` / `sPlcScanTimInit` 里按实际时钟反算（84MHz 下 PSC=1、ARR=41999，旧 CubeMX 值 84/1000 实为 987Hz），CubeMX 参数只作初值。
 - 定时器核对：`system_info` 的 `CLK` / `TIM` / `T-BASE` 行（`T-BASE` 应为 `LASER=1000us SPLC=1000us`）、第 2 段中断表与 `irq_info`（两者同一份 `prvIrqInfoDump()`，含 `en=` NVIC 使能位）；换 TIM 只改 `BoardConfig.h` 对应实例/向量名宏 + 该 TIM 的向量由对应模块用 `CONFIG_*_TIM_ISR` 宏定义。
@@ -140,4 +140,4 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 | `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 15 项机检，需 PowerShell 7；机检实况以当次运行输出为准，见质量门 6.1）、`tools/rules_index.ps1`（规则索引/切片；`-CheckRefs` 生成并校验质量门 6.1 编号引用索引，见 AI_RULES 第 26 章）、`tools/hmi565_dither.py`（2026-12-20 起停用留档：完全放弃由 AI 处理 PNG，HMI 图片处理改由人工用 Photoshop 完成，不再作为正式推荐工具，也不用于打包、目检或提交）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 15 项机检，需 PowerShell 7；机检实况以当次运行输出为准，见质量门 6.1）、`tools/rules_index.ps1`（规则索引/切片；`-CheckRefs` 生成并校验质量门 6.1 编号引用索引，见 AI_RULES 第 26 章）、`tools/hmi565_dither.py`（2026-12-20 起停用留档：完全放弃由 AI 处理 PNG，HMI 图片处理改由人工用 Photoshop 完成，不再作为正式推荐工具，也不用于打包、目检或提交））、`tools/ai_review.ps1`（本地模型交叉复核入口，见第 25 章）、`tools/audit_consensus.ps1`（可选三方会诊辅助工具，不强制，见 0.9）。

@@ -1,17 +1,23 @@
 ﻿# ----------------------------------------------------------------------------
-# ai_review.ps1 - 本地 AI 复核服务(Qwen3.8-Flash-Next IQ3_S)调用入口
-# 用途: 规则文件审核 / 按规则对代码做全面审计时的强制交叉复核(AI_RULES 第 25 章)
+# ai_review.ps1 - 本地 AI 复核调用入口（AI_RULES 第 25 章本地模型交叉复核）
+# 用途: 规则文件审核 / 按规则对代码做全面审计时的本地模型交叉复核(AI_RULES 第 25 章)。
+#        本地默认模型 qwen3.8-flash-next-iq3_s；可选 -Profile qwen4 与 tools\audit_consensus.ps1
+#        的三方会诊辅助(0.9，非强制)共用单模型调用能力。
 # 用法:
-#   tools\ai_review.ps1 -Probe                                  # 只做端点连通性探测
+#   tools\ai_review.ps1 -Probe                                  # 只做候选链路 /health 连通性探测
 #   tools\ai_review.ps1 -PromptFile out\audit_draft.md -OutFile out\audit_review.md
 #   tools\ai_review.ps1 -Prompt "复核这段结论: ..."              # 小体量直接传文本
 #   tools\ai_review.ps1 -PromptFile x.md -MaxTokens 16384 -Temperature 0.3
 #   tools\ai_review.ps1 -PromptFile x.md -BaseUrl http://192.168.11.125:8080/v1
+#   tools\ai_review.ps1 -Profile qwen4 -PromptFile x.md -OutFile out\q4.md   # 可选会诊辅助档位
+#   tools\ai_review.ps1 -PromptFile x.md -AuthScheme x-api-key              # 鉴权头改用 x-api-key（25.6）
 # 说明:
-#   - 端点按 本机 127.0.0.1 -> 内网 192.168.11.125 -> 公网 47.122.104.97 顺序探测; -Probe 的 /health 200 仅证明 HTTP 可达
+#   - 默认（qwen38）端点按 本机 127.0.0.1 -> 内网 192.168.11.125 -> 公网 47.122.104.97 顺序探测; -Probe 的 /health 200 仅证明 HTTP 可达
 #   - 送审前必须 /health 200 且带鉴权 GET /v1/models: 目标模型 id 匹配、status.value=loaded、记录 context_length(或 max_model_len)并据此估算窗口
 #   - 窗口取当次 /v1/models 实测值; 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 实测窗口; /v1/models 查询超时由 -ModelsTimeoutSec 控制(默认 30 s), /health 仍用短探活超时
 #   - 并发 2 槽位, 第 3 路排队; 默认超时 900 s, 复核不得低于 600 s; 超时按 AI_RULES 25.10 在 600..1200 s 内重试一次; HTTP 408/504 属服务端已响应, 不按本地超时重试; 仅本地超时异常按该条重试一次
+#   - qwen4 档位仅供可选三方会诊辅助/排障；其公网候选为 47.122.104.97:8081，-AllowLan 才追加内网/本机回退
+#   - 鉴权 -AuthScheme 支持 Bearer(默认) 与 x-api-key（AI_RULES 25.6）
 #   - 密钥严禁入库(公开仓库): 读取顺序 -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 退出码: 0=成功 1=服务返回错误 2=参数/环境错误
 # ----------------------------------------------------------------------------
@@ -22,13 +28,18 @@ param(
   [int]$MaxTokens = 8192,
   [double]$Temperature = 0.3,
   [double]$TopP = 0.9,
-  [string]$Model = 'qwen3.8-flash-next-iq3_s',
+  [ValidateSet('qwen38', 'qwen4')]
+  [string]$Profile = 'qwen38',
+  [string]$Model,
   [string]$BaseUrl,
   [int]$TimeoutSec = 900,
   [int]$ModelsTimeoutSec = 30,
   [string]$ApiKey,
   [switch]$Probe,
-  [switch]$KeepReasoning
+  [switch]$KeepReasoning,
+  [switch]$AllowLan,
+  [ValidateSet('Bearer', 'x-api-key')]
+  [string]$AuthScheme = 'Bearer'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,13 +51,45 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
   exit 2
 }
 
-$candidates = @(
-  @{ Url = 'http://127.0.0.1:8080/v1';       Probe = 2 },
-  @{ Url = 'http://192.168.11.125:8080/v1';  Probe = 4 },
-  @{ Url = 'http://47.122.104.97:8080/v1';   Probe = 8 }
-)
+# 复核档位: 默认 qwen38 遵循本地 AI_RULES 25.6 的 本机 -> 内网 -> 公网 候选顺序;
+# qwen4 仅用于可选三方会诊辅助工具(AI_RULES 0.9)或排障, 默认公网, -AllowLan 才追加内网/本机回退。
+$profiles = @{
+  qwen38 = @{
+    Model      = 'qwen3.8-flash-next-iq3_s'
+    Label      = 'Qwen3.8-Flash-Next IQ3_S'
+    Budget     = 0
+    Candidates = @(
+      @{ Url = 'http://127.0.0.1:8080/v1';       Probe = 2 },
+      @{ Url = 'http://192.168.11.125:8080/v1';  Probe = 4 },
+      @{ Url = 'http://47.122.104.97:8080/v1';   Probe = 8 }
+    )
+    LanCandidates = @()
+  }
+  qwen4 = @{
+    Model      = 'qwen4-35b-a3b'
+    Label      = 'Qwen4-35B-A3B'
+    Budget     = 491520
+    Candidates = @(
+      @{ Url = 'http://47.122.104.97:8081/v1';  Probe = 8 }
+    )
+    LanCandidates = @(
+      @{ Url = 'http://192.168.11.148:8080/v1'; Probe = 4 },
+      @{ Url = 'http://127.0.0.1:8080/v1';      Probe = 2 }
+    )
+  }
+}
+$prof = $profiles[$Profile]
+if (-not $Model) { $Model = $prof.Model }
+$candidates = @($prof.Candidates)
+if ($AllowLan) { $candidates = @($candidates) + @($prof.LanCandidates) }
 
-function Test-Endpoint {
+# 鉴权头: 默认 Bearer（与既有调用一致）；-AuthScheme x-api-key 时按 25.6 改用 x-api-key 头
+function New-AuthHeaders([string]$Key, [string]$Scheme) {
+  if ($Scheme -eq 'x-api-key') { return @{ 'x-api-key' = $Key } }
+  return @{ Authorization = "Bearer $Key" }
+}
+
+function Test-Health {
   param([string]$V1, [int]$ProbeSec)
   $root = ($V1 -replace '/v1$', '')
   try {
@@ -59,13 +102,13 @@ function Test-Endpoint {
 
 if ($Probe) {
   foreach ($c in $candidates) {
-    $ok = Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe
+    $ok = Test-Health -V1 $c.Url -ProbeSec $c.Probe
     $tag = if ($ok) { 'OK   ' } else { 'FAIL ' }
     Write-Host ("{0}{1}" -f $tag, $c.Url) -ForegroundColor $(if ($ok) { 'Green' } else { 'DarkGray' })
   }
-  $hit = $candidates | Where-Object { Test-Endpoint -V1 $_.Url -ProbeSec $_.Probe } | Select-Object -First 1
+  $hit = $candidates | Where-Object { Test-Health -V1 $_.Url -ProbeSec $_.Probe } | Select-Object -First 1
   if (-not $hit) {
-    Write-Host 'ai_review: 无可用端点（三条链路均不通）。按 AI_RULES 第 25 章第 10 条按“本地复核未执行”处理。' -ForegroundColor Red
+    Write-Host "ai_review: 所选档位（$Profile）无可用端点（候选链路均不通）。按 AI_RULES 第 25 章第 10 条按“本地复核未执行”处理。" -ForegroundColor Red
     exit 1
   }
   Write-Host "ai_review: 可用端点 = $($hit.Url)" -ForegroundColor Green
@@ -92,7 +135,7 @@ if (-not $ApiKey) {
   Write-Host "ai_review: 缺少 API Key。请设环境变量 STRATA_AI_KEY，或写入 $keyFile（该文件在仓库外，切勿把 Key 提交到本公开仓库）。" -ForegroundColor Red
   exit 2
 }
-$headers = @{ Authorization = "Bearer $ApiKey" }
+$headers = New-AuthHeaders $ApiKey $AuthScheme
 
 function Get-ReviewModel {
   param([string]$V1, [int]$ModelsTimeoutSec, [string]$ModelName)
@@ -102,7 +145,9 @@ function Get-ReviewModel {
     $body = $modelsResp.Content | ConvertFrom-Json
     $items = @($body.data)
     $entry = $null
-    foreach ($m in $items) { if ($m.id -eq $ModelName) { $entry = $m; break } }
+    foreach ($m in $items) {
+      if ($m.id -eq $ModelName -or ($Profile -eq 'qwen4' -and $m.id -like "$ModelName*")) { $entry = $m; break }
+    }
     if (-not $entry) {
       $ids = @($items | ForEach-Object { $_.id }) -join ', '
       Write-Host ("ai_review: {0} /v1/models 无目标模型 {1}（可用: {2}）。" -f $V1, $ModelName, $ids) -ForegroundColor Yellow
@@ -143,7 +188,7 @@ if ($BaseUrl) {
   $endpointCandidates = @(@{ Url = $BaseUrl; Probe = 10 })
 }
 foreach ($c in $endpointCandidates) {
-  if (-not (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe)) { continue }
+  if (-not (Test-Health -V1 $c.Url -ProbeSec $c.Probe)) { continue }
   $mi = Get-ReviewModel -V1 $c.Url -ModelsTimeoutSec $ModelsTimeoutSec -ModelName $Model
   if ($mi) { $endpoint = $c.Url; $ctxWindow = $mi.ContextWindow; $modelEntry = $mi; break }
   Write-Host ("ai_review: {0} 的 /v1/models 未见 loaded 的目标模型 {1} 或无窗口字段，跳过。" -f $c.Url, $Model) -ForegroundColor Yellow
@@ -170,9 +215,11 @@ if ($MaxTokens -lt 1 -or $MaxTokens -gt 32768) {
 }
 
 # 粗估 token 数(中文约 1 字 1 token, 英文约 4 字 1 token, 取偏保守的 1.2 字/token)
+# qwen4 可选档位预留 32K 输出预算(服务端超窗会缩 max_tokens, 可能截短输出); qwen38 用实测窗口。
+$budgetWindow = if ($prof.Budget -gt 0) { [Math]::Min($ctxWindow, [int]$prof.Budget) } else { $ctxWindow }
 $estTokens = [int]($text.Length / 1.2)
-if ($estTokens + $MaxTokens -gt $ctxWindow) {
-  Write-Host ("ai_review: 估计输入 {0} token + 输出 {1} 超窗口 {2}（{3} /v1/models 当次实测），请拆分材料后再送或改用窗口足够的端点。" -f $estTokens, $MaxTokens, $ctxWindow, $endpoint) -ForegroundColor Red
+if ($estTokens + $MaxTokens -gt $budgetWindow) {
+  Write-Host ("ai_review: 估计输入 {0} token + 输出 {1} 超预算窗口 {2}（{3} /v1/models 当次实测，预算上限 {4}），请拆分材料后再送或改用窗口足够的端点。" -f $estTokens, $MaxTokens, $budgetWindow, $endpoint, $ctxWindow) -ForegroundColor Red
   exit 2
 }
 
@@ -254,7 +301,7 @@ $sb = [Text.StringBuilder]::new()
 [void]$sb.AppendLine("# 本地 AI 复核意见（$Model）")
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine("- 调用时间: $stamp")
-$endpointTag = if ($endpoint -eq 'http://47.122.104.97:8080/v1') { '（公网 / 明文 HTTP（frp tcp））' } else { '' }
+$endpointTag = if ($endpoint -like 'http://47.122.104.97:*') { '（公网 / 明文 HTTP（frp tcp））' } else { '' }
 [void]$sb.AppendLine("- 端点: $endpoint$endpointTag")
 [void]$sb.AppendLine("- 模型: $Model (loaded=$($modelEntry.Status), temperature=$Temperature, top_p=$TopP, max_tokens=$MaxTokens)")
 [void]$sb.AppendLine("- 窗口: context_length=$ctxWindow（$endpoint /v1/models 当次实测）")
