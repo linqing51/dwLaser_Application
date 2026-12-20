@@ -4386,7 +4386,7 @@ void dcHmiLoop(void){//HMI轮训程序
       printf("%s,%d,%s:SPREG_DAC_17=0x%04X\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_DAC_17]);
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_READY_LOAD_PARA;
       //进入本步时若脚踏已踩着(无线锁存按住最典型), 必须先松开才允许用它切到 READY(AI_RULES 10.6)
-      s_readyPressArmRelease = (LDB(R_FOOTSWITCH_PRESS) != 0U) ? 1U : 0U;
+      s_readyPressArmRelease = (LD(R_FOOTSWITCH_PRESS) != 0U) ? 1U : 0U;
       RRES(R_STANDBY_KEY_STNADBY_DOWN);
       standbyKeyValue(0);
       //先刷新READY页控件(指令带screen id,可预刷新后台页面)
@@ -4447,7 +4447,7 @@ void dcHmiLoop(void){//HMI轮训程序
       }
     }
     T100MS(T100MS_READY_BEEM_DELAY, true, CONFIG_STANDBY_BEEM_DELAY_TIME);//启动计时器延时2000mS 打开计时器
-    if(LDB(R_FOOTSWITCH_PRESS) == 0U){
+    if(LD(R_FOOTSWITCH_PRESS) == 0U){
       s_readyPressArmRelease = 0U;//脚踏已松开, 允许后续踩下进 READY(AI_RULES 10.6)
     }
     if((s_readyPressArmRelease == 0U) && LD(T_100MS_START * 16 + T100MS_READY_BEEM_DELAY) && LDB(R_FOOTSWITCH_PRESS)){
@@ -4470,7 +4470,7 @@ void dcHmiLoop(void){//HMI轮训程序
       SetScreen(NVRAM0[EM_DC_PAGE]);//控件刷新后再切页,避免控件残留
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_LASER_WAIT_TRIGGER;
       //切页时若脚踏已踩着, 同样要求先松开再踩才允许触发(DEF-SW-010, 与 AI_RULES 10.6 同一口径)
-      s_readyPressArmRelease = (LDB(R_FOOTSWITCH_PRESS) != 0U) ? 1U : 0U;
+      s_readyPressArmRelease = (LD(R_FOOTSWITCH_PRESS) != 0U) ? 1U : 0U;
     }
     else{
       if(LD(R_STANDBY_KEY_STNADBY_UP)){//REDAY 弹起
@@ -4534,7 +4534,7 @@ void dcHmiLoop(void){//HMI轮训程序
       updateWarnMsgDisplay(ERR_NO_ERROR);//显示警告信息
       return;
     }
-    if(LDB(R_FOOTSWITCH_PRESS) == 0U){//脚踏已松开: 撤销"需先松开"限制, 允许后续一次新的踩下触发
+    if(LD(R_FOOTSWITCH_PRESS) == 0U){//脚踏已松开: 撤销"需先松开"限制, 允许后续一次新的踩下触发
       s_readyPressArmRelease = 0U;
     }
     if(LD(MR_FOOSWITCH_HAND_SWITCH)){//上升沿触发
