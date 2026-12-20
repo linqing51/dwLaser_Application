@@ -271,7 +271,6 @@ Get-ChildItem -LiteralPath $pubDir -File | Where-Object { $_.Extension -in '.c',
 #     2026-12 回归: TIME_INPUT 插入页 6 后弹窗页被写成 36~40(实为 35~39), 五个弹窗整体错位。
 $hmiResPath = Join-Path $repoRoot 'MCU_Application\MainApp\dcHmiRes.h'
 $prjPath = Join-Path $repoRoot 'vTFT_HMI\dwLaser.tftprj'
-$pageNameAlias = @{ 'GDDC_PAGE_POWERUP_DUAL_1940_635' = 'GDDC_PAGE_POWERUP_DUAL_1940_636' }
 if ((Test-Path -LiteralPath $hmiResPath) -and (Test-Path -LiteralPath $prjPath)) {
   $prjText = [System.IO.File]::ReadAllText($prjPath)
   $pageOrder = New-Object System.Collections.Generic.List[string]
@@ -292,11 +291,6 @@ if ((Test-Path -LiteralPath $hmiResPath) -and (Test-Path -LiteralPath $prjPath))
       $pageMacro = $Matches[1]
       $pageVal = [int]$Matches[2]
       $idx = $pageOrder.IndexOf($pageMacro)
-      if ($idx -lt 0) {
-        # 已登记的页名分叉(工程质量门 6.1 / 审核报告 R4-31): tft 名 _636 / 宏名 _635, 收口方向待授权
-        $prjName = $pageNameAlias[$pageMacro]
-        if ($prjName) { $idx = $pageOrder.IndexOf($prjName) }
-      }
       if ($idx -lt 0) {
         Add-Finding 'PAGEMAP' 'MCU_Application\MainApp\dcHmiRes.h' ($i + 1) ("页宏 {0}={1} 在屏幕工程 dwLaser.tftprj 中无对应页面" -f $pageMacro, $pageVal)
       } elseif ($idx -ne $pageVal) {

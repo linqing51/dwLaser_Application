@@ -3,7 +3,7 @@
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
 > 维护：本文件每条事实都必须在改动后同步回写，并更新“核对日期”。发现过期立即修正，不要让这里变成第二个过期规格。
-> 核对日期：2026-12-20（2026-12-20：废弃 HMI 的 63 张 RGB565 PNG 待办并停用 `tools/hmi565_dither.py`；`tools/hmi565/Hmi565.cs` 与原理图 `SCH_Schematic_2026-12-13.pdf` 已随 `a3d9da83` 入库；质量门 6.1 编号引用改由 `tools/rules_index.ps1 -CheckRefs` 校验；此前 §8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
+> 核对日期：2026-12-20（本轮：清退 BOM 历史欠账，6.1 原 ① 命名分叉（boot SURGI、HMI 635 页名）收口，25.8 拆分 `/health` 与 `/v1/models` 双超时口径，`-CheckRefs` 支持显式历史引用；此前同日：废弃 HMI 的 63 张 RGB565 PNG 待办并停用 `tools/hmi565_dither.py`；`tools/hmi565/Hmi565.cs` 与原理图 `SCH_Schematic_2026-12-13.pdf` 已随 `a3d9da83` 入库；质量门 6.1 编号引用改由 `tools/rules_index.ps1 -CheckRefs` 校验；此前 §8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
 
 ## 1. 仓库与构建
 
@@ -105,7 +105,7 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 - 按键属性：大彩屏幕工程按键 `button_type`/`button_style` 只读，不对齐规格反改屏工程；三页性别两键目标 `button_style = 2`（2026-12-08 所有者确认，承认屏工程现状）；`button_type` 数值语义与 `style = 1`（32 处）/`style = 3`（1 处）语义待所有者确认；条款指针 `AI_RULES` 第 9 章。
 - 虚拟屏验证：HMI 行为由所有者上板验证，不用虚拟桌面跑大彩虚拟屏（专用 MCP/Skill 除外）；条款指针 `AI_RULES` 第 8 章。
 - 导出病历到 U 盘后保留机内病历；条款指针 `AI_RULES` 第 17 章第 5 条与 `MCU_Application/Doc/病历列表页UI规格.md` 第八节。
-- 构建/机检实况：构建默认只对主力板 G5 生效，`tools/build.ps1:26-30` 写死 G5 工程（`-Project` 可指定他板，但缺按板日志目录/`rtos_guard` 联动，他板完整 Rebuild 按第 16 章第 10 条直调 UV4）。**M450_RASPI_2V0_20260703 主线支持推进（2026-12-08）**：18 条失效引用已修、16 个板级 `.c` 已接入编译组＋IncludePath（含 `config/LYPE_2V0_M450`）、补 `gen_version.py --target app`/`convert.bat` 钩子、12 个 GBK 文件转 UTF-8 带 BOM、新增 `chipCompat.c` 适配层；AC5 完整 Rebuild 实跑 **276 Error / 46 Warning（无 hex）**，错误主体为板配置契约落后一代＋硬件/架构缺口，登记 DEF-M450-001~012 待所有者集中处理，未达 0 Error（详见质量门 6.1 与 `软件缺陷列表.md` 跨板节）。机检实况（2026-12-08 本机 pwsh 7.6.4 实跑）：全项扫描根为 `MainApp`、`sPlc`、`sPlcPort`（含板级层）、`config/G5_TRI_A1_20260915`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC`；`lib/`、`dcHmi/`、config 根 `myConfig.h` 不在全项机检内。M450 层转码后实测 **1537 项**违规，分层：M450_RASPI_2V0 1231（ENC 0）/ LYPE_2V0_M450 153 / 6M3S_JL_FC 153 / CORE_6M3S 0，G5 范围 0；转码前基线 1222（M450 层 916 含 ENC 12），转码后总数上升系 ENC 早退分支不再跳过 12 个文件行级检查所致。**2026-12-11 该层已一次性收口：1537→0 违规、退出码 0**（收口口径、逐项改动量与三工程 HEAD 构建对照见质量门 6.1）。
+- 构建/机检口径（现行）：构建默认只对主力板 G5 生效，`tools/build.ps1:26-30` 写死 G5 工程（`-Project` 可指定他板，但缺按板日志目录/`rtos_guard` 联动，他板完整 Rebuild 按第 16 章第 10 条直调 UV4）；全项机检扫描根为 `MainApp`、`sPlc`、`sPlcPort`（含板级层）、`config/G5_TRI_A1_20260915`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC`；`lib/`、`dcHmi/`、config 根 `myConfig.h` 不在全项机检内。**历史快照（2026-12-08/11，不作为当前验收依据）**：M450_RASPI_2V0_20260703 的 18 条失效引用、16 个板级 `.c`、12 个 GBK 文件转码等推进，AC5 完整 Rebuild 276 Error / 46 Warning 无 hex，M450 层机检 1222→1537→0 违规，以及三工程 HEAD 构建对照，均见《工程质量门 6.1 历史取证》与《软件缺陷列表》；历史计数不得当作现行结果。**当前验收**：构建以各板当次 AC5 日志（含 0 Error 与 hex 生成）为准，机检以当次 `tools/audit_rules.ps1 -ShowPass` 输出和退出码为准；现行欠账见《工程质量门检查清单》第 6.1 节。
 
 ## 8. AI 工作方式（效率约定，质量优先）
 
