@@ -779,5 +779,4 @@
 
 > 本附录条目均为屏工程资源与代码宏/引用之间的待收口分叉；收口方向与处置须经所有者另行授权，登记口径见《工程质量门检查清单》质量门 6.1。
 
-1. `GDDC_PAGE_STANDBY_MP.tft`（位于 `vTFT_HMI/`）：`MainApp/dcHmiRes.h` 中无对应页面宏，固件未引用；用途待所有者确认。本规格不推断其归属与去留。
-2. `GDDC_PAGE_POWERUP_DUAL_1940_636.tft`（位于 `vTFT_HMI/`）与页面宏 `GDDC_PAGE_POWERUP_DUAL_1940_635`（`MainApp/dcHmiRes.h:33`，页面 2）命名分叉（tft 后缀 636 / 宏后缀 635）；收口方向（改 tft 名或改宏名）待另行授权。
+1. `GDDC_PAGE_POWERUP_DUAL_1940_636.tft`（位于 `vTFT_HMI/`）与页面宏 `GDDC_PAGE_POWERUP_DUAL_1940_635`（`MainApp/dcHmiRes.h:33`，页面 2）命名分叉（tft 后缀 636 / 宏后缀 635）；收口方向（改 tft 名或改宏名）待另行授权。
