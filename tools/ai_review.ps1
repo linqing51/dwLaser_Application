@@ -8,9 +8,10 @@
 #   tools\ai_review.ps1 -PromptFile x.md -MaxTokens 16384 -Temperature 0.3
 #   tools\ai_review.ps1 -PromptFile x.md -BaseUrl http://192.168.11.125:8080/v1
 # 说明:
-#   - 端点按 本机 127.0.0.1 -> 内网 192.168.11.125 -> 公网 47.122.104.97 顺序探测, 取首个 /health 为 200 的
-#   - 服务窗口 524288; 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 524288
-#   - 并发 2 槽位, 第 3 路排队; 默认超时 900 s(480K 输入 prefill 约 191 s + 32K 满输出约 468 s ~= 660 s, 600 s 会先超时)
+#   - 端点按 本机 127.0.0.1 -> 内网 192.168.11.125 -> 公网 47.122.104.97 顺序探测; -Probe 的 /health 200 仅证明 HTTP 可达
+#   - 送审前必须 /health 200 且带鉴权 GET /v1/models: 目标模型 id 匹配、status.value=loaded、记录 context_length(或 max_model_len)并据此估算窗口
+#   - 窗口取当次 /v1/models 实测值; 单次 max_tokens 默认 8192(上限 32768); 硬约束 prompt_tokens + max_tokens <= 实测窗口
+#   - 并发 2 槽位, 第 3 路排队; 默认超时 900 s, 复核不得低于 600 s; 超时按 AI_RULES 25.10 在 600..1200 s 内重试一次
 #   - 密钥严禁入库(公开仓库): 读取顺序 -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 退出码: 0=成功 1=服务返回错误 2=参数/环境错误
 # ----------------------------------------------------------------------------
@@ -38,7 +39,6 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
   exit 2
 }
 
-$ctxWindow = 524288
 $candidates = @(
   @{ Url = 'http://127.0.0.1:8080/v1';       Probe = 2 },
   @{ Url = 'http://192.168.11.125:8080/v1';  Probe = 4 },
@@ -68,22 +68,13 @@ if ($Probe) {
     exit 1
   }
   Write-Host "ai_review: 可用端点 = $($hit.Url)" -ForegroundColor Green
+  Write-Host 'ai_review: /health 200 仅证明 HTTP 可达；送审时脚本会按 AI_RULES 25.6 用带鉴权 /v1/models 校验模型 ID、loaded 与窗口。' -ForegroundColor DarkGray
   exit 0
 }
 
-# ---------------- 端点解析 ----------------
-if ($BaseUrl) {
-  if ($BaseUrl -notmatch '/v1$') { Write-Host 'ai_review: BaseUrl 必须带 /v1 后缀（否则 404）。' -ForegroundColor Red; exit 2 }
-  $endpoint = $BaseUrl
-} else {
-  $endpoint = $null
-  foreach ($c in $candidates) {
-    if (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe) { $endpoint = $c.Url; break }
-  }
-  if (-not $endpoint) {
-    Write-Host 'ai_review: 无可用端点（127.0.0.1 / 内网 / 公网均不通）。' -ForegroundColor Red
-    exit 1
-  }
+if ($TimeoutSec -lt 600) {
+  Write-Host 'ai_review: TimeoutSec 不得低于 600 s（AI_RULES 第 25 章第 7 条）。' -ForegroundColor Red
+  exit 2
 }
 
 # ---------------- 密钥解析（严禁入库） ----------------
@@ -95,6 +86,66 @@ if (-not $ApiKey -and [IO.File]::Exists($keyFile)) {
 if (-not $ApiKey) {
   Write-Host "ai_review: 缺少 API Key。请设环境变量 STRATA_AI_KEY，或写入 $keyFile（该文件在仓库外，切勿把 Key 提交到本公开仓库）。" -ForegroundColor Red
   exit 2
+}
+$headers = @{ Authorization = "Bearer $ApiKey" }
+
+function Get-ReviewModel {
+  param([string]$V1, [int]$ProbeSec, [string]$ModelName)
+  try {
+    $modelsResp = Invoke-WebRequest -Uri "$V1/models" -Headers $headers -TimeoutSec $ProbeSec -UseBasicParsing
+    if ($modelsResp.StatusCode -ne 200) { return $null }
+    $body = $modelsResp.Content | ConvertFrom-Json
+    $items = @($body.data)
+    $entry = $null
+    foreach ($m in $items) { if ($m.id -eq $ModelName) { $entry = $m; break } }
+    if (-not $entry) {
+      $ids = @($items | ForEach-Object { $_.id }) -join ', '
+      Write-Host ("ai_review: {0} /v1/models 无目标模型 {1}（可用: {2}）。" -f $V1, $ModelName, $ids) -ForegroundColor Yellow
+      return $null
+    }
+    $statusVal = $null
+    if ($null -ne $entry.status) {
+      if ($entry.status -is [string]) { $statusVal = [string]$entry.status }
+      elseif ($entry.status.value) { $statusVal = [string]$entry.status.value }
+    }
+    if ($statusVal -ne 'loaded') {
+      Write-Host ("ai_review: {0} 的模型 {1} 当前 status={2}（须为 loaded）。" -f $V1, $ModelName, $statusVal) -ForegroundColor Yellow
+      return $null
+    }
+    $ctx = 0
+    if ($entry.context_length) { $ctx = [int]$entry.context_length }
+    elseif ($entry.max_model_len) { $ctx = [int]$entry.max_model_len }
+    elseif ($entry.model_card -and $entry.model_card.context_length) { $ctx = [int]$entry.model_card.context_length }
+    elseif ($entry.model_card -and $entry.model_card.max_model_len) { $ctx = [int]$entry.model_card.max_model_len }
+    if ($ctx -le 0) {
+      Write-Host ("ai_review: {0} 的模型 {1} 响应缺少 context_length/max_model_len，无法确认窗口。" -f $V1, $ModelName) -ForegroundColor Yellow
+      return $null
+    }
+    return [pscustomobject]@{ Model = $entry.id; Status = $statusVal; ContextWindow = $ctx }
+  } catch {
+    Write-Host ("ai_review: {0} /v1/models 查询失败：{1}" -f $V1, $_.Exception.Message) -ForegroundColor Yellow
+    return $null
+  }
+}
+
+# ---------------- 端点解析（/health + /v1/models，AI_RULES 25.6/25.8） ----------------
+$endpoint = $null
+$ctxWindow = 0
+$modelEntry = $null
+$endpointCandidates = @($candidates)
+if ($BaseUrl) {
+  if ($BaseUrl -notmatch '/v1$') { Write-Host 'ai_review: BaseUrl 必须带 /v1 后缀（否则 404）。' -ForegroundColor Red; exit 2 }
+  $endpointCandidates = @(@{ Url = $BaseUrl; Probe = 10 })
+}
+foreach ($c in $endpointCandidates) {
+  if (-not (Test-Endpoint -V1 $c.Url -ProbeSec $c.Probe)) { continue }
+  $mi = Get-ReviewModel -V1 $c.Url -ProbeSec $c.Probe -ModelName $Model
+  if ($mi) { $endpoint = $c.Url; $ctxWindow = $mi.ContextWindow; $modelEntry = $mi; break }
+  Write-Host ("ai_review: {0} 的 /v1/models 未见 loaded 的目标模型 {1} 或无窗口字段，跳过。" -f $c.Url, $Model) -ForegroundColor Yellow
+}
+if (-not $endpoint) {
+  Write-Host 'ai_review: 无匹配可用端点（须 /health 200 且 /v1/models 中目标模型 ID 匹配、loaded 并有窗口）。按 AI_RULES 第 25 章第 10 条按“本地模型复核未执行”处理。' -ForegroundColor Red
+  exit 1
 }
 
 # ---------------- 待复核材料 ----------------
@@ -116,7 +167,7 @@ if ($MaxTokens -lt 1 -or $MaxTokens -gt 32768) {
 # 粗估 token 数(中文约 1 字 1 token, 英文约 4 字 1 token, 取偏保守的 1.2 字/token)
 $estTokens = [int]($text.Length / 1.2)
 if ($estTokens + $MaxTokens -gt $ctxWindow) {
-  Write-Host ("ai_review: 估计输入 {0} token + 输出 {1} 超窗口 {2}，请拆分材料后再送。" -f $estTokens, $MaxTokens, $ctxWindow) -ForegroundColor Red
+  Write-Host ("ai_review: 估计输入 {0} token + 输出 {1} 超窗口 {2}（{3} /v1/models 当次实测），请拆分材料后再送或改用窗口足够的端点。" -f $estTokens, $MaxTokens, $ctxWindow, $endpoint) -ForegroundColor Red
   exit 2
 }
 
@@ -132,18 +183,47 @@ $payload = [ordered]@{
 $json = $payload | ConvertTo-Json -Depth 8 -Compress
 $bodyBytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
 
-$headers = @{ Authorization = "Bearer $ApiKey" }
+$resp = $null
 $sw = [Diagnostics.Stopwatch]::StartNew()
-try {
-  $resp = Invoke-RestMethod -Method Post -Uri "$endpoint/chat/completions" -Headers $headers `
-    -ContentType 'application/json; charset=utf-8' -Body $bodyBytes -TimeoutSec $TimeoutSec
-} catch {
-  $sw.Stop()
-  $msg = $_.Exception.Message
-  if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $msg = $_.ErrorDetails.Message }
-  Write-Host ("ai_review: 请求失败（{0} s）：{1}" -f [int]$sw.Elapsed.TotalSeconds, $msg) -ForegroundColor Red
-  Write-Host 'ai_review: 401=Key 错；404=BaseUrl 缺 /v1；400=输入+max_tokens 超 524288；超时=排队或长 prefill（可加大 -TimeoutSec）。'
-  exit 1
+$retryTimeout = [Math]::Min($TimeoutSec, 1200)
+for ($attempt = 0; $attempt -lt 2; $attempt++) {
+  $attemptTimeout = if ($attempt -eq 0) { $TimeoutSec } else { $retryTimeout }
+  try {
+    $resp = Invoke-RestMethod -Method Post -Uri "$endpoint/chat/completions" -Headers $headers `
+      -ContentType 'application/json; charset=utf-8' -Body $bodyBytes -TimeoutSec $attemptTimeout
+    break
+  } catch {
+    $ex = $_.Exception
+    $isTimeout = $false
+    $httpStatus = 0
+    $cur = $ex
+    while ($cur) {
+      if ($cur -is [System.TimeoutException] -or $cur -is [System.OperationCanceledException]) { $isTimeout = $true; break }
+      if ($cur.PSObject.Properties['Response'] -and $cur.Response) {
+        try { $httpStatus = [int]$cur.Response.StatusCode } catch { }
+        if ($httpStatus -gt 0) { break }
+      }
+      $cur = $cur.InnerException
+    }
+    if (-not $isTimeout -and $ex.Message -match '(?i)timed?\s*out|timeout|canceled due to the configured') { $isTimeout = $true }
+    if ($httpStatus -in @(408, 504)) { $isTimeout = $false }
+    if ($isTimeout -and $attempt -eq 0) {
+      Write-Host ("ai_review: 第 1 次请求 {0} s 未返回（超时），按 AI_RULES 第 25 章第 10 条以 {1} s 重试一次。" -f $attemptTimeout, $retryTimeout) -ForegroundColor Yellow
+      continue
+    }
+    $sw.Stop()
+    $msg = $ex.Message
+    if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $msg = $_.ErrorDetails.Message }
+    Write-Host ("ai_review: 请求失败（第 {0} 次，累计 {1} s）：{2}" -f ($attempt + 1), [int]$sw.Elapsed.TotalSeconds, $msg) -ForegroundColor Red
+    if ($isTimeout) {
+      Write-Host 'ai_review: 已按超时规则重试一次仍无返回；按 AI_RULES 第 25 章第 10 条按“本地模型复核未执行”受阻登记，不得宣称复核完成。' -ForegroundColor Red
+    } elseif ($httpStatus -in @(408, 504)) {
+      Write-Host ("ai_review: 服务端返回 HTTP {0}，属服务已响应而非本地超时，不重试。" -f $httpStatus) -ForegroundColor Yellow
+    } else {
+      Write-Host 'ai_review: 401=Key 错；404=BaseUrl 缺 /v1；400=输入+max_tokens 超实测窗口；非本地超时不重试。'
+    }
+    exit 1
+  }
 }
 $sw.Stop()
 
@@ -166,11 +246,13 @@ if (-not $content -or $content.Trim().Length -eq 0) {
 # ---------------- 输出 ----------------
 $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 $sb = [Text.StringBuilder]::new()
-[void]$sb.AppendLine('# 本地 AI 复核意见（Qwen3.8-Flash-Next IQ3_S）')
+[void]$sb.AppendLine("# 本地 AI 复核意见（$Model）")
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine("- 调用时间: $stamp")
-[void]$sb.AppendLine("- 端点: $endpoint")
-[void]$sb.AppendLine("- 模型: $Model (temperature=$Temperature, top_p=$TopP, max_tokens=$MaxTokens)")
+$endpointTag = if ($endpoint -eq 'http://47.122.104.97:8080/v1') { '（公网 / 明文 HTTP（frp tcp））' } else { '' }
+[void]$sb.AppendLine("- 端点: $endpoint$endpointTag")
+[void]$sb.AppendLine("- 模型: $Model (loaded=$($modelEntry.Status), temperature=$Temperature, top_p=$TopP, max_tokens=$MaxTokens)")
+[void]$sb.AppendLine("- 窗口: context_length=$ctxWindow（$endpoint /v1/models 当次实测）")
 if ($usage) { [void]$sb.AppendLine("- tokens: prompt=$($usage.prompt_tokens) completion=$($usage.completion_tokens) total=$($usage.total_tokens)") }
 if ($PromptFile) { [void]$sb.AppendLine("- 待复核材料: $PromptFile") }
 [void]$sb.AppendLine('')
