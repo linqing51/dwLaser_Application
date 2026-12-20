@@ -55,7 +55,6 @@ static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 #if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
 extern void wfswDiagPrint(char *pcWriteBuffer, size_t xWriteBufferLen);//MainApp/wfswLoop.c
 extern void wfswVbusSet(uint8_t level);//MainApp/wfswLoop.c
-extern void wfswTraceSet(uint8_t on);//MainApp/wfswLoop.c
 extern void wfswSniff(uint16_t seconds);//MainApp/wfswLoop.c
 extern void wfswProbeRequest(uint8_t repeat);//MainApp/wfswLoop.c
 static BaseType_t prvWfswCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -91,7 +90,7 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
 #if defined(CONFIG_WFSWITCH_EXPERIMENTAL) && (CONFIG_WFSWITCH_EXPERIMENTAL == 1)
   ,{
     "wfsw",
-    "\r\nwfsw [status]:\r\n Shows USB HS wireless foot switch snapshot (host/descriptors/plug/press/stats)\r\nwfsw vbus <0|1>:\r\n Drives HS VBUS enable pin (PB2) for level polarity check\r\nwfsw trace <0|1>:\r\n Enables/disables press-edge printing on CLI serial\r\nwfsw sniff [sec]:\r\n Sniffs all IN endpoints (default 10s) to find the real report endpoint\r\nwfsw probe [n]:\r\n Sends SET_IDLE/SET_PROTOCOL then GET_REPORT n times (300ms apart)\r\n",
+    "\r\nwfsw [status]:\r\n Shows USB HS wireless foot switch snapshot (host/descriptors/plug/press/stats)\r\nwfsw vbus <0|1>:\r\n Drives HS VBUS enable pin (PB2) for level polarity check\r\nwfsw sniff [sec]:\r\n Sniffs all IN endpoints (default 10s) to find the real report endpoint\r\nwfsw probe [n]:\r\n Sends SET_IDLE/SET_PROTOCOL then GET_REPORT n times (300ms apart)\r\n",
     prvWfswCommand,
     -1
   }
@@ -304,16 +303,6 @@ static BaseType_t prvWfswCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
       return pdFALSE;
     }
     snprintf(pcWriteBuffer, xWriteBufferLen, "usage: wfsw vbus <0|1>\r\n");
-    return pdFALSE;
-  }
-  if((pcParam != NULL) && (xParamLen == 5U) && (strncmp(pcParam, "trace", 5) == 0)){//踩键沿打印开关
-    pcLevel = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xLevelLen);
-    if((pcLevel != NULL) && (xLevelLen == 1U) && ((pcLevel[0] == '0') || (pcLevel[0] == '1'))){
-      wfswTraceSet((pcLevel[0] == '1') ? 1U : 0U);
-      wfswDiagPrint(pcWriteBuffer, xWriteBufferLen);
-      return pdFALSE;
-    }
-    snprintf(pcWriteBuffer, xWriteBufferLen, "usage: wfsw trace <0|1>\r\n");
     return pdFALSE;
   }
   if((pcParam != NULL) && (xParamLen == 5U) && (strncmp(pcParam, "sniff", 5) == 0)){//全端点嗅探

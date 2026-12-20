@@ -98,7 +98,6 @@ static volatile uint8_t s_wfswLinkLostLatch;// 1=失联过程中的去重锁存(
 #if (CONFIG_WFSWITCH_LATCH_HOLD == 1)
 static volatile uint8_t s_wfswHoldBlock;// 1=单次按住已超上限, 必须先收到松开报文才允许再次锁存
 #endif
-static volatile uint8_t s_wfswTrace = 1U;  // 沿打印开关(wfsw trace <0|1>)
 static volatile uint8_t s_wfswEdgeRep[USBH_WFSW_REPORT_SIZE]; // 最近一次沿的原始报文
 
 // HID 控制通道探针状态(定义放在 BgndProcess 之前以便提前引用)
@@ -272,7 +271,6 @@ static USBH_StatusTypeDef USBH_WFSW_DeInit(USBH_HandleTypeDef *phost){
 // 只能靠掉线超时判松开(实测按住 1s 就被判成松开)。设 idle=CONFIG_WFSWITCH_IDLE_DURATION(×4ms)
 // 后适配器会定时重发当前报文, 既可判"还按着", 也能在射频失联时靠超时安全松开。
 static volatile uint8_t s_wfswIdleState;   // 0=未发, 1=发送中, 2=完成
-static volatile uint8_t s_wfswIdleRes;
 
 static USBH_StatusTypeDef USBH_WFSW_Requests(USBH_HandleTypeDef *phost){
   USBH_WFSW_HandleTypeDef *handle = USBH_WFSW_GetHandle(phost);
@@ -301,10 +299,7 @@ static USBH_StatusTypeDef USBH_WFSW_Requests(USBH_HandleTypeDef *phost){
     if(st == USBH_BUSY){
       return USBH_BUSY;
     }
-    s_wfswIdleRes = (st == USBH_OK) ? 1U : 2U;
     s_wfswIdleState = 2U;
-    printf("@WFSW set_idle dur=%u res=%u\r\n", (unsigned int)CONFIG_WFSWITCH_IDLE_DURATION,
-           (unsigned int)s_wfswIdleRes);
   }
 
   if(phost->pUser != NULL){
@@ -356,14 +351,6 @@ static void USBH_WFSW_ParseReport(USBH_HandleTypeDef *phost, USBH_WFSW_HandleTyp
       if(s_wfswHoldMs > s_wfswMaxHoldMs){
         s_wfswMaxHoldMs = s_wfswHoldMs;
       }
-    }
-    if(s_wfswTrace != 0U){
-      printf("@WFSW %s t=%lu hold=%lu rep=%02X%02X%02X%02X%02X\r\n",
-             (pressed != 0U) ? "press" : "release",
-             (unsigned long)now, (unsigned long)s_wfswHoldMs,
-             (unsigned int)handle->report[0], (unsigned int)handle->report[1],
-             (unsigned int)handle->report[2], (unsigned int)handle->report[3],
-             (unsigned int)handle->report[4]);
     }
   }
 }
@@ -452,9 +439,6 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
 #if (CONFIG_WFSWITCH_LATCH_HOLD == 0)
         s_wfswLinkLostReq = 1U;// 非锁存模式: 交给 wfswLoop 立即停光
 #endif
-        if(s_wfswTrace != 0U){
-          printf("@WFSW link-idle gap=%lu pressed=%u\r\n", (unsigned long)gap, (unsigned int)handle->pressed);
-        }
       }
 #if (CONFIG_WFSWITCH_LATCH_HOLD == 0)
       if(handle->pressed != 0U){
@@ -464,9 +448,6 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
         s_wfswHoldMs = s_wfswEdgeTick - s_wfswPressTick;
         if(s_wfswHoldMs > s_wfswMaxHoldMs){
           s_wfswMaxHoldMs = s_wfswHoldMs;
-        }
-        if(s_wfswTrace != 0U){
-          printf("@WFSW link-lost-cut t=%lu hold=%lu\r\n", (unsigned long)s_wfswEdgeTick, (unsigned long)s_wfswHoldMs);
         }
       }
 #endif
@@ -483,8 +464,6 @@ static USBH_StatusTypeDef USBH_WFSW_BgndProcess(USBH_HandleTypeDef *phost){
           s_wfswMaxHoldMs = s_wfswHoldMs;
         }
         s_wfswLinkLostReq = 1U;// 交给 wfswLoop 立即停光
-        printf("@WFSW max-hold cut t=%lu hold=%lu limit=%u\r\n", (unsigned long)s_wfswEdgeTick,
-               (unsigned long)s_wfswHoldMs, (unsigned int)CONFIG_WFSWITCH_MAX_HOLD_MS);
       }
 #endif
     }
@@ -517,13 +496,11 @@ static void USBH_WFSW_RebuildPipe(USBH_HandleTypeDef *phost){
   }
   handle->inPipe = USBH_AllocPipe(phost, handle->inEp);
   if(handle->inPipe == 0xFFU){
-    printf("@WFSW rebuild fail(alloc)\r\n");
     return;
   }
   if(USBH_OpenPipe(phost, handle->inPipe, handle->inEp, phost->device.address,
                    phost->device.speed, USB_EP_TYPE_INTR,
                    handle->length) != USBH_OK){
-    printf("@WFSW rebuild fail(open)\r\n");
     (void)USBH_FreePipe(phost, handle->inPipe);
     handle->inPipe = 0xFFU;
     return;
@@ -531,11 +508,6 @@ static void USBH_WFSW_RebuildPipe(USBH_HandleTypeDef *phost){
   (void)USBH_LL_SetToggle(phost, handle->inPipe, 0U);
   handle->pipeAllocated = 1U;
   handle->state = USBH_WFSW_STATE_GET_DATA;
-  if(s_wfswRebuildCnt <= 3U){
-    printf("@WFSW pipe rebuilt n=%lu pipe=%u ep=0x%02X len=%u\r\n",
-           (unsigned long)s_wfswRebuildCnt, (unsigned int)handle->inPipe,
-           (unsigned int)handle->inEp, (unsigned int)handle->length);
-  }
 }
 
 static USBH_StatusTypeDef USBH_WFSW_SOFProcess(USBH_HandleTypeDef *phost){
@@ -568,11 +540,6 @@ static size_t USBH_WFSW_DiagAppend(char *pcWriteBuffer, size_t xWriteBufferLen, 
 // (主机库启动时调 USBH_LL_DriverVBUS(TRUE) 已写过一次, 本命令用于现场反证电平方向)
 void wfswVbusSet(uint8_t level){
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_2, (level != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-}
-
-// CLI wfsw trace <0|1>: 开关按压沿的串口打印(默认开, 踩键测试用)
-void wfswTraceSet(uint8_t on){
-  s_wfswTrace = (on != 0U) ? 1U : 0U;
 }
 
 // ---- HID 控制通道探针 ----
@@ -812,11 +779,10 @@ void wfswDiagPrint(char *pcWriteBuffer, size_t xWriteBufferLen){
            (int)LD(R_FOOTSWITCH_PLUG), (int)LD(R_FOOTSWITCH_PRESS));
   used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
   snprintf(line, sizeof(line),
-           "@DIAG wfsw.stat rx=%lu press=%lu release=%lu cut=%lu hold=%lu max=%lu trace=%u\r\n",
+           "@DIAG wfsw.stat rx=%lu press=%lu release=%lu cut=%lu hold=%lu max=%lu\r\n",
            (unsigned long)s_wfswRxCnt, (unsigned long)s_wfswPressCnt,
            (unsigned long)s_wfswReleaseCnt, (unsigned long)s_wfswTimeoutCut,
-           (unsigned long)s_wfswHoldMs, (unsigned long)s_wfswMaxHoldMs,
-           (unsigned int)s_wfswTrace);
+           (unsigned long)s_wfswHoldMs, (unsigned long)s_wfswMaxHoldMs);
   used = USBH_WFSW_DiagAppend(pcWriteBuffer, xWriteBufferLen, used, line);
   snprintf(line, sizeof(line),
            "@DIAG wfsw.linkmon gap=%lu maxgap=%lu lost=%lu timeout=%u\r\n",
@@ -919,9 +885,8 @@ void wfswLoop(USBH_HandleTypeDef *phost){//无线脚踏轮询
     //停光只对"无线脚踏是当前出光许可来源"生效(AI_RULES 0.7): 有线模式/工程模式仿真/屏蔽脚踏检测下,
     //不得误切有线脚踏正在维持的出光。
     if((LD(MR_FOOTSWITCH_WIRELESS) != 0) && (LD(R_ENGINEER_MODE) == 0) && (LD(R_DISABLE_FOOTSWITCH_CHECK) == 0)
-      && (sPlcLaserIsEmitting() != 0U)){
-      EDLAR();
-      printf("@WFSW cut immediate laser off\r\n");
+       && (sPlcLaserIsEmitting() != 0U)){
+       EDLAR();
     }
   }
 
