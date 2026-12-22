@@ -39,6 +39,9 @@
 #include "sPlcMon.h"//mon/pid 命令注册
 #include "hmiDriver.h"
 #include "hmiLib.h"//HMI发送统计接口
+#if defined(G5_TRI_A1_20260915)
+#include "can_lb_test.h"//CAN2 板内自环 bring-up 测试(阶段0 临时诊断代码)
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -107,6 +110,10 @@ void CliPortRegisterBoardCommands(void){
   }
   // 监控/调参命令(mon/pid): 与板级外设读取强相关, 一并在此注册
   sPlcMonRegisterCommands();
+#if defined(G5_TRI_A1_20260915)
+  // CAN2 板内自环 bring-up 测试命令(阶段0 临时诊断, 用完即删)
+  CanLbTest_RegisterCli();
+#endif
 }
 // run-time-stats 统计时钟初始化: TIM2 32位自由计数, 20kHz(为 tick 1kHz 的 20 倍)
 void vCliPortInitRunTimeStatsTimer(void){
