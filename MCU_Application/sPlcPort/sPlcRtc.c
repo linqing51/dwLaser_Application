@@ -10,7 +10,7 @@
 #include "sPlcBoardCap.h"//CONFIG_BOARD_RTC_HANDLE: 句柄名不写死
 // ***************************************************************************
 // 自定义魔术标记值: 用于检测RTC/BKSRAM备份域是否掉电
-#define RTC_VALID_FLAG          0x52544346U // "RTCF"
+#define RTC_VALID_FLAG        0x52544346U // "RTCF"
 // 选用RTC备份寄存器 19 存储RTC有效标志
 #define RTC_FLAG_BKP_REG        RTC_BKP_DR19
 // STM32F4的RTC备份寄存器在结构体中为BKP0R~BKP19R独立成员(没有BKPxR数组),

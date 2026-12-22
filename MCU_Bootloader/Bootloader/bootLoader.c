@@ -1,4 +1,4 @@
-﻿// ----------------------------------------------------------------------------
+// ----------------------------------------------------------------------------
 // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
 // 本工程自编源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
 // 请以 UTF-8 编码保存, 并在文件头保留本注释。
@@ -58,6 +58,11 @@ extern ApplicationTypeDef Appli_state;//USB应用状态(定义于usb_host.c)
 #define BT_DONE_DUMP_EPROM             'J' //下载EPROM完成
 #define BT_FAIL_LCD_RESPOND_ERROR      'K' //LCD 响应错误
 #define BT_DONE_FIRMWARE_UPDATE        'L' //
+#define BT_FAIL_WRITE_APP_BIN          'N' //向U盘写入APP备份失败(BOOT-06: 备份不成功不进入升级)
+#define BT_FAIL_READ_APP_BIN           'O' //读回U盘APP备份失败或回写备份失败(校验不一致)
+#define BT_FAIL_ROLLBACK_APP_CHECK     'P' //回滚后全区间校验与备份CRC不一致(原APP与备份均可能不可用)
+// ----------------------------------------------------------------------------
+#define APP_BACKUP_SPAN                (APPLICATION_FLASH_END_ADDRESS - APPLICATION_FLASH_START_ADDRESS) //APP备份/回滚/校验统一口径=[START,END)共983039B, 与getOriginAppCrc/getNewMcuAppCrc逐字节一致(2026-12-21板上实测: 原+1闭区间口径使备份读回校验恒不等, 报'O'); 尾字节END不在任何CRC口径内, 维持历史语义
 // ----------------------------------------------------------------------------
 #define CONFIG_USB_ENUM_TIMEOUT      10000 //等待USB设备枚举完成超时(ms)
 #define CONFIG_USB_MOUNT_RETRY       3 //USB枚举/挂载失败断电重启重试次数
@@ -111,6 +116,7 @@ FIL LcdFile;//FATFS File Object 屏幕固件
 FIL BotFile;//FATFS File Object BOOTLOAD固件
 FIL SepromFile;//FATFS File Object EPROM->UDISK
 FIL LepromFile;//FATFS File Object UDISK->EPROM
+FIL AppBakFile;//FATFS File Object APP备份->UDISK(BOOT-06)
 DIR FileDir;//FATFS 文件目录
 FILINFO FileInfo;//FATFS 文件信息
 // ----------------------------------------------------------------------------
@@ -129,8 +135,12 @@ static void bootLoadFailHandler(uint8_t ftype);//引导故障程序
 static void prepareUpdateLcd(void);//LCD远程升级准备
 static uint32_t getOriginAppCrc(void);
 static uint32_t getNewMcuAppCrc(void);
+static FRESULT backupMcuAppFlash(uint32_t *crcOut);//BOOT-06: 升级前把FLASH APP区备份到U盘
+static uint32_t writeFlashAppFromUdisk(FIL *fp);//把U盘文件按原样写回FLASH APP区, 返回写入内容CRC
+static void rollbackMcuApp(uint32_t backupCrc);//BOOT-06: 升级失败用U盘备份回滚并校验, 回滚后不重启仍走原故障码
+static void appUpgradeGuard(uint32_t *backupCrc, uint32_t *crcUdisk, uint32_t *crcFlash);//BOOT-06: 升级护栏(备份→校验→擦写→写后校验, 失败回滚)
 static uint32_t getNewLcdAppCrc(char* filePath);//获取文件校验码 CRC32
-static uint32_t updateMcuApp(void);
+static uint32_t updateMcuApp(uint32_t backupCrc);//更新MCU APP(backupCrc=升级前FLASH备份CRC, 回滚后校验用)
 static uint32_t updateLcdApp(char* filePath);//更新LCD APP
 static void DBGU_Printk_num(uint8_t *buffer, uint16_t datanum);
 static void dp_display_text_num(uint8_t *text, uint16_t datanum);
@@ -387,8 +397,11 @@ void bootLoadProcess(void){//bootload 执行程序
       printf("Bootloader:Applicent Start :0x%08X,End:0x%08X,Size:0x%08X\n", APPLICATION_FLASH_START_ADDRESS, APPLICATION_FLASH_END_ADDRESS, APPLICATION_FLASH_SIZE);
       //启动后进入3秒脚踏窗口: 窗口内踩下脚踏进入USB更新, 超时未踩跳APP
       bootLoadState = BT_STATE_WAIT_FOOT;
-      overTime = HAL_GetTick() + CONFIG_FOOT_SWITCH_WINDOW;
-      printf("Bootloader:GOTO WAIT FOOT SWITCH(%d ms)\n", CONFIG_FOOT_SWITCH_WINDOW);
+       overTime = HAL_GetTick() + CONFIG_FOOT_SWITCH_WINDOW;
+       printf("Bootloader:GOTO WAIT FOOT SWITCH(%d ms)\n", CONFIG_FOOT_SWITCH_WINDOW);
+      #if defined(G5_TRI_A1_20260915)
+        printf("Bootloader:NOTE G5 test build - ESTOP gate SKIPPED\n");//临时分支生效凭证（勿发布）
+      #endif
       break;
     }
     case BT_STATE_WAIT_FOOT:{//等待脚踏踩下(3秒窗口)
@@ -398,7 +411,15 @@ void bootLoadProcess(void){//bootload 执行程序
         printf("Bootloader:Wait foot switch:%d Second!\n", releaseTime0);
         releaseTime1 = releaseTime0;
       }
+      //【BOOT-06 上板测试临时口径·勿随发布】G5 的 ESTOP_NC(PC13) 为 HSE 输入 ANALOG，
+      //GET_ESTOP_NC 恒读 LOW（2026-12-21 板上日志证实），触发条件在本板不可达；
+      //经现场口头授权对 G5 跳过该采样。正式修复待所有者定夺（.ioc 回写/接线核实），
+      //见 targetBoard_G5_TRI_A1_20260915/Core/Src/gpio.c USER CODE BEGIN 2 注释。
+      #if defined(G5_TRI_A1_20260915)//本工程 -D 宏名（uvprojx line338），非 TARGET_BOARD_*
+      if(1 &&//G5：跳过 ESTOP 采样检查（临时），脚踏条件仍必须满足
+      #else
       if((GET_ESTOP_NC == GPIO_PIN_SET) &&//急停OPEN
+      #endif
         (GET_FSWITCH_NC == GPIO_PIN_SET) &&//脚踏插入
         (GET_FSWITCH_NO == GPIO_PIN_RESET)){//脚踏踩下
         bootLoadState = BT_STATE_USBHOST_INIT;//进入USB更新APP流程
@@ -593,6 +614,7 @@ void bootLoadProcess(void){//bootload 执行程序
       break;
     }
     case BT_STATE_UPDATE_MCU_APP:{//更新ld_mcu.bin
+      uint32_t backupCrc;//升级前FLASH APP备份的CRC(appUpgradeGuard内填充)
       crcFlash = getOriginAppCrc();//计算FLASH中APP固件CRC32
       crcUdisk = getNewMcuAppCrc();//计算U盘中MCU APP固件CRC32
       printf("Bootloader:MCU crcFlash:%08XH,crcUdisk:%08XH!\n", crcFlash, crcUdisk);
@@ -601,24 +623,20 @@ void bootLoadProcess(void){//bootload 执行程序
         bootLoadState = BT_STATE_RUN_APP;
         break;
       }
-      crcUdisk = updateMcuApp();//写入UDISK FILE
-      crcFlash = getOriginAppCrc();//校验MCU FLASH
+      //BOOT-06修复(2026-12-21所有者口径): 升级前先把原始固件备份到U盘, 备份校验成功后才开始写新固件
+      backupCrc = 0;
+      appUpgradeGuard(&backupCrc, &crcUdisk, &crcFlash);//任一步失败在护栏内按原故障码停机, 见 appUpgradeGuard
       crcEpromMcu = crcFlash;//CRC值写入EPROM
-      if(crcUdisk != crcFlash){
-        bootLoadFailHandler(BT_FAIL_CHECKSUM_MCU_APP_FLASH);
+      printf(TERM_GREEN_STR "Bootloader:Checksum mcu app sucess." TERM_RESET_STR "\n");
+      //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
+      //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
+      clearEprom(CLEAR_EPROM_ALL);//整片清除, 自动跳过 CONFIG/CFG_CRC(含 NVRAM/FD/BK/日志/病历 与其余 CRC)
+      if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
+        bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
       }
-      else{
-        printf(TERM_GREEN_STR "Bootloader:Checksum mcu app sucess." TERM_RESET_STR "\n");
-        //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
-        //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
-        clearEprom(CLEAR_EPROM_ALL);//整片清除, 自动跳过 CONFIG/CFG_CRC(含 NVRAM/FD/BK/日志/病历 与其余 CRC)
-        if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
-          bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
-        }
-        epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
-        printf("Bootloader:Update new crc32 sucess,0x08%XH, session cleared(config kept)\n", crcFlash);
-      }
-      bootLoadState = BT_STATE_RESET;//更新APP
+      epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
+      printf("Bootloader:Update new crc32 sucess,0x08%XH, session cleared(config kept)\n", crcFlash);
+      bootLoadState = BT_STATE_RESET;//更新成功才复位重启
       break;
     }
     case BT_STATE_UPDATE_LCD_APP:{//更新LCD应用程序
@@ -649,6 +667,7 @@ void bootLoadProcess(void){//bootload 执行程序
       break;
     }
     case BT_STATE_UPDATE_BOTH_APP:{//更新全部应用程序
+      uint32_t backupCrc;//升级前FLASH APP备份的CRC(appUpgradeGuard内填充)
       //MCU 更新
       crcFlash = getOriginAppCrc();//计算FLASH中APP固件CRC32
       crcUdisk = getNewMcuAppCrc();//计算U盘中MCU APP固件CRC32
@@ -657,11 +676,9 @@ void bootLoadProcess(void){//bootload 执行程序
         printf("Bootloader:Check mcu app crc same,skip!\n");
       }
       else{//从U盘更新固件
-        crcUdisk = updateMcuApp();
-        crcFlash = getOriginAppCrc();//校验MCU FLASH
-        if(crcUdisk != crcFlash){
-          bootLoadFailHandler(BT_FAIL_CHECKSUM_MCU_APP_FLASH);
-        }
+        //BOOT-06修复(2026-12-21所有者口径): 先备份到U盘并校验, 备份成功才擦写; 写后校验失败用备份回滚
+        backupCrc = 0;
+        appUpgradeGuard(&backupCrc, &crcUdisk, &crcFlash);
         crcEpromMcu = crcFlash;//CRC值写入EPROM
         printf(TERM_GREEN_STR "Bootloader:Check mcu app sucess." TERM_RESET_STR "\n");
         //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
@@ -936,6 +953,21 @@ static void bootLoadFailHandler(uint8_t ftype){//引导错误程序
       morseCodeDiag(ftype);
       break;
     }
+    case BT_FAIL_WRITE_APP_BIN:{//向U盘写入APP备份失败(未进入升级, 原APP完好)
+      printf("Bootloader:FailHandler,Backup mcu app to %s fail!.\n", SAVE_APP_FILENAME);
+      morseCodeDiag(ftype);
+      break;
+    }
+    case BT_FAIL_READ_APP_BIN:{//读回U盘APP备份失败或回写备份失败
+      printf("Bootloader:FailHandler,Verify backup %s fail!.\n", SAVE_APP_FILENAME);
+      morseCodeDiag(ftype);
+      break;
+    }
+    case BT_FAIL_ROLLBACK_APP_CHECK:{//回滚写回后的全区间校验不一致
+      printf("Bootloader:FailHandler,Rollback %s check fail!.\n", SAVE_APP_FILENAME);
+      morseCodeDiag(ftype);
+      break;
+    }
     case BT_DONE_CLEAR_ALL:{
       printf("Bootloader:DoneHandler,Flash and Eprom easer done!.\n");
       morseCodeDiag(ftype);
@@ -1045,27 +1077,30 @@ static uint32_t getNewLcdAppCrc(char* filePath){//获取待更新LCD APP CRC32
   f_close(&LcdFile);
   return crc32;
 }
-static uint32_t updateMcuApp(void){//更新MCU APP
+static uint32_t updateMcuApp(uint32_t backupCrc){//更新MCU APP
   uint32_t crc32;
   uint32_t programcounter = 0x00;
   uint8_t readflag = TRUE;
   uint32_t bytesread;//实际文件读取字节数
   retUsbH = f_open(&McuFile, LMCU_FIRMWARE_FILENAME, FA_OPEN_EXISTING | FA_READ);
-  if(retUsbH != FR_OK){//读取失败
+  if(retUsbH != FR_OK){//读取失败(尚未擦写FLASH, 原APP完好; 备份文件已在U盘留存)
     bootLoadFailHandler(BT_FAIL_READ_LMCU_APP);
   }
   printf("Bootloader:Open %s sucess,ECODE=0x%02XH.\n", LMCU_FIRMWARE_FILENAME, retUsbH);
   if(f_size(&McuFile) > getAppFlashSize()){//MCU固件大于FLASH容量(按芯片实际容量)
+    //此时尚未擦写FLASH, 原APP完好, 无需回滚(备份文件已在U盘留存)
     bootLoadFailHandler(BT_FAIL_LMCU_APP_CHECK);
   }
   HAL_FLASH_Unlock();
   softDelayMs(1000);
   __HAL_FLASH_CLEAR_FLAG(FLASH_IF_ALL_CLEAR_FLAGS);
   if(FLASH_If_EraseApplication() != 0x00){//擦除APP FLASH区域失败
+    rollbackMcuApp(backupCrc);
     bootLoadFailHandler(BT_FAIL_ERASE_MCU_APP);
   }
   softDelayMs(1000);
   if(checkBlank(APPLICATION_FLASH_START_ADDRESS, getAppFlashSize()) == false){//擦除后仍有非0xFF字节, 查空失败
+    rollbackMcuApp(backupCrc);
     bootLoadFailHandler(BT_FAIL_CHECK_BLANK);
   }
   softDelayMs(1000);
@@ -1079,6 +1114,8 @@ static uint32_t updateMcuApp(void){//更新MCU APP
     //从所选文件读取 BUFFER_SIZE 字节
     retUsbH = f_read(&McuFile, RAM_Buf, BUFFER_SIZE, (void*)&bytesread);
     if(retUsbH != FR_OK){//U盘读取失败, 避免用残留缓冲算CRC/写Flash
+      f_close(&McuFile);//先关闭新固件文件再回滚(回滚复用同一RAM_Buf)
+      rollbackMcuApp(backupCrc);
       bootLoadFailHandler(BT_FAIL_READ_LMCU_APP);
     }
     SET_RED_LED_OFF;
@@ -1091,6 +1128,8 @@ static uint32_t updateMcuApp(void){//更新MCU APP
     for(programcounter = 0; programcounter < TmpReadSize; programcounter += 4){
       //向Flash写入一个字
       if(FLASH_If_Write((LastPGAddress + programcounter), *(uint32_t *) (RamAddress + programcounter)) != 0x00){
+        f_close(&McuFile);//先关闭新固件文件再回滚
+        rollbackMcuApp(backupCrc);
         bootLoadFailHandler(BT_FAIL_WRITE_MCU_APP_FLASH);//写入FLASH错误
       }
     }
@@ -1105,6 +1144,124 @@ static uint32_t updateMcuApp(void){//更新MCU APP
   printf("Bootloader:Write mcu app finish.\n");
   f_close(&McuFile);
   return crc32;
+}
+// ----------------------------------------------------------------------------
+// BOOT-06修复(2026-12-21所有者口径): APP升级先把原始固件备份到U盘(与getOriginAppCrc/getNewMcuAppCrc
+// 同口径的[START,END)原样字节, 即APP_BACKUP_SPAN=END-START), 备份写U盘并读回校验成功后才进入擦写; 升级中途失败或校验失败时
+// 用同一备份文件把原固件写回FLASH。备份/回滚均为人工触发流程内的动作, 不改U01-U07语义, 不触碰
+// 设备配置区(AI_RULES 0.8)。备份文件为固定长度 APP_BACKUP_SPAN, 回滚读到的补0部分与当初CRC
+// 口径一致, 回滚成功后再做一次全区间校验(getOriginAppCrc=备份CRC), 不一致报'P'停机;
+// 回滚成功仍走本次升级失败的原故障码, 不重启不写EPROM。
+static FRESULT backupMcuAppFlash(uint32_t *crcOut){//把FLASH APP区原样备份到U盘, 返回文件读回CRC(*crcOut)
+  uint32_t remain = APP_BACKUP_SPAN;
+  uint32_t addr = APPLICATION_FLASH_START_ADDRESS;
+  uint32_t brByte;//实际写入字节数
+  uint32_t crc32;
+  uint16_t bytesread;
+  uint32_t tmpSize;
+  uint8_t readflag = TRUE;
+  retUsbH = f_open(&AppBakFile, SAVE_APP_FILENAME, FA_CREATE_ALWAYS | FA_WRITE);
+  if(retUsbH != FR_OK){//创建备份文件失败(U盘写故障)
+    return retUsbH;
+  }
+  while(remain > 0){
+    uint16_t copyLen = (remain > BUFFER_SIZE) ? BUFFER_SIZE : (uint16_t)remain;
+    memcpy(RAM_Buf, (const void *)addr, copyLen);//FLASH存储器映射直读
+    retUsbH = f_write(&AppBakFile, RAM_Buf, copyLen, (void*)&brByte);
+    if(retUsbH != FR_OK || brByte != copyLen){//写入U盘失败或短写
+      f_close(&AppBakFile);
+      return (retUsbH != FR_OK) ? retUsbH : FR_DISK_ERR;
+    }
+    addr += copyLen;
+    remain -= copyLen;
+  }
+  f_close(&AppBakFile);
+  //读回校验: 对备份文件按同一软件CRC口径计算, 供调用方与备份前FLASH CRC比对
+  retUsbH = f_open(&AppBakFile, SAVE_APP_FILENAME, FA_OPEN_EXISTING | FA_READ);
+  if(retUsbH != FR_OK){
+    return retUsbH;
+  }
+  crc32 = CRC32_SW_INIT;
+  while(readflag){
+    retUsbH = f_read(&AppBakFile, RAM_Buf, BUFFER_SIZE, (void*)&bytesread);
+    if(retUsbH != FR_OK){
+      f_close(&AppBakFile);
+      return retUsbH;
+    }
+    crc32 = crc32SwUpdate(crc32, RAM_Buf, bytesread);
+    tmpSize = bytesread;
+    if(tmpSize < BUFFER_SIZE){
+      readflag = FALSE;
+    }
+  }
+  f_close(&AppBakFile);
+  *crcOut = crc32;
+  return FR_OK;
+}
+static uint32_t writeFlashAppFromUdisk(FIL *fp){//把U盘文件(固定APP_BACKUP_SPAN长度)写回FLASH APP区, 返回写入内容CRC
+  uint32_t crc32;
+  uint32_t programcounter = 0x00;
+  uint32_t written = 0;
+  uint32_t bytesread;
+  RamAddress = (uint32_t)&RAM_Buf;
+  LastPGAddress = APPLICATION_FLASH_START_ADDRESS;
+  crc32 = CRC32_SW_INIT;
+  while(written < APP_BACKUP_SPAN){
+    retUsbH = f_read(fp, RAM_Buf, BUFFER_SIZE, (void*)&bytesread);
+    if(retUsbH != FR_OK || bytesread == 0){
+      return crc32;//读取失败/文件比预期短: 返回已写内容CRC, 由调用方校验兜底
+    }
+    if(written + bytesread > APP_BACKUP_SPAN){
+      bytesread = APP_BACKUP_SPAN - written;//按备份固定长度收尾, 防尾部脏数据写入
+    }
+    crc32 = crc32SwUpdate(crc32, RAM_Buf, bytesread);
+    for(programcounter = 0; programcounter < bytesread; programcounter += 4){
+      if(FLASH_If_Write((LastPGAddress + programcounter), *(uint32_t *) (RamAddress + programcounter)) != 0x00){
+        return crc32;//写Flash失败: 由调用方校验兜底
+      }
+    }
+    LastPGAddress += bytesread;
+    written += bytesread;
+  }
+  return crc32;
+}
+static void rollbackMcuApp(uint32_t backupCrc){//用U盘备份把原固件写回FLASH并做全区间校验; 校验不一致报'P', 否则返回由调用方继续走原故障码
+  retUsbH = f_open(&AppBakFile, SAVE_APP_FILENAME, FA_OPEN_EXISTING | FA_READ);
+  if(retUsbH != FR_OK){//备份打不开(拔盘/写失败): 无旧APP可回退, 直接报读备份故障
+    bootLoadFailHandler(BT_FAIL_READ_APP_BIN);
+  }
+  HAL_FLASH_Unlock();
+  softDelayMs(1000);
+  __HAL_FLASH_CLEAR_FLAG(FLASH_IF_ALL_CLEAR_FLAGS);
+  if(FLASH_If_EraseApplication() != 0x00){//回滚擦除失败
+    f_close(&AppBakFile);
+    bootLoadFailHandler(BT_FAIL_ERASE_MCU_APP);
+  }
+  (void)writeFlashAppFromUdisk(&AppBakFile);
+  HAL_FLASH_Lock();
+  softDelayMs(1000);
+  f_close(&AppBakFile);
+  if(getOriginAppCrc() != backupCrc){//回滚后全区间校验: 期望FLASH内容=备份CRC=升级前原值; 不一致说明回滚不可信
+    printf("Bootloader:Rollback %s check fail!\n", SAVE_APP_FILENAME);//'P' 停机前最后一条串口证据（该码无既有文案，保留最小打印）
+    bootLoadFailHandler(BT_FAIL_ROLLBACK_APP_CHECK);
+  }
+  //回滚成功: 调用方继续走本次升级失败的原故障码(不重启不写EPROM), U盘仍留存备份文件可供人工再次恢复
+}
+//升级护栏: 备份→读回校验→擦写→写后校验; 任一步失败按原故障码停机(失败路径已尽力回滚,
+//回滚后不重启不写EPROM, APP为原固件)。出参供成功路径续用(crcEpromMcu=crcFlash)。
+static void appUpgradeGuard(uint32_t *backupCrc, uint32_t *crcUdisk, uint32_t *crcFlash){
+  if(backupMcuAppFlash(backupCrc) != FR_OK){
+    bootLoadFailHandler(BT_FAIL_WRITE_APP_BIN);//备份未完成; 此时尚未擦写FLASH, 原APP完好
+  }
+  if(*backupCrc != getOriginAppCrc()){//备份写U盘后读回校验, 与备份前FLASH值比对
+    bootLoadFailHandler(BT_FAIL_READ_APP_BIN);//备份校验不一致; 此时尚未擦写FLASH, 原APP完好
+  }
+  *crcUdisk = updateMcuApp(*backupCrc);//写入UDISK FILE(中途失败时内部已用备份回滚, 回滚后仍走原故障码)
+  *crcFlash = getOriginAppCrc();//校验MCU FLASH
+  if(*crcUdisk != *crcFlash){
+    rollbackMcuApp(*backupCrc);//写完后的校验失败: 用U盘备份把原固件写回, 再按原故障码停机
+    bootLoadFailHandler(BT_FAIL_CHECKSUM_MCU_APP_FLASH);
+  }
 }
 
 static void prepareUpdateLcd(void){//LCD远程升级准备

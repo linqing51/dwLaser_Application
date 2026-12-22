@@ -17,8 +17,8 @@ uint32_t UniqueId[3];//处理器序列号
  // 延时算法本身不含任何系列/型号相关代码。
  // 无 DWT 的内核(Cortex-M0/M0+)自动降级为按 HCLK 折算的 NOP 循环, 只保证
  // 随主频等比缩放且"宁可略长不偏短", 精度为近似值。
-#define SOFT_DELAY_CHUNK_CYCLES  0x20000000UL//单次等待上限(2^29 周期), 远小于 CYCCNT 回绕周期
-#define SOFT_DELAY_FALLBACK_DIV  4U         //降级分支每个循环约 4 个周期
+#define SOFT_DELAY_CHUNK_CYCLES        0x20000000UL //单次等待上限(2^29 周期), 远小于 CYCCNT 回绕周期
+#define SOFT_DELAY_FALLBACK_DIV        4U //降级分支每个循环约 4 个周期
 
 static uint8_t s_dwtState = 0U;//0=未探测 1=可用 2=不可用
 
@@ -213,7 +213,7 @@ uint32_t getOriginAppCrc(void){//计算MCU APP CRC32
 //  只需要屏蔽 prio>=5 即可 —— 用 BASEPRI 就不会误伤激光/sPLC/ADC。
 //  SPLC_IRQ_LOW_MASK = configMAX_SYSCALL_INTERRUPT_PRIORITY(5) << (8 - __NVIC_PRIO_BITS(4))
 //============================================================================
-#define SPLC_IRQ_LOW_MASK  (0x50U)
+#define SPLC_IRQ_LOW_MASK              (0x50U)
 
 uint32_t sPlcIrqLockAll(void){//屏蔽全部可屏蔽中断(含 prio0 激光时基), 返回原 PRIMASK
   uint32_t primask = __get_PRIMASK();

@@ -1,8 +1,9 @@
 ﻿# ----------------------------------------------------------------------------
-# audit_consensus.ps1 - 三方模型专家会诊编排(豆包 + Qwen4-35B-A3B + Qwen3.8-Flash-Next)
-# 用途: AI_RULES 0.9(至高规则)与第 25 章的执行入口——规则文件完整审计、按规则的全面代码审计,
-#       必须由三方各自独立出 verdict, 逐条(含改进建议)一致才成立; 不一致的条目进入复合轮次,
-#       3 轮仍不一致登记"会诊未决"交所有者裁决, 不得以多数票收口
+# audit_consensus.ps1 - 三方模型专家会诊编排(主 agent + Qwen4-35B-A3B + Qwen3.8-Flash-Next)
+# 用途: 第 25 章「不一致项升级复核」(25.5)的执行入口——规则文件完整审计、按规则的全面代码审计
+#       中本方(主 agent)结论与本地复核模型不一致的条目, 用 ≥3 个互不相同模型独立复核;
+#       定论口径按 25.5: 3:0 或 2:1 取多数(2:1 即定论), 仅 1:1:1 登记「规则待议」交所有者裁决(0.3)。
+#       0.9「三方模型会诊辅助工具」为可选、不强制, 本脚本亦作该辅助档位的实现。
 # 用法:
 #   tools\audit_consensus.ps1 -Probe
 #   tools\audit_consensus.ps1 -Scope Rules -Material out\material.md -DoubaoVerdict out\doubao_r1.json
@@ -11,13 +12,14 @@
 # 说明:
 #   - 两路本地模型由 tools\ai_review.ps1 执行(-Profile qwen38 / qwen4), 一律经公网 IP 连接
 #     (47.122.104.97:8080 / :8081, 2026-12-17 定案), 本脚本只做材料分发、取回与三方比对
-#   - 豆包一方(本方)的结论必须由本会话主模型亲自出具并写成同一格式 JSON, 不由任何本地模型代填
+#   - 主 agent 一方(本方)的结论必须由本会话主模型亲自出具并写成同一格式 JSON, 不由任何本地模型代填;
+#     本方 AI 所用模型 ID 不得计入 25.5 要求的 3 个复核模型
 #   - 25.5 机检: 顶层/条目字段固定(缺字段、自造字段退回), verdict 限 PASS/FAIL/WARN/NA 四值,
 #     evidence 不得为空; 25.6③ 建议按"坐标+动作"归一签名比对, 措辞不同但指向同一 id/动作视为一致
 #   - 材料三方同一份、同一轮次; 轮次>1 时自动附加三方上一轮原文, 只重审未一致条目
 #   - 密钥严禁入库: -ApiKey -> 环境变量 STRATA_AI_KEY -> %LOCALAPPDATA%\dwLaser\strata_ai_key.txt
 #   - 输出目录(默认 out\, 不入库)存 prompt、三方原始意见与 consensus_roundN.md
-#   - 退出码: 0=三方逐条一致 1=存在不一致/未决或调用失败 2=参数/环境错误
+#   - 退出码: 0=全部条目已定论(3:0 或 2:1) 1=存在 1:1:1 待议/漏条或调用失败 2=参数/环境错误
 # ----------------------------------------------------------------------------
 param(
   [ValidateSet('Rules', 'Code')]
@@ -134,13 +136,13 @@ function Get-VerdictTag {
   param([string]$ModelId, [string]$Path)
   $m = ''
   if ($ModelId) { $m = $ModelId.ToLower() }
-  if ($m -match 'doubao|豆包') { return '豆包' }
+  if ($m -match 'doubao|豆包') { return '主Agent' }
   if ($m -match 'qwen3\.8|qwen38') { return 'Qwen3.8' }
   if ($m -match 'qwen4') { return 'Qwen4' }
   # 模型自报 ID 不可靠(本地模型可能填 qwen-auditor 之类), 退一步按文件名识别
   $leaf = ''
   if ($Path) { $leaf = [IO.Path]::GetFileNameWithoutExtension($Path).ToLower() }
-  if ($leaf -match 'doubao|豆包') { return '豆包' }
+  if ($leaf -match 'doubao|豆包') { return '主Agent' }
   if ($leaf -match 'qwen38|qwen3\.8|qwen3_8') { return 'Qwen3.8' }
   if ($leaf -match 'qwen4') { return 'Qwen4' }
   return $ModelId
@@ -237,6 +239,22 @@ function Import-Verdict {
   # 25.5 顶层字段固定: model/scope/round/items, 缺字段或自造字段一律格式不合规
   Test-VerdictKeys $obj $script:allowedTopFields '顶层' $Path
   if (-not $obj.items) { Write-Host "audit_consensus: $Path 缺少 items 数组" -ForegroundColor Red; exit 2 }
+  # 审计 TOOL-05: scope/round 必须与本次调用一致。否则上一轮或另一审计对象(Rules/Code)的 JSON
+  # 会被静默混进同一张比对表, 得出"已定论"的假结论
+  $objScope = ([string]$obj.scope).Trim().ToLower()
+  if ($objScope -ne $Scope.ToLower()) {
+    Write-Host ("audit_consensus: {0} 的 scope='{1}' 与本次 -Scope '{2}' 不符, 拒绝混用不同审计对象的结论。" -f $Path, $obj.scope, $Scope) -ForegroundColor Red
+    exit 2
+  }
+  $objRound = 0
+  if (-not [int]::TryParse([string]$obj.round, [ref]$objRound)) {
+    Write-Host ("audit_consensus: {0} 的 round='{1}' 不是整数, 按 25.5 格式不合规退回重出。" -f $Path, $obj.round) -ForegroundColor Red
+    exit 2
+  }
+  if ($objRound -ne $Round) {
+    Write-Host ("audit_consensus: {0} 的 round={1} 与本次 -Round {2} 不符, 拒绝把不同轮次混进同一轮比对。" -f $Path, $objRound, $Round) -ForegroundColor Red
+    exit 2
+  }
   $tag = $ExpectTag
   if (-not $tag) { $tag = Get-VerdictTag -ModelId $obj.model -Path $Path }
   $map = @{}
@@ -257,6 +275,11 @@ function Import-Verdict {
     }
     $sug = ''
     if ($it.suggestion) { $sug = ([string]$it.suggestion).Trim() }
+    # 审计 TOOL-05: 重复 id 原先被 $map[$id]= 静默覆盖, 后一条顶掉前一条, 漏条/多义条目会被吞掉
+    if ($map.ContainsKey([string]$it.id)) {
+      Write-Host ("audit_consensus: {0} 条目 id '{1}' 重复出现, 按 25.5 格式不合规退回重出(不得用重复 id 覆盖)。" -f $Path, $it.id) -ForegroundColor Red
+      exit 2
+    }
     $map[[string]$it.id] = [pscustomobject]@{
       Id        = [string]$it.id
       Verdict   = $v
@@ -274,15 +297,15 @@ function Import-Verdict {
   }
 }
 
-# ---------------- 三方比对(0.9 第 3-4 条 / 25.6) ----------------
+# ---------------- 三方比对(25.5 定论口径 / 25.6 建议比对) ----------------
 function Compare-Trio {
   param($Trio, [int]$RoundNo, [string]$ScopeName)
 
-  $cols = @('豆包', 'Qwen3.8', 'Qwen4')
+  $cols = @('主Agent', 'Qwen3.8', 'Qwen4')
   $byTag = @{}
   foreach ($v in $Trio) {
     if ($cols -notcontains $v.Tag) {
-      Write-Host ("audit_consensus: 无法识别判定方 model='{0}'（文件 {1}）。三方必须是 豆包 / Qwen3.8 / Qwen4。" -f $v.Model, $v.Path) -ForegroundColor Red
+      Write-Host ("audit_consensus: 无法识别判定方 model='{0}'（文件 {1}）。三方必须是 主Agent / Qwen3.8 / Qwen4。" -f $v.Model, $v.Path) -ForegroundColor Red
       exit 2
     }
     if ($byTag.ContainsKey($v.Tag)) {
@@ -303,7 +326,7 @@ function Compare-Trio {
   [void]$sb.AppendLine(('# 三方模型会诊结论（{0}，第 {1} 轮）' -f $ScopeName, $RoundNo))
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine(('- 生成时间: {0}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')))
-  [void]$sb.AppendLine(('- 规则依据: AI_RULES 0.9（至高规则）+ 第 25 章；一致判定口径见 25.6'))
+  [void]$sb.AppendLine(('- 规则依据: AI_RULES 第 25 章 25.5（定论口径：3:0 或 2:1 取多数）与 25.6（建议比对）；0.9 会诊辅助为可选项'))
   foreach ($c in $cols) {
     $v = $byTag[$c]
     [void]$sb.AppendLine(('- {0}: model={1} | 条目 {2} | 文件 {3}' -f $c, $v.Model, $v.Items.Count, $v.Path))
@@ -311,7 +334,7 @@ function Compare-Trio {
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine('## 逐条一致矩阵')
   [void]$sb.AppendLine('')
-  [void]$sb.AppendLine('| 条目 | 豆包 | Qwen3.8 | Qwen4 | 改进建议 | 判定 |')
+  [void]$sb.AppendLine('| 条目 | 主Agent | Qwen3.8 | Qwen4 | 改进建议 | 判定 |')
   [void]$sb.AppendLine('|---|---|---|---|---|---|')
 
   $agree = New-Object System.Collections.Generic.List[string]
@@ -336,11 +359,11 @@ function Compare-Trio {
     }
     $sugText = '无'
     if ($sugFlags.Count -gt 0) { $sugText = ($sugFlags -join '/') + ' 有建议' }
-    $verdict = '不一致'
+    $verdict = '待议'
     if ($absent.Count -eq 0) {
       $same = ($row[0] -eq $row[1]) -and ($row[1] -eq $row[2])
       # 25.6③ 建议比对: 全无建议 -> 一致; 三方均有建议 -> 指向(坐标+动作)签名全同才一致;
-      # 一方有两方无 -> 不一致(建议有无); 指向不同 -> 不一致(建议指向)
+      # 一方有两方无 -> 建议有无; 指向不同 -> 建议指向。建议差异只作附注, 不阻断 25.5 的多数据定论
       $sugSame = $false
       $sugReason = ''
       if ($sugFlags.Count -eq 0) {
@@ -356,15 +379,27 @@ function Compare-Trio {
       } else {
         $sugReason = '建议有无'
       }
-      if ($same -and $sugSame) {
-        $verdict = '一致'
+      if ($same) {
+        # 3:0
+        $verdict = if ($sugSame) { '3:0 定论' } else { '3:0 定论(' + $sugReason + ' 附注)' }
         $agree.Add($id) | Out-Null
       } else {
-        if ($same -and -not $sugSame) { $verdict = '不一致(' + $sugReason + ')' }
-        $disagree.Add($id) | Out-Null
+        # 25.5 定论口径: 3:0 或 2:1 取多数(2:1 即定论); 仅三方各执一词(1:1:1)登记规则待议
+        $cnt = @{}
+        foreach ($r in $row) { $cnt[$r] = 1 + [int]$cnt[$r] }
+        $top = ($cnt.GetEnumerator() | Sort-Object -Property Value -Descending | Select-Object -First 1)
+        if ($top.Value -ge 2) {
+          $major = [string]$top.Key
+          if ($major -eq $row[0]) { $verdict = ('2:1 定论({0},与我方同)' -f $major) }
+          else { $verdict = ('2:1 定论({0},以多数为准更正我方)' -f $major) }
+          $agree.Add($id) | Out-Null
+        } else {
+          $verdict = '1:1:1 规则待议'
+          $disagree.Add($id) | Out-Null
+        }
       }
     } else {
-      $verdict = '不一致(漏条:' + ($absent -join ',') + ')'
+      $verdict = '漏条待议(' + ($absent -join ',') + ')'
       $missing.Add($id) | Out-Null
       $disagree.Add($id) | Out-Null
     }
@@ -372,10 +407,10 @@ function Compare-Trio {
   }
 
   [void]$sb.AppendLine('')
-  [void]$sb.AppendLine('## 不一致条目明细（复合依据）')
+  [void]$sb.AppendLine('## 未定论条目明细（待议依据）')
   [void]$sb.AppendLine('')
   if ($disagree.Count -eq 0) {
-    [void]$sb.AppendLine('- 无。三方逐条一致，含改进建议口径一致。')
+    [void]$sb.AppendLine('- 无。全部条目已按 25.5 定论（3:0 或 2:1）。')
   } else {
     foreach ($id in $disagree) {
       [void]$sb.AppendLine(('### {0}' -f $id))
@@ -400,13 +435,13 @@ function Compare-Trio {
   [void]$sb.AppendLine('## 结论')
   [void]$sb.AppendLine('')
   if ($disagree.Count -eq 0) {
-    [void]$sb.AppendLine(('- **三方一致（{0} 条全部成立）**：本次会诊结论成立，可按 25.4 并入审计报告。' -f $agree.Count))
+    [void]$sb.AppendLine(('- **全部定论（{0} 条）**：按 25.5「3:0 或 2:1 取多数」成立，可并入审计报告；2:1 的条目须把少数方原文与证据一并附上。' -f $agree.Count))
   } elseif ($RoundNo -ge 3) {
-    [void]$sb.AppendLine(('- **会诊未决（第 3 轮仍有 {0} 条不一致）**：按 0.9 第 4 条与 25.6 登记「会诊未决」交所有者按 0.3 裁决，不得以多数票或单方结论收口。' -f $disagree.Count))
+    [void]$sb.AppendLine(('- **规则待议（第 3 轮仍有 {0} 条未定论）**：1:1:1 或漏条，按 25.5 登记「规则待议」交所有者按 0.3 裁决，不得以单方结论收口。' -f $disagree.Count))
   } else {
-    [void]$sb.AppendLine(('- **不一致（{0} 条待复合）**：按 0.9 第 4 条只针对这些条目进入第 {1} 轮，三方原文与证据同轮回贴。' -f $disagree.Count, ($RoundNo + 1)))
+    [void]$sb.AppendLine(('- **未定论（{0} 条待复合）**：只针对这些条目进入第 {1} 轮，三方原文与证据同轮回贴。' -f $disagree.Count, ($RoundNo + 1)))
   }
-  [void]$sb.AppendLine(('- 一致 {0} 条 / 不一致 {1} 条 / 其中漏条 {2} 条' -f $agree.Count, $disagree.Count, $missing.Count))
+  [void]$sb.AppendLine(('- 已定论 {0} 条 / 待议 {1} 条 / 其中漏条 {2} 条' -f $agree.Count, $disagree.Count, $missing.Count))
 
   return [pscustomobject]@{
     Ok       = ($disagree.Count -eq 0)
@@ -418,14 +453,14 @@ function Compare-Trio {
 
 # ---------------- -Compare: 只比对已有三方 JSON ----------------
 if ($Compare) {
-  if (-not $Verdict -or $Verdict.Count -lt 3) { Write-Host 'audit_consensus: -Compare 需要 -Verdict 三方 JSON（豆包 + Qwen3.8 + Qwen4）。' -ForegroundColor Red; exit 2 }
+  if (-not $Verdict -or $Verdict.Count -lt 3) { Write-Host 'audit_consensus: -Compare 需要 -Verdict 三方 JSON（主Agent + Qwen3.8 + Qwen4）。' -ForegroundColor Red; exit 2 }
   $trio = @()
   foreach ($p in $Verdict) { $trio += (Import-Verdict -Path (Resolve-FullPath $p)) }
   $res = Compare-Trio -Trio $trio -RoundNo $Round -ScopeName $Scope
   $outAbs = Resolve-FullPath $OutDir
   $reportPath = Join-Path $outAbs ("consensus_round{0}.md" -f $Round)
   Write-TextFile -Path $reportPath -Text $res.Markdown
-  Write-Host ("audit_consensus: 一致 {0} 条 / 不一致 {1} 条 | 报告 {2}" -f $res.Agree, $res.Disagree, $reportPath) -ForegroundColor $(if ($res.Ok) { 'Green' } else { 'Yellow' })
+  Write-Host ("audit_consensus: 已定论 {0} 条 / 待议 {1} 条 | 报告 {2}" -f $res.Agree, $res.Disagree, $reportPath) -ForegroundColor $(if ($res.Ok) { 'Green' } else { 'Yellow' })
   if ($res.Ok) { exit 0 } else { exit 1 }
 }
 
@@ -435,7 +470,7 @@ if (-not $Material -or $Material.Count -eq 0) {
   exit 2
 }
 if (-not $DoubaoVerdict) {
-  Write-Host 'audit_consensus: 需要 -DoubaoVerdict（本方豆包 verdict JSON）。豆包这一方必须由本会话主模型亲自出具，不得由本地模型代填。' -ForegroundColor Red
+  Write-Host 'audit_consensus: 需要 -DoubaoVerdict（本方主 agent 的 verdict JSON）。这一方必须由本会话主模型亲自出具，不得由本地模型代填；本方模型 ID 不计入 25.5 的 3 个复核模型。' -ForegroundColor Red
   exit 2
 }
 
@@ -496,7 +531,7 @@ $promptPath = Join-Path $outAbs ("round{0}_prompt.md" -f $Round)
 Write-TextFile -Path $promptPath -Text $prompt.ToString()
 
 $trio = @()
-$trio += (Import-Verdict -Path $doubaoPath -ExpectTag '豆包')
+$trio += (Import-Verdict -Path $doubaoPath -ExpectTag '主Agent')
 foreach ($name in @('qwen38', 'qwen4')) {
   $outMd = Join-Path $outAbs ("round{0}_{1}.md" -f $Round, $name)
   $aArgs = @{
@@ -531,14 +566,14 @@ foreach ($name in @('qwen38', 'qwen4')) {
 $res = Compare-Trio -Trio $trio -RoundNo $Round -ScopeName $Scope
 $reportPath = Join-Path $outAbs ("consensus_round{0}.md" -f $Round)
 Write-TextFile -Path $reportPath -Text $res.Markdown
-Write-Host ("audit_consensus: 一致 {0} 条 / 不一致 {1} 条 | 报告 {2}" -f $res.Agree, $res.Disagree, $reportPath) -ForegroundColor $(if ($res.Ok) { 'Green' } else { 'Yellow' })
+Write-Host ("audit_consensus: 已定论 {0} 条 / 待议 {1} 条 | 报告 {2}" -f $res.Agree, $res.Disagree, $reportPath) -ForegroundColor $(if ($res.Ok) { 'Green' } else { 'Yellow' })
 if ($res.Ok) {
-  Write-Host 'audit_consensus: 三方逐条一致，本次会诊结论成立（0.9 第 3 条）。' -ForegroundColor Green
+  Write-Host 'audit_consensus: 全部条目已定论（3:0 或 2:1），按 25.5 可并入审计报告。' -ForegroundColor Green
   exit 0
 }
 if ($Round -ge 3) {
-  Write-Host 'audit_consensus: 已达第 3 轮仍未一致，按 0.9 第 4 条登记"会诊未决"交所有者裁决。' -ForegroundColor Red
+  Write-Host 'audit_consensus: 已达第 3 轮仍有 1:1:1/漏条，按 25.5 登记"规则待议"交所有者按 0.3 裁决。' -ForegroundColor Red
   exit 1
 }
-Write-Host ("audit_consensus: 存在不一致，按 0.9 第 4 条用 -Round {0} -Previous <本轮三方 JSON> 复核。" -f ($Round + 1)) -ForegroundColor Yellow
+Write-Host ("audit_consensus: 存在未定论条目，按 25.5 只针对这些条目进入第 {0} 轮复核（-Round {0} -Previous <本轮三方 JSON>）。" -f ($Round + 1)) -ForegroundColor Yellow
 exit 1

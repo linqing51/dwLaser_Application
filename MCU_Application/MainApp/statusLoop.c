@@ -41,23 +41,29 @@ uint8_t statusSafeCheckDisabledCount(void){
 }
 
 static void prvServiceDisableGuard(void){
-  static uint16_t s_disableMins = 0U;
+  static uint32_t s_disableStartMs = 0U;
+  static uint8_t s_disableTiming = 0U;
+  const uint32_t timeoutMs = (uint32_t)CONFIG_SERVICE_DISABLE_TIMEOUT_MIN * 60000U;
 
   if(statusSafeCheckDisabledCount() == 0U){
-    s_disableMins = 0U;
+    s_disableTiming = 0U;
     return;
   }
   if(!LD(R_ENGINEER_MODE)){//不是工程模式: 屏蔽视为遗留, 立刻全清
     prvServiceDisableClearAll("not engineer mode");
-    s_disableMins = 0U;
+    s_disableTiming = 0U;
     return;
   }
-  if(LDP(SPCOIL_PS1MINS)){
-    s_disableMins++;
+  //计时口径: 按真实时长累计(HAL_GetTick 无符号差值, 抗回绕), 不再数 SPCOIL_PS1MINS 的脉冲。
+  //该线圈每 60 s FLIP 一次而 LDP 取上升沿, 实际 120 s 才一拍: 原实现 30 分钟配置要 62 分钟才清(审计 MS-01)
+  if(s_disableTiming == 0U){
+    s_disableStartMs = HAL_GetTick();
+    s_disableTiming = 1U;
+    return;
   }
-  if(s_disableMins > (uint16_t)CONFIG_SERVICE_DISABLE_TIMEOUT_MIN){//会话超时, 自动恢复保护
+  if((HAL_GetTick() - s_disableStartMs) >= timeoutMs){//会话超时, 自动恢复保护
     prvServiceDisableClearAll("service session timeout");
-    s_disableMins = 0U;
+    s_disableTiming = 0U;
   }
 }
 // 脚踏源"插入后再武装"(DEF-SW-010, 2026-12-15): 某源从不在位变在位(有线脚踏插回/适配器重枚举)时,

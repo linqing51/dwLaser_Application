@@ -1,324 +1,272 @@
-/*********************************************************************
-* ¹¦ÄÜ£º¶àÍ¨µÀ¶ÀÁ¢TEC°ëµ¼ÌåÖÆÀä×ÔÕû¶¨PID¿ØÖÆÆ÷
-* Êä³ö£º0~5V/0~10VÄ£ÄâÁ¿DACµçÑ¹Êä³ö
-* ÊäÈë£ºÃ¿Â·¶ÀÁ¢ ±»¿ØÎÂ¶È + »·¾³²¹³¥ÎÂ¶È
-* ÌØĞÔ£º¶àÂ·²¢ĞĞ¡¢¸÷×Ô×ÔÕû¶¨¡¢²ÎÊı»¥²»Ó°Ïì¡¢ÃâÊÖ¶¯µ÷²Î
-*********************************************************************/
+ï»¿// åŠŸèƒ½ï¼šå¤šé€šé“ç‹¬ç«‹TECåŠå¯¼ä½“åˆ¶å†·è‡ªæ•´å®šPIDæ§åˆ¶å™¨
+// è¾“å‡ºï¼š0~5V/0~10Væ¨¡æ‹Ÿé‡DACç”µå‹è¾“å‡º
+// è¾“å…¥ï¼šæ¯è·¯ç‹¬ç«‹ è¢«æ§æ¸©åº¦ + ç¯å¢ƒè¡¥å¿æ¸©åº¦
+// ç‰¹æ€§ï¼šå¤šè·¯å¹¶è¡Œã€å„è‡ªè‡ªæ•´å®šã€å‚æ•°äº’ä¸å½±å“ã€å…æ‰‹åŠ¨è°ƒå‚
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
 
-//==================== È«¾ÖÏµÍ³ÅäÖÃ ====================
-#define MAX_TEC_CH_NUM      4U          // ×î´óÖ§³ÖTECÍ¨µÀÊıÁ¿£¬°´ĞèĞŞ¸Ä
-#define CTRL_PERIOD_MS      150U        // Í³Ò»¿ØÖÆÖÜÆÚ
-#define ADC_OUT_MAX         4095U       // 12Î»DAC×î´óÖµ
-#define VOLT_OUT_MAX        5.0f        // ×î´óÊä³öµçÑ¹
-#define TEC_MIN_OUT         0U
-#define TEC_TEMP_HYSTERESIS 0.3f
-#define TEC_HEAT_PROTECT    45.0f
-#define AUTO_TUNE_OUT_VAL   2500U
-#define ENV_COMP_COEFF      0.018f
+//==================== å…¨å±€ç³»ç»Ÿé…ç½® ====================
+#define MAX_TEC_CH_NUM             4U // æœ€å¤§æ”¯æŒTECé€šé“æ•°é‡ï¼ŒæŒ‰éœ€ä¿®æ”¹
+#define CTRL_PERIOD_MS             150U // ç»Ÿä¸€æ§åˆ¶å‘¨æœŸ
+#define ADC_OUT_MAX                4095U // 12ä½DACæœ€å¤§å€¼
+#define VOLT_OUT_MAX               5.0f // æœ€å¤§è¾“å‡ºç”µå‹
+#define TEC_MIN_OUT                0U
+#define TEC_TEMP_HYSTERESIS        0.3f
+#define TEC_HEAT_PROTECT           45.0f
+#define AUTO_TUNE_OUT_VAL          2500U
+#define ENV_COMP_COEFF             0.018f
 //======================================================
 
-// ¹¤×÷Ä£Ê½
-typedef enum
-{
-    TEC_MODE_STOP      = 0,
-    TEC_MODE_AUTO_TUNE = 1,
-    TEC_MODE_CONST_TEMP= 2
+// å·¥ä½œæ¨¡å¼
+typedef enum {
+  TEC_MODE_STOP      = 0,
+  TEC_MODE_AUTO_TUNE = 1,
+  TEC_MODE_CONST_TEMP= 2
 }TecWorkMode;
 
-// µ¥Â·TEC PID¿ØÖÆ½á¹¹Ìå£¨Ã¿Ò»Â·¶ÀÁ¢Ò»·İ£©
-typedef struct
-{
-    // ÎÂ¶ÈÉè¶¨Óë²É¼¯
-    float target_temp;
-    float box_temp;
-    float env_temp;
+// å•è·¯TEC PIDæ§åˆ¶ç»“æ„ä½“ï¼ˆæ¯ä¸€è·¯ç‹¬ç«‹ä¸€ä»½ï¼‰
+typedef struct {
+  // æ¸©åº¦è®¾å®šä¸é‡‡é›†
+  float target_temp;
+  float box_temp;
+  float env_temp;
 
-    // Ä£ÄâÁ¿Êä³ö
-    uint16_t dac_out;
-    float volt_out;
+  // æ¨¡æ‹Ÿé‡è¾“å‡º
+  uint16_t dac_out;
+  float volt_out;
 
-    // ×ÔÕû¶¨Éú³ÉPID²ÎÊı£¨Ã¿Â·¶ÀÁ¢£©
-    float Kp;
-    float Ki;
-    float Kd;
+  // è‡ªæ•´å®šç”ŸæˆPIDå‚æ•°ï¼ˆæ¯è·¯ç‹¬ç«‹ï¼‰
+  float Kp;
+  float Ki;
+  float Kd;
 
-    // ÔËËã»º´æ
-    float err;
-    float last_err;
-    float integral;
-    float diff;
-    float pid_out;
+  // è¿ç®—ç¼“å­˜
+  float err;
+  float last_err;
+  float integral;
+  float diff;
+  float pid_out;
 
-    // ×ÔÕû¶¨×´Ì¬
-    uint8_t tune_finish;
-    uint8_t tune_step;
-    uint32_t tune_cnt;
-    uint32_t osc_start_cnt;
-    float osc_amp;
-    float osc_period;
-    float critical_gain;
+  // è‡ªæ•´å®šçŠ¶æ€
+  uint8_t tune_finish;
+  uint8_t tune_step;
+  uint32_t tune_cnt;
+  uint32_t osc_start_cnt;
+  float osc_amp;
+  float osc_period;
+  float critical_gain;
 
-    // ÔËĞĞÄ£Ê½
-    TecWorkMode work_mode;
+  // è¿è¡Œæ¨¡å¼
+  TecWorkMode work_mode;
 }TecPID_HandleTypeDef;
 
-// ¶àÂ·TEC¿ØÖÆÆ÷Êı×é
+// å¤šè·¯TECæ§åˆ¶å™¨æ•°ç»„
 static TecPID_HandleTypeDef h_tec_group[MAX_TEC_CH_NUM];
 
-//==================== Ó²¼ş³éÏó²ã£¨Í³Ò»½Ó¿Ú£¬°´Í¨µÀÇø·Ö£©====================
-/**
- * @brief ÏµÍ³ºÁÃëÑÓÊ±
- */
-static void TEC_SysDelayMs(uint32_t ms)
-{
-    // ×ÔĞĞÊÊÅäÆ½Ì¨ÑÓÊ±
+//==================== ç¡¬ä»¶æŠ½è±¡å±‚ï¼ˆç»Ÿä¸€æ¥å£ï¼ŒæŒ‰é€šé“åŒºåˆ†ï¼‰====================
+// @brief ç³»ç»Ÿæ¯«ç§’å»¶æ—¶
+static void TEC_SysDelayMs(uint32_t ms) {
+  // è‡ªè¡Œé€‚é…å¹³å°å»¶æ—¶
 }
 
-/**
- * @brief ¶ÁÈ¡Ö¸¶¨Í¨µÀ ±»¿ØÇ»ÌåÎÂ¶È
- * @param ch:Í¨µÀºÅ 0~MAX_TEC_CH_NUM-1
- * @retval ÎÂ¶È¡æ
- */
-static float TEC_GetChBoxTemp(uint8_t ch)
-{
-    // °´Í¨µÀ·Ö±ğ¶ÁÈ¡¶ÔÓ¦´«¸ĞÆ÷
-    switch(ch)
-    {
-        case 0: return 25.0f;
-        case 1: return 25.0f;
-        case 2: return 25.0f;
-        case 3: return 25.0f;
-        default:return 25.0f;
-    }
+// @brief è¯»å–æŒ‡å®šé€šé“ è¢«æ§è…”ä½“æ¸©åº¦
+// @param ch:é€šé“å· 0~MAX_TEC_CH_NUM-1
+// @retval æ¸©åº¦â„ƒ
+static float TEC_GetChBoxTemp(uint8_t ch) {
+  // æŒ‰é€šé“åˆ†åˆ«è¯»å–å¯¹åº”ä¼ æ„Ÿå™¨
+  switch(ch) {
+    case 0: return 25.0f;
+    case 1: return 25.0f;
+    case 2: return 25.0f;
+    case 3: return 25.0f;
+    default:return 25.0f;
+  }
 }
 
-/**
- * @brief ¶ÁÈ¡Ö¸¶¨Í¨µÀ »·¾³²¹³¥ÎÂ¶È
- */
-static float TEC_GetChEnvTemp(uint8_t ch)
-{
-    switch(ch)
-    {
-        case 0: return 25.0f;
-        case 1: return 25.0f;
-        case 2: return 25.0f;
-        case 3: return 25.0f;
-        default:return 25.0f;
-    }
+// @brief è¯»å–æŒ‡å®šé€šé“ ç¯å¢ƒè¡¥å¿æ¸©åº¦
+static float TEC_GetChEnvTemp(uint8_t ch) {
+  switch(ch) {
+    case 0: return 25.0f;
+    case 1: return 25.0f;
+    case 2: return 25.0f;
+    case 3: return 25.0f;
+    default:return 25.0f;
+  }
 }
 
-/**
- * @brief Ö¸¶¨Í¨µÀÉèÖÃÄ£ÄâÁ¿DACÊä³ö
- * @param ch:Í¨µÀºÅ
- * @param dac_val:0~ADC_OUT_MAX
- */
-static void TEC_SetChAnalogOut(uint8_t ch,uint16_t dac_val)
-{
-    // ¶àÂ·DAC/¶àÂ·ÔË·ÅÄ£ÄâÊä³öµ×²ãÇı¶¯
-    // Àı£ºÍ¨µÀ0Êä³ö¡¢Í¨µÀ1Êä³ö·Ö±ğĞ´ÈëÓ²¼ş
+// @brief æŒ‡å®šé€šé“è®¾ç½®æ¨¡æ‹Ÿé‡DACè¾“å‡º
+// @param ch:é€šé“å·
+// @param dac_val:0~ADC_OUT_MAX
+static void TEC_SetChAnalogOut(uint8_t ch,uint16_t dac_val) {
+  // å¤šè·¯DAC/å¤šè·¯è¿æ”¾æ¨¡æ‹Ÿè¾“å‡ºåº•å±‚é©±åŠ¨
+  // ä¾‹ï¼šé€šé“0è¾“å‡ºã€é€šé“1è¾“å‡ºåˆ†åˆ«å†™å…¥ç¡¬ä»¶
 }
 //========================================================================
 
-/**
- * @brief ³õÊ¼»¯ËùÓĞTECÍ¨µÀ
- */
-void TEC_MultiCh_Init(void)
-{
-    for(uint8_t i=0;i<MAX_TEC_CH_NUM;i++)
-    {
-        memset(&h_tec_group[i],0,sizeof(TecPID_HandleTypeDef));
-        h_tec_group[i].work_mode = TEC_MODE_STOP;
-        h_tec_group[i].tune_finish = 0;
-        h_tec_group[i].tune_step = 0;
-        h_tec_group[i].Kp = 0.0f;
-        h_tec_group[i].Ki = 0.0f;
-        h_tec_group[i].Kd = 0.0f;
-        TEC_SetChAnalogOut(i,0);
-    }
+// @brief åˆå§‹åŒ–æ‰€æœ‰TECé€šé“
+void TEC_MultiCh_Init(void) {
+  for(uint8_t i=0;i<MAX_TEC_CH_NUM;i++) {
+    memset(&h_tec_group[i],0,sizeof(TecPID_HandleTypeDef));
+    h_tec_group[i].work_mode = TEC_MODE_STOP;
+    h_tec_group[i].tune_finish = 0;
+    h_tec_group[i].tune_step = 0;
+    h_tec_group[i].Kp = 0.0f;
+    h_tec_group[i].Ki = 0.0f;
+    h_tec_group[i].Kd = 0.0f;
+    TEC_SetChAnalogOut(i,0);
+  }
 }
 
-/**
- * @brief µ¥¶ÀÉèÖÃÄ³Ò»Â·Ä¿±êÎÂ¶È
- * @param ch:Í¨µÀºÅ
- * @param temp:Éè¶¨ÎÂ¶È
- */
-void TEC_SetChTargetTemp(uint8_t ch,float temp)
-{
-    if(ch >= MAX_TEC_CH_NUM) return;
-    if(temp < -20.0f) temp = -20.0f;
-    if(temp > 35.0f)  temp = 35.0f;
+// @brief å•ç‹¬è®¾ç½®æŸä¸€è·¯ç›®æ ‡æ¸©åº¦
+// @param ch:é€šé“å·
+// @param temp:è®¾å®šæ¸©åº¦
+void TEC_SetChTargetTemp(uint8_t ch,float temp) {
+  if(ch >= MAX_TEC_CH_NUM) return;
+  if(temp < -20.0f) temp = -20.0f;
+  if(temp > 35.0f)  temp = 35.0f;
 
-    h_tec_group[ch].target_temp = temp;
-    // ĞŞ¸ÄÎÂ¶ÈÖØĞÂ×ÔÕû¶¨
-    if(h_tec_group[ch].tune_finish)
-    {
-        h_tec_group[ch].tune_finish = 0;
-        h_tec_group[ch].work_mode = TEC_MODE_AUTO_TUNE;
-    }
+  h_tec_group[ch].target_temp = temp;
+  // ä¿®æ”¹æ¸©åº¦é‡æ–°è‡ªæ•´å®š
+  if(h_tec_group[ch].tune_finish) {
+    h_tec_group[ch].tune_finish = 0;
+    h_tec_group[ch].work_mode = TEC_MODE_AUTO_TUNE;
+  }
 }
 
-/**
- * @brief Æô¶¯µ¥Â·TEC¿ØÖÆ
- */
-void TEC_StartChCtrl(uint8_t ch)
-{
-    if(ch >= MAX_TEC_CH_NUM) return;
-    if(h_tec_group[ch].work_mode == TEC_MODE_STOP)
-    {
-        h_tec_group[ch].work_mode = TEC_MODE_AUTO_TUNE;
-    }
+// @brief å¯åŠ¨å•è·¯TECæ§åˆ¶
+void TEC_StartChCtrl(uint8_t ch) {
+  if(ch >= MAX_TEC_CH_NUM) return;
+  if(h_tec_group[ch].work_mode == TEC_MODE_STOP) {
+    h_tec_group[ch].work_mode = TEC_MODE_AUTO_TUNE;
+  }
 }
 
-/**
- * @brief Í£Ö¹µ¥Â·TEC¿ØÖÆ
- */
-void TEC_StopChCtrl(uint8_t ch)
-{
-    if(ch >= MAX_TEC_CH_NUM) return;
-    h_tec_group[ch].work_mode = TEC_MODE_STOP;
-    TEC_SetChAnalogOut(ch,0);
-    h_tec_group[ch].dac_out = 0;
+// @brief åœæ­¢å•è·¯TECæ§åˆ¶
+void TEC_StopChCtrl(uint8_t ch) {
+  if(ch >= MAX_TEC_CH_NUM) return;
+  h_tec_group[ch].work_mode = TEC_MODE_STOP;
+  TEC_SetChAnalogOut(ch,0);
+  h_tec_group[ch].dac_out = 0;
 }
 
-/**
- * @brief µ¥Â·×Ô¶¯×ÔÕû¶¨Âß¼­
- */
-static void TEC_SingleCh_AutoTune(uint8_t ch)
-{
-    TecPID_HandleTypeDef *p = &h_tec_group[ch];
-    p->box_temp = TEC_GetChBoxTemp(ch);
-    p->env_temp = TEC_GetChEnvTemp(ch);
-    p->tune_cnt++;
+// @brief å•è·¯è‡ªåŠ¨è‡ªæ•´å®šé€»è¾‘
+static void TEC_SingleCh_AutoTune(uint8_t ch) {
+  TecPID_HandleTypeDef *p = &h_tec_group[ch];
+  p->box_temp = TEC_GetChBoxTemp(ch);
+  p->env_temp = TEC_GetChEnvTemp(ch);
+  p->tune_cnt++;
 
-    switch(p->tune_step)
-    {
-        case 0:
-            TEC_SetChAnalogOut(ch,AUTO_TUNE_OUT_VAL);
-            if(p->box_temp <= p->target_temp - 1.8f)
-            {
-                p->tune_step = 1;
-                p->osc_start_cnt = p->tune_cnt;
-            }
-            break;
-        case 1:
-            TEC_SetChAnalogOut(ch,0);
-            if(p->box_temp >= p->target_temp + 1.8f)
-            {
-                // ¼ÆËãÕû¶¨²ÎÊı
-                p->osc_period = (p->tune_cnt - p->osc_start_cnt) * CTRL_PERIOD_MS / 1000.0f;
-                p->osc_amp = fabs(p->box_temp - p->target_temp);
-                p->critical_gain = (4.0f * AUTO_TUNE_OUT_VAL) / (3.1416f * p->osc_amp);
+  switch(p->tune_step) {
+    case 0:
+      TEC_SetChAnalogOut(ch,AUTO_TUNE_OUT_VAL);
+      if(p->box_temp <= p->target_temp - 1.8f) {
+        p->tune_step = 1;
+        p->osc_start_cnt = p->tune_cnt;
+      }
+      break;
+    case 1:
+      TEC_SetChAnalogOut(ch,0);
+      if(p->box_temp >= p->target_temp + 1.8f) {
+        // è®¡ç®—æ•´å®šå‚æ•°
+        p->osc_period = (p->tune_cnt - p->osc_start_cnt) * CTRL_PERIOD_MS / 1000.0f;
+        p->osc_amp = fabs(p->box_temp - p->target_temp);
+        p->critical_gain = (4.0f * AUTO_TUNE_OUT_VAL) / (3.1416f * p->osc_amp);
 
-                // TEC×¨ÓÃÕû¶¨¹«Ê½
-                p->Kp = 0.55f * p->critical_gain;
-                p->Ki = 1.1f * p->critical_gain / p->osc_period;
-                p->Kd = 0.07f * p->critical_gain * p->osc_period;
+        // TECä¸“ç”¨æ•´å®šå…¬å¼
+        p->Kp = 0.55f * p->critical_gain;
+        p->Ki = 1.1f * p->critical_gain / p->osc_period;
+        p->Kd = 0.07f * p->critical_gain * p->osc_period;
 
-                p->tune_finish = 1;
-                p->work_mode = TEC_MODE_CONST_TEMP;
-                p->tune_step = 0;
-            }
-            break;
-    }
+        p->tune_finish = 1;
+        p->work_mode = TEC_MODE_CONST_TEMP;
+        p->tune_step = 0;
+      }
+      break;
+  }
 }
 
-/**
- * @brief µ¥Â·TEC PIDÔËËã
- */
-static void TEC_SingleCh_PID_Calc(uint8_t ch)
-{
-    TecPID_HandleTypeDef *p = &h_tec_group[ch];
-    p->box_temp = TEC_GetChBoxTemp(ch);
-    p->env_temp = TEC_GetChEnvTemp(ch);
+// @brief å•è·¯TEC PIDè¿ç®—
+static void TEC_SingleCh_PID_Calc(uint8_t ch) {
+  TecPID_HandleTypeDef *p = &h_tec_group[ch];
+  p->box_temp = TEC_GetChBoxTemp(ch);
+  p->env_temp = TEC_GetChEnvTemp(ch);
 
-    // ³¬ÎÂ±£»¤
-    if(p->box_temp > TEC_HEAT_PROTECT)
-    {
-        p->dac_out = TEC_MIN_OUT;
-        TEC_SetChAnalogOut(ch,p->dac_out);
-        p->integral = 0;
-        return;
-    }
+  // è¶…æ¸©ä¿æŠ¤
+  if(p->box_temp > TEC_HEAT_PROTECT) {
+    p->dac_out = TEC_MIN_OUT;
+    TEC_SetChAnalogOut(ch,p->dac_out);
+    p->integral = 0;
+    return;
+  }
 
-    // ÖÆÀäÎó²î
-    p->err = p->box_temp - p->target_temp;
+  // åˆ¶å†·è¯¯å·®
+  p->err = p->box_temp - p->target_temp;
 
-    // »Ø²î·À¶¶
-    if(fabs(p->err) < TEC_TEMP_HYSTERESIS)
-    {
-        p->dac_out = TEC_MIN_OUT;
-        TEC_SetChAnalogOut(ch,p->dac_out);
-        p->integral = 0;
-        return;
-    }
+  // å›å·®é˜²æŠ–
+  if(fabs(p->err) < TEC_TEMP_HYSTERESIS) {
+    p->dac_out = TEC_MIN_OUT;
+    TEC_SetChAnalogOut(ch,p->dac_out);
+    p->integral = 0;
+    return;
+  }
 
-    // »·¾³ÎÂ¶È²¹³¥
-    float env_add = (p->env_temp - 25.0f) * ENV_COMP_COEFF;
-    if(env_add < 0) env_add = 0;
+  // ç¯å¢ƒæ¸©åº¦è¡¥å¿
+  float env_add = (p->env_temp - 25.0f) * ENV_COMP_COEFF;
+  if(env_add < 0) env_add = 0;
 
-    // Î¢·ÖÏî
-    p->diff = p->err - p->last_err;
-    p->integral += p->err;
+  // å¾®åˆ†é¡¹
+  p->diff = p->err - p->last_err;
+  p->integral += p->err;
 
-    // »ı·ÖÏŞ·ù
-    if(p->integral > 800.0f)  p->integral = 800.0f;
-    if(p->integral < -800.0f) p->integral = -800.0f;
+  // ç§¯åˆ†é™å¹…
+  if(p->integral > 800.0f)  p->integral = 800.0f;
+  if(p->integral < -800.0f) p->integral = -800.0f;
 
-    // PID¼ÆËã
-    p->pid_out = (1.0f + env_add) * p->Kp * p->err
+  // PIDè®¡ç®—
+  p->pid_out = (1.0f + env_add) * p->Kp * p->err
                + p->Ki * p->integral
                + p->Kd * p->diff;
 
-    p->last_err = p->err;
+  p->last_err = p->err;
 
-    // Êä³öÏŞ·ùÓ³ÉäDAC
-    if(p->pid_out < 0)          p->pid_out = 0;
-    if(p->pid_out > ADC_OUT_MAX)p->pid_out = ADC_OUT_MAX;
+  // è¾“å‡ºé™å¹…æ˜ å°„DAC
+  if(p->pid_out < 0)          p->pid_out = 0;
+  if(p->pid_out > ADC_OUT_MAX)p->pid_out = ADC_OUT_MAX;
 
-    p->dac_out = (uint16_t)p->pid_out;
-    p->volt_out = (float)p->dac_out / ADC_OUT_MAX * VOLT_OUT_MAX;
+  p->dac_out = (uint16_t)p->pid_out;
+  p->volt_out = (float)p->dac_out / ADC_OUT_MAX * VOLT_OUT_MAX;
 
-    TEC_SetChAnalogOut(ch,p->dac_out);
+  TEC_SetChAnalogOut(ch,p->dac_out);
 }
 
-/**
- * @brief ¶àÂ·Í³Ò»Ö÷¿ØÈÎÎñ
- * ¹Ì¶¨150msµ÷ÓÃÒ»´Î£¬×Ô¶¯ÂÖÑ¯ËùÓĞÍ¨µÀ
- */
-void TEC_MultiCh_MainTask(void)
-{
-    for(uint8_t ch=0;ch<MAX_TEC_CH_NUM;ch++)
-    {
-        switch(h_tec_group[ch].work_mode)
-        {
-            case TEC_MODE_STOP:
-                break;
-            case TEC_MODE_AUTO_TUNE:
-                TEC_SingleCh_AutoTune(ch);
-                break;
-            case TEC_MODE_CONST_TEMP:
-                TEC_SingleCh_PID_Calc(ch);
-                break;
-            default:break;
-        }
+// @brief å¤šè·¯ç»Ÿä¸€ä¸»æ§ä»»åŠ¡
+// å›ºå®š150msè°ƒç”¨ä¸€æ¬¡ï¼Œè‡ªåŠ¨è½®è¯¢æ‰€æœ‰é€šé“
+void TEC_MultiCh_MainTask(void) {
+  for(uint8_t ch=0;ch<MAX_TEC_CH_NUM;ch++) {
+    switch(h_tec_group[ch].work_mode) {
+      case TEC_MODE_STOP:
+        break;
+      case TEC_MODE_AUTO_TUNE:
+        TEC_SingleCh_AutoTune(ch);
+        break;
+      case TEC_MODE_CONST_TEMP:
+        TEC_SingleCh_PID_Calc(ch);
+        break;
+      default:break;
     }
+  }
 }
 
-/**
- * @brief »ñÈ¡µ¥Â·µ±Ç°²ÎÊı£¨µ÷ÊÔÓÃ£©
- */
-void TEC_GetChParam(uint8_t ch,float *kp,float *ki,float *kd,float *box_t,float *env_t,uint16_t *dac)
-{
-    if(ch >= MAX_TEC_CH_NUM) return;
-    *kp = h_tec_group[ch].Kp;
-    *ki = h_tec_group[ch].Ki;
-    *kd = h_tec_group[ch].Kd;
-    *box_t = h_tec_group[ch].box_temp;
-    *env_t = h_tec_group[ch].env_temp;
-    *dac = h_tec_group[ch].dac_out;
+// @brief è·å–å•è·¯å½“å‰å‚æ•°ï¼ˆè°ƒè¯•ç”¨ï¼‰
+void TEC_GetChParam(uint8_t ch,float *kp,float *ki,float *kd,float *box_t,float *env_t,uint16_t *dac) {
+  if(ch >= MAX_TEC_CH_NUM) return;
+  *kp = h_tec_group[ch].Kp;
+  *ki = h_tec_group[ch].Ki;
+  *kd = h_tec_group[ch].Kd;
+  *box_t = h_tec_group[ch].box_temp;
+  *env_t = h_tec_group[ch].env_temp;
+  *dac = h_tec_group[ch].dac_out;
 }
 
 

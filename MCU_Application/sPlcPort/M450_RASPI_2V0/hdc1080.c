@@ -132,7 +132,7 @@ uint8_t hdc1080_siic_read_byte(uint8_t ack){//读取一个字节
   uint8_t i, data = 0;
   for(i = 0; i < 8; i++ ){
     data <<= 1;
-    SET_HDC1080_SCL(GPIO_PIN_RESET);	//SCL = 0
+    SET_HDC1080_SCL(GPIO_PIN_RESET);  //SCL = 0
     SET_HDC1080_SCL(GPIO_PIN_SET);//SCL = 1
     softDelayUs(HDC1080_SOFTI2C_DELAY);
     if(GET_HDC1080_SDA){

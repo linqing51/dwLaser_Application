@@ -47,7 +47,7 @@
 // 老板(非 G5)未显式声明时, 按"该通道上限 > 0 即存在"推导, 与引入位图之前的行为逐字等价。
 // 兜底只保证其它板零改动编过, 不作为语义依据; 新板/新型号必须在板级 AppConfig.h 显式定义。
 #ifndef CONFIG_LASER_CH_MASK
-#define CONFIG_LASER_CH_MASK                            ((uint16_t)( \
+#define CONFIG_LASER_CH_MASK                 ((uint16_t)( \
         (((CONFIG_MAX_LASER_POWER_CH0) > 0) ? 0x01U : 0x00U) | \
         (((CONFIG_MAX_LASER_POWER_CH1) > 0) ? 0x02U : 0x00U) | \
         (((CONFIG_MAX_LASER_POWER_CH2) > 0) ? 0x04U : 0x00U) | \
@@ -412,9 +412,9 @@ typedef enum{//风扇通道(公共契约)
 // 未给出 => 沿用板级 CubeMX 已初始化的 htim, 本模块只做占空比写入(存在即用, 不存在即空实现)。
 #ifndef CONFIG_FAN_TIM_PROGRAMMATIC
 # if defined(CONFIG_FAN0_PWM_PORT) && defined(CONFIG_FAN0_PWM_PIN) && defined(CONFIG_FAN0_PWM_AF)
-#  define CONFIG_FAN_TIM_PROGRAMMATIC 1
+#  define CONFIG_FAN_TIM_PROGRAMMATIC        1
 # else
-#  define CONFIG_FAN_TIM_PROGRAMMATIC 0
+#  define CONFIG_FAN_TIM_PROGRAMMATIC        0
 # endif
 #endif
 extern void setFanSpeed(FAN_CHANNLE_ENMU ch, int16_t speed);//设置风扇转速

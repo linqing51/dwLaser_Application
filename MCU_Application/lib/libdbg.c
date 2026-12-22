@@ -25,16 +25,16 @@
 #include "libcpu.h"//softDelayMs: 统一的 DWT 精确延时(AI_RULES 第 22 章)
 // ***************************************************************************
 #ifndef CONFIG_MORSECODE_DOT_MS
-  #define CONFIG_MORSECODE_DOT_MS 200
+  #define CONFIG_MORSECODE_DOT_MS           200
 #endif
 #ifndef CONFIG_MORSECODE_DASH_MS
-  #define CONFIG_MORSECODE_DASH_MS 600
+  #define CONFIG_MORSECODE_DASH_MS          600
 #endif
 #ifndef CONFIG_MORSECODE_GAP_MS
-  #define CONFIG_MORSECODE_GAP_MS 200
+  #define CONFIG_MORSECODE_GAP_MS           200
 #endif
 #ifndef CONFIG_MORSECODE_REPEAT_MS
-  #define CONFIG_MORSECODE_REPEAT_MS 2000
+  #define CONFIG_MORSECODE_REPEAT_MS        2000
 #endif
 // ***************************************************************************
 extern UART_HandleTypeDef CONFIG_DEBUG_UART;

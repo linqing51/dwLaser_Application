@@ -9,7 +9,7 @@
 #include "stm32f4xx_hal.h"
 
 // 流量计参数，修改为你的霍尔流量计脉冲系数
-#define FLOW_PULSE_PER_LITER    596.0f   // 每升对应脉冲数，例：596脉冲/L
+#define FLOW_PULSE_PER_LITER        596.0f // 每升对应脉冲数，例：596脉冲/L
 
 typedef struct
 {

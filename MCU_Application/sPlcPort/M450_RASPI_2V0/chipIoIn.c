@@ -13,7 +13,7 @@ void chipInputInit(void){//IO输入滤波器初始化
   printf("%s,%d,%s:input init......\n",__FILE__, __LINE__, __func__);
 }
 void chipInputRefresh(void){//获取输入IO
-  uint8_t	temp;
+  uint8_t  temp;
   //X0 急停
   temp = GET_ESTOP_NC;
   if(temp == 0){//急停常闭

@@ -88,10 +88,10 @@ void updateListTreatmentDisplay(void){//病历储存页面:显示当前治疗记
 //患者历史记录页单页可显示的记录数量(对应GDDC_PAGE_LIST_RECORD各5行控件)
 #define LIST_RECORD_WINDOW_SIZE                 5
 //病历储存弹出提示页(GDDC_PAGE_POPUP_RECORD_SAVE, 页面39)满1秒后要执行的导航目标(规格5.8)
-#define LIST_SAVE_POPUP_NAV_NONE                0U//无待执行导航(弹出页未在显示)
-#define LIST_SAVE_POPUP_NAV_EDIT                1U//回保存前记录的返回页(editReturnPage, 通常为记录页15)
-#define LIST_SAVE_POPUP_NAV_LIST                2U//回病历列表页13(手动新建患者)
-#define LIST_SAVE_POPUP_NAV_STANDBY             3U//回待机页(激光流程核对页保存)
+#define LIST_SAVE_POPUP_NAV_NONE                0U //无待执行导航(弹出页未在显示)
+#define LIST_SAVE_POPUP_NAV_EDIT                1U //回保存前记录的返回页(editReturnPage, 通常为记录页15)
+#define LIST_SAVE_POPUP_NAV_LIST                2U //回病历列表页13(手动新建患者)
+#define LIST_SAVE_POPUP_NAV_STANDBY             3U //回待机页(激光流程核对页保存)
 //病历相关运行状态集中管理: 列表页窗口/选中 + U盘提示页状态机 + 待存病历快照
 typedef struct{
   uint16_t topIndex;//列表窗口第一个患者在"过滤后患者视图"中的位置(整页翻页, 恒为窗口大小的整数倍)

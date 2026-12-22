@@ -5,6 +5,7 @@
 //----------------------------------------------------------------------------
 #include "dcHmiApp.h"
 #include "fatfs.h"//全局 USBHFatFS 与统一挂载入口
+#include "sPlcUsbLock.h"//升级流程与 CLI 磁盘命令/病历导出共享的 USB 业务锁
 #include "treatment.h"
 #include "treatmentHmi.h"//病历HMI交互(列表/编辑/核对/U盘页), 实现已平移至treatmentHmi.c
 #include "version_generated.h"//构建时自动生成的Git版本信息(commit/分支/提交数/dirty), 该文件不入库
@@ -49,11 +50,21 @@ void loadSchemeFromDisk(void){//从U盘载入方案
 // 诊断页 Bootloader 更新: 复用 CLI 的 sPlcBoot 核心(校验/备份/擦写/回读CRC),
 // HMI 流程保持不变: REQ -> 校验镜像并备份当前引导区 -> 上屏 "Confirm..." + YES/NO -> YES 执行 -> 成功重启。
 // 与 CLI 的差异只在交互: 诊断页用 YES/NO 人工确认, 且失败时先尝试用 /bootload.bak 自动回滚。
+//升级流程早退收口: 先上屏提示, 再按持有状态释放 USB 业务锁(审计 BA-01)
+static uint8_t prvBootUpdateAbort(char *pcMsg, uint8_t ucLocked){
+  SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)pcMsg);
+  if(ucLocked != 0U){
+    sPlcUsbLockGive();
+  }
+  return false;
+}
+
 uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不能更新
   char pcError[96];
   uint32_t ulImageCrc = 0U;
   uint32_t ulCurrentCrc;
   uint8_t ucBlock;
+  uint8_t ucLocked = 0U;
 
   //写门控: 仅待机/选项/诊断页、无治疗与无U盘导出、且工程模式
   ucBlock = treatmentHmiBootUpdateBlock();
@@ -64,6 +75,18 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
                             (ucBlock == 2U) ? "USB busy,exit update!" :
                                               "Only in standby,exit update!"));
     return false;
+  }
+  //17.5: 与 CLI 磁盘命令/病历导出同一把 USB 业务锁。门控只是时刻快照, 不取锁则下面 2 s 延时
+  //窗口内 CLI 仍可合法挂载/写盘, 与本流程 Remount 并发操作同一 USBHFatFS(FatFs 非可重入)。
+  if(sPlcUsbLockTake(0U) == 0U){
+    printf("BootLoader:refused by usb lock,exit update!\n");
+    return prvBootUpdateAbort("USB busy,exit update!", 0U);
+  }
+  ucLocked = 1U;
+  //锁内重查门控: 取锁前的判定在等待期间可能已失效(TOCTOU)
+  if(treatmentHmiBootUpdateBlock() != 0U){
+    printf("BootLoader:refused by write gate on lock,exit update!\n");
+    return prvBootUpdateAbort("USB busy,exit update!", ucLocked);
   }
   //警告信息
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Please Standby,Do Not Power Off!!"));
@@ -84,16 +107,14 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
   retUsbH = USBH_FatFsRemount();
   if(retUsbH != FR_OK){//挂载U盘失败
     printf("Bootloader:Mount Fatfs errror:%d!\n", retUsbH);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Mount usb disk errror,exit update!"));
-    return false;
+    return prvBootUpdateAbort("Mount usb disk errror,exit update!", ucLocked);
   }
   vTaskDelay(pdMS_TO_TICKS(6000));
   //镜像校验: 长度/向量表/厂商码/版本字符/整片CRC, 与 CLI boot_update 同一套判定
   if(sPlcBootValidateImage(BOOTLOAD_FILENAME, 1U, CcmRamBuf, (uint32_t)sizeof(CcmRamBuf),
                            &ulImageCrc, NULL, NULL, pcError, sizeof(pcError)) == 0U){
     printf("BootLoader:image rejected(%s),exit update!\n", pcError);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Image rejected,exit update!"));
-    return false;
+    return prvBootUpdateAbort("Image rejected,exit update!", ucLocked);
   }
   newBootloadCrc32 = ulImageCrc;
   //与当前的固件进行对比并给出提示
@@ -104,15 +125,14 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
            (unsigned int)ulCurrentCrc, (unsigned int)ulImageCrc);
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)"File is same,skip update...");
     vTaskDelay(pdMS_TO_TICKS(800));
-    return false;
+    return prvBootUpdateAbort("File is same,skip update...", ucLocked);
   }
   //擦写前先备份当前引导区到 /bootload.bak: 备份失败绝不擦除
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Backup current bootload..."));
   if(sPlcBootBackupCurrent(ulCurrentCrc, CcmRamBuf, (uint32_t)sizeof(CcmRamBuf),
                            pcError, sizeof(pcError)) == 0U){
     printf("BootLoader:backup failed(%s),exit update!\n", pcError);
-    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Backup old boot fail,exit update!"));
-    return false;
+    return prvBootUpdateAbort("Backup old boot fail,exit update!", ucLocked);
   }
   printf("BootLoader:old crc%08X: and new crc:%08X is not same,need confirm update!\n",
          (unsigned int)ulCurrentCrc, (unsigned int)ulImageCrc);
@@ -125,6 +145,7 @@ uint8_t updateBootloadReq(void){//更新BOOTLOAD请求 1:可以更新  0：不�
   SetControlEnable(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_NO, true);
 
   vTaskDelay(pdMS_TO_TICKS(800));
+  sPlcUsbLockGive();//确认页等待 YES/NO 期间不持锁, 避免 CLI 被长时间回 USB busy
   return true;
 }
 
@@ -132,11 +153,18 @@ void confirmBootloadUpdate(void){//执行Bootload更新: 擦写+回读CRC 由 sP
   char pcError[96];
   uint8_t ucFlashTouched = 0U;
 
+  //17.5: 擦写段独占 U 盘卷。先取锁再 Remount, 拔盘回调与 CLI 磁盘命令都不能插进来(审计 BA-01)
+  if(sPlcUsbLockTake(0U) == 0U){
+    printf("BootLoader:refused by usb lock on confirm!\n");
+    SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("USB busy,exit update!"));
+    return;
+  }
   (void)USBH_FatFsRemount();
   //诊断页在按钮回调里已有写门控, 这里再判一次: 防止按键停留期间 U 盘被其他流程占用
   if(treatmentHmiBootUpdateBlock() != 0U){
     printf("BootLoader:refused by write gate on confirm!\n");
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Write gate refused,exit update!"));
+    sPlcUsbLockGive();
     return;
   }
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Start update new bootload..."));
@@ -152,13 +180,16 @@ void confirmBootloadUpdate(void){//执行Bootload更新: 擦写+回读CRC 由 sP
                               pcError, sizeof(pcError)) != 0U){
         printf("BootLoader:old bootload restored from backup\n");
         SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Update failed, old boot restored!"));
+        sPlcUsbLockGive();
         return;//回滚成功也不要重启, 留给现场重试
       }
       printf("BootLoader:CRITICAL rollback failed(%s), do NOT power off!\n", pcError);
       SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("CRITICAL: keep power, use SWD!"));
+      sPlcUsbLockGive();
       return;
     }
     SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Update failed, nothing changed!"));
+    sPlcUsbLockGive();
     return;
   }
   printf("BootLoader:Checksum bootload pass,flash crc:%08X, file crc:%08X\n",
@@ -166,6 +197,7 @@ void confirmBootloadUpdate(void){//执行Bootload更新: 擦写+回读CRC 由 sP
   BootloadCrc = newBootloadCrc32;
   SetTextValue(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO, (uint8_t*)("Checksum bootload pass,power cycle the system"));
   softDelayMs(1000);
+  sPlcUsbLockGive();//重启前主动放锁, 不必等复位
   REBOOT();
   while(1);
 }
@@ -241,28 +273,28 @@ static void prv_caliTableFillCh(uint8_t ch);
 // 自锁按钮"按下即复位"缺陷(2026-12-16 上板复现): 校准页 8 个 SAVE 键在屏工程里是自锁型
 // (button_type=1, 文案 SAVE/SAVING), 屏幕在手指抬起后才把控件值锁存为 1; 按键通知一到就回写 0,
 // 会被这次锁存覆盖, 表现为键一直停在 SAVING 不弹起(退回诊断页再进来会恢复, 因为进页统一重写 0)。
-// 修法: 回写 0 之后继续在 200ms 节拍上重发若干拍, 覆盖操作者的按住时间。
-#define HMI_BTN_RELEASE_SLOTS         4U//同时挂起的控件上限, 超出只做一次性复位
-#define HMI_BTN_RELEASE_TICKS        15U//200ms/拍, 15 拍=3s
+// 修法: 回写 0 之后继续在 200ms 节拍上重发, 覆盖操作者的按住时间。
+#define HMI_BTN_RELEASE_SLOTS        4U //同时挂起的控件上限, 超出只做一次性复位
+#define HMI_BTN_RELEASE_MS        3000U //按下后持续重发的真实时长(ms, 与节拍无关)
 static struct{
   uint16_t page;
   uint16_t ctrl;
-  uint8_t  ticks;
+  uint32_t untilMs;
 } s_btnRelease[HMI_BTN_RELEASE_SLOTS];
 
 void hmiButtonRelease(uint16_t page, uint16_t ctrl){//复位自锁按钮: 立即写0一次 + 挂后续节拍重发
   uint8_t i;
   uint8_t slot = HMI_BTN_RELEASE_SLOTS;
 
-  for(i = 0U; i < HMI_BTN_RELEASE_SLOTS; i++){//同一控件重复请求复用槽位并刷新计数
-    if((s_btnRelease[i].ticks != 0U) && (s_btnRelease[i].page == page) && (s_btnRelease[i].ctrl == ctrl)){
+  for(i = 0U; i < HMI_BTN_RELEASE_SLOTS; i++){//同一控件重复请求复用槽位并刷新截止时刻
+    if((s_btnRelease[i].untilMs != 0U) && (s_btnRelease[i].page == page) && (s_btnRelease[i].ctrl == ctrl)){
       slot = i;
       break;
     }
   }
   if(slot == HMI_BTN_RELEASE_SLOTS){
     for(i = 0U; i < HMI_BTN_RELEASE_SLOTS; i++){
-      if(s_btnRelease[i].ticks == 0U){
+      if(s_btnRelease[i].untilMs == 0U){
         slot = i;
         break;
       }
@@ -274,16 +306,23 @@ void hmiButtonRelease(uint16_t page, uint16_t ctrl){//复位自锁按钮: 立即
   }
   s_btnRelease[slot].page = page;
   s_btnRelease[slot].ctrl = ctrl;
-  s_btnRelease[slot].ticks = HMI_BTN_RELEASE_TICKS;
+  //截止时刻口径: 本函数挂在 LDP(SPCOIL_PS200MS) 上, 该线圈每 200ms FLIP、上升沿实为 400ms 一拍,
+  //按“拍数×200ms”算会变成 2 倍(原 15 拍实为 6s 而非注释的 3s, 审计 MS-02)
+  s_btnRelease[slot].untilMs = HAL_GetTick() + HMI_BTN_RELEASE_MS;
 }
 
-static void prvButtonReleaseService(void){//200ms 节拍: 重发复位并递减计数
+static void prvButtonReleaseService(void){//200ms 节拍: 重发复位直到截止时刻
   uint8_t i;
+  uint32_t now = HAL_GetTick();
 
   for(i = 0U; i < HMI_BTN_RELEASE_SLOTS; i++){
-    if(s_btnRelease[i].ticks != 0U){
-      s_btnRelease[i].ticks--;
-      SetButtonValue(s_btnRelease[i].page, s_btnRelease[i].ctrl, false);
+    if(s_btnRelease[i].untilMs != 0U){
+      if((int32_t)(now - s_btnRelease[i].untilMs) >= 0){//到期: 只清槽位, 不再重发
+        s_btnRelease[i].untilMs = 0U;
+      }
+      else{
+        SetButtonValue(s_btnRelease[i].page, s_btnRelease[i].ctrl, false);
+      }
     }
   }
 }

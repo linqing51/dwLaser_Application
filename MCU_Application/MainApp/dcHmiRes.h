@@ -70,49 +70,49 @@ extern "C" {
 #define GDDC_PAGE_POPUP_POWEROFF_CONFIRM                            38 //弹出菜单 确认关机
 #define GDDC_PAGE_POPUP_RECORD_SAVE                                 39 //弹出菜单 病历储存
 // *************************************************************
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_1                              1//数字键1
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_2                              2//数字键2
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_3                              3//数字键3
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_4                              4//数字键4
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_5                              5//数字键5
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_6                              6//数字键6
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_7                              7//数字键7
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_8                              8//数字键8
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_9                              9//数字键9
-#define GDDC_PAGE_TIME_INPUT_KEY_NUM_0                              10//数字键0
-#define GDDC_PAGE_TIME_INPUT_KEY_CLEAR                              11//清除键
-#define GDDC_PAGE_TIME_INPUT_KEY_DELETE                             12//删除键
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_1                              1 //数字键1
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_2                              2 //数字键2
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_3                              3 //数字键3
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_4                              4 //数字键4
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_5                              5 //数字键5
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_6                              6 //数字键6
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_7                              7 //数字键7
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_8                              8 //数字键8
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_9                              9 //数字键9
+#define GDDC_PAGE_TIME_INPUT_KEY_NUM_0                              10 //数字键0
+#define GDDC_PAGE_TIME_INPUT_KEY_CLEAR                              11 //清除键
+#define GDDC_PAGE_TIME_INPUT_KEY_DELETE                             12 //删除键
 
-#define GDDC_PAGE_TIME_INPUT_KEY_SEL_YEAR                           13//选择年输入
-#define GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH                          14//选择月输入
-#define GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA                            15//选择日输入
-#define GDDC_PAGE_TIME_INPUT_KEY_SEL_HOUR                           16//选择时输入
-#define GDDC_PAGE_TIME_INPUT_KEY_SEL_MINUTE                         17//选择分钟输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_YEAR                           13 //选择年输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_MONTH                          14 //选择月输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_DYA                            15 //选择日输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_HOUR                           16 //选择时输入
+#define GDDC_PAGE_TIME_INPUT_KEY_SEL_MINUTE                         17 //选择分钟输入
 
-#define GDDC_PAGE_TIME_INPUT_KEY_OK                                 18//确认
+#define GDDC_PAGE_TIME_INPUT_KEY_OK                                 18 //确认
 
-#define GDDC_PAGE_TIME_INPUT_TEXT_YEAR                              20//年显示
-#define GDDC_PAGE_TIME_INPUT_TEXT_MONTH                             21//月显示
-#define GDDC_PAGE_TIME_INPUT_TEXT_DAY                               22//日显示
-#define GDDC_PAGE_TIME_INPUT_TEXT_HOUR                              23//小时显示
-#define GDDC_PAGE_TIME_INPUT_TEXT_MINUTE                            24//分钟显示
-#define GDDC_PAGE_TIME_INPUT_TEXT_SUMMART                           25//结果显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_YEAR                              20 //年显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_MONTH                             21 //月显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_DAY                               22 //日显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_HOUR                              23 //小时显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_MINUTE                            24 //分钟显示
+#define GDDC_PAGE_TIME_INPUT_TEXT_SUMMART                           25 //结果显示
 //GDDC页面控件编号
-#define GDDC_PAGE_PASSCODE_KEY_NUM1                                 1//密码按键1
-#define GDDC_PAGE_PASSCODE_KEY_NUM2                                 2//密码按键2
-#define GDDC_PAGE_PASSCODE_KEY_NUM3                                 3//密码按键3
-#define GDDC_PAGE_PASSCODE_KEY_NUM4                                 4//密码按键4
-#define GDDC_PAGE_PASSCODE_KEY_NUM5                                 5//密码按键5
-#define GDDC_PAGE_PASSCODE_KEY_NUM6                                 6//密码按键6
-#define GDDC_PAGE_PASSCODE_KEY_NUM7                                 7//密码按键7
-#define GDDC_PAGE_PASSCODE_KEY_NUM8                                 8//密码按键8
-#define GDDC_PAGE_PASSCODE_KEY_NUM9                                 9//密码按键9
-#define GDDC_PAGE_PASSCODE_KEY_NUM0                                 10//密码按键0
-#define GDDC_PAGE_PASSCODE_KEY_CANCEL                               11//取消按键
-#define GDDC_PAGE_PASSCODE_KEY_BACKSPACE                            12//回退按键
-#define GDDC_PAGE_PASSCODE_KEY_CHANGEPASSCODE                       13//更改密码按键
-#define GDDC_PAGE_PASSCODE_KEY_ENTER                                14//确认
-#define GDDC_PAGE_PASSCODE_TEXT_CODE                                15//密码显示框
+#define GDDC_PAGE_PASSCODE_KEY_NUM1                                 1 //密码按键1
+#define GDDC_PAGE_PASSCODE_KEY_NUM2                                 2 //密码按键2
+#define GDDC_PAGE_PASSCODE_KEY_NUM3                                 3 //密码按键3
+#define GDDC_PAGE_PASSCODE_KEY_NUM4                                 4 //密码按键4
+#define GDDC_PAGE_PASSCODE_KEY_NUM5                                 5 //密码按键5
+#define GDDC_PAGE_PASSCODE_KEY_NUM6                                 6 //密码按键6
+#define GDDC_PAGE_PASSCODE_KEY_NUM7                                 7 //密码按键7
+#define GDDC_PAGE_PASSCODE_KEY_NUM8                                 8 //密码按键8
+#define GDDC_PAGE_PASSCODE_KEY_NUM9                                 9 //密码按键9
+#define GDDC_PAGE_PASSCODE_KEY_NUM0                                 10 //密码按键0
+#define GDDC_PAGE_PASSCODE_KEY_CANCEL                               11 //取消按键
+#define GDDC_PAGE_PASSCODE_KEY_BACKSPACE                            12 //回退按键
+#define GDDC_PAGE_PASSCODE_KEY_CHANGEPASSCODE                       13 //更改密码按键
+#define GDDC_PAGE_PASSCODE_KEY_ENTER                                14 //确认
+#define GDDC_PAGE_PASSCODE_TEXT_CODE                                15 //密码显示框
 // ***************************************************************************
 #define GDDC_PAGE_NEW_PASSCODE_KEY_NUM1                             1
 #define GDDC_PAGE_NEW_PASSCODE_KEY_NUM2                             2
@@ -227,11 +227,11 @@ extern "C" {
 
 #define GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY                    50 //病历存储池容量条
 
-#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_0                    60//患者选择背景条0
-#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_1                    61//患者选择背景条1
-#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_2                    62//患者选择背景条2
-#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_3                    63//患者选择背景条3
-#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_4                    64//患者选择背景条4
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_0                    60 //患者选择背景条0
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_1                    61 //患者选择背景条1
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_2                    62 //患者选择背景条2
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_3                    63 //患者选择背景条3
+#define GDDC_PAGE_LIST_PATIETN_ICON_SELECT_BAR_4                    64 //患者选择背景条4
 
 #define GDDC_PAGE_LIST_PATIENT_TEXT_DEBUG                           99 //显示调试信息(屏幕工程待补 id 99 控件)
 //***************************************************************************
@@ -492,7 +492,7 @@ extern "C" {
 #define GDDC_PAGE_DIAGNOSIS_KEY_OPEN_ILOCK                          314 //默认常开安全连锁
 #define GDDC_PAGE_DIAGNOSIS_KEY_RAW_DATE                            315 //进去RAW数据信息
 #define GDDC_PAGE_DIAGNOSIS_KEY_AUTOFILL                            316 //病历自动填充测试
-#define GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG                           317 //看门狗上电使能开关(自锁键: 按下=下次上电启动, 弹起=下次上电不启动, 重启后生效)
+#define GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG                            317 //看门狗上电使能开关(自锁键: 按下=下次上电启动, 弹起=下次上电不启动, 重启后生效)
 #define GDDC_PAGE_DIAGNOSIS_KEY_ENTER_OK                            99
 // ***************************************************************************
 #define GDDC_PAGE_DIAGNOSIS_RAW_TEXT_INFO0                          1

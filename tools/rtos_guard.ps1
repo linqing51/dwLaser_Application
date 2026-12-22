@@ -186,12 +186,18 @@ Sync-Value -Label 'usbh_conf USBH_PROCESS_STACK_SIZE(字节)' -Path $usbhConfPat
 # ---- 落盘与汇总 -------------------------------------------------------------
 foreach ($doc in $cache.Values) { Save-Doc $doc }
 
+$unfixed = $script:drift - $script:fixed
 if ($script:drift -eq 0) {
   Write-Host 'rtos_guard: 全部符合交付值, 0 漂移' -ForegroundColor DarkGray
   exit 0
 }
-if ($script:fixed -gt 0 -and (-not $Fix)) { exit 1 }
 if ($Fix) {
+  # 审计 TOOL-02: 原实现 -Fix 只要修过任何一项就 exit 0, 把 MISS 类(模式未命中, 无法自动修复,
+  # 等于该参数完全没被校验到)一起吞掉。只有"全部漂移都修掉了"才算成功
+  if ($unfixed -gt 0) {
+    Write-Host ("rtos_guard: 已恢复 {0} 项, 仍有 {1} 项无法自动修复(MISS/越界), 判定失败" -f $script:fixed, $unfixed) -ForegroundColor Red
+    exit 1
+  }
   Write-Host ("rtos_guard: 已恢复 {0} 项(被 CubeMX 重新生成冲掉), 请复核 git diff 后再提交" -f $script:fixed) -ForegroundColor Green
   exit 0
 }

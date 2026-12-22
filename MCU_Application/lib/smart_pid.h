@@ -16,7 +16,7 @@ extern "C" {
 #include "cmsis_os.h"
 // ***************************************************************************
 // 最大TEC驱动电压，用于输出限幅保护硬件
-#define MAX_TEC_VOLTAGE 5.0f
+#define MAX_TEC_VOLTAGE        5.0f
 
 typedef enum {// 辨识状态枚举
   IDENTIFY_IDLE = 0,      // 空闲状态，等待触发条件

@@ -213,7 +213,14 @@ static BaseType_t prvDacSetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 #endif
 #if CONFIG_BOARD_HAS_TEC_DAC8
     case 8:
-      __HAL_TIM_SET_COMPARE(&CONFIG_BOARD_TEC_TIM_HANDLE, TIM_CHANNEL_2, (uint32_t)value);
+      //23.3: DAC8 的唯一写出口是 UPDAC8(), 由其按 CONFIG_TEC_DAC_LIMIT_CODE 硬钳占空比。
+      //这里不再直写 TIM9 CCR, 否则绕过硬钳(审计 PR-01); 顺带把值写回 SPREG_DAC_8,
+      //闭环 PID / "tec out" 与台架命令从此走同一口径, 打印值即真实写入值
+      if(value > (int)CONFIG_TEC_DAC_LIMIT_CODE){
+        value = (int)CONFIG_TEC_DAC_LIMIT_CODE;
+      }
+      NVRAM0[SPREG_DAC_8] = (uint16_t)value;
+      UPDAC8();
       break;
 #endif
     default:

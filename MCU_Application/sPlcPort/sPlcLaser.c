@@ -13,52 +13,52 @@
 //    未定义即默认关闭, 关闭时本文件不产生任何监测代码(零开销);
 // ② 脉宽/周期参数合法性校验 sPlcLaserParamCheck(), 与宏无关, 常开。
 #ifndef CONFIG_LASER_MON_ENABLE
-#define CONFIG_LASER_MON_ENABLE             0
+#define CONFIG_LASER_MON_ENABLE               0
 #endif
 #if CONFIG_LASER_MON_ENABLE
 #ifndef CONFIG_LASER_MON_LPD_MIN
-#define CONFIG_LASER_MON_LPD_MIN            100    //"有光"判定门限(LPD ADC码, 12bit)
+#define CONFIG_LASER_MON_LPD_MIN              100 //"有光"判定门限(LPD ADC码, 12bit)
 #endif
 #ifndef CONFIG_LASER_MON_LPD_ABS_MAX
-#define CONFIG_LASER_MON_LPD_ABS_MAX        0      //绝对上限(ADC码), 0=不启用
+#define CONFIG_LASER_MON_LPD_ABS_MAX          0 //绝对上限(ADC码), 0=不启用
 #endif
 #ifndef CONFIG_LASER_MON_BASE_MS
-#define CONFIG_LASER_MON_BASE_MS            100    //基线建立窗口(会话起始)
+#define CONFIG_LASER_MON_BASE_MS              100 //基线建立窗口(会话起始)
 #endif
 #ifndef CONFIG_LASER_MON_NO_LIGHT_MS
-#define CONFIG_LASER_MON_NO_LIGHT_MS        300    //判"点亮但无光"的累计点亮时长
+#define CONFIG_LASER_MON_NO_LIGHT_MS          300 //判"点亮但无光"的累计点亮时长
 #endif
 #ifndef CONFIG_LASER_MON_WARN_PCT
-#define CONFIG_LASER_MON_WARN_PCT           20     //超基线警示阈值(%)
+#define CONFIG_LASER_MON_WARN_PCT             20 //超基线警示阈值(%)
 #endif
 #ifndef CONFIG_LASER_MON_STOP_PCT
-#define CONFIG_LASER_MON_STOP_PCT           50     //超基线停光阈值(%)
+#define CONFIG_LASER_MON_STOP_PCT             50 //超基线停光阈值(%)
 #endif
 #ifndef CONFIG_LASER_MON_OVER_MS
-#define CONFIG_LASER_MON_OVER_MS            50     //超差持续时长门限
+#define CONFIG_LASER_MON_OVER_MS              50 //超差持续时长门限
 #endif
 #ifndef CONFIG_LASER_MON_PERIOD_MS
-#define CONFIG_LASER_MON_PERIOD_MS          10     //采样周期
+#define CONFIG_LASER_MON_PERIOD_MS            10 //采样周期
 #endif
 #endif
 // 脉宽/周期合法性上下限: 直接复用产品配置里的量程宏(AppConfig.h), 未定义时给兜底值
 #ifndef CONFIG_MIN_LASER_POSWIDTH
-#define CONFIG_MIN_LASER_POSWIDTH           1
+#define CONFIG_MIN_LASER_POSWIDTH             1
 #endif
 #ifndef CONFIG_MAX_LASER_POSWIDTH
-#define CONFIG_MAX_LASER_POSWIDTH           16000
+#define CONFIG_MAX_LASER_POSWIDTH             16000
 #endif
 #ifndef CONFIG_MIN_LASER_NEGWIDTH
-#define CONFIG_MIN_LASER_NEGWIDTH           1
+#define CONFIG_MIN_LASER_NEGWIDTH             1
 #endif
 #ifndef CONFIG_MAX_LASER_NEGWIDTH
-#define CONFIG_MAX_LASER_NEGWIDTH           16000
+#define CONFIG_MAX_LASER_NEGWIDTH             16000
 #endif
-#define LASER_PULSE_PERIOD_MAX              30000 //周期上限(int16 计时器, 留裕度)
+#define LASER_PULSE_PERIOD_MAX                30000 //周期上限(int16 计时器, 留裕度)
 // 通道 DAC 硬上限默认值: 0x0FFF = 12 位满码(不收紧)。上层(READY 装订/标定)按标定表
 // 用 sPlcDacSetLaserLimit() 把它收紧到"本通道最大额定功率对应的码", 作为最靠近硬件的兜底。
 #ifndef CONFIG_LASER_DAC_LIMIT_DEFAULT
-#define CONFIG_LASER_DAC_LIMIT_DEFAULT      0x0FFF
+#define CONFIG_LASER_DAC_LIMIT_DEFAULT        0x0FFF
 #endif
 // ***************************************************************************
 int8_t LaserTimer_Mode;
@@ -200,8 +200,8 @@ static void prvLaserTimerClearPending(void){
 //   ③ 相对基线: 超过本次会话基线 WARN_PCT% -> 声光警示; 超过 STOP_PCT% 持续 OVER_MS -> 停光。
 // 基线取会话起始 BASE_MS 内的点亮样点均值(健康状态下的真实输出), 因此对"运行中漂移/突增"敏感;
 // 若故障从第一个脉冲就存在, 基线会把它吸收, 这种情况由 ② 绝对上限与 DAC 硬上限(UPDAC0/1)兜住。
-#define LASER_MON_ERR_NO_LIGHT              1U //映射到 ERR_FIBER_UNPLUG
-#define LASER_MON_ERR_OVER                  2U //映射到 ERR_OUT_ENERGY
+#define LASER_MON_ERR_NO_LIGHT                1U //映射到 ERR_FIBER_UNPLUG
+#define LASER_MON_ERR_OVER                    2U //映射到 ERR_OUT_ENERGY
 #if CONFIG_LASER_MON_ENABLE
 typedef struct{
   uint8_t  session;  //1=本次出光会话进行中(与激光时基起停同步)

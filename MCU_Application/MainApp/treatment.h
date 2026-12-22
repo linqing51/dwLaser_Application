@@ -33,7 +33,7 @@ extern "C" {
 // ***************************************************************************
 // 患者姓名长度: CONFIG_TREATMENT_NAME_LEN 定义在板级 AppConfig.h(经 sPlc.h->myConfig.h 先包含),
 // 最多该数量字符(不含结束符), 缓冲区另加1字节; 片上患者行与RAM复合视图共用, 改值即改变EPROM患者行尺寸
-#define TREATMENT_NAME_SIZE                       (CONFIG_TREATMENT_NAME_LEN + 1)
+#define TREATMENT_NAME_SIZE                      (CONFIG_TREATMENT_NAME_LEN + 1)
 //***************************************************************************
 // 性别
 typedef enum{
@@ -141,28 +141,28 @@ const char* treatmentLaserWaveName(LASER_WAVE_ENUM wave);
 // 片上定长行尺寸
 #define CONFIG_EPROM_PATIENT_RECORD_SIZE          (sizeof(patientRecord_t))
 #define CONFIG_EPROM_TREATMENT_RECORD_SIZE        (sizeof(treatmentRecord_t))
-#define CONFIG_EPROM_TREATMENT_SLOT_EMPTY         0xFFFFu
+#define CONFIG_EPROM_TREATMENT_SLOT_EMPTY        0xFFFFu
 
 // 物理容量(紧凑索引数组上界): 由区块字节数/患者行尺寸推导, 是物理上限而非业务限制, 不参与写入封顶
-#define TREATMENT_PHYSICAL_PATIENT_CAP            ((uint16_t)(CONFIG_EPROM_TREATMENT_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
+#define TREATMENT_PHYSICAL_PATIENT_CAP           ((uint16_t)(CONFIG_EPROM_TREATMENT_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
 // 患者索引视图上限(静态数组定尺): 自动容量板按编译期 STATIC_MAX_SIZE 推算(2Mbit 片超出部分只扩记录区);
 // 固定容量板等于物理容量。数据层在建患者时同样按此上限封顶, 保证与 HMI 索引数组等长。
 #if defined(CONFIG_EPROM_AUTO_SIZE)
-#define TREATMENT_PATIENT_VIEW_CAP                ((uint16_t)(CONFIG_EPROM_STATIC_MAX_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
+#define TREATMENT_PATIENT_VIEW_CAP               ((uint16_t)(CONFIG_EPROM_STATIC_MAX_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
 #else
 #define TREATMENT_PATIENT_VIEW_CAP                TREATMENT_PHYSICAL_PATIENT_CAP
 #endif
 
 // 行状态机(刻意避开 0x00 与 0xFF, 使 clearEprom 的 0x00 与空白 FRAM 的 0xFF 都被识别为非有效)
-#define ROW_MAGIC_BLANK                           0xFFu
-#define ROW_MAGIC_PENDING                         0x33u
-#define ROW_MAGIC_COMMIT                          0x5Au
-#define ROW_MAGIC_TOMB                            0xA5u
+#define ROW_MAGIC_BLANK                          0xFFu
+#define ROW_MAGIC_PENDING                        0x33u
+#define ROW_MAGIC_COMMIT                         0x5Au
+#define ROW_MAGIC_TOMB                           0xA5u
 
 // 患者/记录元数据硬边界(受 u16 与 DM int16 宽度约束)
-#define PATIENT_ID_LIMIT                          32767u
-#define RECORD_SEQ_LIMIT                          65534u
-#define PATIENT_AGE_LIMIT                         150u
+#define PATIENT_ID_LIMIT                         32767u
+#define RECORD_SEQ_LIMIT                         65534u
+#define PATIENT_AGE_LIMIT                        150u
 
 // 错误码: 保留基线 TREATMENT_EPROM_ERR_* 语义, 新增患者/记录级别名
 typedef enum{

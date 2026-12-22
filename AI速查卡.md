@@ -3,7 +3,7 @@
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
 > 维护：本文件每条事实都必须在改动后同步回写，并更新“核对日期”。发现过期立即修正，不要让这里变成第二个过期规格。
-> 核对日期：2026-12-20（本轮：清退 BOM 历史欠账，6.1 原 ① 命名分叉（boot SURGI、HMI 635 页名）收口，25.8 拆分 `/health` 与 `/v1/models` 双超时口径，`-CheckRefs` 支持显式历史引用；此前同日：废弃 HMI 的 63 张 RGB565 PNG 待办并停用 `tools/hmi565_dither.py`；`tools/hmi565/Hmi565.cs` 与原理图 `SCH_Schematic_2026-12-13.pdf` 已随 `a3d9da83` 入库；质量门 6.1 编号引用改由 `tools/rules_index.ps1 -CheckRefs` 校验；此前 §8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
+> 核对日期：2026-12-21（本轮：复核修正 F-01/F-02 文本，并按授权修正 AI_RULES 0.9 的 F-03；此前 2026-12-20：清退 BOM 历史欠账，6.1 原 ① 命名分叉（boot SURGI、HMI 635 页名）收口，25.8 拆分 `/health` 与 `/v1/models` 双超时口径，`-CheckRefs` 支持显式历史引用；此前同日：废弃 HMI 的 63 张 RGB565 PNG 待办并停用 `tools/hmi565_dither.py`；`tools/hmi565/Hmi565.cs` 与原理图 `SCH_Schematic_2026-12-13.pdf` 已随 `a3d9da83` 入库；质量门 6.1 编号引用改由 `tools/rules_index.ps1 -CheckRefs` 校验；此前 §8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
 
 ## 1. 仓库与构建
 
@@ -25,7 +25,7 @@
 tools\build.ps1 -Mode Inc
 # 交付：全量 Rebuild + 出 hex + 尺寸
 tools\build.ps1 -Mode Full
-# 编码与风格机检（15 项，0 违规才算过门）
+# 编码与风格机检（0 违规才算过门，项数与结果以 tools/audit_rules.ps1 当次输出为准）
 tools\audit_rules.ps1 -ShowPass
 # RTOS 栈/堆守卫（CubeMX 重新生成后先跑；build.ps1 已自动执行 -Fix）
 tools\rtos_guard.ps1
@@ -140,4 +140,4 @@ EM 非保持数据寄存器（字地址，`EM_START = 128`，不写 EPROM、开�
 | `MCU_Application/Doc/sPLC指令集与基恩士KV-Nano差距分析.md` | 指令集对照：P0 20 条 + P1 10 条已实施（语义/钳位/错误计数/Q12 约定），"明确不做"边界 |
 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/活跃工程说明.md` | 活跃工程结构与构建口径 |
 
-工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码 15 项机检，需 PowerShell 7；机检实况以当次运行输出为准，见质量门 6.1）、`tools/rules_index.ps1`（规则索引/切片；`-CheckRefs` 生成并校验质量门 6.1 编号引用索引，见 AI_RULES 第 26 章）、`tools/hmi565_dither.py`（2026-12-20 起停用留档：完全放弃由 AI 处理 PNG，HMI 图片处理改由人工用 Photoshop 完成，不再作为正式推荐工具，也不用于打包、目检或提交））、`tools/ai_review.ps1`（本地模型交叉复核入口，见第 25 章）、`tools/audit_consensus.ps1`（可选三方会诊辅助工具，不强制，见 0.9）。
+工具：`tools/ctx.ps1`（一条命令汇总仓库状态/关键宏/页面/命令/最近构建）、`tools/build.ps1`（增量或全量构建，自动重试 C3904U，构建前自动跑 `rtos_guard -Fix`）、`tools/rtos_guard.ps1`（RTOS 栈/堆交付值复核与恢复，事实源 `sPlcPort/sPlcRtosGuard.h`）、`tools/audit_rules.ps1`（受检自编源码机检，需 PowerShell 7；项数与结果以当次运行输出为准，见质量门 6.1）、`tools/rules_index.ps1`（规则索引/切片；`-CheckRefs` 生成并校验质量门 6.1 编号引用索引，见 AI_RULES 第 26 章）、`tools/hmi565_dither.py`（2026-12-20 起停用留档：完全放弃由 AI 处理 PNG，HMI 图片处理改由人工用 Photoshop 完成，不再作为正式推荐工具，也不用于打包、目检或提交）、`tools/ai_review.ps1`（本地模型交叉复核入口，见第 25 章）、`tools/audit_consensus.ps1`（可选三方会诊辅助工具，不强制，见 0.9）。

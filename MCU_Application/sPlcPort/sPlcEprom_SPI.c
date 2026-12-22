@@ -23,7 +23,7 @@ static SemaphoreHandle_t s_epromMutex = NULL;
 // 等锁切片(ms): 自检/整片擦除会长时间持锁, 主业务任务不能在最外面整段阻塞,
 // 否则 release 版开着看门狗时会被复位(8s 窗口远小于整片 512KB 遍历耗时)。
 // 因此分片等待, 每个切片超时补喂一次看门狗, 直到拿到锁为止。
-#define EPROM_LOCK_WAIT_SLICE_MS             50U
+#define EPROM_LOCK_WAIT_SLICE_MS            50U
 
 void epromLock(void){
   if(s_epromMutex != NULL){
@@ -75,14 +75,14 @@ typedef enum {
   SLEEP   = 0xB9    // 进入睡眠
 }EPROM_CMD_T;
 
-#define CONFIG_EPROM_MANUFACTURER_ID         0x04//富士通/FRAM厂商码(JEP106)
+#define CONFIG_EPROM_MANUFACTURER_ID        0x04 //富士通/FRAM厂商码(JEP106)
 static epromIdStatus_t epromIdStatus = EPROM_ID_OK;//开机设备ID核对结果
 
 // 配置基准容量: 自动容量板取名义容量(RDID 失败回退值), 固定容量板即编译期容量
 #if defined(CONFIG_EPROM_AUTO_SIZE)
-  #define EPROM_CFG_BASE_SIZE                  ((uint32_t)CONFIG_EPROM_NOMINAL_SIZE)
+  #define EPROM_CFG_BASE_SIZE               ((uint32_t)CONFIG_EPROM_NOMINAL_SIZE)
 #else
-  #define EPROM_CFG_BASE_SIZE                  ((uint32_t)CONFIG_EPROM_SIZE)
+  #define EPROM_CFG_BASE_SIZE               ((uint32_t)CONFIG_EPROM_SIZE)
 #endif
 
 // bootloader 分区仅 64KB: 容量检测的诊断字符串在 bootloader 构建中全部剥离(判据与状态码不变)

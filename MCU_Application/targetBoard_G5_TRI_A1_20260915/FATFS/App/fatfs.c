@@ -105,12 +105,11 @@ void USBH_FatFsInvalidate(void){
 }
 
 // 强制重挂载同一卷: 仅用于固件升级等独占流程(切换USB供电后FATFS缓存需刷新)
+// 必须走与 Mount/Invalidate 相同的 busy+generation 协议(审计 BA-01):
+// 直接 f_mount(...,1) 既不置 busy、也不记 generation, 拔盘回调若在 f_mount 返回前失效,
+// 本函数会把 s_usbhMounted 再写回 1, 之后 Mount 命中缓存继续使用已拔出的卷。
 FRESULT USBH_FatFsRemount(void){
-  FRESULT fr = f_mount(&USBHFatFS, (const TCHAR*)USBHPath, 1);
-
-  taskENTER_CRITICAL();
-  s_usbhMounted = (fr == FR_OK) ? 1U : 0U;
-  taskEXIT_CRITICAL();
-  return fr;
+  USBH_FatFsInvalidate();   //丢弃挂载缓存并 generation++, 下一次 Mount 必重新枚举
+  return USBH_FatFsMount(); //复用 busy/generation 互斥与 20 s 有界等待
 }
 /* USER CODE END Application */

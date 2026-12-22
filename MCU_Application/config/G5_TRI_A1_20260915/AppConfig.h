@@ -87,6 +87,9 @@ extern "C" {
 #define LLCD_FIRMWARE_FILENAME                          "/ld_lcd.pkg" //更新LCD固件地址
 #define SAVE_EPROM_FILENAME                             "/seprom.bin" //EPROM->UDISK 储存名称
 #define LOAD_EPROM_FILENAME                             "/leprom.bin" //UDISK->EPROM 恢复名称
+//BOOT-06修复(2026-12-21所有者授权): U01/U03/U05/U07升级APP前, 先把FLASH APP区原始固件整段备份到U盘,
+//备份校验成功后才写新固件; 新固件校验失败时用备份文件自动回滚。备份文件名与回滚读取名固定成对。
+#define SAVE_APP_FILENAME                               "/old_mcu.bin" //APP升级前原始固件备份(FLASH->UDISK), 回滚时同文件写回
 #define TREATMENTLOG_FILENAME                           "/treatment_v1.csv"
 //进度条到100%后在确认页停留时长(毫秒), 满后才切回操作页(导入/导出通用)
 #define CONFIG_USB_DONE_HOLD_MS                         1000
@@ -188,7 +191,7 @@ extern "C" {
 #define CONFIG_UDISK_PAGE_MIN_DELAY_TIME                10 //U盘提示页面最小显示时间(单位100ms, 10=1秒), 可调
 #define CONFIG_KEY_REPEAT_DELAY_TIME                    80
 #define CONFIG_STANDBY_BEEM_DELAY_TIME                  20
-#define CONFIG_WFSWITCH_LINK_TIMEOUT_MS                 500//无线脚踏链路超时(0.5s 无报文即停光, 见 AI_RULES 0.7)
+#define CONFIG_WFSWITCH_LINK_TIMEOUT_MS                 500 //无线脚踏链路超时(0.5s 无报文即停光, 见 AI_RULES 0.7)
 // ***************************************************************************
 // 开机真握手配置(依据《大彩串口屏指令集V5.1》2.1 握手: 主机发"EE 04", 设备回"EE 55"表示握手成功)
 // CONFIG_HMI_POWERUP_HANDSHAKE: 1=启用真握手(周期发握手命令, 收到0x55才继续, 超时按旧逻辑兜底放行);
@@ -325,15 +328,15 @@ extern "C" {
 //激光安全加固: 出光期输出窗口监测(对应 GB 9706.222-2022 201.12.4.2 / 201.13.2.101)
 //本版默认不启用; 置 1 后由 sPlcPort/sPlcLaser.c 用 LASER_LPD(SPREG_ADC_55) 判定,
 //判定门限按整机实测标定后再收紧。关闭时监测代码不参与编译, 无额外开销。
-#define CONFIG_LASER_MON_ENABLE                         0    //0=关闭(默认) 1=启用
-#define CONFIG_LASER_MON_LPD_MIN                        100  //"有光"判定门限(LPD ADC码 0~4095)
-#define CONFIG_LASER_MON_LPD_ABS_MAX                    0    //绝对上限(ADC码), 0=不启用
-#define CONFIG_LASER_MON_BASE_MS                        100  //基线建立窗口(会话起始)
-#define CONFIG_LASER_MON_NO_LIGHT_MS                    300  //点亮但无光的累计时长门限
-#define CONFIG_LASER_MON_WARN_PCT                       20   //超基线警示阈值(%)
-#define CONFIG_LASER_MON_STOP_PCT                       50   //超基线停光阈值(%)
-#define CONFIG_LASER_MON_OVER_MS                        50   //超差持续时长门限
-#define CONFIG_LASER_MON_PERIOD_MS                      10   //采样周期
+#define CONFIG_LASER_MON_ENABLE                         0 //0=关闭(默认) 1=启用
+#define CONFIG_LASER_MON_LPD_MIN                        100 //"有光"判定门限(LPD ADC码 0~4095)
+#define CONFIG_LASER_MON_LPD_ABS_MAX                    0 //绝对上限(ADC码), 0=不启用
+#define CONFIG_LASER_MON_BASE_MS                        100 //基线建立窗口(会话起始)
+#define CONFIG_LASER_MON_NO_LIGHT_MS                    300 //点亮但无光的累计时长门限
+#define CONFIG_LASER_MON_WARN_PCT                       20 //超基线警示阈值(%)
+#define CONFIG_LASER_MON_STOP_PCT                       50 //超基线停光阈值(%)
+#define CONFIG_LASER_MON_OVER_MS                        50 //超差持续时长门限
+#define CONFIG_LASER_MON_PERIOD_MS                      10 //采样周期
 //通道DAC硬上限默认值(0x0FFF=12位满码): READY 装订时按标定表收紧到最大额定功率对应码
 #define CONFIG_LASER_DAC_LIMIT_DEFAULT                  0x0FFF
 //诊断页"安全屏蔽"的服务会话时长上限(分钟): 超时自动恢复全部检查, 非工程模式立即恢复
@@ -380,9 +383,9 @@ extern "C" {
 //风扇转速范围自动标定(fan_cal 命令): 扫描步进/每步稳定时间/已转判据/闭环下限裕量
 //扫描从 0% 起按 10% 递增到 100%, 每步等转速稳定后读 FG 换算的 RPM, 结果写入 EPROM 配置区
 #define CONFIG_FAN0_CAL_DUTY_STEP                       10U //扫描占空比步进(%)
-#define CONFIG_FAN0_CAL_STEP_MS                         2500U//每步稳定等待(ms)
-#define CONFIG_FAN0_CAL_WINDOW_MS                       1200U//每步新鲜测速窗口(ms): 只统计本档设定后的 FG 脉冲
-#define CONFIG_FAN0_CAL_STOP_MS                         8000U//扫描前 0% 停转等待(ms): 风扇惯性滑行可达数秒
+#define CONFIG_FAN0_CAL_STEP_MS                         2500U //每步稳定等待(ms)
+#define CONFIG_FAN0_CAL_WINDOW_MS                       1200U //每步新鲜测速窗口(ms): 只统计本档设定后的 FG 脉冲
+#define CONFIG_FAN0_CAL_STOP_MS                         8000U //扫描前 0% 停转等待(ms): 风扇惯性滑行可达数秒
 #define CONFIG_FAN0_CAL_RPM_START                       200U //判"风扇已转"的最小转速(RPM)
 #define CONFIG_FAN0_CAL_DUTY_MARGIN                     5U //闭环占空比下限 = 启动占空比 + 该裕量(%)
 // ***************************************************************************
@@ -409,7 +412,7 @@ extern "C" {
 #define CONFIG_THERM_CAL_DUTY_START                     100 //激光模式起始占空比(%)
 #define CONFIG_THERM_CAL_DUTY_STEP                      10 //每档递减(%)
 #define CONFIG_THERM_CAL_DUTY_MIN                       20 //扫描到该占空比为止(%), 与 fan_cal 闭环下限(启动+裕量)对齐, 不往堵转区降
-#define CONFIG_THERM_CAL_SETTLE_MS                      25000//开激光后等待热平衡(ms)
+#define CONFIG_THERM_CAL_SETTLE_MS                      25000 //开激光后等待热平衡(ms)
 #define CONFIG_THERM_CAL_DWELL_MS                       8000 //每档停留(ms)
 #define CONFIG_THERM_CAL_TEC_LIMIT_PCT                  85 //TEC 强度超过该值(%)视为制冷接近饱和, 不再降风扇
 #define CONFIG_THERM_CAL_LASER_MAX_SEC                  120 //单次出光硬上限(s), 与 AI_RULES 第 23 章台架 ≤120s 一致

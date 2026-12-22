@@ -38,6 +38,7 @@ param(
   [switch]$Probe,
   [switch]$KeepReasoning,
   [switch]$AllowLan,
+  [switch]$AllowTruncate,
   [ValidateSet('Bearer', 'x-api-key')]
   [string]$AuthScheme = 'Bearer'
 )
@@ -295,6 +296,25 @@ if (-not $content -or $content.Trim().Length -eq 0) {
   exit 1
 }
 
+# 审计 TOOL-03: 原实现只判 content 非空, 被 max_tokens 截断的半截结论会当成功返回,
+# 25 章复核结论可能缺尾(结论/条款引用被切掉)。finish_reason!=stop 或 completion 撞上限一律判截断。
+$finishReason = $resp.choices[0].finish_reason
+$hitTokenCap = ($usage -and ([int]$usage.completion_tokens -ge $MaxTokens))
+$truncated = (($finishReason -and $finishReason -ne 'stop') -or $hitTokenCap)
+if ($truncated) {
+  $why = @()
+  if ($finishReason -and $finishReason -ne 'stop') { $why += "finish_reason=$finishReason" }
+  if ($hitTokenCap) { $why += "completion_tokens=$($usage.completion_tokens) >= max_tokens=$MaxTokens" }
+  $truncNote = '【截断】' + ($why -join ', ')
+  if (-not $AllowTruncate) {
+    Write-Host ("ai_review: 复核输出被截断（{0}），结论不完整，判定失败。请降 -MaxTokens 之外的手段：缩短材料或分段复核；确需保留残缺稿加 -AllowTruncate。" -f $truncNote) -ForegroundColor Red
+    exit 1
+  }
+  Write-Host ("ai_review: 警告 复核输出被截断（{0}），按 -AllowTruncate 仍写出，结论不完整不得直接引用。" -f $truncNote) -ForegroundColor Yellow
+} else {
+  $truncNote = ''
+}
+
 # ---------------- 输出 ----------------
 $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 $sb = [Text.StringBuilder]::new()
@@ -306,6 +326,7 @@ $endpointTag = if ($endpoint -like 'http://47.122.104.97:*') { '（公网 / 明�
 [void]$sb.AppendLine("- 模型: $Model (loaded=$($modelEntry.Status), temperature=$Temperature, top_p=$TopP, max_tokens=$MaxTokens)")
 [void]$sb.AppendLine("- 窗口: context_length=$ctxWindow（$endpoint /v1/models 当次实测）")
 if ($usage) { [void]$sb.AppendLine("- tokens: prompt=$($usage.prompt_tokens) completion=$($usage.completion_tokens) total=$($usage.total_tokens)") }
+if ($truncNote) { [void]$sb.AppendLine("- 完整性: $truncNote（结论可能缺尾，不得作为定稿引用）") }
 if ($PromptFile) { [void]$sb.AppendLine("- 待复核材料: $PromptFile") }
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine('## 复核意见')

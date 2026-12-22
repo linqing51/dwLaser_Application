@@ -25,16 +25,16 @@
 // 适配器仍插着但射频中断(脚踏电池耗尽/超距/关机)时板子无从感知, 由单次按住上限兜底:
 //   CONFIG_WFSWITCH_MAX_HOLD_MS = 0 时不限(与有线脚踏功能完全一致); >0 时超限停光并要求重新踩下。
 #ifndef CONFIG_WFSWITCH_IDLE_DURATION
-#define CONFIG_WFSWITCH_IDLE_DURATION 10
+#define CONFIG_WFSWITCH_IDLE_DURATION          10
 #endif
 #ifndef CONFIG_WFSWITCH_LINK_TIMEOUT_MS
-#define CONFIG_WFSWITCH_LINK_TIMEOUT_MS 500
+#define CONFIG_WFSWITCH_LINK_TIMEOUT_MS        500
 #endif
 #ifndef CONFIG_WFSWITCH_LATCH_HOLD
-#define CONFIG_WFSWITCH_LATCH_HOLD 1
+#define CONFIG_WFSWITCH_LATCH_HOLD             1
 #endif
 #ifndef CONFIG_WFSWITCH_MAX_HOLD_MS
-#define CONFIG_WFSWITCH_MAX_HOLD_MS 0
+#define CONFIG_WFSWITCH_MAX_HOLD_MS            0
 #endif
 enum{
   USBH_WFSW_REPORT_SIZE = 8,

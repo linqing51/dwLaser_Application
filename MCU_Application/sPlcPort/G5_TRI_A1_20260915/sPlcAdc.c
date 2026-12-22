@@ -13,7 +13,7 @@ __IO static float adcFilterBuf[CONFIG_ADC1_CHANNEL] = {0.0f};  // ADC1浮点滤�
 __IO static uint8_t adcBufferAselect;//ADC BUFFER选择指示
 __IO static uint8_t adcBufferAdone;//ADC 采集完毕
 static uint32_t s_adcTimeoutCnt;//DMA 等待超时计数(仅用于诊断输出)
-#define CONFIG_ADC_WAIT_TIMEOUT_MS            20U//单轮 DMA 转换等待上限(正常<1ms)
+#define CONFIG_ADC_WAIT_TIMEOUT_MS        20U //单轮 DMA 转换等待上限(正常<1ms)
 // ***************************************************************************
 void sPlcAdcInit(void){//ADC模块初始化
   uint8_t i;

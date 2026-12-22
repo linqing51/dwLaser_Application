@@ -25,9 +25,9 @@ extern "C" {
 
 // ---- 编译器识别 ----------------------------------------------------------
 #if defined(__clang__)
-  #define SPLC_COMPILER_ARMCLANG 1
+  #define SPLC_COMPILER_ARMCLANG        1
 #elif defined(__ARMCC_VERSION)
-  #define SPLC_COMPILER_ARMCC 1
+  #define SPLC_COMPILER_ARMCC           1
 #else
   #error 暂不支持的编译器: 仅支持 ARM Compiler 5(armcc) 与 ARM Compiler 6(armclang)
 #endif

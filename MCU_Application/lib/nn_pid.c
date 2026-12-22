@@ -6,7 +6,7 @@
 #include "nn_pid.h"
 #include <string.h>
 // ***************************************************************************
-#define NN_EPS 1e-6f
+#define NN_EPS        1e-6f
 // ***************************************************************************
 static float nnClampf(float v, float lo, float hi){
   if(v < lo){

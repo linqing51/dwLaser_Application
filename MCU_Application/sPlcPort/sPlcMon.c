@@ -827,7 +827,7 @@ static uint16_t prvThermAdcLaserLpd(void){
 //   1) 无驱动电流: LD0_PWM(PC3) 或 CTRL1(LD0_SET) 未真正生效
 //   2) 有电流无 LPD: 激光模块/光纤/监测二极管侧问题
 //   3) 正常: 两路都随占空比/码值响应
-#define THERM_ADC_CUR_PRESENT        10U//ISMON 噪声约 3 码, 10 码以上认为确有驱动电流
+#define THERM_ADC_CUR_PRESENT        10U //ISMON 噪声约 3 码, 10 码以上认为确有驱动电流
 #define THERM_ADC_LPD_PRESENT        5U //LPD 噪声约 2 码
 
 static void prvThermCalEmissionCheck(uint16_t curMax, uint16_t lpdMax){

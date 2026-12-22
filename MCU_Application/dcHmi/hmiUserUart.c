@@ -224,8 +224,11 @@ void hmiUartSendChar(uint8_t sdat){
   uint32_t irqState = sPlcIrqLockLow();
   uint16_t waitMs = 0U;
 
+  //本函数所有早退分支都必须先 sPlcIrqUnlockLow(irqState): 漏一次就把 BASEPRI 0x50 留在原地,
+  //此后 prio>=5 的 HMI/USB/CLI 中断全部被屏蔽(审计 DCHMI-01)
   if(s_hmiUartReady == 0U){
     s_hmiTxDropCount++;
+    sPlcIrqUnlockLow(irqState);
     return;
   }
   //背压超时后进入快速失败: 队列未排空时直接丢弃, 避免HMI异常时每个字节都等100ms。
@@ -236,6 +239,7 @@ void hmiUartSendChar(uint8_t sdat){
     }
     else{
       s_hmiTxDropCount++;
+      sPlcIrqUnlockLow(irqState);
       return;
     }
   }
@@ -246,6 +250,7 @@ void hmiUartSendChar(uint8_t sdat){
     if(waitMs >= CONFIG_GDDC_UART_TX_WAIT_MS){
       s_hmiTxBackpressureFault = 1U;
       s_hmiTxDropCount++;
+      sPlcIrqUnlockLow(irqState);
       return;
     }
     sPlcIrqUnlockLow(irqState);

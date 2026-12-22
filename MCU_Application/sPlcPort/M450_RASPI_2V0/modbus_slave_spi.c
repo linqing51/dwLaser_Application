@@ -24,11 +24,11 @@ extern DMA_HandleTypeDef hdma_spi2_tx;
 //uint16_t Holding_Regs[HOLDING_REG_NUM];
 
 // Modbus 功能码
-#define READ_HOLDING_REG         0x03
-#define WRITE_SINGLE_REG         0x06
-#define WRITE_MULTI_REG          0x10
+#define READ_HOLDING_REG        0x03
+#define WRITE_SINGLE_REG        0x06
+#define WRITE_MULTI_REG         0x10
 
-#define  FRAME_TIMEOUT_US        10
+#define FRAME_TIMEOUT_US        10
 
 uint8_t spi_tx_buffer[SPI_TX_BUF_LEN] = {0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,
                                           0x09,0x0A,0x0B,0x0C,0x0D,0x0E,0x0F,0x10};

@@ -30,7 +30,8 @@ extern "C" {
 #endif
 // ***************************************************************************
 // 设备配置区(CONFIG + CFG CRC): 固件自发路径(升级/自检/整片清除)一律跳过该区;
-// 仅人工维护入口(诊断页 CLEAR_EPROM 二次确认 / CLI eprom_clear dev_cfg confirm)显式清除(AI_RULES 0.8)。
+// 仅人工维护入口(诊断页 CLEAR_EPROM 二次确认 / CLI eprom_clear dev_cfg confirm)显式清除(AI_RULES 0.8);
+// 人工授权 Bootloader U04 整片备份/恢复由 Bootloader 直接回写(0.8.3③), 不经本接口。
 // ***************************************************************************
 typedef enum {
   CLEAR_EPROM_ALL               = 0x01,

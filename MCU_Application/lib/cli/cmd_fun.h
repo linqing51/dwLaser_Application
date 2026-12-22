@@ -55,11 +55,11 @@ typedef enum {
 // 宏定义
 // ----------------------------------------------------------------------------
 #ifndef  configINCLUDE_TRACE_RELATED_CLI_COMMANDS
-  #define configINCLUDE_TRACE_RELATED_CLI_COMMANDS 0
+  #define configINCLUDE_TRACE_RELATED_CLI_COMMANDS        0
 #endif
 
 #ifndef configINCLUDE_QUERY_HEAP_COMMAND
-  #define configINCLUDE_QUERY_HEAP_COMMAND 0
+  #define configINCLUDE_QUERY_HEAP_COMMAND                0
 #endif
 
 

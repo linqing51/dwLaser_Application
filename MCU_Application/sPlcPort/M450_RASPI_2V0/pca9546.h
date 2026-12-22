@@ -13,7 +13,7 @@ extern "C" {
 #include "sPlc.h"
 // --------------------------------------------------------------------------
 // PCA9546 I2C 设备地址（A0/A1/A2接地，7位地址0x70，HAL库左移1位）
-#define PCA9546_DEV_ADDR    0x70 << 1  // 最终通信地址：0xE0
+#define PCA9546_DEV_ADDR        0x70 << 1 // 最终通信地址：0xE0
 typedef enum{// PCA9546通道枚举
   PCA9546_CHANNEL_0 = 0x01,
   PCA9546_CHANNEL_1 = 0x02,

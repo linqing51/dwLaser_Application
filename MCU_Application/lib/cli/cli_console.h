@@ -8,7 +8,7 @@ extern "C" {
 #include "FreeRTOS.h"
 #include "FreeRTOS_CLI.h"
 // 命令行最大长度(含回车结束符)
-#define CLI_INPUT_MAX_LEN 120
+#define CLI_INPUT_MAX_LEN        120
 
 // 控制台任务入口(在 freertos.c 中经 osThreadNew 创建)
 void StartCliTask(void *argument);

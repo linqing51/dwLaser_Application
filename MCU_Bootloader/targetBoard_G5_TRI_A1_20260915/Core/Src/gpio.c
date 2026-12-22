@@ -157,4 +157,10 @@ void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 2 */
 
+/* 上板实测（2026-12-21）：G5 的 CubeMX 把 PC13(ESTOP_NC) 配为 HSE 输入 ANALOG，
+   gpio.c 亦未对 ESTOP/脚踏做输入配置，boot 触发条件中 GET_ESTOP_NC 恒读 LOW，
+   导致 U 盘升级触发条件在本板不可达（日志恒显 ESTOP_NC=LOW）。
+   修复应由所有者定夺后回写 .ioc（HSE 引脚改配风险需评估），此处不手改生成段；
+   测试期间 bootLoader.c 以本工程 -D 宏 G5_TRI_A1_20260915 跳过 ESTOP 采样检查（临时，有标记）。 */
+
 /* USER CODE END 2 */

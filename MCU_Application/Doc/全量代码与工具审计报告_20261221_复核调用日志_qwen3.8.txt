@@ -1,0 +1,4 @@
+ai_review: 完成 97 s | endpoint=http://47.122.104.97:8080/v1 | model=qwen3.8-flash-next-iq3_s
+ai_review: tokens prompt=112210 completion=5445 total=117655
+ai_review: reasoning_content 872 字已折叠（默认不并入正文）。
+ai_review: 已写入 out/audit_20261221/ai_review_round1.md

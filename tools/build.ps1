@@ -107,6 +107,24 @@ if (-not $ok) {
   exit 1
 }
 
+# 审计 TOOL-01: 下方判据原本只认日志里的 "N Error(s)", 三条路径会假绿——
+#   ① UV4 根本没生成日志(路径/工程/许可证问题) → $text='' → 无 error → exit 0
+#   ② 日志被清空或链接未跑完 → 没有 Program Size 行, 却无 error → exit 0
+#   ③ UV4 以 >=2 退出(参数错误/工程打不开)但没写 error 行 → 从未读 $proc.ExitCode
+if (-not $log -or -not (Test-Path -LiteralPath $log)) {
+  Write-Host ("build: 未生成构建日志, 判定失败(勿当成功): {0}" -f $log) -ForegroundColor Red
+  exit 1
+}
+if ([string]::IsNullOrWhiteSpace($text) -or $text -notmatch 'Program Size:') {
+  Write-Host ("build: 日志无 Program Size 行(链接未完成或被清空), 判定失败: {0}" -f $log) -ForegroundColor Red
+  exit 1
+}
+if ($proc -and ($proc.ExitCode -ge 2)) {
+  # UV4 语义: 0=无错误无警告, 1=有警告, >=2=构建失败
+  Write-Host ("build: UV4 退出码 {0} (>=2 为失败), log={1}" -f $proc.ExitCode, $log) -ForegroundColor Red
+  exit 1
+}
+
 $summary = ($text -split "`r?`n" | Where-Object { $_ -match 'Error\(s\),' } | Select-Object -Last 1)
 $sizeLine = ($text -split "`r?`n" | Where-Object { $_ -match 'Program Size:' } | Select-Object -Last 1)
 $errors = @($text -split "`r?`n" | Where-Object { $_ -match ':\s*error:\s*#' })
