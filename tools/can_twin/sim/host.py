@@ -304,7 +304,7 @@ class Host(Node):
         off = 0
         for _ in range(4):
             r = self.svc(node, S.SVC_READ_DESC, 0, 0,
-                         off.to_bytes(2, "big") + (128).to_bytes(2, "big"))
+                         off.to_bytes(2, "little") + (128).to_bytes(2, "little"))
             if r is None or S.is_negative(r):
                 return None
             total = int.from_bytes(r[1:3], "little")

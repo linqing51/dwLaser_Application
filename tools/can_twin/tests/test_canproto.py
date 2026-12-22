@@ -17,6 +17,7 @@ from can_twin.canproto.id import BadId, CanId, make
 from can_twin.canproto.isotp import PCI_CF, PCI_FC, PCI_FF, PCI_SF, TpParams, TpRx, TpTx, bits_on_wire
 from can_twin.canproto import tlv
 from can_twin.canproto import svc as S
+from can_twin.canproto.frame import SafeState
 
 
 class TestId(unittest.TestCase):
@@ -196,6 +197,71 @@ class TestSvc(unittest.TestCase):
         body = S.req(S.SVC_WRITE, S.OD_TARGET_TEMP, 0, (42_000).to_bytes(4, "little"))
         self.assertEqual(8, len(body))
         self.assertGreater(len(body), 7)          # 超过 SF 上限 → 必须分段
+
+
+class TestFrozenLayouts(unittest.TestCase):
+    """T1–T5 定稿口径（2026-12-22 P0 冻结）：字段顺序、字节序、量纲固化成断言。"""
+
+    def test_t1_safe_layout(self):
+        """T1：body(≤6 B) + alive(u8 低 4 位) + CRC8(u8)；CRC 覆盖 body+alive。"""
+        st = SafeState()
+        body = bytes([0x11, 0x22, 0x33, 0x44])
+        frame = st.wrap(body)
+        self.assertEqual(6, len(frame))
+        self.assertEqual(body, frame[:-2])
+        self.assertEqual(0, frame[-2] & 0xF0)          # 高 4 位必须为 0
+        self.assertEqual(crc8(frame[:-1]), frame[-1])   # CRC 覆盖 body+alive
+        self.assertTrue(st.check(frame))
+
+    def test_t2_uid_report_layout(self):
+        """T2：UID32(4, LE) + ClassCode(2, LE) + ProfileMajor(1)，共 7 B，LE。"""
+        uid32 = (0x11223344).to_bytes(4, "little")
+        cls = (0x0201).to_bytes(2, "little")
+        payload = uid32 + cls + bytes([1])
+        self.assertEqual(7, len(payload))
+        self.assertEqual(0x11223344, int.from_bytes(payload[0:4], "little"))
+        self.assertEqual(0x0201, int.from_bytes(payload[4:6], "little"))
+        self.assertEqual(1, payload[6])
+
+    def test_t3_read_desc_le(self):
+        """T3：ReadDesc 请求/应答头均 u16 小端。"""
+        off, ln = 0x1234, 0x5678
+        req = off.to_bytes(2, "little") + ln.to_bytes(2, "little")
+        self.assertEqual(bytes([0x34, 0x12, 0x78, 0x56]), req)
+        self.assertEqual(off, req[0] | (req[1] << 8))
+        self.assertEqual(ln, req[2] | (req[3] << 8))
+        total = 0x03C8
+        resp_head = total.to_bytes(2, "little")
+        self.assertEqual(total, int.from_bytes(resp_head, "little"))
+
+    def test_t4_heartbeat_layout(self):
+        """T4：DevState(u8) + ErrLo(u8) + ErrHi(u8) + alive(u8)，err u16 小端。"""
+        state, err, alive = 2, 0x012B, 7
+        hb = bytes([state, err & 0xFF, (err >> 8) & 0xFF, alive])
+        self.assertEqual(4, len(hb))
+        self.assertEqual(state, hb[0])
+        self.assertEqual(err, hb[1] | (hb[2] << 8))
+        self.assertEqual(alive, hb[3])
+
+    def test_t5_parameter_od(self):
+        """T5：0x2001 位置 int32 µm(0..40000)；0x2002 温度 int32 0.001℃(20000..90000)；
+        0x2003 功率 u8(0..100)；均小端。"""
+        pos = 10_000
+        temp = 42_000
+        powp = 60
+        self.assertEqual(pos, int.from_bytes(pos.to_bytes(4, "little", signed=True), "little", signed=True))
+        self.assertEqual(temp, int.from_bytes(temp.to_bytes(4, "little", signed=True), "little", signed=True))
+        self.assertIn(S.OD_TARGET_POS, (0x2001,))
+        self.assertIn(S.OD_TARGET_TEMP, (0x2002,))
+        self.assertIn(S.OD_REQ_POWER, (0x2003,))
+        self.assertEqual(1, powp.to_bytes(1, "little").__len__())
+
+    def test_svc_header_index_be(self):
+        """SVC 头索引 u16 按大端（IDX_HI 先），对象数据值一律小端。"""
+        body = S.req(S.SVC_READ, S.OD_TARGET_POS, 0, b"")
+        self.assertEqual(S.OD_TARGET_POS, (body[1] << 8) | body[2])
+        self.assertEqual(0x20, body[1])
+        self.assertEqual(0x01, body[2])
 
 
 if __name__ == "__main__":

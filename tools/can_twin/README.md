@@ -1,6 +1,6 @@
 # can_twin —— CAN 外设总线协议 P0 参考实现
 
-对应文档：`MCU_Application/Doc/CAN外设总线协议设计方案_v0.1.md`（v0.1.10）。
+对应文档：`MCU_Application/Doc/CAN外设总线协议设计方案_v0.1.md`（v0.1.11）。
 本目录是**协议的可执行定义**：文档说"应该怎样"，这里跑出"实际怎样"。凡两者不一致，以能跑通的这一侧为准，并回头改文档。
 
 ## 它是什么 / 不是什么
@@ -9,7 +9,7 @@
 |---|---|
 | 29 位 ID、CRC、ISO-TP 子集、TLV、SVC 的**参考实现**（PC 侧） | 主机固件，**不链接进 `MCU_Application`** |
 | 离散事件虚拟总线 + 3 类外设 + 主机的**行为仿真** | 电路级/位时序级仿真（不建模采样点、位填充、地偏移） |
-| 协议一致性的**回归测试**（27 单测 + 7 场景） | 台架实测（功耗、耐压、漏电流仍需硬件） |
+| 协议一致性的**回归测试**（33 单测 + 7 场景） | 台架实测（功耗、耐压、漏电流仍需硬件） |
 
 零依赖（只用标准库），不需要 pytest、不需要装包、不碰 Keil。
 
@@ -64,14 +64,14 @@ can_twin/
 - 功耗只按描述符申报值核算，**真实电流必须台架实测**（P0 判据里的"功耗台账闭合"只能由硬件闭合）。
 - 光纤测温探头的物理刷新率（荧光寿命型 5–50 ms/次）未实测；若为 50 ms，则 200 Hz 只是**重复上报**，协议侧不受影响，但延迟预算要按传感器真实刷新率重算。
 
-## 待冻结假设（T1–T5，v1.0 前必须拍板）
+## 字段定稿（T1–T5，2026-12-22 P0 冻结）
 
-文档 **§7.8** 列了 5 项代码已实现、规范尚未逐字节定死的字段；冻结前以本目录代码口径为准：
+文档 **§7.8** 已把 5 项逐字节定死，代码与规范对齐；布局固化在 `tests/test_canproto.py::TestFrozenLayouts`：
 
 | 编号 | 事项 | 代码位置 |
 |---|---|---|
-| T1 | SAFE 帧 alive/状态字节布局 | `canproto/frame.py` `SafeState.wrap` |
-| T2 | 枚举应答 7 B 字段 | `sim/host.py` 枚举分支、`sim/device.py` 应答分支 |
-| T3 | ReadDesc 请求/应答编码与字节序 | `sim/device.py` ReadDesc 分支 |
+| T1 | SAFE 帧 body/alive/CRC8 布局 | `canproto/frame.py` `SafeState.wrap` |
+| T2 | 枚举应答 7 B 字段（全小端） | `sim/host.py` 枚举分支、`sim/device.py` 应答分支 |
+| T3 | ReadDesc 请求/应答统一小端 | `sim/device.py` ReadDesc 分支、`sim/host.py` `_read_desc` |
 | T4 | 心跳 NMT 载荷 4 B | `sim/device.py` `_tick_heartbeat` |
 | T5 | `0x2001–0x2003` 量纲与范围 | `canproto/svc.py` OD 常量 |

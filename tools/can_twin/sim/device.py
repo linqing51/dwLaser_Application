@@ -139,6 +139,8 @@ class Device(Node):
         self.bus.at(self.bus.now + 0.100 + max(0, self.node - 1) * 0.013, self._tick_heartbeat)
 
     def _tick_heartbeat(self) -> None:
+        # T4 定稿（§8.2）：4 B = DevState(u8) + ErrLo(u8) + ErrHi(u8) + alive(u8)；
+        # err = u16 小端；alive 复用 SAFE 同一低 4 位计数器；心跳不带 CRC8。
         if self.online:
             self._tx(cid_mod.TYPE_NMT, cid_mod.NODE_BROADCAST,
                      bytes([STATE_CODE[self.state], self.error & 0xFF, (self.error >> 8) & 0xFF,
@@ -209,7 +211,10 @@ class Device(Node):
 
     def _report_uid(self) -> None:
         """枚举应答必须**单帧**（ISO-TP SF）：未配置设备全在 0xFE，
-        多帧会被流控/序号互相污染，故载荷压到 7 B 且不分段。"""
+        多帧会被流控/序号互相污染，故应用载荷压到 7 B 且不分段。
+
+        T2 定稿（§7.6）：SF PCI(1 B) + 7 B = UID32(4, 小端) + ClassCode(2, 小端) + ProfileMajor(1)；
+        不带候选节点号（应答时隙由主机 CRC8 派生，设备不参与选号）。"""
         if self.node != cid_mod.NODE_UNCONFIG or not self.online:
             return
         payload = (self.spec.uid[4:8]                       # UID 低 32 位
@@ -248,8 +253,9 @@ class Device(Node):
         if cur == S.SVC_READ_DESC:
             if len(data) < 4:
                 raise S.SvcError(S.NRC_LENGTH)
-            off = (data[0] << 8) | data[1]
-            ln = (data[2] << 8) | data[3]
+            # T3 定稿：offset/len 均 u16 小端（与 §7.4 一致）
+            off = data[0] | (data[1] << 8)
+            ln = data[2] | (data[3] << 8)
             chunk = self.desc[off:off + ln]
             if not chunk and off < len(self.desc):
                 raise S.SvcError(S.NRC_RANGE)
