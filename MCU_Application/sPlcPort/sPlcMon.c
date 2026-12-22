@@ -860,8 +860,8 @@ static uint8_t prvThermCalWritesAllowed(void){
   return 1U;
 }
 
-// 开光页面白名单: 只允许"还没进入治疗流程"的页面(启动/密码/待机 0..12)与
-// 信息/诊断服务页(30..33); 病历列表、核对、READY、方案页(13..29)与各种弹窗一律拒绝,
+// 开光页面白名单: 只允许"还没进入治疗流程"的页面(启动/密码/待机 0..13)与
+// 信息/诊断服务页(31..34); 病历列表、核对、READY、方案页(14..30)与各种弹窗一律拒绝,
 // 避免在治疗相关流程里叠加大电流台架出光。
 static uint8_t prvThermPageAllowsLaser(void){
   int16_t page = NVRAM0[EM_DC_PAGE];
@@ -1550,7 +1550,7 @@ static uint8_t prvThermCalPrecheck(void){
     return 0U;
   }
   if(prvThermPageAllowsLaser() == 0U){
-    term_printf("cal therm: refused, page %d is in treatment flow (need 0..12 or 30..33)\r\n",
+    term_printf("cal therm: refused, page %d is in treatment flow (need 0..13 or 31..34)\r\n",
                 (int)NVRAM0[EM_DC_PAGE]);
     return 0U;
   }

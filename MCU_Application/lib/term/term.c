@@ -71,8 +71,8 @@ void term_printf(const char *fmt, ...){
   // vsnprintf 超长时返回所需长度, 这里按实际缓冲截断发送
   if(len > 0){
     size_t sendLen = (size_t)len;
-    if(sendLen > sizeof(buf)){
-      sendLen = sizeof(buf);
+    if(sendLen >= sizeof(buf)){//vsnprintf 最多写 sizeof(buf)-1 个字符并补 NUL, 不能把结尾 NUL 当正文发出
+      sendLen = sizeof(buf) - 1U;
     }
     term_port_write(buf, sendLen);
   }

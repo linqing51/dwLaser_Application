@@ -272,6 +272,7 @@ uint8_t sPlcBootProgramImage(const char *pcPath, uint32_t ulExpectedCrc,
   uint32_t ulWord;
   uint32_t ulRemain;
   uint32_t ulPrimask;
+  uint32_t ulSysTickCtrl;//编程窗口前的 SysTick->CTRL 原值
   uint8_t ucOk = 1U;
   uint8_t ucEraseOk;
 
@@ -325,6 +326,7 @@ uint8_t sPlcBootProgramImage(const char *pcPath, uint32_t ulExpectedCrc,
 
     // 编程窗口内关中断和 SysTick, 避免中断从正在擦写的 Flash 取指
     ulPrimask = __get_PRIMASK();
+    ulSysTickCtrl = SysTick->CTRL;//进入前的原值(含 ENABLE/TICKINT/CLKSOURCE), 退出时原样恢复
     (void)vTaskSuspendAll();
     __disable_irq();
     SysTick->CTRL = 0U;
@@ -343,8 +345,7 @@ uint8_t sPlcBootProgramImage(const char *pcPath, uint32_t ulExpectedCrc,
         break;
       }
     }
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk |
-                    SysTick_CTRL_ENABLE_Msk;
+    SysTick->CTRL = ulSysTickCtrl;//恢复进入前的原值, 不无条件使能(20.13 恢复原值口径)
     __set_PRIMASK(ulPrimask);
     (void)xTaskResumeAll();
     if(ucOk == 0U){

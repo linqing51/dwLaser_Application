@@ -5058,7 +5058,7 @@ void dcHmiLoop(void){//HMI轮训程序
         sPlcIrqUnlockAll(irqState);
       }
       resetGddcHmi();
-      softDelayMs(1000);//等待4秒
+      softDelayMs(1000);//复位屏幕后等 1 秒再重启(单次 1s, 不是 4s)
       REBOOT();
     }
     else if(LD(R_UPDATE_BOOTLOAD_REQ)){//更新Boot load请求

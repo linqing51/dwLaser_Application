@@ -110,7 +110,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_YEAR:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue < 2022){
             sValue = 2022;
           }
@@ -121,7 +123,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_MONTH:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > 12){
             sValue = 12;
           }
@@ -132,7 +136,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_DAY:{
-        sscanf((const char*)str, "%d", &sValue);
+        if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+          break;
+        }
           if(sValue > 31){
             sValue = 31;
           }
@@ -143,7 +149,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_RED_LED_DC:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > 100){
             sValue = 100;
           }
@@ -154,7 +162,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_GREEN_LED_DC:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > 100){
             sValue = 100;
           }
@@ -165,7 +175,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_BLUE_LED_DC:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > 100){
             sValue = 100;
           }
@@ -176,7 +188,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_SET_AIM_GAIN:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > 100){
             sValue = 100;
           }
@@ -187,7 +201,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_FIBER_DETECT:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > CONFIG_FIBER_DETECT_MAX){
             sValue = CONFIG_FIBER_DETECT_MAX;
           }
@@ -198,7 +214,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_DIODE_A_TEMP:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > CONFIG_TEMP_CTL_HMI_SET_MAX10){
             sValue = CONFIG_TEMP_CTL_HMI_SET_MAX10;
           }
@@ -209,7 +227,9 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_DIODE_B_TEMP:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           if(sValue > CONFIG_TEMP_CTL_HMI_SET_MAX10){
             sValue = CONFIG_TEMP_CTL_HMI_SET_MAX10;
           }
@@ -220,32 +240,44 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_RTC_YEAR:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           RtcSetYear(sValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_RTC_MONTH:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           RtcSetMonth(sValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_RTC_DAY:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           RtcSetDate(sValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_RTC_HOURS:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           RtcSetHours(sValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_RTC_MINUTES:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           RtcSetMinutes(sValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_RTC_SECONDS:{
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           RtcSetSeconds(sValue);
           break;
         }
@@ -256,865 +288,1201 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
     case GDDC_PAGE_DIAGNOSIS_CALI:{
       switch(control_id){
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH0:{//CH0 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH0] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch0 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH0]);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH1:{//CH1 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH1] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch1 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH1]);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH2:{//CH2 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH2] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch2 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH2]);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH3:{//CH3 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH3] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch3 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH3]);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH4:{//CH4 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH4] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch4 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH4]);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH5:{//CH5 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH5] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch5 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH5]);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH6:{//CH6 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH6] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch6 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH6]);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CSET_CH7:{//CH7 校准电流输入
-          sscanf((const char*)str, "%d", &sValue);
+          if(sscanf((const char*)str, "%d", &sValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           NVRAM0[EM_CALI_CUR_SET_CH7] = (int16_t)(sValue);
           printf("%s,%d,%s:set ch7 cur:%03d!\n",__FILE__, __LINE__, __func__, NVRAM0[EM_CALI_CUR_SET_CH7]);
           break;
         }
         //CH0 校准数据输入
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 14U, fValue);
           break;
         }
 
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_0P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(0U, 19U, fValue);
           break;
         }
         //CH1 校准数据输入
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_1P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(1U, 19U, fValue);
           break;
         }
         //CH2 校准数据
           case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_2P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(2U, 19U, fValue);
           break;
         }
         //CH3 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_3P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(3U, 19U, fValue);
           break;
         }
         //CH4 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_4P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(4U, 19U, fValue);
           break;
         }
         //CH5 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_5P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(5U, 19U, fValue);
           break;
         }
         //CH6 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 13U, fValue);
 
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 14U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 15U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 16U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 17U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 18U, fValue);
 
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_6P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(6U, 19U, fValue);
           break;
         }
         //CH7 校准数据
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P5:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 0U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P10:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 1U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P15:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 2U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P20:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 3U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P25:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 4U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P30:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 5U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P35:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 6U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P40:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 7U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P45:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 8U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P50:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 9U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P55:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 10U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P60:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 11U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P65:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 12U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P70:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 13U, fValue);
         break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P75:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 14U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P80:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 15U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P85:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 16U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P90:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 17U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P95:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 18U, fValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_TEXT_7P100:{
-          sscanf((const char*)str, "%f", &fValue);
+          if(sscanf((const char*)str, "%f", &fValue) != 1){//非法输入: 不写入配置, 停留在本页
+            break;
+          }
           prvHmiPwrPointSet(7U, 19U, fValue);
           break;
         }

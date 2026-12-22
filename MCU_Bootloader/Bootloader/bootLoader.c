@@ -1,4 +1,4 @@
-// ----------------------------------------------------------------------------
+﻿// ----------------------------------------------------------------------------
 // 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
 // 本工程自编源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
 // 请以 UTF-8 编码保存, 并在文件头保留本注释。
@@ -630,11 +630,15 @@ void bootLoadProcess(void){//bootload 执行程序
       printf(TERM_GREEN_STR "Bootloader:Checksum mcu app sucess." TERM_RESET_STR "\n");
       //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
       //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
-      clearEprom(CLEAR_EPROM_ALL);//整片清除, 自动跳过 CONFIG/CFG_CRC(含 NVRAM/FD/BK/日志/病历 与其余 CRC)
+      if(clearEprom(CLEAR_EPROM_ALL) == 0U){//有失败段: 不得继续报成功并进 RESET(否则下次开机按旧 CRC 判"固件未变")
+        bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+      }
       if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
         bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
       }
-      epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
+      if(epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu) != HAL_OK){//CRC 未落盘同样按失败停机
+        bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+      }
       printf("Bootloader:Update new crc32 sucess,0x08%XH, session cleared(config kept)\n", crcFlash);
       bootLoadState = BT_STATE_RESET;//更新成功才复位重启
       break;
@@ -656,8 +660,12 @@ void bootLoadProcess(void){//bootload 执行程序
       updateLcdFile((char*)fileBuff);
 
       crcEpromLcd = crcUdisk;//更新EPROM中LCD APP CRC值
-      clearEprom(CLEAR_EPROM_LCD_FIRMWARE_CRC);
-      epromWriteDword(CONFIG_EPROM_LCD_FW_CRC, &crcEpromLcd);
+      if(clearEprom(CLEAR_EPROM_LCD_FIRMWARE_CRC) == 0U){//清除失败不得继续写 CRC 并报成功
+        bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+      }
+      if(epromWriteDword(CONFIG_EPROM_LCD_FW_CRC, &crcEpromLcd) != HAL_OK){//CRC 未落盘按失败停机
+        bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+      }
       printf("Bootloader:Update lcd app new crc32 sucess,wait 60s lcd upgrade done\n");
       //等待 LCD FLASH写入完成后重启
       //重启HMI
@@ -683,11 +691,15 @@ void bootLoadProcess(void){//bootload 执行程序
         printf(TERM_GREEN_STR "Bootloader:Check mcu app sucess." TERM_RESET_STR "\n");
         //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
         //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
-        clearEprom(CLEAR_EPROM_ALL);//整片清除, 自动跳过 CONFIG/CFG_CRC(含 NVRAM/FD/BK/日志/病历 与其余 CRC)
+        if(clearEprom(CLEAR_EPROM_ALL) == 0U){//有失败段: 不得继续报成功并进 RESET
+          bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+        }
         if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
           bootLoadFailHandler(BT_FAIL_CLEAR_TREATMENT);
         }
-        epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu);
+        if(epromWriteDword(CONFIG_EPROM_MCU_FW_CRC, &crcEpromMcu) != HAL_OK){//CRC 未落盘按失败停机
+          bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+        }
         printf("Bootloader:Update mcu app new crc32 sucess, session cleared(config kept).\n");
       }
 
@@ -708,8 +720,12 @@ void bootLoadProcess(void){//bootload 执行程序
       updateLcdFile((char*)fileBuff);
 
       crcEpromLcd = crcUdisk;//更新EPROM中LCD APP CRC值
-      clearEprom(CLEAR_EPROM_LCD_FIRMWARE_CRC);
-      epromWriteDword(CONFIG_EPROM_LCD_FW_CRC, &crcEpromLcd);
+      if(clearEprom(CLEAR_EPROM_LCD_FIRMWARE_CRC) == 0U){//清除失败不得继续写 CRC 并报成功
+        bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+      }
+      if(epromWriteDword(CONFIG_EPROM_LCD_FW_CRC, &crcEpromLcd) != HAL_OK){//CRC 未落盘按失败停机
+        bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
+      }
       printf("Bootloader:Update lcd app new crc32 sucess,wait 60s lcd upgrade done\n");
       //等待 LCD FLASH写入完成后重启
       //重启HMI
@@ -1030,13 +1046,18 @@ static uint32_t getNewMcuAppCrc(void){//获取待更新MCU APP CRC32
       bootLoadFailHandler(BT_FAIL_READ_LMCU_APP);
     }
     SET_RED_LED_OFF;
-    crc32 = crc32SwUpdate(crc32, RAM_Buf, bytesread);//把上一块的结果传进来继续累加
     //临时变量
     TmpReadSize = bytesread;
     //读取数据小于 BUFFER_SIZE
     if(TmpReadSize < BUFFER_SIZE){
       readflag = FALSE;
     }
+    if((TmpReadSize & 3U) != 0U){//非 4 字节对齐的末块: 尾部按 0xFF 补齐, 与整字写 Flash 后的实际内容同口径(BOOT-07)
+      uint32_t padLen = 4U - (TmpReadSize & 3U);
+      memset(&RAM_Buf[TmpReadSize], 0xFF, padLen);
+      TmpReadSize += padLen;
+    }
+    crc32 = crc32SwUpdate(crc32, RAM_Buf, TmpReadSize);//把上一块的结果传进来继续累加
     LastPGAddress += TmpReadSize;
   }
   if(LastPGAddress < APPLICATION_FLASH_END_ADDRESS){//仅在剩余空间为正时补FF: 文件超长时原for循环自然跳过, 这里同样跳过, 否则无符号相减会回绕成死循环
@@ -1119,11 +1140,16 @@ static uint32_t updateMcuApp(uint32_t backupCrc){//更新MCU APP
       bootLoadFailHandler(BT_FAIL_READ_LMCU_APP);
     }
     SET_RED_LED_OFF;
-    crc32 = crc32SwUpdate(crc32, RAM_Buf, bytesread);//把上一块的结果传进来继续累加
     TmpReadSize = bytesread;
     if(TmpReadSize < BUFFER_SIZE){
       readflag = FALSE;
     }
+    if((TmpReadSize & 3U) != 0U){//非 4 字节对齐的末块: 尾部按 0xFF 补齐, CRC 与 Flash 实际内容同口径(BOOT-07)
+      uint32_t padLen = 4U - (TmpReadSize & 3U);
+      memset(&RAM_Buf[TmpReadSize], 0xFF, padLen);
+      TmpReadSize += padLen;
+    }
+    crc32 = crc32SwUpdate(crc32, RAM_Buf, TmpReadSize);//把上一块的结果传进来继续累加
     //写Flash
     for(programcounter = 0; programcounter < TmpReadSize; programcounter += 4){
       //向Flash写入一个字
@@ -1376,6 +1402,9 @@ static uint32_t updateLcdApp(char* filePath){//更新LCD APP单个文件
     if(retUsbH != FR_OK){
       bootLoadFailHandler(BT_FAIL_READ_LCD_APP);
     }
+    if(actualByte != transferByte){//短读: 后续仍按 transferByte 组包会把残留数据发给屏
+      bootLoadFailHandler(BT_FAIL_READ_LCD_APP);
+    }
     //计算校验和
     checkSum = 0x0;
     bufIndex = 0;
@@ -1396,18 +1425,17 @@ static uint32_t updateLcdApp(char* filePath){//更新LCD APP单个文件
       dp_display_text_num(gddcTxBuf, (blockSize + 4));//发送数据
       uRet = HAL_UART_Receive(puart, gddcRxBuf, 2, 3000);//查询串口接收数据 超时3000
       if(uRet == HAL_OK){
-        if(gddcRxBuf[1] == (uint8_t)(~(signName + 1)) || gddcRxBuf[0] == (signName+1) && gddcRxBuf[1] == (uint8_t)(~(signName+1))){//等待ack
+        if((gddcRxBuf[0] == (uint8_t)(signName + 1)) && (gddcRxBuf[1] == (uint8_t)(~(signName + 1)))){//等待ack: SN 与 ~SN 必须同时匹配
           signName = signName + 1;
           printf("ok!\n");
           break;
         }
       }
-      else{//超时或无效SN
-        printf("timeout or invalid SN!\n");
-        softDelayMs(100);
-        if(lcdRetry > GDDC_RETRY_TIMES){//发送次数超时
-          bootLoadFailHandler(BT_FAIL_LCD_DOWNLOAD);
-        }
+      //超时 / 收到但 SN 不匹配: 统一计入重试, 否则同一块会无限重发
+      printf("timeout or invalid SN!\n");
+      softDelayMs(100);
+      if(lcdRetry > GDDC_RETRY_TIMES){//发送次数超时
+        bootLoadFailHandler(BT_FAIL_LCD_DOWNLOAD);
       }
     }while(1);
   }

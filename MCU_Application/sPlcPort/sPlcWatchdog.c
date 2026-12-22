@@ -12,7 +12,7 @@
 //   这样重新生成 CubeMX 代码(IOC 变更)不会把看门狗能力丢掉或改回固定值;
 // - 使能开关存 NVRAM DM 区 DM_WATCHDOG_ENABLE(0=关 1=开), 见 sPlcConfig.h;
 // - IWDG 由 LSI 计数, 启动后只能用复位停止: 写 0 只表示"下次上电不启动";
-// - 喂狗点固定在 mainAppTask 主循环(每轮一次); 引导区按扇区擦除与分块写入
+// - 喂狗点固定在 StartMainAppTask(MainApp.c) 主循环(每轮一次); 引导区按扇区擦除与分块写入
 //   在分块点补喂(FLASH_If_EraseHook / sPlcBoot.c), 不靠加长窗口掩盖长操作;
 // - 调试时置 DBGMCU 冻结位, 内核被调试器停机时不计数, 避免打断在线调试。
 #define WDG_KR_START         0x0000CCCCUL // 启动 IWDG(同时强制打开 LSI)

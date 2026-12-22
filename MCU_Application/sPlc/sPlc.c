@@ -322,10 +322,11 @@ void sPlcFdramLoad(void){//从EPROM中载入FDRAM
 void sPlcFdramSave(void){//强制将FDRAM存入EPROM
   uint32_t crc32_eprom_fd;
   HAL_StatusTypeDef ref;
+  HAL_StatusTypeDef refCrc;//正文与 CRC 两次写各自保留结果, 任一失败都要上报
   crc32_eprom_fd = sPlcCrc32Calc((uint32_t *)(FDRAM0), (CONFIG_FDRAM_SIZE / 2));
   ref = epromWrite(CONFIG_EPROM_FD_START, (uint8_t*)FDRAM0, (CONFIG_FDRAM_SIZE * 2));
-  ref = epromWriteDword(CONFIG_EPROM_FD_CRC, &crc32_eprom_fd);//在指定地址开始写入32位数
-  if(ref != HAL_OK){
+  refCrc = epromWriteDword(CONFIG_EPROM_FD_CRC, &crc32_eprom_fd);//在指定地址开始写入32位数
+  if((ref != HAL_OK) || (refCrc != HAL_OK)){
 #if (CONFIG_DEBUG_NVRAM == 1)
     LOG_PRINT(ELOG_LVL_ERROR, "%s,%d,%s:save FD RAM fail...\n",__FILE__, __LINE__, __func__);
 #endif
@@ -709,7 +710,8 @@ void sPlcScanStatEnd(void){//扫描终点: 结算本次耗时
   }
   else{
     s_scanStat.scanAvgUs = dur;
-  }  if(dur > SPLC_SCAN_STAT_NOMINAL_US){//扫描本身超过 1 tick: 主循环已经吃满整个周期
+  }
+  if(dur > SPLC_SCAN_STAT_NOMINAL_US){//扫描本身超过 1 tick: 主循环已经吃满整个周期
     s_scanStat.overrunCount ++;
   }
 }

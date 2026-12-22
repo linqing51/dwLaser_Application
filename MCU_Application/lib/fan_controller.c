@@ -129,6 +129,10 @@ static void calculate_target_speed(FanController* fan){//内部函数：计算�
     TempSpeedPoint* p1 = &fan->speed_curve[i];
     TempSpeedPoint* p2 = &fan->speed_curve[i + 1];
     if (temp >= p1->temperature && temp <= p2->temperature){
+      if(p2->temperature <= p1->temperature){//曲线相邻点同温/倒序: 直接取较高一档, 避免除零得 NaN
+        fan->target_speed = (p2->speed > p1->speed) ? p2->speed : p1->speed;
+        break;
+      }
       float ratio = (temp - p1->temperature) / (p2->temperature - p1->temperature);
       fan->target_speed = (uint8_t)(p1->speed + ratio * (p2->speed - p1->speed));
       break;

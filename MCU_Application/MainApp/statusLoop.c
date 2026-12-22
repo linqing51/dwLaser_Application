@@ -100,7 +100,7 @@ void statusLoop(void){//温度轮询轮询
   bool fswPress;//脚踏踩下合成(AI_RULES 10.4 三源并存)
 #if CONFIG_SPLC_USING_HDC1080
   int16_t temp, humi;
-  if(LDP(SPCOIL_PS1000MS)){//1秒间隔
+  if(LDP(SPCOIL_PS1000MS)){//PS1000MS 是 FLIP 位, LDP 上升沿实际 2 秒一次(见 AI_RULES 21.1)
     hdc1080_read(&temp, &humi);
     NVRAM0[EM_HDC1080_TEMP] = temp;
     NVRAM0[EM_HDC1080_HUMIDITY] = humi;

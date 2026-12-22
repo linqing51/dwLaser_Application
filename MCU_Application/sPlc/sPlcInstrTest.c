@@ -5,7 +5,7 @@
  // ----------------------------------------------------------------------------
 // sPlcInstrTest.c - sPLC 指令功能测试(CLI 命令 splc_test)
 // 职责: 逐条驱动 sPlcFun.c 里的指令实现并校验寄存器结果, 覆盖位/定时器/传送/
-//       算术/32位/数组/模拟量换算/除法取模/比较/条件选择/移位/字逻辑/计数器/块搬移/间接寻址/Q12定标共 16 组;
+//       算术/32位/数组/模拟量换算/除法取模/比较/条件选择/移位/字逻辑/计数器/块搬移/间接寻址/Q12定标共 17 组(move/bit/incdec/arith16/arith32/array/conv/divmod/cmp/sel/shift/wtlogic/cnt/bmov/ind/q12/timer);
 //       存储类与 IO 类指令会破坏掉电保持数据或改写输入输出镜像, 只登记为 SKIP 并说明原因。
 //
 // 安全边界(重要):
@@ -37,7 +37,7 @@
 // 位指令线圈地址: 暂存区最后一个字的 16 个位
 #define IT_COILW            IT_W(31)
 #define IT_B(n)   ((uint16_t)(IT_COILW * 16 + (n)))
-// 定时器测试编号: 每类最后一个(63), 产品扫描不使��
+// 定时器测试编号: 每类最后一个(63), 产品扫描不使用
 #define IT_TIMER_IDX        63U
 
 static uint16_t s_itPass;
@@ -399,6 +399,8 @@ static void prv_testTimer(void){
     s1[k] = (uint16_t)NVRAM1[w[k]];
   }
 
+  // 与 1ms 定时器 ISR 竞争: 保存/写入/判定/恢复全程关调度, 否则 TD 自增会打断断言或覆盖恢复值
+  taskENTER_CRITICAL();
   // 10ms: 未到设定值 -> 结果位 0, 使能位 1
   NVRAM0[wRes10] &= (int16_t)~mask;
   NVRAM0[wTd10] = 4;
@@ -431,6 +433,7 @@ static void prv_testTimer(void){
     NVRAM0[w[k]] = (int16_t)s0[k];
     NVRAM1[w[k]] = (int16_t)s1[k];
   }
+  taskEXIT_CRITICAL();
 }
 
 // ---------------------------------------------------------------------------
@@ -502,9 +505,33 @@ static void prv_testDivMod(void){
   MODS16(IT_W(0), IT_W(1), IT_W(2));
   IT_CHECK(NVRAM0[IT_W(2)] == 6);
 
+  // 其余除零/溢出分支(质量门要求覆盖: 结果 + SPREG_MATH_ERR 计数)
+  NVRAM0[IT_W(0)] = 100;
+  NVRAM0[IT_W(1)] = 0;
+  NVRAM0[IT_W(2)] = 0x5555;
+  DIVS16(IT_W(0), IT_W(1), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(2)] == 0);// 有符号除零: 结果 0
+  MOD16(IT_W(0), IT_W(1), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(2)] == 0);// 无符号取模除零: 结果 0
+  MODS16(IT_W(0), IT_W(1), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(2)] == 0);// 有符号取模除零: 结果 0
+  NVRAM0[IT_W(0)] = SHRT_MIN;
+  NVRAM0[IT_W(1)] = -1;
+  MODS16(IT_W(0), IT_W(1), IT_W(2));
+  IT_CHECK(NVRAM0[IT_W(2)] == 0);// SHRT_MIN % -1: 结果 0, 但同样计入错误数
+  prv_set32(IT_W(4), 100000);
+  prv_set32(IT_W(6), 0);
+  prv_set32(IT_W(8), 0x5A5A5A5A);
+  DIV32(IT_W(4), IT_W(6), IT_W(8));
+  IT_CHECK(prv_get32(IT_W(8)) == 0);// 32 位无符号除零: 结果 0
+  prv_set32(IT_W(4), -100000);
+  DIVS32(IT_W(4), IT_W(6), IT_W(8));
+  IT_CHECK(prv_get32(IT_W(8)) == 0);// 32 位有符号除零: 结果 0
+
 #if defined(SPREG_MATH_ERR)
-  // 本轮共 3 次错误: DIV16 除零 / DIVS16 溢出 / DIVS32 溢出
-  IT_CHECK((uint16_t)((uint16_t)NVRAM0[SPREG_MATH_ERR] - err0) == 3U);
+  // 本轮共 9 次错误: DIV16 除零 / DIVS16 溢出 / DIVS32 溢出 / DIVS16 除零 /
+  // MOD16 除零 / MODS16 除零 / MODS16 溢出 / DIV32 除零 / DIVS32 除零
+  IT_CHECK((uint16_t)((uint16_t)NVRAM0[SPREG_MATH_ERR] - err0) == 9U);
 #else
   (void)err0;
 #endif
@@ -937,6 +964,10 @@ static int prv_runGroup(const char *name, uint8_t confirm, uint8_t all){
   size_t cnt = sizeof(s_itGroups) / sizeof(it_group_t);
 
   for(i = 0; i < cnt; i++){
+    if((CliAbortCheck() != 0U) || (CliAbortRequested() != 0U)){//长循环必须自己轮询, 只读 flag 不会置位
+      term_printf("# aborted by user\r\n");
+      break;
+    }
     if((all != 0U) || (name == NULL) || (strcmp(name, s_itGroups[i].name) == 0)){
       if((s_itGroups[i].needConfirm != 0U) && (confirm == 0U)){
         term_printf("  SKIP  %-8s : writes real timer slots, needs CONFIRM\r\n", s_itGroups[i].name);
@@ -1011,8 +1042,7 @@ static BaseType_t prvSplcTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen
     prv_printSkips();
   }
   if(CliAbortRequested() != 0U){
-    term_printf("# aborted by user\r\n");
-    CliAbortClear();
+    CliAbortClear();//提示已由 prv_runGroup 打印, 这里只复位标志
   }
   term_printf("result: %u pass, %u fail, %u skip  (%lu ms)\r\n",
               (unsigned)s_itPass, (unsigned)s_itFail, (unsigned)s_itSkip,

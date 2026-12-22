@@ -13,7 +13,7 @@
 // 是否启用由 NVRAM DM 区 DM_WATCHDOG_ENABLE(0=关 1=开) 决定; 固件任何构建类型都不自动开启,
 // 唯一开关入口是诊断页按键 GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG, CLI watchdog 仅只读。
 // IWDG 一旦启动只能靠复位停止: "关闭"只表示下次上电不再启动, 本次运行继续计数。
-// 喂狗点: mainAppTask 主循环每轮一次; 长操作(引导区擦写/备份)在分块点补喂。
+// 喂狗点: StartMainAppTask(MainApp.c) 主循环每轮一次; 长操作(引导区擦写/备份)在分块点补喂。
 
 // 上电调用一次(在 NVRAM 载入之后, 由 sPlcInit 调用): 捕获复位原因并按 DM 配置决定是否启动
 void sPlcWatchdogInit(void);

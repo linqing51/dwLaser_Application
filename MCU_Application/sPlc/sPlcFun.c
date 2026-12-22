@@ -634,8 +634,9 @@ void MODS16(uint16_t Sa, uint16_t Sb, uint16_t D){//16位有符号取余(C语义
     sPlcMathErr();
     return;
   }
-  if((a == SHRT_MIN) && (b == -1)){//商溢出但余数为0, 结果仍可精确表示
+  if((a == SHRT_MIN) && (b == -1)){//商溢出但余数为0: 结果 0 可精确表示, 但仍按规则累加错误计数
     NVRAM0[D] = 0;
+    sPlcMathErr();
     return;
   }
   NVRAM0[D] = (int16_t)(a % b);

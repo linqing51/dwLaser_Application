@@ -57,8 +57,8 @@ void FLASH_If_FlashUnlock(void) {
 FlagStatus FLASH_If_ReadOutProtectionStatus(void) {
   FlagStatus readoutstatus = RESET;
   FLASH_OBProgramInitStruct.RDPLevel = OB_RDP_LEVEL;
-  HAL_FLASHEx_OBGetConfig(&FLASH_OBProgramInitStruct);
-  if (OB_RDP_LEVEL == SET)
+  HAL_FLASHEx_OBGetConfig(&FLASH_OBProgramInitStruct);// 真实 RDP 等级由本调用回填
+  if (FLASH_OBProgramInitStruct.RDPLevel != OB_RDP_LEVEL_0)// 判回读值, 不判入参占位
     readoutstatus = SET;
   else
     readoutstatus = RESET;

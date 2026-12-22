@@ -16,7 +16,7 @@ extern "C" {
 extern uint8_t gddcHmiRxBuf[];
 extern __IO uint8_t adcBufferDone;//ADC 采集完毕
 // ***************************************************************************
-extern void mainAppTask(void *argument);
+extern void StartMainAppTask(void *argument);//MainApp.c 中创建的任务入口(原声明名 mainAppTask 已不存在)
 // ***************************************************************************
 #ifdef __cplusplus
 }

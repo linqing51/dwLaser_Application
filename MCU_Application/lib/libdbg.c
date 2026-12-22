@@ -144,10 +144,14 @@ int fputc(int ch,FILE *f){
 }
 
 int fgetc(FILE *f) {
-  uint8_t dat;
-  while(__HAL_UART_GET_FLAG(&CONFIG_DEBUG_UART, UART_FLAG_RXNE) == SET);
-  HAL_UART_Receive(&CONFIG_DEBUG_UART, &dat, 1, 100);
-  return (dat);
+  (void)f;
+  uint8_t dat = 0U;
+  // RXNE=RESET 表示还没收到, 只在 RESET 时等待; 读回失败按 EOF 返回, 不再回送未初始化值
+  while(__HAL_UART_GET_FLAG(&CONFIG_DEBUG_UART, UART_FLAG_RXNE) == RESET);
+  if(HAL_UART_Receive(&CONFIG_DEBUG_UART, &dat, 1, 100) != HAL_OK){
+    return EOF;
+  }
+  return (int)dat;
 }
 
 

@@ -1079,7 +1079,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
               break;
             }
             listTreatmentRegisterNewPatient();
-            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW);//只解除互锁(瞬变键由屏在弹起时自动复位, 固件不再写0清按钮)
           }
           break;
         }
@@ -1089,7 +1089,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
               break;
             }
             listTreatmentClearSelectKey();//先清选择(待机页姓名栏随updateStandbyDisplay改占位串)
-            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT);//切页前释放自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT);//切页前只解除互锁(同上, 不写0清按钮)
             returnStandbyDisplay();//统一返回待机页: 状态机+页面+SetScreen+刷新(规格5.11第5条)
           }
           break;
@@ -1130,17 +1130,17 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
     }
     case GDDC_PAGE_LIST_RECORD:{//患者历史治疗记录页: 浏览/翻页/删除/编辑患者
       switch(control_id){
-        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS:{//记录窗口向前翻页(经软件去抖, 快速连按只生效一次)
+        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS:{//记录窗口向前翻页(瞬变键, 按下帧翻页; 连按防抖由屏的弹起帧完成, 固件不做软件去抖)
           if(state){
             listTreatmentRecordPageKey(0U);
-            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS);//只解除互锁(瞬变键由屏在弹起时自动复位, 固件不再写0清按钮)
           }
           break;
         }
-        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT:{//记录窗口向后翻页(经软件去抖, 快速连按只生效一次)
+        case GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT:{//记录窗口向后翻页(瞬变键, 按下帧翻页; 连按防抖由屏的弹起帧完成, 固件不做软件去抖)
           if(state){
             listTreatmentRecordPageKey(1U);
-            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT);//只解除互锁(瞬变键由屏在弹起时自动复位, 固件不再写0清按钮)
           }
           break;
         }
@@ -1175,14 +1175,14 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         case GDDC_PAGE_DELETE_RECORD_KEY_OK:{
           if(state){
             listTreatmentDeleteRecordConfirm();
-            treatmentReleaseButton(GDDC_PAGE_DELETE_RECORD, GDDC_PAGE_DELETE_RECORD_KEY_OK);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_DELETE_RECORD, GDDC_PAGE_DELETE_RECORD_KEY_OK);//只解除互锁(瞬变键由屏在弹起时自动复位, 固件不再写0清按钮)
           }
           break;
         }
         case GDDC_PAGE_DELETE_RECORD_KEY_CANCEL:{
           if(state){
             listTreatmentDeleteRecordCancel();
-            treatmentReleaseButton(GDDC_PAGE_DELETE_RECORD, GDDC_PAGE_DELETE_RECORD_KEY_CANCEL);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_DELETE_RECORD, GDDC_PAGE_DELETE_RECORD_KEY_CANCEL);//只解除互锁(瞬变键由屏在弹起时自动复位, 固件不再写0清按钮)
           }
           break;
         }
@@ -1438,7 +1438,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL:{//取消: 按来源页返回, EPROM不变
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL);//复位自锁按钮并解除互锁
+            treatmentReleaseButton(GDDC_PAGE_REGISTER_PATIENT, GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL);//只解除互锁(瞬变键由屏在弹起时自动复位, 固件不再写0清按钮)
             listTreatmentRegisterCancel();
           }
           break;
@@ -1778,7 +1778,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           break;
         }
         case GDDC_PAGE_SCHEME_CLASSIFY_KEY_RETURN:{
+          if(state){//瞬变键只在按下帧执行, 弹起帧不再切屏(UI 14.6 / AI_RULES 14.6)
             returnStandbyDisplay();//统一返回待机页面
+          }
           break;
         }
         default:break;
@@ -1877,7 +1879,9 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           break;
         }
         case GDDC_PAGE_SCHEME_CLASSIFY_KEY_RETURN:{
+          if(state){//瞬变键只在按下帧执行, 弹起帧不再切屏(UI 14.6 / AI_RULES 14.6)
             returnStandbyDisplay();//统一返回待机页面
+          }
           break;
         }
         default:break;
@@ -2428,7 +2432,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           else{
             SET_LASER_CH2_OFF;
-            printf("SET LASER CH3 PWM OFF\n");
+            printf("SET LASER CH2 PWM OFF\n");
           }
           break;
         }
@@ -2450,7 +2454,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           else{
             SET_LASER_CH4_OFF;
-            printf("SET LASER CH0 PWM OFF\n");
+            printf("SET LASER CH4 PWM OFF\n");
           }
           break;
         }
@@ -2483,15 +2487,13 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
           }
           else{
             SET_LASER_CH7_OFF;
-            printf("SET LASER CH0 PWM OFF\n");
+            printf("SET LASER CH7 PWM OFF\n");
           }
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_CALI_KEY_AUTOTUNE:{
-          if(state){
-            //PID_StartTune(&ClassicPid_A);
-          }
-
+          //本板温控为 NN_PID(AI_RULES 23.1), 经典 PID 自整定未启用: 该键按设计不做动作
+          break;
         }
         default:break;
       }

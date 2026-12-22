@@ -578,9 +578,6 @@ static float32_t prv_predictTemp(float32_t tNow){
 #endif
 
 void tempControlLoop(void){//温度风扇控制循环
-  float32_t ftmp0, ftmp1;
-  ftmp0 = !ftmp0;
-  ftmp1 = !ftmp1;
   //温控执行 激光等待发射及错误状态启动温控
 #if (CONFIG_TEMP_CTL_HW_DAC == 1)
   if(LDP(SPCOIL_PS250MS) || LDN(SPCOIL_PS250MS)){//PS 位是 FLIP 位, LDP/LDN 都要判才是真实 250ms 节拍(原仅 LDP 实为 500ms)
@@ -680,6 +677,7 @@ void tempControlLoop(void){//温度风扇控制循环
 
 #if CONFIG_USING_SMART_PID == 1
     //辨识未完成期间，保持小功率输出或零输出，等待辨识结束
+    float32_t ftmp0 = 0.0f;//辨识/计算输出, 只在启用 SMART PID 时存在(避免未初始化读取)
     if(!SmartPID_Identify(&SmartPid_A, (float32_t)NVRAM0[EM_LASER_A_DIODE_TEMP] / 10.0F, &ftmp0)){
     }
     else{//辨识完成或跳过辨识后，执行常规PID闭环控制
