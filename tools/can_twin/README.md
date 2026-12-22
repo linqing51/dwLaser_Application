@@ -1,0 +1,65 @@
+# can_twin —— CAN 外设总线协议 P0 参考实现
+
+对应文档：`MCU_Application/Doc/CAN外设总线协议设计方案_v0.1.md`（v0.1.9）。
+本目录是**协议的可执行定义**：文档说"应该怎样"，这里跑出"实际怎样"。凡两者不一致，以能跑通的这一侧为准，并回头改文档。
+
+## 它是什么 / 不是什么
+
+| 是 | 不是 |
+|---|---|
+| 29 位 ID、CRC、ISO-TP 子集、TLV、SVC 的**参考实现**（PC 侧） | 主机固件，**不链接进 `MCU_Application`** |
+| 离散事件虚拟总线 + 3 类外设 + 主机的**行为仿真** | 电路级/位时序级仿真（不建模采样点、位填充、地偏移） |
+| 协议一致性的**回归测试**（27 单测 + 7 场景） | 台架实测（功耗、耐压、漏电流仍需硬件） |
+
+零依赖（只用标准库），不需要 pytest、不需要装包、不碰 Keil。
+
+## 运行
+
+必须在 `tools/` 目录下（包名为 `can_twin`）：
+
+```powershell
+cd D:\GitHub\dwLaser_Application\tools
+python -m can_twin.run_p0                     # 7 个场景，彩色分级输出
+python -m can_twin.run_p0 -v                  # 附带枚举日志
+python -m unittest discover -s can_twin/tests -t . -v
+```
+
+`run_p0.py` 退出码：0 全通过 / 1 有失败断言 / 2 脚本异常。
+
+## 目录
+
+```
+can_twin/
+├── canproto/          # 协议本身（纯函数，无状态，可逐条对照文档）
+│   ├── id.py          # 29 位 ID：PRI(3)|TYPE(5)|DST(8)|SRC(8)|SUB(5) + 默认 PRI 表
+│   ├── crc.py         # CRC8(SAE J1850) / CRC32(IEEE)
+│   ├── frame.py       # Frame 元数据、SAFE 帧 alive+CRC8 打包与校验
+│   ├── isotp.py       # TP 子集：SF/FF/CF/FC 状态机、bits_on_wire()
+│   ├── tlv.py         # 描述符 TLV 编解码（未知 TAG 必须保留）
+│   ├── svc.py         # 服务码/NRC/对象字典索引
+│   └── profiles.py    # 3 类设备 Profile：周期、帧体、能力位、功耗、超时门限
+├── sim/
+│   ├── bus.py         # 离散事件总线：按 ID 仲裁、按 bitrate 算占线时间、统计
+│   ├── device.py      # 外设节点：枚举应答、描述符、SVC 从机、本地内环、周期/心跳
+│   ├── host.py        # 主机：枚举/绑定/配额/使能 + 超时监控 + 故障码 E70–E78
+│   └── scenarios.py   # 7 个场景（S1–S7）
+├── tests/             # unittest：协议单测 + 场景断言
+├── run_p0.py          # 入口
+└── P0_REPORT.md       # 本轮的实测结论与"仿真抓到的 4 个真缺陷"
+```
+
+## 与真机的对应关系（落地时按这张表搬）
+
+| 仿真里 | 主机固件里应落在 | 备注 |
+|---|---|---|
+| `Host.enumerate()` | `sPlcPort/CanBus/CanDevMgr.c` 的枚举状态机 | 步骤顺序照 §7.6，别改 |
+| `Host._tick_monitor()` | 1 ms 周期性 task 或 sPlc 扫描里的降级判定 | 判据照 §8.2 超时矩阵 |
+| `Device._tick_inner_loop()` | 外设侧本地闭环（位置环/测温滤波/去抖） | **不得**上移到主机 |
+| `TpTx/TpRx` | 主机 `CanTp` 层；外设侧只实现从机半边 | N_Bs/N_Cr 100 ms、BS 8、STmin 0 |
+| `tlv.py` | 描述符读写与版本校验 | 未知 TAG 一律忽略，不得拒绝整机 |
+
+## 已知边界（不要在这里浪费时间）
+
+- 仿真不模拟**位填充、采样点、地偏移、EMC**，因此"能跑通"不等于"上板能跑通"。
+- 功耗只按描述符申报值核算，**真实电流必须台架实测**（P0 判据里的"功耗台账闭合"只能由硬件闭合）。
+- 光纤测温探头的物理刷新率（荧光寿命型 5–50 ms/次）未实测；若为 50 ms，则 200 Hz 只是**重复上报**，协议侧不受影响，但延迟预算要按传感器真实刷新率重算。

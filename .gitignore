@@ -107,3 +107,7 @@ bootload.bin
 
 # ===== 规则索引工作产物（tools/rules_index.ps1 生成，不入库） =====
 /out/
+
+# Python 缓存（tools/can_twin 仿真器）
+__pycache__/
+*.pyc
