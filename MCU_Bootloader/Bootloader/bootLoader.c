@@ -292,12 +292,12 @@ void bootLoadInit(void){//引导程序初始化
   releaseTime0 = 0;
   releaseTime1 = 0;
   bootLoadState = BT_STATE_IDLE;
-  //显示输入IO状态
+  //显示输入IO状态(极性: ESTOP 按下=HIGH/未按下=LOW; 脚踏 NC 插入=HIGH; 脚踏 NO 踩下=LOW)
   if(GET_ESTOP_NC == GPIO_PIN_SET){//TTL=H
-    printf("Bootloader:INPUT->ESTOP_NC      = HIGH\n");
+    printf("Bootloader:INPUT->ESTOP_NC      = HIGH(pressed)\n");
   }
   else{//TTL=L
-    printf("Bootloader:INPUT->ESTOP_NC      = LOW\n");
+    printf("Bootloader:INPUT->ESTOP_NC      = LOW(released)\n");
   }
 
   if(GET_FSWITCH_NC == GPIO_PIN_SET){//TTL=H
@@ -409,9 +409,6 @@ void bootLoadProcess(void){//bootload 执行程序
       bootLoadState = BT_STATE_WAIT_FOOT;
        overTime = HAL_GetTick() + CONFIG_FOOT_SWITCH_WINDOW;
        printf("Bootloader:GOTO WAIT FOOT SWITCH(%d ms)\n", CONFIG_FOOT_SWITCH_WINDOW);
-      #if defined(G5_TRI_A1_20260915)
-        printf("Bootloader:NOTE G5 test build - ESTOP gate SKIPPED\n");//临时分支生效凭证（勿发布）
-      #endif
       break;
     }
     case BT_STATE_WAIT_FOOT:{//等待脚踏踩下(3秒窗口)
@@ -421,19 +418,19 @@ void bootLoadProcess(void){//bootload 执行程序
         printf("Bootloader:Wait foot switch:%d Second!\n", releaseTime0);
         releaseTime1 = releaseTime0;
       }
-      //【BOOT-06 上板测试临时口径·勿随发布】G5 的 ESTOP_NC(PC13) 为 HSE 输入 ANALOG，
-      //GET_ESTOP_NC 恒读 LOW（2026-12-21 板上日志证实），触发条件在本板不可达；
-      //经现场口头授权对 G5 跳过该采样。正式修复待所有者定夺（.ioc 回写/接线核实），
-      //见 targetBoard_G5_TRI_A1_20260915/Core/Src/gpio.c USER CODE BEGIN 2 注释。
-      #if defined(G5_TRI_A1_20260915)//本工程 -D 宏名（uvprojx line338），非 TARGET_BOARD_*
-      if(1 &&//G5：跳过 ESTOP 采样检查（临时），脚踏条件仍必须满足
-      #else
-      if((GET_ESTOP_NC == GPIO_PIN_SET) &&//急停OPEN
-      #endif
-        (GET_FSWITCH_NC == GPIO_PIN_SET) &&//脚踏插入
-        (GET_FSWITCH_NO == GPIO_PIN_RESET)){//脚踏踩下
+      //【升级入口触发条件·2026-12-23 所有者口径, 全板通用, 无板级旁路】
+      //进入 U 盘升级必须两个条件同时成立: ①急停按下(ESTOP IO=1) ②脚踏踩下(FS IO=0)。
+      //设计意图: 维护流程要操作者一手按住急停、一手踩脚踏的双动作防误触(boot 阶段本不出光)。
+      //极性订正: ESTOP 平时=0(未按下)/按下=1 —— 2026-12-21 曾据"上电日志恒读 LOW"误判为
+      //"条件不可达"并加了 G5 板级跳过; 实际是当时只踩了脚踏、没按急停。上电瞬间读 0 即"未按下",
+      //属正常态, 不是引脚没配好(见板级 gpio.c 已按输入初始化 PB1)。
+      //另保留"脚踏已插入(NC 常闭=1)"作前置: 脚踏线未接/断线时不进流程, 避免悬空误判。
+      if((GET_ESTOP_NC == GPIO_PIN_SET) &&    //①急停按下 = 1
+         (GET_FSWITCH_NC == GPIO_PIN_SET) &&  //前置: 脚踏已插入(NC 常闭, 插入 = 1)
+         (GET_FSWITCH_NO == GPIO_PIN_RESET)){ //②脚踏踩下 = 0
         bootLoadState = BT_STATE_USBHOST_INIT;//进入USB更新APP流程
-        printf("Bootloader:Foot switch pressed,GOTO USBHOST INIT\n");
+        printf("Bootloader:ESTOP pressed(%d) + foot switch pressed(%d),GOTO USBHOST INIT\n",
+               (int)GET_ESTOP_NC, (int)GET_FSWITCH_NO);
         break;
       }
       if((int32_t)(HAL_GetTick() - overTime) >= 0){//窗口超时未踩

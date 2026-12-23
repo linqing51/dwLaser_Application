@@ -64,7 +64,7 @@
 | P3-10 | **已修** | `SET_FANx_TIM_PWM(30)` 在本板是 `__nop()`，实际全速却日志写 30%；重复 `AIM_PWM` 行、"Applicent" 拼写 | 按"boot 阶段风扇全开"改代码与日志 |
 | P3-11 | 保留 | `getNewLcdAppCrc` 把全局 `LastPGAddress` 当字节计数（`:1150`/`:1165`） | 仅登记雷点：当前值无人读且 `updateMcuApp` 会重置 |
 | P3-12 | **已修** | `/seprom.bin` 导出 `f_write` 短写与 `f_close` 失败都不判，静默截断仍打印成功 | 判短写+返回值，失败报 `'4'` |
-| P3-13 | **待拍板** | G5 ESTOP 临时旁路靠注释「勿发布」，会编进发布件 | 根因已定位（见下），先确认急停接线再改独立宏 |
+| P3-13 | **已修** | G5 ESTOP 临时旁路靠注释「勿发布」，会编进发布件 | **所有者 2026-12-23 定口径后修复**：入口判据 = ①急停按下(IO=1) 且 ②脚踏踩下(IO=0) 同时成立；删 `if(1 &&` 板级旁路与凭证打印，全板统一走真实判据 |
 | P3-14 | **已修** | `char fileName[256]` + `sprintf("%s/%s")` 递归可越界写栈 | 改 `snprintf` + 超长判定，失败中止扫描 |
 | P3-15 | **非缺陷** | APP 自检 `sPlcEpromSelfTest.c:449` 用 `CLEAR_EPROM_ALL` | **所有者裁决：按设计保留**（自检本就是清空全部 EPROM 内容），不改 |
 
@@ -83,22 +83,23 @@
 - 上板：`GitVersion->819-g1e24f8b8-dirty`、`Build->Dec 23 2026:15:40:47`、`Chip flash:1024KB,App image span:0x000EFFFF`、`Jump Address:0x8010415` → APP 起到 `hmi handshake ok`。
 - 待上板实证（需踩脚踏）：先用 `U02`/`U03` 让 EPROM 的 `LCD FW CRC` 写成一个非 0 真值 → 再做一次 `U01`（MCU 实际擦写）→ 判据是 EPROM `LCD FW CRC` **保持不变**（旧版会变 0），且随后 `U02` 应命中 `Check lcd app crc same,skip!`。
 
-### G5 急停旁路根因（实测证据，未改代码）
+### G5 急停旁路：误判订正与修复（2026-12-23 所有者定口径后已改代码）
 
-- 触发条件（`:432`）要求 `GET_ESTOP_NC == GPIO_PIN_SET`（急停回路闭合/未按下），本板该脚**恒读 LOW**（2026-12-23 12:04 上板日志 `INPUT->ESTOP_NC = LOW`），条件不可达 → 上电 3 秒踩脚踏进不了 U 盘升级。
-- 引脚已不是"未配置"：`.ioc` 中 `PB1 = ESTOP_NC / GPIO_Input`，`gpio.c:93-97` 按输入初始化（原注释「PC13 配成 HSE 输入 ANALOG」已过期）。
-- 同板对照：`FS_NC`/`FS_NO`/`INTERLOCK_NC` 同为干接点 NC 输入，实测均 HIGH；只有 ESTOP 一路 LOW。
-- **现有两种解释，尚未定论（2026-12-23 补）**：
-  1. **接线/回路未闭合**：急停开关未接、插错座子或线序反了 → 该路恒 LOW。
-  2. **上电时序（更可能）**：急停 NC 回路要等外部 24V/安全继电器励磁、或 APP 使能安全回路后才闭合；boot 在上电 3 秒内采样，此时回路天然是"断开"态，必然读 LOW。
-- 支持解释 2 的实测反证：APP 侧 `sPlcIoIn.c:23-39` 对同一 PB1 的判定是 **LOW = 急停有效**（置 X0），`statusLoop.c:713` 据此置 `R_ESTOP`，HMI 应显示急停且点不进 READY。现场从无此现象 → APP 运行期该脚极可能读到 HIGH，即"boot 时 LOW、运行期 HIGH"，属上电时序而非接线故障。
-- **一分钟判定法**：上电后看 HMI 是否报急停 / 能否点进 READY。正常 → 解释 2 成立，P3-13 的正确修法不是查线，而是**boot 阶段干脆不把急停条件当作进入升级的门**（boot 不出光、机械未使能），随即删掉 `if(1 &&` 旁路；HMI 也报急停 → 才是接线/配置问题，走解释 1。
-- 于是 2026-12-21 用本工程 -D 宏 `G5_TRI_A1_20260915` 短路采样（`:430` `if(1 && ...)`），仅靠注释「勿发布」约束；该宏是正常工程宏，**任何发布构建都会带上** → 发布件始终不做急停检查。
-- 暂不改的理由：当前接线状态下若默认关闭旁路，U 盘升级入口直接不可达。建议先确认急停开关接线，再改成独立 `-DBOOT_ALLOW_ESTOP_BYPASS`（默认不定义）。
+- **2026-12-21 的误判**：上板踩脚踏进不了 U 盘升级，日志 `INPUT->ESTOP_NC = LOW`，据此判"该脚恒 LOW、条件不可达"，用工程宏 `G5_TRI_A1_20260915` 短路采样（`if(1 && ...)`），仅靠注释「勿发布」约束 —— 而该宏是正常工程宏，**任何发布构建都会带上**，等于发布件不做急停判据。
+- **误判的实质**：`GET_ESTOP_NC == GPIO_PIN_SET` 原注释写作"急停OPEN"，被读成"未按下才允许"，而其真实语义是**急停按下 = 1**；上电读 LOW 只表示急停未按下，属正常态。2026-12-21 之所以进不去，是当时只踩了脚踏、没按急停。**"引脚配成 ANALOG/条件不可达"的结论作废**（`.ioc` 为 `PB1 = ESTOP_NC / GPIO_Input`，`gpio.c` 已按输入初始化）。
+- **所有者口径（2026-12-23，本待办唯一判据）**：进入升级流程 = **踩下脚踏（脚踏 IO=0）且 急停按下（急停 IO=1）两者同时成立**。设计意图是"一手按急停、一手踩脚踏"的双动作防误触，不是"急停断开才允许"。
+- **修复内容**（`MCU_Bootloader/Bootloader/bootLoader.c` `BT_STATE_WAIT_FOOT`）：删除 `#if defined(G5_TRI_A1_20260915)` / `if(1 &&` 板级旁路与 `NOTE G5 test build - ESTOP gate SKIPPED` 打印，全板统一为三判：`ESTOP==SET`（①急停按下）、`FSWITCH_NC==SET`（前置：脚踏已插入）、`FSWITCH_NO==RESET`（②脚踏踩下）；命中日志同帧打印两路实测电平 `ESTOP pressed(%d) + foot switch pressed(%d)`。IDLE 段输入打印补极性注记 `HIGH(pressed)` / `LOW(released)`；板级 `gpio.c` 的旧结论注释同步订正。
+- **前置判据保留说明**：`FSWITCH_NC==SET`（脚踏线已插入）只收紧不放宽 —— 线未接/断线时不进流程，避免悬空口误触发；两条件本身按所有者口径不变。
+- **现场判别（无需拆机拆线）**：只踩脚踏 → **不再**进入 U 盘升级（旧旁路版会进）；脚踏与急停同时按住 → 进入，日志 `GOTO USBHOST INIT`。
+
+**P3-13 证据（2026-12-23 15:53）**
+
+- boot AC5 完整 Rebuild：`Code=51392 RO-data=2948 RW-data=276 ZI-data=45364`，0 Error / 0 Warning（`Code+RO=54340B`）。
+- 上板（未按任何开关）：`INPUT->ESTOP_NC = LOW(released)`、`FSWITCH_NC = HIGH`、`FSWITCH_NO = HIGH` → `Foot window timeout,GOTO RUN APP` → `hmi handshake ok`，正常起机路径与改前完全一致。日志 `out/boot06_build/estop_gate_capture.log`（不入库）。
+- 待人手实证（2 项，需现场）：①只踩脚踏 → 应超时进 APP（证明旁路确已去除）；②脚踏 + 急停同按 → 应打印 `GOTO USBHOST INIT`。
 
 ## 未决（需所有者拍板）
 
 - 是否出 `boot/v2.5.1` 发布（本改动 + BOOT-07 CRC 域修复都未进过发布件），或在 `release/boot/v2.5/manifest.md` 标注已知缺陷。
 - 本改动是否按 AI_RULES 第 25 章送三方会诊（2026-12-23 的移除改动同样尚未送会诊）。
 - `MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM/*.uvprojx` 的 Keil XML 重排改动仍游离在工作树（另一会话遗留，未纳入提交）。
-- G5 急停门定性：先做「一分钟判定法」（看 HMI 是否报急停 / 能否进 READY）。若 APP 正常 → 属上电时序，正解是 boot 去掉急停门并删除 `if(1 &&` 旁路；若 HMI 也报 → 转接线核对。

@@ -157,10 +157,12 @@ void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 2 */
 
-/* 上板实测（2026-12-21）：G5 的 CubeMX 把 PC13(ESTOP_NC) 配为 HSE 输入 ANALOG，
-   gpio.c 亦未对 ESTOP/脚踏做输入配置，boot 触发条件中 GET_ESTOP_NC 恒读 LOW，
-   导致 U 盘升级触发条件在本板不可达（日志恒显 ESTOP_NC=LOW）。
-   修复应由所有者定夺后回写 .ioc（HSE 引脚改配风险需评估），此处不手改生成段；
-   测试期间 bootLoader.c 以本工程 -D 宏 G5_TRI_A1_20260915 跳过 ESTOP 采样检查（临时，有标记）。 */
+/* 2026-12-23 订正（取代 2026-12-21 的判断）：本板急停输入 ESTOP_NC 已由 CubeMX 配在 PB1
+   （.ioc: PB1.GPIO_Label=ESTOP_NC / PB1.Signal=GPIO_Input，PC13 为 FS_NC），下面已按
+   GPIO_MODE_INPUT 正常初始化。上电日志 ESTOP_NC=LOW 表示"急停未按下"，属正常态，
+   不是引脚未配置、也不是触发条件不可达。
+   升级入口条件（bootLoader.c BT_STATE_WAIT_FOOT，全板通用、无板级旁路）：
+   ①急停按下(ESTOP=1) 且 ②脚踏踩下(FS_NO=0) 同时成立；2026-12-21 之所以进不去，
+   是当时只踩了脚踏、没按急停（原代码注释把 ESTOP==SET 写成"急停OPEN"，易被误读为"未按下"）。*/
 
 /* USER CODE END 2 */
