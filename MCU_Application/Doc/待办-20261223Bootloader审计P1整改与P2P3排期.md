@@ -59,7 +59,7 @@
 | P2-5 | 保留 | 擦除前失败（`'1'` 缺 `ld_mcu.bin`、`'8'` 尺寸/向量表非法）走停机摩斯 | **所有者裁决：按设计保留**（不正确的升级一律停机报码死等） |
 | P2-6 | **已修** | `getOriginAppCrc()` 原用固定宏、擦除/查空用芯片实测值，小容量器件会越界读 | 见「P2 裁决与整改」：`appImageSpan()` 统一四处口径 |
 | P2-7 | 保留 | LCD 侧 CRC 是「逐文件 CRC 相加」（`crcUdisk += ...`） | **所有者裁决：按设计保留**（现有判据已足够） |
-| P3-8 | 保留 | MCU 升级 `clearEprom(CLEAR_EPROM_ALL)` 顺带清掉 LCD FW CRC 记录 | **所有者裁决：接受**（只在 MCU 真被擦写那次触发，代价是多刷一次屏） |
+| P3-8 | **已修** | MCU 升级 `clearEprom(CLEAR_EPROM_ALL)` 顺带清掉 LCD FW CRC 记录 | 新增 `CLEAR_EPROM_SESSION`（= ALL 减去两条 FW CRC），boot 两处升级路径改用它 |
 | P3-9 | **已改** | LCD 跳过时直接 `RUN_APP`，与单 MCU 路径不一致 | 条件化：纯跳过→`RUN_APP`（保留"踏住不忘松也能起机"），本会话写过 MCU→`RESET` |
 | P3-10 | **已修** | `SET_FANx_TIM_PWM(30)` 在本板是 `__nop()`，实际全速却日志写 30%；重复 `AIM_PWM` 行、"Applicent" 拼写 | 按"boot 阶段风扇全开"改代码与日志 |
 | P3-11 | 保留 | `getNewLcdAppCrc` 把全局 `LastPGAddress` 当字节计数（`:1150`/`:1165`） | 仅登记雷点：当前值无人读且 `updateMcuApp` 会重置 |
@@ -69,11 +69,18 @@
 
 ### P3 处置说明（2026-12-23）
 
-- **P3-8 触发条件澄清**：`clearEprom(CLEAR_EPROM_ALL)` 只在 **MCU APP 真正被擦写** 的那一次执行（U01 过 CRC 门、U03 的 MCU 段过 CRC 门）；U02 与「CRC 相同跳过」路径都不经它。发生一次后 LCD FW CRC 归 0，直到下一次 LCD 下载成功才写回非 0，这期间每次 U02 都要重刷屏（约 60s+）。所有者判定接受：一次 MCU 升级后多刷一次屏，不在 boot 里伪造 LCD CRC。
+- **P3-8 已修（2026-12-23 所有者判定"是缺陷、要改"）**：触发条件本身很窄——`clearEprom(CLEAR_EPROM_ALL)` 只在 **MCU APP 真正被擦写** 那一次执行（U01 过 CRC 门、U03 的 MCU 段过 CRC 门），U02 与「CRC 相同跳过」都不经它；但一旦发生，LCD FW CRC 被改写成 0（真值丢失），直到下次 LCD 下载才恢复，这期间每次 U02 都强制重刷屏（约 60s+，半刷中断有报废风险）。判定为缺陷的依据是**写入了与实际不符的值**：屏固件没变，记录却变成"未知"。修法：新增 `CLEAR_EPROM_SESSION`（语义 = `ALL` 减去 `[MCU_FW_CRC, LCD_FW_CRC+3]` 两个 dword，其余完全一致），boot 的两处升级路径（`:648`/`:735`）改用它；`C1` 整片清除（`:846`）与诊断页 `CLEAR_EPROM` 仍走 `ALL`，语义不变。
 - **P3-9 口径**：所有者要求「客户踩住脚踏忘了松、固件本来就是最新 → 自动跳过并正常起机」。故不改成一律 `RESET`，而是加 `mcuWritten` 标志：纯跳过 → `RUN_APP`；本会话真擦写过 MCU → `RESET`（否则新固件带着 boot 的时钟/USB/串口/风扇状态起跑）。
 - **P3-10 口径**：所有者定「boot 阶段风扇默认为全开」。删掉三处 `SET_FANx_TIM_PWM(30)`，只留 `SET_FAN0_ON`（引脚高=全速），日志改 `OUTPUT->LAS_FAN(FAN0) = ON(full speed)`。附带：G5 的 `SET_FAN1_*`/`SET_FAN2_*` 全为 `__nop()`（单风扇板）。
 - **P3-11 雷点说明**：`LastPGAddress` 是"下一个待编程 FLASH 地址"的全局。`getNewLcdAppCrc`（只算文件 CRC、不写 FLASH）把它当已读字节数累加，写入值无人读取，且 `updateMcuApp` 入口（`:1201`）会重新赋基址，故当前无功能影响。风险在演化：任何在两者之间插入"读 `LastPGAddress` 直接写 FLASH"的代码，都会拿 LCD 文件长度当 MCU 写地址 → 越界或错位写。仅登记，不改。
 - **P3-12 修法**：导出段新增 `brByte != dumpLen` 短写判定与 `f_close` 返回值判定，任一失败报 `'4'`（`BT_FAIL_WRITE_EPROM_BIN`），不再打印 `Dump eprom sucess`。
+
+**P3-8 证据（2026-12-23 15:40）**
+
+- boot AC5 完整 Rebuild：`Code=51428 RO-data=2872 RW-data=276 ZI-data=45364`，0 Error / 0 Warning（`Code+RO=54300B`，占 boot 区 83.5%）。
+- APP 同步编译校验（`sPlcEprom.c/.h` 为共享文件）：`Code=354940 RO-data=219520 RW-data=2048 ZI-data=129772`，0 Error / 2 Warning（两条均为 `usbh_cdc.c` 厂商中间件既有告警，与本次改动无关）。
+- 上板：`GitVersion->819-g1e24f8b8-dirty`、`Build->Dec 23 2026:15:40:47`、`Chip flash:1024KB,App image span:0x000EFFFF`、`Jump Address:0x8010415` → APP 起到 `hmi handshake ok`。
+- 待上板实证（需踩脚踏）：先用 `U02`/`U03` 让 EPROM 的 `LCD FW CRC` 写成一个非 0 真值 → 再做一次 `U01`（MCU 实际擦写）→ 判据是 EPROM `LCD FW CRC` **保持不变**（旧版会变 0），且随后 `U02` 应命中 `Check lcd app crc same,skip!`。
 
 ### G5 急停旁路根因（实测证据，未改代码）
 
