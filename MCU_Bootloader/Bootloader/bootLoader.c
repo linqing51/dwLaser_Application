@@ -225,8 +225,7 @@ void bootLoadInit(void){//引导程序初始化
   SET_FAN0_OFF;//关闭激光器冷却风扇
   SET_FAN1_OFF;//关闭激光器冷却风扇
   SET_FAN2_OFF;//关闭激光器冷却风扇
-  printf("Bootloader:OUTPUT->AIM_PWM      = LOW\n");
-
+  //2026-12-23 审计 P3-10: 删除此处重复的 OUTPUT->AIM_PWM 行(上一处已打印, 这里实际动作是关风扇)
   printf("Bootloader:OUTPUT->LAS_FAN      = LOW\n");
   SET_TEC_CH0_OFF;//关闭制冷
   SET_TEC_CH1_OFF;//关闭制冷
@@ -368,14 +367,14 @@ void bootLoadProcess(void){//bootload 执行程序
       SET_GAIM_TIM_OFF;
       SET_RAIM_TIM_OFF;
 
+      //2026-12-23 审计 P3-10: boot 阶段激光器冷却风扇默认全开(FAN0 引脚拉高=全速)。
+      //本板 SET_FANx_TIM_PWM 一律为 __nop()(BoardConfig.h:283: boot 不做调速, 风扇走 GPIO 不走 TIM3),
+      //原代码在此调 30% 并打印 30% 属误导: 实际一直是全速, 故只保留 ON, 日志按实际写全速。
       SET_FAN0_ON;
-      SET_FAN0_TIM_PWM(30);
-
+      printf("Bootloader:OUTPUT->LAS_FAN(FAN0) = ON(full speed)\n");
+      //FAN1/FAN2 在 G5 为 __nop()(单风扇板), 保留调用以维持跨板源码一致
       SET_FAN1_ON;
-      SET_FAN1_TIM_PWM(30);
-
       SET_FAN2_ON;
-      SET_FAN2_TIM_PWM(30);
 
       SET_RED_LED_OFF;
       SET_GREEN_LED_OFF;
@@ -403,7 +402,7 @@ void bootLoadProcess(void){//bootload 执行程序
       printf("Bootloader:Board Vendor:0x%02X, Laser Vendor:0x%02X\n", BoardVendor, LaserVendor);
       printf("Bootloader:Build->%s:%s\n", __DATE__, __TIME__);
       printf("Bootloader:Bootload Start  :0x%08X,End:0x%08X,Size:0x%08X\n", BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_END_ADDRESS, BOOTLOADER_FLASH_SIZE);
-      printf("Bootloader:Applicent Start :0x%08X,End:0x%08X,Size:0x%08X\n", APPLICATION_FLASH_START_ADDRESS, APPLICATION_FLASH_END_ADDRESS, APPLICATION_FLASH_SIZE);
+      printf("Bootloader:Application Start :0x%08X,End:0x%08X,Size:0x%08X\n", APPLICATION_FLASH_START_ADDRESS, APPLICATION_FLASH_END_ADDRESS, APPLICATION_FLASH_SIZE);
       //2026-12-23 审计 P2-6: 打印实际生效的 CRC/写入域(按芯片实测容量自适应), 1MB 器件应为 0x000EFFFF(983039B)
       printf("Bootloader:Chip flash:%uKB,App image span:0x%08X(%u byte)\n", (unsigned int)cpuGetFlashSize(), (unsigned int)appImageSpan(), (unsigned int)appImageSpan());
       //启动后进入3秒脚踏窗口: 窗口内踩下脚踏进入USB更新, 超时未踩跳APP
@@ -701,6 +700,7 @@ void bootLoadProcess(void){//bootload 执行程序
     }
     case BT_STATE_UPDATE_BOTH_APP:{//更新全部应用程序
       uint32_t crcScan;
+      uint8_t mcuWritten = 0U;//2026-12-23 审计 P3-9: 本会话是否真的擦写过 MCU APP
       //2026-12-23 审计 P1-2: MCU 段一旦开始擦写就无法回退, LCD 文件集合必须在动 Flash 之前先扫一遍:
       // /private 缺失或为空时直接停机, 不把机器停在"MCU 已升级、屏幕待升级"的中间态。
       crcUdisk = 0;
@@ -725,6 +725,7 @@ void bootLoadProcess(void){//bootload 执行程序
           bootLoadFailHandler(BT_FAIL_CHECKSUM_MCU_APP_FLASH);
         }
         crcEpromMcu = crcFlash;//CRC值写入EPROM
+        mcuWritten = 1U;//本会话已擦写 MCU APP, LCD 段若跳过也不得直接跳 APP
         printf(TERM_GREEN_STR "Bootloader:Check mcu app sucess." TERM_RESET_STR "\n");
         //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
         //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
@@ -744,7 +745,10 @@ void bootLoadProcess(void){//bootload 执行程序
       printf("Bootloader:LCD crcLcd:%08XH,crcUdisk:%08XH!\n", crcEpromLcd, crcScan);
       if((crcScan == crcEpromLcd) && (forceUpdateLcd == 0)){//校验码相同跳过更新
         printf("Bootloader:Check lcd app crc same,skip!\n");
-        bootLoadState = BT_STATE_RUN_APP;
+        //2026-12-23 审计 P3-9(所有者口径): 只有"本会话什么都没写"的纯跳过才直接进 APP ——
+        //客户踩住脚踏忘了松、固件本来就是最新时, 自动跳过并正常起机是期望行为, 不得改成死等。
+        //若本会话刚擦写过 MCU APP, 必须 RESET 重跑, 否则新固件会带着 boot 的时钟/USB/串口/风扇状态启动。
+        bootLoadState = (mcuWritten != 0U) ? BT_STATE_RESET : BT_STATE_RUN_APP;
         break;
       }
       prepareUpdateLcd();//LCD远程升级准备
@@ -818,12 +822,18 @@ void bootLoadProcess(void){//bootload 执行程序
           bootLoadFailHandler(BT_FAIL_READ_EPROM);
         }
         retUsbH = f_write(&SepromFile, RAM_Buf, dumpLen, (void*)&brByte);
-        if(retUsbH != FR_OK){//写入U盘失败
+        if((retUsbH != FR_OK) || (brByte != dumpLen)){//写入U盘失败或短写(盘满): 不得当作已导出
           bootLoadFailHandler(BT_FAIL_WRITE_EPROM_BIN);
         }
         epromAddr += dumpLen;
       }
-      f_close(&SepromFile);
+      //2026-12-23 审计 P3-12: f_close 负责把 FAT 缓冲回写, 失败即文件被截断; 不判返回值会照旧打印成功,
+      //工程人员拿截断的 /seprom.bin 去恢复另一台机器 = 直接把配置区写坏
+      retUsbH = f_close(&SepromFile);
+      if(retUsbH != FR_OK){
+        printf(TERM_YELLOW_STR "Bootloader:Dump eprom close fail,ECODE=0x%02XH\n" TERM_RESET_STR, retUsbH);
+        bootLoadFailHandler(BT_FAIL_WRITE_EPROM_BIN);
+      }
       printf("Bootloader:Dump eprom sucess,size=%lu.\n", (unsigned long)epromAddr);
       bootLoadFailHandler(BT_DONE_DUMP_EPROM);
       break;
@@ -1419,6 +1429,7 @@ static FRESULT crcLcdFile(char* scanPath){//扫描文件夹内全部文件并计
   FILINFO *finfo;
   char fileName[256];
   char *fn;
+  int pathLen;//2026-12-23 审计 P3-14: 拼接长度, 用于判超长
   finfo=&menoffinfo;
   srcdir=&memofsrcdir;  //源目录
   retUsbH = f_opendir(srcdir, (const TCHAR*)scanPath);
@@ -1432,7 +1443,15 @@ static FRESULT crcLcdFile(char* scanPath){//扫描文件夹内全部文件并计
     }
     fn = finfo->fname;
     memset(fileName, 0x0, sizeof(fileName));
-    sprintf(fileName, "%s%c%s",scanPath, '/', fn);
+    //2026-12-23 审计 P3-14: 递归拼接路径, 目录深度 + FATFS 长文件名(单名最长 255) 可超 256 字节缓冲。
+    //原 sprintf 静默越界写栈; 改 snprintf 并显式判超长: 截断后的路径会指向另一个文件, 必须失败而不是继续扫。
+    pathLen = snprintf(fileName, sizeof(fileName), "%s%c%s", scanPath, '/', fn);
+    if((pathLen < 0) || ((uint32_t)pathLen >= (uint32_t)sizeof(fileName))){
+      printf(TERM_YELLOW_STR "Bootloader:Path too long(>%u),abort scan\n" TERM_RESET_STR, (unsigned int)(sizeof(fileName) - 1U));
+      f_closedir(srcdir);
+      retUsbH = FR_INVALID_NAME;
+      return retUsbH;
+    }
     if(finfo->fattrib & AM_DIR){//文件夹
       retUsbH = crcLcdFile(fileName);
       if(retUsbH != FR_OK){
@@ -1455,6 +1474,7 @@ static FRESULT updateLcdFile(char* scanPath){//扫描文件夹内全部文件并
   FILINFO *finfo;
   char fileName[256];
   char *fn;
+  int pathLen;//2026-12-23 审计 P3-14: 拼接长度, 用于判超长
   finfo=&menoffinfo;
   srcdir=&memofsrcdir;  //源目录
   retUsbH = f_opendir(srcdir, (const TCHAR*)scanPath);
@@ -1468,7 +1488,15 @@ static FRESULT updateLcdFile(char* scanPath){//扫描文件夹内全部文件并
     }
     fn = finfo->fname;
     memset(fileName, 0x0, sizeof(fileName));
-    sprintf(fileName, "%s%c%s",scanPath, '/', fn);
+    //2026-12-23 审计 P3-14: 递归拼接路径, 目录深度 + FATFS 长文件名(单名最长 255) 可超 256 字节缓冲。
+    //原 sprintf 静默越界写栈; 改 snprintf 并显式判超长: 截断后的路径会指向另一个文件, 必须失败而不是继续扫。
+    pathLen = snprintf(fileName, sizeof(fileName), "%s%c%s", scanPath, '/', fn);
+    if((pathLen < 0) || ((uint32_t)pathLen >= (uint32_t)sizeof(fileName))){
+      printf(TERM_YELLOW_STR "Bootloader:Path too long(>%u),abort scan\n" TERM_RESET_STR, (unsigned int)(sizeof(fileName) - 1U));
+      f_closedir(srcdir);
+      retUsbH = FR_INVALID_NAME;
+      return retUsbH;
+    }
     if(finfo->fattrib & AM_DIR){//文件夹
       retUsbH = updateLcdFile(fileName);
       if(retUsbH != FR_OK){
