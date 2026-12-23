@@ -87,9 +87,8 @@ extern "C" {
 #define LLCD_FIRMWARE_FILENAME                          "/ld_lcd.pkg" //更新LCD固件地址
 #define SAVE_EPROM_FILENAME                             "/seprom.bin" //EPROM->UDISK 储存名称
 #define LOAD_EPROM_FILENAME                             "/leprom.bin" //UDISK->EPROM 恢复名称
-//BOOT-06修复(2026-12-21所有者授权): U01/U03/U05/U07升级APP前, 先把FLASH APP区原始固件整段备份到U盘,
-//备份校验成功后才写新固件; 新固件校验失败时用备份文件自动回滚。备份文件名与回滚读取名固定成对。
-#define SAVE_APP_FILENAME                               "/old_mcu.bin" //APP升级前原始固件备份(FLASH->UDISK), 回滚时同文件写回
+//BOOT-06的"升级前备份原固件到U盘 + 失败回滚"已于 2026-12-23 由所有者定案移除(boot 区容量不足;
+//失败后可断电重启+脚踏窗口内踩脚踏从U盘重刷兜底, boot 区不在任何擦除路径内), 故不再有 SAVE_APP_FILENAME。
 #define TREATMENTLOG_FILENAME                           "/treatment_v1.csv"
 //进度条到100%后在确认页停留时长(毫秒), 满后才切回操作页(导入/导出通用)
 #define CONFIG_USB_DONE_HOLD_MS                         1000
