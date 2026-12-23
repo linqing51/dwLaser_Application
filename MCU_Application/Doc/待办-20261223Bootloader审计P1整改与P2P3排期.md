@@ -106,3 +106,35 @@
 - 是否出 `boot/v2.5.1` 发布（本改动 + BOOT-07 CRC 域修复都未进过发布件），或在 `release/boot/v2.5/manifest.md` 标注已知缺陷。
 - 本改动是否按 AI_RULES 第 25 章送三方会诊（2026-12-23 的移除改动同样尚未送会诊）。
 - `MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM/*.uvprojx` 的 Keil XML 重排改动仍游离在工作树（另一会话遗留，未纳入提交）。
+
+## BOOT-06 项6：三台 RASPI boot 工程欠账修复（2026-12-23，未闭环）
+
+### 已补齐的共用欠账（三台共 9 项）
+
+- **拼写**：`config/LYPE_2V0_M450/BoardConfig.h`、`config/6M3S_JL_FC/BoardConfig.h` 的 `CONFIF_EPROM_TREATMENT_CRC` → `CONFIG_EPROM_TREATMENT_CRC`（共享 `sPlcEprom.c` 才编得过）。
+- **构建宏**：两板补 `CONFIG_BOOTLOADER_BUILD`（6M3S 保留原有 `MCU_BOOTLOADER`，其 `BoardConfig.h` 用它裁 extern）。
+- **include**：两板补 `lib/term`；6M3S 另补 `config/6M3S_JL_FC`（`sPlcConfig.h` 所在）。
+- **TermConfig.h**：两板原本没有（只有 G5 有），新建同内容文件。
+- **boot 版本块**：两板 `AppConfig.h` 只有 `BOOTLOAD_MAIN_ADDRESS 0x0800FE00` + 错名 `BOOTLAOD_MINOR_ADDRESS 0x0800FE01`，缺 GIT/BOARD/LASER，改为与 G5 同布局 6 宏（GIT 串 0x0800FE00 占 48B、LASER 0x0800FFFC、BOARD 0x0800FFFD、MAIN 0x0800FFFE、MINOR 0x0800FFFF）。**这是 flash map 变更，boot 与 APP 必须成对烧写**（APP 侧 `sPlc.c`/`sPlcBoot.c`/`sPlcCli.c`/`sPlcCliPort.c`/`dcHmiApp.c` 都引用这些宏）。
+- **风扇 GPIO**：`bootLoader.c::fanGpioInit()` 只有 G5 有 `CONFIG_FAN0_PWM_*` 宏，改为 `#if defined(...)` 守卫，其他板空实现（这些板风扇走 TIM 通道，boot 不初始化该定时器）。
+- **源文件**：M450 补 `lib/term/term.c`、`Bootloader/bootTerm.c`；6M3S 再补 `lib/libcpu.c`。
+- **6M3S main.c**：`bbootLoadProcess()` → `bootLoadProcess()`。
+
+### Keil 工程切显式 sct 的三要素（缺一回退到自动布局）
+
+1. `<umfTarg>0</umfTarg>`（关闭 Target 对话框内存布局，`1` = 用对话框，忽略 sct）；
+2. `<ScatterFile>` 指向本板 sct（相对 uvprojx 的 MDK-ARM 目录）；
+3. Linker `Misc` 追加 `--remove`（丢未用段；G5 另带 `--diag_suppress 6918`）。
+
+只填 `<ScatterFile>` 而 `umfTarg=1` 时，Keil 照旧按自动布局报 `L6220E LR_IROM1 65812 > 65536`（M450 实测）。
+
+### 逐板结果
+
+- **M450**：`targetBoard_M450_RASPI_20260106.sct` 新建（`LR_IROM1 0x08000000 0xFE00` / `RW_IRAM1 0x20000000 0x1C000` / `LR_GITVER 0x0800FE00 0x100` / `LR_VER 0x0800FFFC 4`），工程切 sct 后 **0 Error / 0 Warning 出 hex**：`Code=60500 RO-data=3960 RW-data=276 ZI-data=46260`（Code+RO=64460B，占 65024B 代码区 99.1%，余量仅 564B）。
+- **6M3S**：同口径新建/改写 `dwLaser_Bootloader.sct`（IRAM 0x30000）后仍失败。用临时放宽代码区到 128KB 的构建量得真实镜像 `ER_IROM1 [0x08000000,0x08011974)` = **72052B**，超 boot 区可用 65024B 共 **7028B**（随后 sct 已还原为 0xFE00，未入库放宽版）。另有既有告警：`AppConfig.h:98 SW_VERSION` 与 `myConfig.h:14` 重定义。
+- **G9**：`MCU_Application/config` 只有 `6M3S_JL_FC`/`G5_TRI_A1_20260915`/`LYPE_2V0_M450` 三个目录，G9 无 `BoardConfig.h`/`AppConfig.h`/`sPlcConfig.h`；其 boot uvprojx 无 config include、`<OutputDirectory>` 误指 `targetBoard_M450_RASPI_20260106\`、`Define=LDR2P1_RASPI_G9_A1_20250322_DUAL`。属整块板级配置层缺失，不是补 include/宏能解决。
+
+### 需所有者定（两项）
+
+- 6M3S boot 超 7.0KB：**裁功能**（USBH/fatfs/HAL 模块取舍，会动升级能力）还是**改 boot 分区容量**（动 flash map，APP 起点随之后移）？
+- G9 是否补整套板级配置（引脚 / EPROM 容量 / 通道 / 型号码），属规格级决定。
