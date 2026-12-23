@@ -75,6 +75,32 @@ uint8_t clearEprom(clarmEpromCmd_t cmd){//清除EPROM内容(验证式: 0xFF->0x0
       printf("\r\n[EPROM] clear ALL done (CONFIG+CFG_CRC preserved: serial/calibration kept)\r\n");
       break;
     }
+    case CLEAR_EPROM_SESSION:{//清除会话/病历区, 但保留两条固件簿记 CRC(McuFw/LcdFw) —— 固件升级路径专用
+      //语义 = CLEAR_EPROM_ALL 减去 [MCU_FW_CRC, LCD_FW_CRC+3] 这两个 dword, 其余完全一致。
+      //理由: 只升 MCU 时屏固件没变, 把 LCD FW CRC 清成 0 会让下次 U02/U03 误判"屏固件变了"而无谓重刷一遍屏
+      //(约 60s+, 且半刷中断有变砖风险); 该条记录记的是上次刷屏的真实 CRC, 应保留而不是改写成"未知"。
+      //注意: 人工维护入口(C1 整片清除 / 诊断页 CLEAR_EPROM)仍走 CLEAR_EPROM_ALL, 语义不变。
+      uint32_t mcuCrc = (uint32_t)CONFIG_EPROM_MCU_FW_CRC;
+      uint32_t lcdCrc = (uint32_t)CONFIG_EPROM_LCD_FW_CRC;
+      uint32_t cfgCrcStart = CONFIG_EPROM_CFG_CRC;
+      uint32_t cfgEnd = CONFIG_EPROM_CONFIG_END;
+      uint32_t cfgSizeMax = (uint32_t)CONFIG_EPROM_SIZE - 1UL;
+      if(mcuCrc > 0UL){
+        ok &= VerifiedClear(0UL, mcuCrc - 1UL, "SESSION");
+      }
+      if(lcdCrc >= (mcuCrc + 5UL)){//两条记录不连续时的中间空洞(正常布局为空, 不做时直接跳过)
+        ok &= VerifiedClear(mcuCrc + 4UL, lcdCrc - 1UL, "SESSION");
+      }
+      if(cfgCrcStart >= (lcdCrc + 5UL)){
+        ok &= VerifiedClear(lcdCrc + 4UL, cfgCrcStart - 1UL, "SESSION");
+      }
+      if((cfgEnd + 1UL) <= cfgSizeMax){
+        ok &= VerifiedClear(cfgEnd + 1UL, cfgSizeMax, "SESSION");
+      }
+      epromGeometrySeal();//尾部几何签名被抹掉, 按当前实测容量/布局版本重写
+      printf("\r\n[EPROM] clear SESSION done (MCU/LCD FW CRC kept, CONFIG kept)\r\n");
+      break;
+    }
     case CLEAR_EPROM_NVRAM:{
       ok &= VerifiedClear(CONFIG_EPROM_MR_START, CONFIG_EPROM_MR_END, "MR");
       ok &= VerifiedClear(CONFIG_EPROM_DM_START, CONFIG_EPROM_DM_END, "DM");

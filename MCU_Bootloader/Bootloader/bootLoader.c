@@ -643,7 +643,9 @@ void bootLoadProcess(void){//bootload 执行程序
       printf(TERM_GREEN_STR "Bootloader:Checksum mcu app sucess." TERM_RESET_STR "\n");
       //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
       //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
-      if(clearEprom(CLEAR_EPROM_ALL) == 0U){//有失败段: 不得继续报成功并进 RESET(否则下次开机按旧 CRC 判"固件未变")
+      //2026-12-23 审计 P3-8: 用 SESSION 而非 ALL —— 只升 MCU 时屏固件没变, 把 LCD FW CRC 清成 0
+      //会让下次 U02/U03 误判"屏固件变了"强制重刷一遍屏(60s+, 半刷中断有变砖风险)。
+      if(clearEprom(CLEAR_EPROM_SESSION) == 0U){//有失败段: 不得继续报成功并进 RESET(否则下次开机按旧 CRC 判"固件未变")
         bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
       }
       if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)
@@ -729,7 +731,8 @@ void bootLoadProcess(void){//bootload 执行程序
         printf(TERM_GREEN_STR "Bootloader:Check mcu app sucess." TERM_RESET_STR "\n");
         //口径(AI_RULES 0.8/14.7, 2026-12-13 所有者定案): 升级清除会话数据, 但设备配置区
         //(CONFIG + CFG CRC: 序列号/功率校准/风扇与热管理标定)不得重写、改动、清空。
-        if(clearEprom(CLEAR_EPROM_ALL) == 0U){//有失败段: 不得继续报成功并进 RESET
+        //2026-12-23 审计 P3-8: 同 U01, 保留 MCU/LCD FW CRC 两条簿记, 只清会话/病历区
+        if(clearEprom(CLEAR_EPROM_SESSION) == 0U){//有失败段: 不得继续报成功并进 RESET
           bootLoadFailHandler(BT_FAIL_WRITE_EPROM);
         }
         if(clearTreatmentBlock() != HAL_OK){//病历区块二次确认写 0xFF(整片清除后仍校验)

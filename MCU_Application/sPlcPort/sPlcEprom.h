@@ -42,7 +42,8 @@ typedef enum {
   CLEAR_EPROM_DEVICE_CONFIG          = 0x06,
   CLEAR_EPROM_LOG_INFO            = 0x07,
   CLEAR_EPROM_BKRAM              = 0x08,
-  CLEAR_EPROM_TREATMENT           = 0x09//清除病历/治疗记录区(含CRC)
+  CLEAR_EPROM_TREATMENT           = 0x09,//清除病历/治疗记录区(含CRC)
+  CLEAR_EPROM_SESSION             = 0x0A//清除会话/病历区, 但保留 MCU/LCD FW CRC 两条固件簿记(固件升级路径用)
 }clarmEpromCmd_t;
 // ***************************************************************************
 // 开机设备ID(RDID)核对结果: 由epromVerifyDeviceId在epromInit时解码并记录
