@@ -36,14 +36,29 @@
 - [ ] 正常 `U01` 全流程（沿用《待办-20261221Bootloader修复BOOT-06上板验收.md》项 4 判据：升级成功 + 写后 CRC 自洽 + U 盘不得再出现 `old_mcu.bin` + 配置区不动 + 病历只在成功路径清）。
 - [ ] 近满镜像回归（983037/983038/983039B，BOOT-07 遗留项）。
 
+## P2 裁决与整改（所有者 2026-12-23 拍板）
+
+- **P2-4 保留原状**：所有者判定「U04 本来就是工程人员使用的维护命令，设计上就可以绕过一切安全锁」→ 整片回写 EPROM（含 CONFIG）是预期能力，加二次确认反而妨碍维护。**撤出缺陷跟踪。**
+- **P2-5 保留原状**：所有者判定「不正确的升级都应该进到报码阶段死等」→ 擦除前失败（`'1'`/`'8'`）同样保持停机 + 摩斯码，不自动放行 `RUN_APP`。**撤出缺陷跟踪。**
+- **P2-7 保留原状**：所有者判定「现在的方案已经足够」→ LCD 侧继续用逐文件 CRC 求和作为跳过判据，不改整体摘要。**撤出缺陷跟踪。**
+- **P2-6 已修复**：新增 `appImageSpan()`（`:1049`）= `min(APP_IMAGE_SPAN 分区上界, getAppFlashSize() - 1)`，并把 `getOriginAppCrc()`（`:1400`）、两处尺寸门（`:1107`/`:1181`）、两处 0xFF 填充（`:1132`/`:1235`）全部改为走它 —— **CRC 域 / 尺寸门 / 擦除域 / 查空域四处同源**，按 `cpuGetFlashSize()` 自动适应不同容量器件。
+
+### P2-6 验证（2026-12-23 11:04）
+
+- AC5 完整 Rebuild：`Code=50936 RO-data=2804 RW-data=276 ZI-data=45364`，**0 Error / 0 Warning**（`Code+RO=53740B`，占 boot 区 65024B 的 82.6%）。
+- 新增开机诊断行实测：`Bootloader:Chip flash:1024KB,App image span:0x000EFFFF(983039 byte)` —— 与修复前的固定值 **983039 逐字节相等**，即 1MB 器件上 `crc32SwBlock` 入参长度不变、**CRC 域与历史完全一致**。
+- 烧录后引导链正常：`Build->Dec 23 2026:11:04:15` → `GOTO WAIT FOOT SWITCH` → 窗口超时 → `Jump Address:0x8010415` / `Stack Pointer:0x2001A978` → APP 起。
+- 机检 `tools/audit_rules.ps1` 18 项 0 违规。
+- 不同容量自适应性（算式验证）：512KB 器件 `getAppFlashSize()`=458752 → span=**458751**；2MB 器件仍被分区上界 **983039** 截断，不会写到产品分区之外。
+
 ## P2 / P3 剩余（未做，按优先级排队）
 
-| 编号 | 级别 | 问题 | 建议 |
+| 编号 | 状态 | 问题 | 结论 |
 |---|---|---|---|
-| P2-4 | 中 | `U04`（`/leprom.bin`）整片回写 EPROM，含 CONFIG 区序列号/功率标定，只校验 `las.cfg` 的 DEVID | 加二次确认码，或先比对新旧 CFG 区 CRC |
-| P2-5 | 中 | 擦除前失败（`'1'` 缺 `ld_mcu.bin`、`'8'` 尺寸/向量表非法）仍走停机摩斯，此时 APP 完好 | 改为黄字警告 + `RUN_APP` |
-| P2-6 | 中 | `getOriginAppCrc()` 用固定宏 `APPLICATION_FLASH_END_ADDRESS`，擦除/查空用 `getAppFlashSize()`（芯片实测）；现 8 板均 1MB 故一致 | 统一到 `getAppFlashSize()` |
-| P2-7 | 中 | LCD 侧 CRC 是「逐文件 CRC 相加」（`crcUdisk += ...`），空目录和=0、可撞值、不含文件名/数量 | 改整体摘要（含路径与长度） |
+| P2-4 | 保留 | `U04`（`/leprom.bin`）整片回写 EPROM，含 CONFIG 区序列号/功率标定 | **所有者裁决：按设计保留**（工程维护命令可绕过安全锁） |
+| P2-5 | 保留 | 擦除前失败（`'1'` 缺 `ld_mcu.bin`、`'8'` 尺寸/向量表非法）走停机摩斯 | **所有者裁决：按设计保留**（不正确的升级一律停机报码死等） |
+| P2-6 | **已修** | `getOriginAppCrc()` 原用固定宏、擦除/查空用芯片实测值，小容量器件会越界读 | 见「P2 裁决与整改」：`appImageSpan()` 统一四处口径 |
+| P2-7 | 保留 | LCD 侧 CRC 是「逐文件 CRC 相加」（`crcUdisk += ...`） | **所有者裁决：按设计保留**（现有判据已足够） |
 | P3-8 | 低 | MCU 升级 `clearEprom(CLEAR_EPROM_ALL)` 顺带清掉 LCD CRC 记录 → 之后每次 U02/U03 都要重刷屏 | 确认是否接受 |
 | P3-9 | 低 | `UPDATE_BOTH_APP` 中 LCD 被判跳过时直接 `RUN_APP`，与单 MCU 路径「成功即 RESET」不一致 | 统一为 RESET |
 | P3-10 | 低 | IDLE 里 `SET_FAN0_TIM_PWM(30)` 在本板是 `__nop()`（`BoardConfig.h:283`），实际 `SET_FAN0_ON` 把脚拉高=全速，日志却写 30%；另有重复行 `OUTPUT->AIM_PWM`（`:219`/`:224`）、"Applicent" 拼写 | 修日志/注释 |
