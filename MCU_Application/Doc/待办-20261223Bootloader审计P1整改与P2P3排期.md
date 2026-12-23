@@ -138,3 +138,15 @@
 
 - 6M3S boot 超 7.0KB：**裁功能**（USBH/fatfs/HAL 模块取舍，会动升级能力）还是**改 boot 分区容量**（动 flash map，APP 起点随之后移）？
 - G9 是否补整套板级配置（引脚 / EPROM 容量 / 通道 / 型号码），属规格级决定。
+### boot 与 APP「成对」核验（2026-12-23，所有者口径：bootload 与 APP 成对生成）
+
+- **版本块配对已通**：M450 / 6M3S 的 `AppConfig.h` 版本块与 G5 同口径（`BOOTLOAD_LASER_VENDOR` 0x0800FFFC / `BOOTLOAD_BOARD_VENDOR` 0x0800FFFD / `BOOTLOAD_MAIN_ADDRESS` 0x0800FFFE / `BOOTLOAD_MINOR_ADDRESS` 0x0800FFFF / `BOOTLOAD_GIT_VERSION_ADDRESS` 0x0800FE00 / `BOOTLOAD_GIT_VERSION_SIZE` 48），APP 侧引用点 `dcHmiApp.c:2077-2078`、`sPlcCli.c:1938-1939`、`sPlcCliPort.c:474-475`、`sPlcBoot.c:67`，boot 侧 `bootLoader.c:98-100`。全仓 `BOOTLAOD_MINOR_ADDRESS` 错名 0 残留，两侧均无 `BOOTLOAD` 相关报错。**M450 boot 0E/0W 出 hex、APP 侧版本块宏全部解析通过**，配对前提成立。
+- **APP 工程 include 已按 G5 口径补齐**：两板补 `../../lib/cli`、`../../lib/EasyLogger`、`../../lib/term`、`../../config`；6M3S 另补 `../../config/6M3S_JL_FC`、`../../sPlcPort/CORE_6M3S_JL_FC_1470_1940`。补后原 `elog_ext.h`/`cliPort.h`/`version_generated.h`/`sPlcConfig.h` 找不到的问题消失（错误数上升是因为更多文件编到实错，非引入回归）。
+- **APP 侧板级配置层不完整（现行阻塞，32 个未定义标识符）**：这些标识符只在 G5 的 config 里有定义——
+  - `AppConfig.h`：`CONFIG_BOOTLOAD_BACKUP_FILENAME`、`CONFIG_PVD_IRQ_PREEMPT_PRIORITY`、`CONFIG_PVD_IRQ_SUB_PRIORITY`、`CONFIG_PWR_CAL_PMAX_10`、`CONFIG_SERVICE_DISABLE_TIMEOUT_MIN`、`CONFIG_TIME_INPUT_OK_HOLD_MS`
+  - `BoardConfig.h`：`CONFIG_EPROM_BK_START`、`CONFIG_EPROM_BK_CRC`、`CONFIG_FIBER_DETECT_MAX`、`CONFIG_SPLC_TIM_PERIOD_US`
+  - `CliConfig.h`：`CONFIG_CLI_CMD_TABLE_SIZE`、`CONFIG_CLI_HISTORY_DEPTH`、`configCOMMAND_INT_MAX_OUTPUT_SIZE`
+  - `sPlcConfig.h`：`DM_TREATMENT_*`、`R_*`、`SPCOIL_*_CRC_FAIL`、`SPREG_BOARD_VENDOR`、`SPREG_LASER_VENDOR`、`SPCOIL_PS250MS`、`Y_*`、`EM_ENTER_TREATMENT_HINT_HIDDEN`
+  - 另有 `LaserFlag_Emiting`：定义在 `sPlcLaser.c`/`chipLaser.c`，`statusLoop.c:793` 使用时缺 extern 声明（RASPI 板端口层缺头声明）。
+  **数值不得照抄 G5**：EPROM 布局（M450/6M3S 仍是 32KB 老布局）、功率校准 `PMAX_10`、光纤检测门限 `FIBER_DETECT_MAX`、定时周期与 PVD 优先级均为板级实物参数，需按板给值后补入。
+- **待裁决**：APP 侧仍保留「升级前把当前 boot 备份到 U 盘 `/bootload.bak` 并回读校验 + 可从该文件重写 boot」（`sPlcBoot.c:209-254`、`sPlcCli.c:1960-2156`、`dcHmiApp.c:178`）。bootloader 内的备份/回滚已于 2026-12-23 移除（boot 区 64KB 无余量），但 APP 侧这条等价回滚路径仍在——是否保留需所有者明确。
