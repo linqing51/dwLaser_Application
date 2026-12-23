@@ -51,7 +51,7 @@
 - 机检 `tools/audit_rules.ps1` 18 项 0 违规。
 - 不同容量自适应性（算式验证）：512KB 器件 `getAppFlashSize()`=458752 → span=**458751**；2MB 器件仍被分区上界 **983039** 截断，不会写到产品分区之外。
 
-## P2 / P3 剩余（未做，按优先级排队）
+## P2 / P3 处置总表（2026-12-23）
 
 | 编号 | 状态 | 问题 | 结论 |
 |---|---|---|---|
@@ -59,16 +59,33 @@
 | P2-5 | 保留 | 擦除前失败（`'1'` 缺 `ld_mcu.bin`、`'8'` 尺寸/向量表非法）走停机摩斯 | **所有者裁决：按设计保留**（不正确的升级一律停机报码死等） |
 | P2-6 | **已修** | `getOriginAppCrc()` 原用固定宏、擦除/查空用芯片实测值，小容量器件会越界读 | 见「P2 裁决与整改」：`appImageSpan()` 统一四处口径 |
 | P2-7 | 保留 | LCD 侧 CRC 是「逐文件 CRC 相加」（`crcUdisk += ...`） | **所有者裁决：按设计保留**（现有判据已足够） |
-| P3-8 | 低 | MCU 升级 `clearEprom(CLEAR_EPROM_ALL)` 顺带清掉 LCD CRC 记录 → 之后每次 U02/U03 都要重刷屏 | 确认是否接受 |
-| P3-9 | 低 | `UPDATE_BOTH_APP` 中 LCD 被判跳过时直接 `RUN_APP`，与单 MCU 路径「成功即 RESET」不一致 | 统一为 RESET |
-| P3-10 | 低 | IDLE 里 `SET_FAN0_TIM_PWM(30)` 在本板是 `__nop()`（`BoardConfig.h:283`），实际 `SET_FAN0_ON` 把脚拉高=全速，日志却写 30%；另有重复行 `OUTPUT->AIM_PWM`（`:219`/`:224`）、"Applicent" 拼写 | 修日志/注释 |
-| P3-11 | 低 | `getNewLcdAppCrc` 把全局 `LastPGAddress` 当已读字节计数用（`:1150`） | 改局部变量 |
-| P3-12 | 低 | `f_close`/`f_closedir` 返回值未判（`/seprom.bin` 可能静默截断） | 判返回值 |
-| P3-13 | 低 | G5 ESTOP 临时旁路（`:407`/`:423`）靠注释「勿发布」，会编进发布件 | 改由显式 `-DBOOT_ALLOW_ESTOP_BYPASS` 控制 |
-| P3-14 | 低 | `char fileName[256]` + `sprintf("%s/%s")` 递归，深目录+LFN 可超界 | 加长度检查 |
+| P3-8 | 保留 | MCU 升级 `clearEprom(CLEAR_EPROM_ALL)` 顺带清掉 LCD FW CRC 记录 | **所有者裁决：接受**（只在 MCU 真被擦写那次触发，代价是多刷一次屏） |
+| P3-9 | **已改** | LCD 跳过时直接 `RUN_APP`，与单 MCU 路径不一致 | 条件化：纯跳过→`RUN_APP`（保留"踏住不忘松也能起机"），本会话写过 MCU→`RESET` |
+| P3-10 | **已修** | `SET_FANx_TIM_PWM(30)` 在本板是 `__nop()`，实际全速却日志写 30%；重复 `AIM_PWM` 行、"Applicent" 拼写 | 按"boot 阶段风扇全开"改代码与日志 |
+| P3-11 | 保留 | `getNewLcdAppCrc` 把全局 `LastPGAddress` 当字节计数（`:1150`/`:1165`） | 仅登记雷点：当前值无人读且 `updateMcuApp` 会重置 |
+| P3-12 | **已修** | `/seprom.bin` 导出 `f_write` 短写与 `f_close` 失败都不判，静默截断仍打印成功 | 判短写+返回值，失败报 `'4'` |
+| P3-13 | **待拍板** | G5 ESTOP 临时旁路靠注释「勿发布」，会编进发布件 | 根因已定位（见下），先确认急停接线再改独立宏 |
+| P3-14 | **已修** | `char fileName[256]` + `sprintf("%s/%s")` 递归可越界写栈 | 改 `snprintf` + 超长判定，失败中止扫描 |
+
+### P3 处置说明（2026-12-23）
+
+- **P3-8 触发条件澄清**：`clearEprom(CLEAR_EPROM_ALL)` 只在 **MCU APP 真正被擦写** 的那一次执行（U01 过 CRC 门、U03 的 MCU 段过 CRC 门）；U02 与「CRC 相同跳过」路径都不经它。发生一次后 LCD FW CRC 归 0，直到下一次 LCD 下载成功才写回非 0，这期间每次 U02 都要重刷屏（约 60s+）。所有者判定接受：一次 MCU 升级后多刷一次屏，不在 boot 里伪造 LCD CRC。
+- **P3-9 口径**：所有者要求「客户踩住脚踏忘了松、固件本来就是最新 → 自动跳过并正常起机」。故不改成一律 `RESET`，而是加 `mcuWritten` 标志：纯跳过 → `RUN_APP`；本会话真擦写过 MCU → `RESET`（否则新固件带着 boot 的时钟/USB/串口/风扇状态起跑）。
+- **P3-10 口径**：所有者定「boot 阶段风扇默认为全开」。删掉三处 `SET_FANx_TIM_PWM(30)`，只留 `SET_FAN0_ON`（引脚高=全速），日志改 `OUTPUT->LAS_FAN(FAN0) = ON(full speed)`。附带：G5 的 `SET_FAN1_*`/`SET_FAN2_*` 全为 `__nop()`（单风扇板）。
+- **P3-11 雷点说明**：`LastPGAddress` 是"下一个待编程 FLASH 地址"的全局。`getNewLcdAppCrc`（只算文件 CRC、不写 FLASH）把它当已读字节数累加，写入值无人读取，且 `updateMcuApp` 入口（`:1201`）会重新赋基址，故当前无功能影响。风险在演化：任何在两者之间插入"读 `LastPGAddress` 直接写 FLASH"的代码，都会拿 LCD 文件长度当 MCU 写地址 → 越界或错位写。仅登记，不改。
+- **P3-12 修法**：导出段新增 `brByte != dumpLen` 短写判定与 `f_close` 返回值判定，任一失败报 `'4'`（`BT_FAIL_WRITE_EPROM_BIN`），不再打印 `Dump eprom sucess`。
+
+### G5 急停旁路根因（实测证据，未改代码）
+
+- 触发条件（`:432`）要求 `GET_ESTOP_NC == GPIO_PIN_SET`（急停回路闭合/未按下），本板该脚**恒读 LOW**（2026-12-23 12:04 上板日志 `INPUT->ESTOP_NC = LOW`），条件不可达 → 上电 3 秒踩脚踏进不了 U 盘升级。
+- 引脚已不是"未配置"：`.ioc` 中 `PB1 = ESTOP_NC / GPIO_Input`，`gpio.c:93-97` 按输入初始化（原注释「PC13 配成 HSE 输入 ANALOG」已过期）。
+- 同板对照：`FS_NC`/`FS_NO`/`INTERLOCK_NC` 同为干接点 NC 输入，实测均 HIGH；只有 ESTOP 一路 LOW → 更像该路**回路未闭合（开关未接/线序/座子）**，而非 GPIO 缺上拉。
+- 于是 2026-12-21 用本工程 -D 宏 `G5_TRI_A1_20260915` 短路采样（`:430` `if(1 && ...)`），仅靠注释「勿发布」约束；该宏是正常工程宏，**任何发布构建都会带上** → 发布件始终不做急停检查。
+- 暂不改的理由：当前接线状态下若默认关闭旁路，U 盘升级入口直接不可达。建议先确认急停开关接线，再改成独立 `-DBOOT_ALLOW_ESTOP_BYPASS`（默认不定义）。
 
 ## 未决（需所有者拍板）
 
 - 是否出 `boot/v2.5.1` 发布（本改动 + BOOT-07 CRC 域修复都未进过发布件），或在 `release/boot/v2.5/manifest.md` 标注已知缺陷。
 - 本改动是否按 AI_RULES 第 25 章送三方会诊（2026-12-23 的移除改动同样尚未送会诊）。
 - `MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM/*.uvprojx` 的 Keil XML 重排改动仍游离在工作树（另一会话遗留，未纳入提交）。
+- G5 急停开关接线核对：`ESTOP_NC`（PB1）恒 LOW 而同板 `FS_NC` 恒 HIGH，需硬件确认急停回路是否接通，确认后才能去掉 `G5_TRI_A1_20260915` 的采样旁路。
