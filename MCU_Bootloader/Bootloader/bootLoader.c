@@ -151,6 +151,8 @@ static void clearFlash(void);
 static uint8_t cmpByte(uint8_t *psrc, uint8_t *pdist, uint16_t len);
 static FRESULT crcLcdFile(char* scanPath);
 static FRESULT updateLcdFile(char* scanPath);
+static uint8_t appImageVectorValid(uint32_t spValue, uint32_t resetVector);//镜像向量表合法性
+static uint8_t checkMcuImageHeader(void);//擦除前校验待写镜像的向量表
 // ----------------------------------------------------------------------------
 static uint8_t cmpByte(uint8_t *psrc, uint8_t *pdist, uint16_t len){
   uint16_t i;
@@ -650,9 +652,16 @@ void bootLoadProcess(void){//bootload 执行程序
       break;
     }
     case BT_STATE_UPDATE_LCD_APP:{//更新LCD应用程序
+      uint32_t crcScan;
       crcUdisk = 0;
       strcpy((char*)fileBuff, "/private");
-      crcLcdFile((char*)fileBuff);//扫描文件
+      //2026-12-23 审计 P1-2: 扫描结果必须核对, 否则 /private 缺失/为空时 crcUdisk 恒为 0,
+      //流程会照旧进入 prepareUpdateLcd()(向屏幕发格式化指令)并静默报"升级成功"、把 0 写进 EPROM。
+      if((crcLcdFile((char*)fileBuff) != FR_OK) || (crcUdisk == 0U)){
+        printf(TERM_YELLOW_STR "Bootloader:Scan /private fail,ECODE=0x%02XH,crcUdisk:0x%08XH\n" TERM_RESET_STR, retUsbH, crcUdisk);
+        bootLoadFailHandler(BT_FAIL_READ_LCD_APP);
+      }
+      crcScan = crcUdisk;//U盘侧文件集合CRC, 上传后再核对一遍
       printf("Bootloader:LCD crcLcd:%08XH,crcUdisk:%08XH!\n", crcEpromLcd, crcUdisk);
       if((crcUdisk == crcEpromLcd) && (forceUpdateLcd == 0)){//校验码相同跳过更新
         printf("Bootloader:Check lcd app crc same,skip!\n");
@@ -663,7 +672,11 @@ void bootLoadProcess(void){//bootload 执行程序
 
       crcUdisk = 0;
       strcpy((char*)fileBuff, "/private");
-      updateLcdFile((char*)fileBuff);
+      //2026-12-23 审计 P1-2: 上传失败或上传侧CRC与扫描侧不一致 => 不得写CRC报成功
+      if((updateLcdFile((char*)fileBuff) != FR_OK) || (crcUdisk == 0U) || (crcUdisk != crcScan)){
+        printf(TERM_YELLOW_STR "Bootloader:Upload lcd app fail,ECODE=0x%02XH,crc:%08XH/%08XH\n" TERM_RESET_STR, retUsbH, crcUdisk, crcScan);
+        bootLoadFailHandler(BT_FAIL_LCD_DOWNLOAD);
+      }
 
       crcEpromLcd = crcUdisk;//更新EPROM中LCD APP CRC值
       if(clearEprom(CLEAR_EPROM_LCD_FIRMWARE_CRC) == 0U){//清除失败不得继续写 CRC 并报成功
@@ -681,6 +694,16 @@ void bootLoadProcess(void){//bootload 执行程序
       break;
     }
     case BT_STATE_UPDATE_BOTH_APP:{//更新全部应用程序
+      uint32_t crcScan;
+      //2026-12-23 审计 P1-2: MCU 段一旦开始擦写就无法回退, LCD 文件集合必须在动 Flash 之前先扫一遍:
+      // /private 缺失或为空时直接停机, 不把机器停在"MCU 已升级、屏幕待升级"的中间态。
+      crcUdisk = 0;
+      strcpy((char*)fileBuff, "/private");
+      if((crcLcdFile((char*)fileBuff) != FR_OK) || (crcUdisk == 0U)){
+        printf(TERM_YELLOW_STR "Bootloader:Scan /private fail,ECODE=0x%02XH,crcUdisk:0x%08XH\n" TERM_RESET_STR, retUsbH, crcUdisk);
+        bootLoadFailHandler(BT_FAIL_READ_LCD_APP);
+      }
+      crcScan = crcUdisk;//U盘侧文件集合CRC, 上传后再核对一遍
       //MCU 更新
       crcFlash = getOriginAppCrc();//计算FLASH中APP固件CRC32
       crcUdisk = getNewMcuAppCrc();//计算U盘中MCU APP固件CRC32
@@ -712,11 +735,8 @@ void bootLoadProcess(void){//bootload 执行程序
       }
 
       //LCD 更新
-      crcUdisk = 0;
-      strcpy((char*)fileBuff, "/private");
-      crcLcdFile((char*)fileBuff);//扫描文件
-      printf("Bootloader:LCD crcLcd:%08XH,crcUdisk:%08XH!\n", crcEpromLcd, crcUdisk);
-      if(crcUdisk == crcEpromLcd && (forceUpdateLcd == 0)){//校验码相同跳过更新
+      printf("Bootloader:LCD crcLcd:%08XH,crcUdisk:%08XH!\n", crcEpromLcd, crcScan);
+      if((crcScan == crcEpromLcd) && (forceUpdateLcd == 0)){//校验码相同跳过更新
         printf("Bootloader:Check lcd app crc same,skip!\n");
         bootLoadState = BT_STATE_RUN_APP;
         break;
@@ -725,7 +745,11 @@ void bootLoadProcess(void){//bootload 执行程序
 
       crcUdisk = 0;
       strcpy((char*)fileBuff, "/private");
-      updateLcdFile((char*)fileBuff);
+      //2026-12-23 审计 P1-2: 上传失败或上传侧CRC与扫描侧不一致 => 不得写CRC报成功
+      if((updateLcdFile((char*)fileBuff) != FR_OK) || (crcUdisk == 0U) || (crcUdisk != crcScan)){
+        printf(TERM_YELLOW_STR "Bootloader:Upload lcd app fail,ECODE=0x%02XH,crc:%08XH/%08XH\n" TERM_RESET_STR, retUsbH, crcUdisk, crcScan);
+        bootLoadFailHandler(BT_FAIL_LCD_DOWNLOAD);
+      }
 
       crcEpromLcd = crcUdisk;//更新EPROM中LCD APP CRC值
       if(clearEprom(CLEAR_EPROM_LCD_FIRMWARE_CRC) == 0U){//清除失败不得继续写 CRC 并报成功
@@ -818,6 +842,10 @@ void bootLoadProcess(void){//bootload 执行程序
         //跳转到用户应用
         printf("Bootloader:Jump application address.\n");
         JumpAddress = *(__IO uint32_t *) (APPLICATION_FLASH_START_ADDRESS + 4);
+        //2026-12-23 审计 P1-3: 复位向量必须落在 APP 区内且为 Thumb 地址, 否则跳进去必然挂死(无指示, 只能断电重启)
+        if(appImageVectorValid(*(__IO uint32_t *) APPLICATION_FLASH_START_ADDRESS, JumpAddress) == FALSE){
+          bootLoadFailHandler(BT_FAIL_VECTOR_TABLE_INVALID);
+        }
         printf("Bootloader:Jump Address:0x%X\n", JumpAddress);
         Jump_To_Application = (pFunction) JumpAddress;
         //初始化用户应用栈指针
@@ -922,8 +950,8 @@ static void bootLoadFailHandler(uint8_t ftype){//引导错误程序
       morseCodeDiag(ftype);
       break;
     }
-    case BT_FAIL_LMCU_APP_CHECK:{//lmcu.bin 检查错误
-      printf("Bootloader:FailHandler,%s size is invalid!\n", LMCU_FIRMWARE_FILENAME);
+    case BT_FAIL_LMCU_APP_CHECK:{//lmcu.bin 尺寸/向量表检查错误
+      printf("Bootloader:FailHandler,%s size or vector table is invalid!\n", LMCU_FIRMWARE_FILENAME);
       morseCodeDiag(ftype);
       break;
     }
@@ -1008,6 +1036,40 @@ static uint32_t getAppFlashSize(void){//应用区实际可用容量(按芯片实
   //避免按编译期1MB分区宏APPLICATION_FLASH_SIZE在小容量芯片上超界读/写
   return ((uint32_t)cpuGetFlashSize() * 1024UL) - (APPLICATION_FLASH_START_ADDRESS - 0x08000000UL);
 }
+// ----------------------------------------------------------------------------
+// 2026-12-23 审计 P1-1: 擦写前的镜像有效性门(向量表)。
+// 写后 CRC 只能证明"写进去的和读出来的一致", 无法证明镜像本身完整:
+// 截断/损坏的 ld_mcu.bin 会自洽通过校验并被写入, 随后跳进不完整 APP → HardFault 挂死(无任何指示)。
+// APP 区头 8 字节必须是合法向量表: SP 指向 SRAM/CCM, 复位向量落在 APP 区内且最低位为 1(Cortex-M Thumb)。
+static uint8_t appImageVectorValid(uint32_t spValue, uint32_t resetVector){
+  if(((spValue & 0xFF000000UL) != 0x20000000UL) && ((spValue & 0xFF000000UL) != 0x10000000UL)){
+    return FALSE;//SP 不在 SRAM(0x2000xxxx)或 CCM(0x1000xxxx)
+  }
+  if((resetVector & 1UL) == 0UL){
+    return FALSE;//复位向量必须是最低位的 Thumb 地址
+  }
+  if((resetVector < (APPLICATION_FLASH_START_ADDRESS + 8UL)) || (resetVector >= APPLICATION_FLASH_END_ADDRESS)){
+    return FALSE;//复位向量必须落在 APP 区 [START+8,END) 内
+  }
+  return TRUE;
+}
+static uint8_t checkMcuImageHeader(void){//调用前 McuFile 必须已打开; 读完把读指针复位到 0
+  uint32_t header[2];
+  uint32_t brHeader = 0;
+  if(f_size(&McuFile) < 8UL){//不足一个向量表长度
+    return FALSE;
+  }
+  if(f_lseek(&McuFile, 0) != FR_OK){
+    return FALSE;
+  }
+  if((f_read(&McuFile, header, 8, (void*)&brHeader) != FR_OK) || (brHeader != 8UL)){
+    return FALSE;
+  }
+  if(f_lseek(&McuFile, 0) != FR_OK){//复位读指针, 后续 CRC/写入从头开始
+    return FALSE;
+  }
+  return appImageVectorValid(header[0], header[1]);
+}
 static void clearFlash(void){//清除MCU FLASH
   HAL_FLASH_Unlock();
   __HAL_FLASH_CLEAR_FLAG(FLASH_IF_ALL_CLEAR_FLAGS);
@@ -1028,6 +1090,9 @@ static uint32_t getNewMcuAppCrc(void){//获取待更新MCU APP CRC32
     bootLoadFailHandler(BT_FAIL_READ_LMCU_APP);
   }
   if(f_size(&McuFile) > APP_IMAGE_SPAN){//镜像长度超过 [START,END): 尾部字节落在 CRC 域外, 写后必然'B', 直接拒绝
+    bootLoadFailHandler(BT_FAIL_LMCU_APP_CHECK);
+  }
+  if(checkMcuImageHeader() == FALSE){//镜像头不是合法向量表(截断/损坏/非APP镜像): 尚未擦写, 直接拒绝
     bootLoadFailHandler(BT_FAIL_LMCU_APP_CHECK);
   }
   crc32 = CRC32_SW_INIT;//纯软件CRC: 初值由本函数自己持有, 不使用任何全局CRC状态
@@ -1099,6 +1164,9 @@ static uint32_t updateMcuApp(void){//更新MCU APP(擦写 ld_mcu.bin), 返回写
   }
   printf("Bootloader:Open %s sucess,ECODE=0x%02XH.\n", LMCU_FIRMWARE_FILENAME, retUsbH);
   if(f_size(&McuFile) > APP_IMAGE_SPAN){//镜像长度超过 [START,END): 尾部字节落在 CRC 域外, 写后必然'B'; 尚未擦写, 直接拒绝
+    bootLoadFailHandler(BT_FAIL_LMCU_APP_CHECK);
+  }
+  if(checkMcuImageHeader() == FALSE){//镜像头不是合法向量表(截断/损坏/非APP镜像): 尚未擦写, 原APP完好, 直接拒绝
     bootLoadFailHandler(BT_FAIL_LMCU_APP_CHECK);
   }
   HAL_FLASH_Unlock();
