@@ -66,10 +66,11 @@
 | P3-12 | **已修** | `/seprom.bin` 导出 `f_write` 短写与 `f_close` 失败都不判，静默截断仍打印成功 | 判短写+返回值，失败报 `'4'` |
 | P3-13 | **待拍板** | G5 ESTOP 临时旁路靠注释「勿发布」，会编进发布件 | 根因已定位（见下），先确认急停接线再改独立宏 |
 | P3-14 | **已修** | `char fileName[256]` + `sprintf("%s/%s")` 递归可越界写栈 | 改 `snprintf` + 超长判定，失败中止扫描 |
+| P3-15 | **非缺陷** | APP 自检 `sPlcEpromSelfTest.c:449` 用 `CLEAR_EPROM_ALL` | **所有者裁决：按设计保留**（自检本就是清空全部 EPROM 内容），不改 |
 
 ### P3 处置说明（2026-12-23）
 
-- **P3-8 已修（2026-12-23 所有者判定"是缺陷、要改"）**：触发条件本身很窄——`clearEprom(CLEAR_EPROM_ALL)` 只在 **MCU APP 真正被擦写** 那一次执行（U01 过 CRC 门、U03 的 MCU 段过 CRC 门），U02 与「CRC 相同跳过」都不经它；但一旦发生，LCD FW CRC 被改写成 0（真值丢失），直到下次 LCD 下载才恢复，这期间每次 U02 都强制重刷屏（约 60s+，半刷中断有报废风险）。判定为缺陷的依据是**写入了与实际不符的值**：屏固件没变，记录却变成"未知"。修法：新增 `CLEAR_EPROM_SESSION`（语义 = `ALL` 减去 `[MCU_FW_CRC, LCD_FW_CRC+3]` 两个 dword，其余完全一致），boot 的两处升级路径（`:648`/`:735`）改用它；`C1` 整片清除（`:846`）与诊断页 `CLEAR_EPROM` 仍走 `ALL`，语义不变。
+- **P3-8 已修（2026-12-23 所有者判定"是缺陷、要改"）**：触发条件本身很窄——`clearEprom(CLEAR_EPROM_ALL)` 只在 **MCU APP 真正被擦写** 那一次执行（U01 过 CRC 门、U03 的 MCU 段过 CRC 门），U02 与「CRC 相同跳过」都不经它；但一旦发生，LCD FW CRC 被改写成 0（真值丢失），直到下次 LCD 下载才恢复，这期间每次 U02 都强制重刷屏（约 60s+，半刷中断有报废风险）。判定为缺陷的依据是**写入了与实际不符的值**：屏固件没变，记录却变成"未知"。修法：新增 `CLEAR_EPROM_SESSION`（语义 = `ALL` 减去 `[MCU_FW_CRC, LCD_FW_CRC+3]` 两个 dword，其余完全一致），boot 的两处升级路径（`:648`/`:735`）改用它；`C1` 整片清除（`:846`）与诊断页 `CLEAR_EPROM` 仍走 `ALL`，语义不变；APP 自检（`sPlcEpromSelfTest.c:449`）同样继续走 `ALL` —— 所有者 2026-12-23 判定"自检本来就是清空全部 EPROM 内容"，属设计行为，不是缺陷。
 - **P3-9 口径**：所有者要求「客户踩住脚踏忘了松、固件本来就是最新 → 自动跳过并正常起机」。故不改成一律 `RESET`，而是加 `mcuWritten` 标志：纯跳过 → `RUN_APP`；本会话真擦写过 MCU → `RESET`（否则新固件带着 boot 的时钟/USB/串口/风扇状态起跑）。
 - **P3-10 口径**：所有者定「boot 阶段风扇默认为全开」。删掉三处 `SET_FANx_TIM_PWM(30)`，只留 `SET_FAN0_ON`（引脚高=全速），日志改 `OUTPUT->LAS_FAN(FAN0) = ON(full speed)`。附带：G5 的 `SET_FAN1_*`/`SET_FAN2_*` 全为 `__nop()`（单风扇板）。
 - **P3-11 雷点说明**：`LastPGAddress` 是"下一个待编程 FLASH 地址"的全局。`getNewLcdAppCrc`（只算文件 CRC、不写 FLASH）把它当已读字节数累加，写入值无人读取，且 `updateMcuApp` 入口（`:1201`）会重新赋基址，故当前无功能影响。风险在演化：任何在两者之间插入"读 `LastPGAddress` 直接写 FLASH"的代码，都会拿 LCD 文件长度当 MCU 写地址 → 越界或错位写。仅登记，不改。
