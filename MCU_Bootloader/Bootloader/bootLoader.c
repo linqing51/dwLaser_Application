@@ -68,8 +68,11 @@ extern ApplicationTypeDef Appli_state;//USB应用状态(定义于usb_host.c)
 // 备份/回滚路径; (2) 升级失败不会变砖——APP 区(0x08010000 起)是唯一被擦写的区域, boot 区不在任何擦除路径内
 // (BT_STATE_UPDATE_MCU_BOT 只有定义无实现, FLASH_If_EraseApplication 自 APPLICATION_FLASH_START_ADDRESS 起擦),
 // 失败后断电重启、3 秒脚踏窗口内踩住脚踏即可从 U 盘重刷兜底。
-// APP_IMAGE_SPAN = [START,END) 共 983039B: 既是 getOriginAppCrc 的 CRC 域, 也是 ld_mcu.bin 允许的最大长度
+// APP_IMAGE_SPAN = 分区上界 [START,END) 共 983039B(1MB 器件)。它是 CRC 域与 ld_mcu.bin 允许长度的**编译期上限**
 // (尾字节 END 不在任何 CRC 口径内, 维持历史语义; 超长镜像必有字节落在域外 → 必然'B', 故在尺寸门直接拒绝)。
+// 2026-12-23 审计 P2-6: 实际生效的域由 appImageSpan() 给出 = min(本宏, 芯片实测容量 - 1),
+// 与 FLASH_If_EraseApplication()/checkBlank() 一样按 cpuGetFlashSize() 自动适应不同容量器件;
+// 1MB 器件上 appImageSpan() == 本宏 == 983039B(行为与历史完全一致)。
 #define APP_IMAGE_SPAN                 (APPLICATION_FLASH_END_ADDRESS - APPLICATION_FLASH_START_ADDRESS)
 // ----------------------------------------------------------------------------
 #define CONFIG_USB_ENUM_TIMEOUT      10000 //等待USB设备枚举完成超时(ms)
@@ -153,6 +156,7 @@ static FRESULT crcLcdFile(char* scanPath);
 static FRESULT updateLcdFile(char* scanPath);
 static uint8_t appImageVectorValid(uint32_t spValue, uint32_t resetVector);//镜像向量表合法性
 static uint8_t checkMcuImageHeader(void);//擦除前校验待写镜像的向量表
+static uint32_t appImageSpan(void);//APP 镜像/CRC 域长度(按芯片实测容量自动适应)
 // ----------------------------------------------------------------------------
 static uint8_t cmpByte(uint8_t *psrc, uint8_t *pdist, uint16_t len){
   uint16_t i;
@@ -400,6 +404,8 @@ void bootLoadProcess(void){//bootload 执行程序
       printf("Bootloader:Build->%s:%s\n", __DATE__, __TIME__);
       printf("Bootloader:Bootload Start  :0x%08X,End:0x%08X,Size:0x%08X\n", BOOTLOADER_FLASH_START_ADDRESS, BOOTLOADER_FLASH_END_ADDRESS, BOOTLOADER_FLASH_SIZE);
       printf("Bootloader:Applicent Start :0x%08X,End:0x%08X,Size:0x%08X\n", APPLICATION_FLASH_START_ADDRESS, APPLICATION_FLASH_END_ADDRESS, APPLICATION_FLASH_SIZE);
+      //2026-12-23 审计 P2-6: 打印实际生效的 CRC/写入域(按芯片实测容量自适应), 1MB 器件应为 0x000EFFFF(983039B)
+      printf("Bootloader:Chip flash:%uKB,App image span:0x%08X(%u byte)\n", (unsigned int)cpuGetFlashSize(), (unsigned int)appImageSpan(), (unsigned int)appImageSpan());
       //启动后进入3秒脚踏窗口: 窗口内踩下脚踏进入USB更新, 超时未踩跳APP
       bootLoadState = BT_STATE_WAIT_FOOT;
        overTime = HAL_GetTick() + CONFIG_FOOT_SWITCH_WINDOW;
@@ -1036,6 +1042,15 @@ static uint32_t getAppFlashSize(void){//应用区实际可用容量(按芯片实
   //避免按编译期1MB分区宏APPLICATION_FLASH_SIZE在小容量芯片上超界读/写
   return ((uint32_t)cpuGetFlashSize() * 1024UL) - (APPLICATION_FLASH_START_ADDRESS - 0x08000000UL);
 }
+// 2026-12-23 审计 P2-6: APP 镜像/CRC 域的**唯一口径**。原来 getOriginAppCrc 用编译期宏算 983039B,
+// 而擦除(FLASH_If_EraseApplication)与查空(checkBlank)用 getAppFlashSize()(芯片实测): 在 512KB 等小容量
+// 器件上 CRC 会读到芯片 Flash 之外 → 硬故障。这里统一成 min(编译期分区上界, 芯片实测容量-1), 三处同源。
+// 1MB 器件: getAppFlashSize()=983040 → 983039, 与本宏相等, 行为与历史完全一致。
+static uint32_t appImageSpan(void){
+  uint32_t spanChip = getAppFlashSize() - 1UL;//[START, 芯片Flash末] 字节数(END 字节仍不在 CRC 域内)
+  uint32_t spanPart = (uint32_t)APP_IMAGE_SPAN;//编译期分区上界
+  return (spanChip < spanPart) ? spanChip : spanPart;
+}
 // ----------------------------------------------------------------------------
 // 2026-12-23 审计 P1-1: 擦写前的镜像有效性门(向量表)。
 // 写后 CRC 只能证明"写进去的和读出来的一致", 无法证明镜像本身完整:
@@ -1089,7 +1104,7 @@ static uint32_t getNewMcuAppCrc(void){//获取待更新MCU APP CRC32
   if(retUsbH != FR_OK){//读取失败
     bootLoadFailHandler(BT_FAIL_READ_LMCU_APP);
   }
-  if(f_size(&McuFile) > APP_IMAGE_SPAN){//镜像长度超过 [START,END): 尾部字节落在 CRC 域外, 写后必然'B', 直接拒绝
+  if(f_size(&McuFile) > appImageSpan()){//镜像长度超过 CRC 域: 尾部字节落在域外, 写后必然'B', 直接拒绝
     bootLoadFailHandler(BT_FAIL_LMCU_APP_CHECK);
   }
   if(checkMcuImageHeader() == FALSE){//镜像头不是合法向量表(截断/损坏/非APP镜像): 尚未擦写, 直接拒绝
@@ -1110,12 +1125,12 @@ static uint32_t getNewMcuAppCrc(void){//获取待更新MCU APP CRC32
     if(TmpReadSize < BUFFER_SIZE){
       readflag = FALSE;
     }
-    //CRC 只累加实读字节: 域恒为 [START,END) 共 APP_IMAGE_SPAN 字节, 与 getOriginAppCrc 逐字节一致
+    //CRC 只累加实读字节: 域恒为 [START,START+appImageSpan()) 字节, 与 getOriginAppCrc 逐字节一致
     crc32 = crc32SwUpdate(crc32, RAM_Buf, bytesread);//把上一块的结果传进来继续累加
     realTotal += bytesread;
   }
-  if(realTotal < APP_IMAGE_SPAN){//未编程区域按 0xFF 参与 CRC, 补齐到固定域尾
-    crc32 = crc32SwUpdateFill(crc32, 0xFF, (uint32_t)(APP_IMAGE_SPAN - realTotal));
+  if(realTotal < appImageSpan()){//未编程区域按 0xFF 参与 CRC, 补齐到固定域尾
+    crc32 = crc32SwUpdateFill(crc32, 0xFF, (uint32_t)(appImageSpan() - realTotal));
   }
   f_close(&McuFile);
 
@@ -1163,7 +1178,7 @@ static uint32_t updateMcuApp(void){//更新MCU APP(擦写 ld_mcu.bin), 返回写
     bootLoadFailHandler(BT_FAIL_READ_LMCU_APP);
   }
   printf("Bootloader:Open %s sucess,ECODE=0x%02XH.\n", LMCU_FIRMWARE_FILENAME, retUsbH);
-  if(f_size(&McuFile) > APP_IMAGE_SPAN){//镜像长度超过 [START,END): 尾部字节落在 CRC 域外, 写后必然'B'; 尚未擦写, 直接拒绝
+  if(f_size(&McuFile) > appImageSpan()){//镜像长度超过 CRC 域: 尾部字节落在域外, 写后必然'B'; 尚未擦写, 直接拒绝
     bootLoadFailHandler(BT_FAIL_LMCU_APP_CHECK);
   }
   if(checkMcuImageHeader() == FALSE){//镜像头不是合法向量表(截断/损坏/非APP镜像): 尚未擦写, 原APP完好, 直接拒绝
@@ -1198,7 +1213,7 @@ static uint32_t updateMcuApp(void){//更新MCU APP(擦写 ld_mcu.bin), 返回写
     if(TmpReadSize < BUFFER_SIZE){
       readflag = FALSE;
     }
-    //CRC 只累加实读字节: 域恒为 [START,END) 共 APP_IMAGE_SPAN 字节, 与 getOriginAppCrc 逐字节一致
+    //CRC 只累加实读字节: 域恒为 [START,START+appImageSpan()) 字节, 与 getOriginAppCrc 逐字节一致
     crc32 = crc32SwUpdate(crc32, RAM_Buf, bytesread);//把上一块的结果传进来继续累加
     realTotal += bytesread;
     if((TmpReadSize & 3U) != 0U){//末块非 4 字节对齐: 尾部按 0xFF 补齐仅供整字写 Flash, 不进 CRC(补的值本就是 0xFF)
@@ -1217,8 +1232,8 @@ static uint32_t updateMcuApp(void){//更新MCU APP(擦写 ld_mcu.bin), 返回写
     //更新最后编程地址
     LastPGAddress += TmpReadSize;
   }
-  if(realTotal < APP_IMAGE_SPAN){//未编程区域按 0xFF 参与 CRC, 补齐到固定域尾
-    crc32 = crc32SwUpdateFill(crc32, 0xFF, (uint32_t)(APP_IMAGE_SPAN - realTotal));
+  if(realTotal < appImageSpan()){//未编程区域按 0xFF 参与 CRC, 补齐到固定域尾
+    crc32 = crc32SwUpdateFill(crc32, 0xFF, (uint32_t)(appImageSpan() - realTotal));
   }
   HAL_FLASH_Lock();
   softDelayMs(1000);
@@ -1382,7 +1397,8 @@ static uint32_t updateLcdApp(char* filePath){//更新LCD APP单个文件
 
 static uint32_t getOriginAppCrc(void){//计算MCU APP CRC32
   //纯软件CRC: FLASH存储器映射, 直接整段一次算完(不再逐字节软件累加, 也不再依赖CRC外设)
-  return crc32SwBlock((const void*)APPLICATION_FLASH_START_ADDRESS, (uint32_t)(APPLICATION_FLASH_END_ADDRESS - APPLICATION_FLASH_START_ADDRESS));
+  //2026-12-23 审计 P2-6: 域长走 appImageSpan()(芯片实测容量), 与擦除/查空/尺寸门同源; 1MB 器件仍为 983039B
+  return crc32SwBlock((const void*)APPLICATION_FLASH_START_ADDRESS, appImageSpan());
 }
 // ----------------------------------------------------------------------------
 //触摸屏程序
