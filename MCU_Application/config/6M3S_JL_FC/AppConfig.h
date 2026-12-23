@@ -57,8 +57,17 @@ extern "C" {
 #define SCHEME_CUSTIOM                             0x0000
 // --------------------------------------------------------------------------
 //BOOTLOAD配置
-#define BOOTLOAD_MAIN_ADDRESS                      0x0800FE00 //主版本标识地址
-#define BOOTLAOD_MINOR_ADDRESS                     0x0800FE01 //次版本标识地址
+//2026-12-23 版本块改为与主力板 G5 同一口径: 原为 MAIN/MINOR 各 1B @0x0800FE00/01 且次版本宏名
+//拼成 BOOTLAOD_*, 缺 GIT/BOARD/LASER 四项, 共享的 bootLoader.c 与 APP 侧 sPlc.c / sPlcBoot.c /
+//sPlcCli.c / sPlcCliPort.c 全部编译不过(BOOT-04 板级宏欠账)。
+//布局(boot 区 64KB): Git 版本串 @0x0800FE00(48B); 尾 4B = 激光器型号码/主板码/主版本/次版本。
+//★布局与旧固件不同, 换版后 boot 与 APP 必须成对烧写(APP 从同一组宏读版本与型号码)。
+#define BOOTLOAD_LASER_VENDOR                   0x0800FFFC //激光器型号识别码(镜像尾字节)
+#define BOOTLOAD_BOARD_VENDOR                   0x0800FFFD //主板识别码
+#define BOOTLOAD_MAIN_ADDRESS                   0x0800FFFE //主版本标识地址
+#define BOOTLOAD_MINOR_ADDRESS                  0x0800FFFF //次版本标识地址
+#define BOOTLOAD_GIT_VERSION_ADDRESS            0x0800FE00 //Bootloader Git版本字符串地址
+#define BOOTLOAD_GIT_VERSION_SIZE               48 //Git版本字符串预留字节
 #define STM32_UNIQUE_ID_SIZE                       12 //MCU序列号  8*12=96Bit
 #define DEVID_H                                      '1'//设备ID
 #define DEVID_L                                      'C'//设备ID

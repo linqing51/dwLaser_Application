@@ -194,6 +194,7 @@ static void usbPowerCycle(void){//USB VBUS断电重启,复位U盘主控
 // 精度与中断/Flash等待状态无关, 本文件内不再调用 HAL_Delay。
 // ----------------------------------------------------------------------------
 static void fanGpioInit(void){//boot 阶段风扇只做 GPIO 电平: 不初始化 TIM3(PWM/FG), 允许完全关闭
+#if defined(CONFIG_FAN0_PWM_GPIO_CLK_ENABLE) && defined(CONFIG_FAN0_PWM_PORT) && defined(CONFIG_FAN0_PWM_PIN)
   static uint8_t inited = 0U;
   GPIO_InitTypeDef gpio;
   if(inited != 0U){
@@ -206,6 +207,11 @@ static void fanGpioInit(void){//boot 阶段风扇只做 GPIO 电平: 不初始�
   gpio.Pull = GPIO_NOPULL;
   gpio.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(CONFIG_FAN0_PWM_PORT, &gpio);
+#else
+  //2026-12-23 板级差异: 只有 G5 板把风扇控制定义成 PWM 引脚宏(CONFIG_FAN0_PWM_PORT/PIN/…_CLK_ENABLE)。
+  //M450/6M3S 等板的风扇走定时器通道(SET_FAN0_ON/OFF = HAL_TIM_PWM_*), 没有这三条宏;
+  //boot 本就不初始化该定时器, 故此处不做 GPIO 初始化, 后面的 SET_FANx_OFF 对未初始化的通道为空操作。
+#endif
 }
 void bootLoadInit(void){//引导程序初始化
   uint8_t i;

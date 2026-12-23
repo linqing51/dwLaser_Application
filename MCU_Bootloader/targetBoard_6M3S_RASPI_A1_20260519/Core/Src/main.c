@@ -123,7 +123,7 @@ int main(void)
     MX_USB_HOST_Process();
 
     /* USER CODE BEGIN 3 */
-    bbootLoadProcess();//bootload 执行程序
+    bootLoadProcess();//bootload 执行程序
   }
   /* USER CODE END 3 */
 }

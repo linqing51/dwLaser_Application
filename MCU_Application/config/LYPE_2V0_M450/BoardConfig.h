@@ -326,7 +326,7 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_EPROM_FD_END                  (CONFIG_EPROM_FD_START + FD_END - FD_START)
 
 #define CONFIG_EPROM_MEDICAL_CRC             (31466L) //4B 治疗历史 CRC32 硬件计算
-#define CONFIF_EPROM_TREATMENT_CRC           (CONFIG_EPROM_MEDICAL_CRC) //4B treatment CRC32值 硬件计算(沿用原治疗历史CRC地址)
+#define CONFIG_EPROM_TREATMENT_CRC           (CONFIG_EPROM_MEDICAL_CRC) //4B treatment CRC32值 硬件计算(沿用原治疗历史CRC地址)
 #define CONFIG_EPROM_MR_CRC                  (31470L) //4B MR NVRAM CRC32 硬件计算
 #define CONFIG_EPROM_DM_CRC                  (31474L) //4B DM NVRAM CRC32 硬件计算
 #define CONFIG_EPROM_FD_CRC                  (31478L) //4B FD NVRAM CRC32 硬件计算

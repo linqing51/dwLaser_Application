@@ -1,0 +1,30 @@
+; *************************************************************
+; *** Scatter-Loading Description File - custom for bootloader ***
+; *** 2026-12-23: 与主力板 G5 同口径 -- 64KB boot 区拆成
+; ***   代码区 [0x08000000,0x0800FDFF] / Git 版本串区 0x0800FE00(256B) / 尾 4B 版本与型号码区
+; ***   目的: 版本块用 at() 固定落在区尾且不与代码争空间(原自动布局下 LR 超 65536 报 L6220E)
+; *************************************************************
+LR_IROM1 0x08000000 0x0000FE00  {
+  ER_IROM1 0x08000000 0x0000FE00  {
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+   .ANY (+XO)
+  }
+  RW_IRAM1 0x20000000 0x0001C000  {
+   .ANY (+RW +ZI)
+  }
+}
+LR_GITVER 0x0800FE00 0x00000100  {
+  ER_GITVER 0x0800FE00 0x00000100  {
+   bootloader.o(.ARM.__AT_0x0800FE00)
+  }
+}
+LR_VER 0x0800FFFC 0x00000004  {
+  ER_VER 0x0800FFFC 0x00000004  {
+   bootloader.o(.ARM.__AT_0x0800FFFC)
+   bootloader.o(.ARM.__AT_0x0800FFFD)
+   bootloader.o(.ARM.__AT_0x0800FFFE)
+   bootloader.o(.ARM.__AT_0x0800FFFF)
+  }
+}
