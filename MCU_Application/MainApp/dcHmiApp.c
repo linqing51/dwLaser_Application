@@ -263,7 +263,10 @@ static uint8_t s_caliTableCursor = 8U;//8 = 已填完
 //进 READY 的脚踏判据(AI_RULES 10.6): 按 READY 键那一刻若脚踏已处踩下态(无线锁存按住 / 有线一直踩着),
 //必须先松开一次, 再用一次新的踩下进 READY; 防止待机期锁存的 press 让页面自动切换、并立刻起光
 static uint8_t s_readyPressArmRelease = 0U;
-static uint8_t s_readyRefuseHoldTicks = 0U;//E64"先松开脚踏"提示保持节拍(200ms 一拍, 5 拍≈1s)
+static uint8_t s_readyRefuseHoldTicks = 0U;//拒绝进 READY 的提示保持节拍(200ms 一拍, 5 拍≈1s)
+//保持期内要保住的那条报警号: 各拒绝分支各写自己的码, 禁止在保持块里硬写某一个码,
+//否则 E62(屏蔽未恢复)/参数校验失败会被 E64 文案覆盖(实测屏幕只显示 E64, 真实原因看不到)
+static MSG_ID_T s_readyRefuseHoldMsg = ERR_NO_ERROR;
 //诊断页 CLEAR_EPROM 二次确认等待态(AI_RULES 0.8.3): 1 = 已上屏确认提示, 等 YES/NO
 static uint8_t s_clearEpromWaiting = 0U;
 
@@ -4189,11 +4192,11 @@ void dcHmiLoop(void){//HMI轮训程序
       updateWarnMsgDisplay(ERR_NO_ERROR);
       standbyKeyTouchEnable(true);
     }
-    if(s_readyRefuseHoldTicks != 0U){//E64 提示保持约 1 s, 每拍重下发布局避免被无故障刷新冲掉
+    if(s_readyRefuseHoldTicks != 0U){//拒绝提示保持约 1 s, 每拍重发布局避免被无故障刷新冲掉
       if(LDP(SPCOIL_PS100MS)){
         s_readyRefuseHoldTicks--;
       }
-      updateWarnMsgDisplay(ERR_FOOTSWITCH_PRESSED);
+      updateWarnMsgDisplay(s_readyRefuseHoldMsg);//保的是触发拒绝的那条码, 不许硬写 E64
     }
     if(LD(R_STANDBY_KEY_ENTER_OPTION_DOWN)){//点击OPTION
       RRES(SPCOIL_BEEM_ENABLE);//关闭蜂鸣器
@@ -4216,6 +4219,7 @@ void dcHmiLoop(void){//HMI轮训程序
       if(LD(R_FOOTSWITCH_PRESS)){
         printf("%s,%d,%s:ready refused, footswitch already pressed\n", __FILE__, __LINE__, __func__);
         updateWarnMsgDisplay(ERR_FOOTSWITCH_PRESSED);
+        s_readyRefuseHoldMsg = ERR_FOOTSWITCH_PRESSED;//保持期内保的是本码
         s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 否则下一拍无故障刷新会把它冲掉
         RRES(R_STANDBY_KEY_STNADBY_DOWN);
         return;
@@ -4224,6 +4228,8 @@ void dcHmiLoop(void){//HMI轮训程序
       if(statusFootswitchSrcLost()){
         printf("%s,%d,%s:ready refused, footswitch source unplugged\n", __FILE__, __LINE__, __func__);
         updateWarnMsgDisplay(ERR_FOOTSWITCH_SRC_LOST);
+        s_readyRefuseHoldMsg = ERR_FOOTSWITCH_SRC_LOST;//保持期内保的是本码(否则下一拍就被冲掉)
+        s_readyRefuseHoldTicks = 5U;
         RRES(R_STANDBY_KEY_STNADBY_DOWN);
         return;
       }
@@ -4232,6 +4238,7 @@ void dcHmiLoop(void){//HMI轮训程序
         printf("%s,%d,%s:ready refused, safety check disabled cnt=%u\n", __FILE__, __LINE__, __func__,
                (unsigned)statusSafeCheckDisabledCount());
         updateWarnMsgDisplay(ERR_SAFE_CHECK_DISABLED);
+        s_readyRefuseHoldMsg = ERR_SAFE_CHECK_DISABLED;//保持期内保的是本码(禁止被 E64 文案覆盖)
         s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 否则下一拍无故障刷新会把它冲掉
         RRES(R_STANDBY_KEY_STNADBY_DOWN);//消费按键: 不消费则按住期间每拍重复拒绝并刷屏(实测 100Hz/879 行)
         return;
@@ -4245,6 +4252,7 @@ void dcHmiLoop(void){//HMI轮训程序
                (unsigned)tmp8, (int)NVRAM0[EM_LASER_PULSE_MODE],
                (int)NVRAM0[EM_LASER_POSWIDTH], (int)NVRAM0[EM_LASER_NEGWIDTH]);
         updateWarnMsgDisplay(ERR_LASER_PARAM);
+        s_readyRefuseHoldMsg = ERR_LASER_PARAM;//保持期内保的是本码(禁止被 E64 文案覆盖)
         s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 与其它拒绝分支一致
         RRES(R_STANDBY_KEY_STNADBY_DOWN);//消费按键: 不消费则按住期间每拍重复拒绝并刷屏
         return;
