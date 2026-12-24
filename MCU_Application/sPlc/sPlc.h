@@ -187,6 +187,7 @@ extern int16_t LaserTimer_PMate;
 extern int16_t LaserTimer_POvertime;
 extern int16_t LaserTimer_ReleaseTime;
 extern int16_t LaserTimer_ReleaseCounter;
+extern int8_t LaserFlag_Emiting;//激光发射中标志
 // ***************************************************************************
 extern void sPlcInit(void);//软逻辑初始化
 extern void sPlcProcessStart(void);//sPLC轮询起始

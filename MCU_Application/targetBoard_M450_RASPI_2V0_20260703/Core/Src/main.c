@@ -79,10 +79,8 @@ uint8_t test_data[8] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
 CAN_TxHeaderTypeDef   TxHeader;
 uint32_t tx_mailbox;
 uint8_t code0;
-
-#endif
 float temp;
-DHT11_DataTypeDef dht11_data;
+#endif
 
 
 /* USER CODE END PV */
@@ -600,20 +598,6 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	}
 	if(htim->Instance == CONFIG_LASER_TIM){
 		sPlcLaserTimerIsr();
-	}
-	if(htim->Instance == CONFIG_SPI2_TIM){
-/* 看门狗溢出，SPI帧传输超时 */
-		__HAL_TIM_SET_COUNTER(&htim10, 0);
-		if (spi_frame_timeout_cnt > 0)
-		{
-			  spi_frame_timeout_cnt = 0;
-    }
-		else
-		{	
-			  spi_err_flag = 1;
-		};
-			
-
 	}
 
   /* USER CODE END Callback 1 */

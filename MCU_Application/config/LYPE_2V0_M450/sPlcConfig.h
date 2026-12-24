@@ -130,9 +130,10 @@ extern "C" {
 #define SPCOIL_PS50MS                                  (SPCOIL_START * 16 + 3) //50mS
 #define SPCOIL_PS100MS                                 (SPCOIL_START * 16 + 4) //100mS
 #define SPCOIL_PS200MS                                 (SPCOIL_START * 16 + 5) //200mS
-#define SPCOIL_PS500MS                                 (SPCOIL_START * 16 + 6) //500mS
-#define SPCOIL_PS1000MS                                (SPCOIL_START * 16 + 7) //1000mS
-#define SPCOIL_PS1MINS                                 (SPCOIL_START * 16 + 8) //1mins
+#define SPCOIL_PS250MS                                 (SPCOIL_START * 16 + 6) //250mS
+#define SPCOIL_PS500MS                                 (SPCOIL_START * 16 + 7) //500mS
+#define SPCOIL_PS1000MS                                (SPCOIL_START * 16 + 8) //1000mS
+#define SPCOIL_PS1MINS                                 (SPCOIL_START * 16 + 9) //1mins
 // --------------------------------------------------------------------------
 #define SPCOIL_LINK_SEND_BUSY                          (SPCOIL_START * 16 + 16) //发送进行中
 #define SPCOIL_LINK_SEND_DONE                          (SPCOIL_START * 16 + 17) //发送完成

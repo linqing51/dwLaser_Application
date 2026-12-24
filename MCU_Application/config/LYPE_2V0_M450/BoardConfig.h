@@ -242,6 +242,7 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_GDDC_UART_INSTANCE            USART3 //GDDC串口中断
 
 #define CONFIG_MBI2C_BUS                     hi2c2 //主板I2C总线
+#define CONFIG_I2CMUX_BUS                    CONFIG_MBI2C_BUS //I2C MUX(PCA9546)/DAC5578 复用主板I2C总线
 
 #define CONFIG_PMU_LTC2955                   1 //电源管理使用LTC2955(使能sPlcPMU_LTC2955)
 #define CONFIG_EPROM_SPI                     1
