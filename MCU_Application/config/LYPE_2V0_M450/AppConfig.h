@@ -21,7 +21,9 @@ extern "C" {
 #define CONFIG_MORSECODE_LONG_TIME                 900 //莫尔斯电码长时间
 #define CONFIG_MORSECODE_SHORT_TIME                300 //莫尔斯电码短时间
 // --------------------------------------------------------------------------
-#define CONFIG_GDDC_UART_BAUDRATE                  115200 //LCD通信波特率
+#define CONFIG_GDDC_UART_BAUDRATE                  115200 //LCD通信波特率(仅作上电默认/兜底, 运行值存DM_HMI_BAUD_100)
+#define CONFIG_GDDC_UART_BAUDRATE_MIN               9600UL //允许设置的最小波特率
+#define CONFIG_GDDC_UART_BAUDRATE_MAX               3000000UL //允许设置的最大波特率(USART3 APB1 42MHz 16倍过采样上限, 保守防呆值)
 // --------------------------------------------------------------------------
 //定义逻辑激光通道使能编码
 #define LASER_CHANNEL_CH0                          (1 << 0) //1470/1940/450
@@ -77,6 +79,7 @@ extern "C" {
 #define CONFIG_JUMP_DELAY                          5000 //检测U盘时间
 #define FATFS_ROOT                                   "0:"
 #define BOOTLOAD_FILENAME                            "/bootload.bin"//引导固件
+#define CONFIG_BOOTLOAD_BACKUP_FILENAME                 "/bootload.bak"//Bootload更新前备份当前引导固件(占位; 2026-12-23 定案已移除备份回滚机制)
 #define LOG_FIRMWARE_FILENAME                        "/log.txt"//操作记录文件
 #define CFG_FIRMWARE_FILENAME                        "/las.cfg"//操作配置文件
 #define LMCU_FIRMWARE_FILENAME                       "/ld_mcu.bin"//更新MCU固件地址
@@ -103,6 +106,16 @@ extern "C" {
 #define APP_CONFIG_WAVE_450_980//APP为双波长 450+980
 //配置激光器型号
 #define MODLE_M450_980_200_60_D275_22_VI1_GP//450nm+980nm+635nm
+
+// PVD 欠压检测中断优先级(病历写入门控使用, 见 treatment.c)
+#define CONFIG_PVD_IRQ_PREEMPT_PRIORITY                 3U
+#define CONFIG_PVD_IRQ_SUB_PRIORITY                     0U
+
+// 患者列表 RAM 内排序: 命中患者数不超过该值时, 批量读患者表后在 RAM 内排序(排序过程零 FRAM 回读);
+// 超过则回退到 FRAM 堆排序。这是 RAM 策略阈值而非业务上限, 不限制写入, 超限仍正确工作
+#define CONFIG_LIST_TREATMENT_RAM_KEYS                  256
+// 患者表批量读: 单次 FRAM 事务(地址自增)连续读取的患者行数, 患者行 24B 在低端连续致密存储
+#define CONFIG_LIST_TREATMENT_PATIENT_CHUNK_ROWS        16
 // --------------------------------------------------------------------------
 //配置无线脚踏USB接口
 #define APP_CONFIG_WFSW_PORT                         hUsbHostFS
@@ -127,6 +140,13 @@ extern "C" {
 #define CONFIG_KEY_REPEAT_DELAY_TIME               80
 #define CONFIG_STANDBY_BEEM_DELAY_TIME             20
 #define CONFIG_WFSWITCH_LINK_TIMEOUT_MS            500 //无线脚踏链路超时(0.5s 无报文即停光, 见 AI_RULES 0.7)
+
+//进度条到100%后在确认页停留时长(毫秒), 满后才切回操作页(导入/导出通用)
+#define CONFIG_USB_DONE_HOLD_MS                         1000
+//病历储存弹出提示页显示时长(毫秒): 写盘成功后先显示姓名+编号, 满此时长再执行原导航
+#define CONFIG_SAVE_POPUP_HOLD_MS                       1000
+//RTC时间设置页保存成功的"操作正常"提示停留时长(毫秒), 满后才回密码页
+#define CONFIG_TIME_INPUT_OK_HOLD_MS                    1000
 // --------------------------------------------------------------------------
 //配置环境信息
 #define CONFIG_USING_CLASSIC_PID                   1
@@ -239,6 +259,11 @@ extern "C" {
 #define CONFIG_MIN_LASER_ENERGY_INTERVAL           30
 #define CONFIG_STEP_LASER_ENERGY_INTERVAL          10
 #define CONFIG_BEEM_ENERGY_INTERVAL_TIME           1000 //变音持续时间
+
+//实测功率上限(0.1W): 只作标定输入防呆, 不作功率限幅(限幅由标定表与通道上限决定)
+#define CONFIG_PWR_CAL_PMAX_10                      3000
+//诊断页"安全屏蔽"的服务会话时长上限(分钟): 超时自动恢复全部检查, 非工程模式立即恢复
+#define CONFIG_SERVICE_DISABLE_TIMEOUT_MIN          30
 
 //定义指示灯亮度
 #define CONFIG_BLUE_LED_MAX_DC                     100

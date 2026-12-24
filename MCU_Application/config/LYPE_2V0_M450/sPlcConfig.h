@@ -271,6 +271,8 @@ extern "C" {
 #define SPREG_BEEM_FREQ                                (SPREG_START + 111) //蜂鸣器频率        1320+61=1381
 #define SPREG_BEEM_MODE                                (SPREG_START + 112) //蜂鸣器模式        1320+62=1382
 #define SPREG_BEEM_COUNTER                             (SPREG_START + 113) //蜂鸣器计时器      1320+63=1383
+#define SPREG_LASER_VENDOR                             (SPREG_START + 126) //激光器型号
+#define SPREG_BOARD_VENDOR                             (SPREG_START + 127) //电路板型号
 // --------------------------------------------------------------------------
 //需要存储的方案
 #define EM_LASER_SCHEME_NAME                           (EM_START + 0) //方案名称

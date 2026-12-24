@@ -194,6 +194,16 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_SPLC_TIM_HANDLE               htim14 //SPLC 计时器定义
 #define CONFIG_SPLC_TIM                      TIM14
 
+//定时器周期(微秒): 由 sPlcPort/sPlcTimBase.c 在运行时按实际 TIM 输入时钟反算 PSC/ARR,
+//CubeMX 里 tim.c 的 Prescaler/Period 只作初值, 换 TIM 或改主频都不需要改这里以外的代码
+#define CONFIG_LASER_TIM_PERIOD_US               1000 //激光器脉冲时基 1mS
+#define CONFIG_SPLC_TIM_PERIOD_US                1000 //SPLC 扫描时基 1mS
+
+//中断优先级: 数值越小越高; 激光 TIM7 只做 GPIO/DAC 更新, 不调用 FreeRTOS,
+//放到 0 保证脉冲宽度不受内核临界区影响; SPLC 同样不调用 FreeRTOS。
+#define CONFIG_IRQ_PRIO_LASER_TIM                0
+#define CONFIG_IRQ_PRIO_SPLC_TIM                 1
+
 #define CONFIG_SPK_HANDLE                    htim9 //SPK 计时器定义
 #define CONFIG_SPK_TIM                       TIM9
 #define CONFIG_SPK_PWM_CHANNEL               TIM_CHANNEL_2
@@ -227,6 +237,7 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_EPROM_BUS                     SPI3
 
 #define CONFIG_DEBUG_UART                    huart5 //调试串口
+#define CONFIG_CLI_RX_QUEUE_LEN              64 //CLI 中断->任务字符队列深度
 #define CONFIG_GDDC_UART                     huart3 //GDDC串口
 #define CONFIG_GDDC_UART_INSTANCE            USART3 //GDDC串口中断
 
@@ -277,6 +288,9 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_MCU_VREF                      3300.0F
 #define CONFIG_ADC_AVG_SLOPE                 2.5F
 #define CONFIG_ADC_V25                       760.0F //0.76V@25D
+
+//光纤探测阈值上限 = 12 位 ADC 满量程(SPREG_ADC_54), 板级常量不进公共代码
+#define CONFIG_FIBER_DETECT_MAX                  4095
 
 #define CONFIG_DIODE_NTC_RS                  3300L //激光器热敏电阻分压电阻值
 #define CONFIG_HT0_NTC_RS                    4700L //散热器0热敏电阻分压电阻值
