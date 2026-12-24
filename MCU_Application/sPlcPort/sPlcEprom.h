@@ -56,6 +56,22 @@ typedef enum {
   EPROM_ID_ERR_INSUFFICIENT,     //实测容量小于最小布局要求(病历区退化, 写入被InRegion拒绝)
   EPROM_ID_ERR_MISMATCH          //(旧板语义)解码容量与CONFIG_EPROM_SIZE不一致
 }epromIdStatus_t;
+
+// 运行期 EPROM 布局: 头部(MR/DM/FD/BK) + 病历区 + 尾部(配置区/日志区/CRC组/几何签名)。
+// 由公共布局引擎按容量推算; 自动容量板上电实测重建, 固定板按编译期 CONFIG_EPROM_SIZE 推算。
+typedef struct {
+  uint32_t capacity;                                                    //容量(字节)
+  uint32_t mrStart, mrEnd, dmStart, dmEnd, fdStart, fdEnd, bkStart, bkEnd;
+  uint32_t crcMr, crcDm, crcFd, crcBk, crcMcuFw, crcLcdFw;
+  uint32_t crcTreatment, crcCfg, crcLog;
+  uint32_t geoSig;                                                      //几何签名 magic/容量码/布局版本/校验
+  uint32_t treatmentStart, treatmentEnd, treatmentSize;                 //病历区(浮动)
+  uint32_t configStart, configEnd, configSize;                          //设备配置区
+  uint32_t logInfoStart, logInfoEnd, logInfoSize;                         //记录信息区
+} epromLayout_t;
+
+const epromLayout_t *epromLayoutGet(void);   //取当前运行期布局(未完成检测时按基准容量推算)
+uint32_t epromCapacity(void);                //取当前容量(字节)
 //***************************************************************************
 void epromInit(void);
 uint32_t epromDecodeCapacity(const uint8_t id[4]);//按RDID密度码解码容量(字节), 不识别返回0

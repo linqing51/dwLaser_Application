@@ -499,20 +499,8 @@ extern USBH_HandleTypeDef hUsbHostFS;
 // eprom_clear dev_cfg confirm)可显式清除。人工授权 Bootloader U04 整片备份/恢复
 // (AI_RULES 0.8.3③)由 Bootloader 直接回写, 仅限维护人员手动 U04 + /leprom.bin。
 
-// 运行期布局(实现见 sPlcPort/sPlcEprom_SPI.c): 由 epromInit 检测容量后重建
-typedef struct {
-  uint32_t capacity;                                                    //实测容量(字节)
-  uint32_t mrStart, mrEnd, dmStart, dmEnd, fdStart, fdEnd, bkStart, bkEnd;
-  uint32_t crcMr, crcDm, crcFd, crcBk, crcMcuFw, crcLcdFw;
-  uint32_t crcTreatment, crcCfg, crcLog;
-  uint32_t geoSig;                                                      //几何签名 magic/容量码/布局版本/校验
-  uint32_t treatmentStart, treatmentEnd, treatmentSize;                 //病历区(浮动)
-  uint32_t configStart, configEnd, configSize;                          //设备配置区
-  uint32_t logInfoStart, logInfoEnd, logInfoSize;                       //记录信息区
-} epromLayout_t;
-
-const epromLayout_t *epromLayoutGet(void);   //取当前运行期布局(未完成检测时按基准容量推算)
-uint32_t epromCapacity(void);                //取当前实测容量(字节)
+// 运行期布局(实现见 sPlcPort/sPlcEprom_SPI.c): 由 epromInit 检测容量后重建。
+// epromLayout_t 类型与 epromLayoutGet/epromCapacity 声明在公共头 sPlcEprom.h, 此处只提供布局宏别名。
 
 // 以下为运行期布局的宏别名: 用法与原编译期宏完全一致, 但求值发生在调用点
 #define CONFIG_EPROM_SIZE                      (epromLayoutGet()->capacity)

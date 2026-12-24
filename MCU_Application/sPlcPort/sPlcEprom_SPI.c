@@ -93,11 +93,10 @@ static epromIdStatus_t epromIdStatus = EPROM_ID_OK;//开机设备ID核对结果
 #endif
 
 //============================================================================
-// 运行期容量与布局(仅自动容量板)
-//   实测容量决定: ① SPI 地址宽度(16/24bit); ② 尾部锚定的 CRC/配置/签名地址;
+// 运行期容量与布局(自动容量板上电实测重建; 固定板按编译期 CONFIG_EPROM_SIZE 推算)
+//   容量决定: ① SPI 地址宽度(16/24bit); ② 尾部锚定的 CRC/配置/签名地址;
 //   ③ 中间病历区大小。头部(MR/DM/FD/BK)尺寸固定, 与容量无关。
 //============================================================================
-#if defined(CONFIG_EPROM_AUTO_SIZE)
 static epromLayout_t s_epromLayout;
 static uint8_t s_epromLayoutReady = 0U;
 
@@ -222,14 +221,6 @@ static void prvEpromGeoSync(void){
   epromGeometrySeal();
 #endif
 }
-#else
-// 非自动容量板: 地址宽度仍由编译期容量决定, 几何签名为空操作
-static uint8_t prvEpromUse24BitAddr(void){
-  return (CONFIG_EPROM_SIZE > 0x10000) ? 1U : 0U;
-}
-void epromGeometrySeal(void){
-}
-#endif
 
 //按RDID密度码解码容量(字节): 富士通MB85RS系列 Product ID 第1字节(id[2]) 低5位为密度码,
 //容量字节=2^(密度码+10)。三型手册均已核对(ID[2]含专有位, 必须只取低5位):
@@ -258,8 +249,9 @@ epromIdStatus_t epromGetIdStatus(void){
 }
 
 //读取RDID并判定容量策略: 自动容量板以实测容量为准(不一致/读取失败只报警不阻塞);
-//固定容量板维持原口径(解码容量必须等于CONFIG_EPROM_SIZE)
+//固定容量板所用器件若无 RDID/设备ID 寄存器(如 FM25W256), 不发 RDID, 直接采信编译期容量
 epromIdStatus_t epromVerifyDeviceId(void){
+#if defined(CONFIG_EPROM_AUTO_SIZE)
   uint8_t id[4];
   uint32_t decoded;
   if(epromReadDeviceId(id) != HAL_OK){
@@ -275,7 +267,6 @@ epromIdStatus_t epromVerifyDeviceId(void){
            (unsigned long)EPROM_CFG_BASE_SIZE);
     return epromIdStatus;
   }
-#if defined(CONFIG_EPROM_AUTO_SIZE)
   if(decoded > (uint32_t)CONFIG_EPROM_HW_MAX_SIZE){//超出本构建静态缓冲上限, 按基准容量安全降级
     epromIdStatus = EPROM_ID_ERR_UNKNOWN;
     EPROM_ID_LOG("EPROM ID:SIZE %lu EXCEEDS MAX %lu: fallback capacity=%lu\n",
@@ -303,14 +294,10 @@ epromIdStatus_t epromVerifyDeviceId(void){
          (unsigned long)decoded, (unsigned long)CONFIG_EPROM_TREATMENT_SIZE);
   return epromIdStatus;
 #else
-  if(decoded != (uint32_t)CONFIG_EPROM_SIZE){
-    epromIdStatus = EPROM_ID_ERR_MISMATCH;
-    EPROM_ID_LOG("EPROM ID MISMATCH: decoded=%lu configured=%lu\n",
-      (unsigned long)decoded, (unsigned long)CONFIG_EPROM_SIZE);
-    return epromIdStatus;
-  }
+  //固定容量板: 器件无 RDID, 不做读取/解码比对; 布局按编译期容量(epromLayoutGet 早访问兜底)
   epromIdStatus = EPROM_ID_OK;
-  EPROM_ID_LOG("EPROM ID VERIFY OK:%lu bytes\n", (unsigned long)decoded);
+  EPROM_ID_LOG("EPROM FIXED CAPACITY: %lu bytes (no device ID register)\n",
+         (unsigned long)EPROM_CFG_BASE_SIZE);
   return epromIdStatus;
 #endif
 }
@@ -334,9 +321,7 @@ void epromInit(void){
   epromWriteStatusReg(&wtmp);
   epromReadStatusReg(&rtmp);
   printf("NEW STATUS REGISTER:%02X\n", rtmp);
-#if defined(CONFIG_EPROM_AUTO_SIZE)
   prvEpromGeoSync();//尾部几何签名: 缺失补写; 几何变化则清旧病历坐标后重写
-#endif
   EPROM_SPI_NSS_DESEL;
 }
 

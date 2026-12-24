@@ -915,9 +915,9 @@
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\dac8568.c</FilePath>
             </File>
             <File>
-              <FileName>eprom.c</FileName>
+              <FileName>sPlcEprom_SPI.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\eprom.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcEprom_SPI.c</FilePath>
             </File>
             <File>
               <FileName>flowSensor.c</FileName>

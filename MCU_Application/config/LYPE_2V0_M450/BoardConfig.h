@@ -234,17 +234,35 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 
 #define CONFIG_PMU_LTC2955                   1 //电源管理使用LTC2955(使能sPlcPMU_LTC2955)
 #define CONFIG_EPROM_SPI                     1
-#define CONFIG_EPROM_SIZE                    CONFIG_FM25W256G_SIZE
+#define CONFIG_FM25W256G_SIZE                32768 //32K FRAM(FM25W256-GTR): 256Kbit, 15-bit地址, 无RDID/设备ID寄存器
+#define CONFIG_EPROM_SIZE                    CONFIG_FM25W256G_SIZE //固定容量板: 编译期容量(器件无设备ID, 上电不做RDID实测)
 #define  CONFIG_AT24C64_SIZE                 8192
 #define  CONFIG_AT24C128_SIZE                16384
 #define  CONFIG_AT24C256_SIZE                32768 //32K*8
-#define CONFIG_FM25W256G_SIZE                32768 //32K
 #define CONFIG_MB85RS2MAT_SIZE               0x40000 //256K
 #define CONFIG_EPROM_WRITE_ADDR              0xA0 //
 #define CONFIG_EPROM_READ_ADDR               0xA1 //
 #define CONFIG_EPROM_TIMEOUT                 1000 //EPROM读写超时
 #define CONFIG_EPROM_PAGE_SIZE               0x08 //EPROM 页大小
 #define CONFIG_EPROM_WRITE_DELAY             0 //写入等待时间mS
+
+// --------------------------------------------------------------------------
+// EPROM 布局尺寸(与 G5 公共布局引擎口径一致; 本板为固定容量, 容量=CONFIG_EPROM_SIZE)
+// 头部: MR(2B/字) + DM(2B/字) + FD(2B/字) + BK(4B/字, 片内 BKPSRAM 的 EPROM 兜底镜像)
+// 尾部: LOGINFO(64B) + CONFIG(512B) + CRC组(9×4B) + GEO签名(4B)
+#define CONFIG_EPROM_LAYOUT_VER              1U //布局版本: 头部/尾部尺寸或CRC排布变更必须+1
+#define CONFIG_EPROM_STATIC_MAX_SIZE         CONFIG_EPROM_SIZE //静态数组定尺上界(固定容量板=自身编译期容量)
+#define CONFIG_EPROM_HEAD_BYTES              ((CONFIG_MR_SIZE * 2L) + (CONFIG_DM_SIZE * 2L) + (CONFIG_FDRAM_SIZE * 2L) + (CONFIG_BKRAM_SIZE * 4L))
+#define CONFIG_EPROM_FOOTER_LOGINFO_BYTES    64L
+#define CONFIG_EPROM_FOOTER_CONFIG_BYTES     512L
+#define CONFIG_EPROM_FOOTER_CRC_BYTES        (9L * 4L)
+#define CONFIG_EPROM_FOOTER_GEO_BYTES        4L
+#define CONFIG_EPROM_FOOTER_BYTES            (CONFIG_EPROM_FOOTER_LOGINFO_BYTES + CONFIG_EPROM_FOOTER_CONFIG_BYTES + \
+                                                CONFIG_EPROM_FOOTER_CRC_BYTES + CONFIG_EPROM_FOOTER_GEO_BYTES)
+#define CONFIG_EPROM_MIN_TREATMENT_BYTES     1024L //最小病历区: 低于此值判定容量不足
+#if ((CONFIG_EPROM_HEAD_BYTES + CONFIG_EPROM_FOOTER_BYTES + CONFIG_EPROM_MIN_TREATMENT_BYTES) > CONFIG_EPROM_SIZE)
+  #error "EPROM capacity insufficient: head + footer + min treatment exceeds CONFIG_EPROM_SIZE"
+#endif
 
 #define CONFIG_ADC1_CHANNEL                  16 //ADC1采集通道
 #define CONFIG_ADC3_CHANNEL                  3 //ADC3采集通道
@@ -315,35 +333,39 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_DAC_MAXBIT_CH17               5000 //GREEN
 
 // --------------------------------------------------------------------------
-//配置EPROM数据地址
-#define CONFIG_EPROM_MR_START                (0x0L) //
-#define CONFIG_EPROM_MR_END                  (CONFIG_EPROM_MR_START + MR_END - MR_START)
-#define CONFIG_EPROM_DM_START                (CONFIG_EPROM_MR_END + 1) //NVRAM中DM在EPROM储存地址
-#define CONFIG_EPROM_DM_END                  (CONFIG_EPROM_DM_START + DM_END - DM_START)
+// 运行期布局宏别名(实现见 sPlcPort/sPlcEprom_SPI.c): 与 G5 用法一致, 求值在调用点,
+// 地址随固定容量 CONFIG_EPROM_SIZE 推算。头部 MR/DM/FD/BK 自 0 起, 病历区紧跟 BK 末址,
+// 末端止于几何签名之前; 尾部 CONFIG/LOGINFO/CRC/GEO 自容量高端倒推。
+#define CONFIG_EPROM_MR_START                (epromLayoutGet()->mrStart)
+#define CONFIG_EPROM_MR_END                  (epromLayoutGet()->mrEnd)
+#define CONFIG_EPROM_DM_START                (epromLayoutGet()->dmStart)
+#define CONFIG_EPROM_DM_END                  (epromLayoutGet()->dmEnd)
+#define CONFIG_EPROM_FD_START                (epromLayoutGet()->fdStart)
+#define CONFIG_EPROM_FD_END                  (epromLayoutGet()->fdEnd)
+#define CONFIG_EPROM_BK_START                (epromLayoutGet()->bkStart)
+#define CONFIG_EPROM_BK_END                  (epromLayoutGet()->bkEnd)
 
-#define CONFIG_EPROM_FD_SCHEME_SIZE          ((FD_SCHEME_END_0 - FD_SCHEME_START_0 + 1) * 2) //单个方案占用的EPROM空间
-#define CONFIG_EPROM_FD_START                (CONFIG_EPROM_DM_END + 1)
-#define CONFIG_EPROM_FD_END                  (CONFIG_EPROM_FD_START + FD_END - FD_START)
+//CRC校验区块: 锚定在尾部(几何签名之上), 自低向高依次排布, 各占4字节
+#define CONFIG_EPROM_MR_CRC                  (epromLayoutGet()->crcMr) //4B MR NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_DM_CRC                  (epromLayoutGet()->crcDm) //4B DM NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_FD_CRC                  (epromLayoutGet()->crcFd) //4B FD NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_BK_CRC                  (epromLayoutGet()->crcBk) //4B BK NVRAM CRC32 硬件计算
+#define CONFIG_EPROM_MCU_FW_CRC              (epromLayoutGet()->crcMcuFw) //4B MCU固件CRC32值 软件计算
+#define CONFIG_EPROM_LCD_FW_CRC              (epromLayoutGet()->crcLcdFw) //4B LCD固件CRC32值 软件计算
+#define CONFIG_EPROM_TREATMENT_CRC           (epromLayoutGet()->crcTreatment) //4B treatment CRC32值 硬件计算
+#define CONFIG_EPROM_CFG_CRC                 (epromLayoutGet()->crcCfg) //4B deviceConfig CRC32值 硬件计算
+#define CONFIG_EPROM_LOG_CRC                 (epromLayoutGet()->crcLog) //4B logInfo CRC32值 硬件计算
+#define CONFIG_EPROM_GEO_SIG                 (epromLayoutGet()->geoSig) //4B 几何签名(非CRC)
 
-#define CONFIG_EPROM_MEDICAL_CRC             (31466L) //4B 治疗历史 CRC32 硬件计算
-#define CONFIG_EPROM_TREATMENT_CRC           (CONFIG_EPROM_MEDICAL_CRC) //4B treatment CRC32值 硬件计算(沿用原治疗历史CRC地址)
-#define CONFIG_EPROM_MR_CRC                  (31470L) //4B MR NVRAM CRC32 硬件计算
-#define CONFIG_EPROM_DM_CRC                  (31474L) //4B DM NVRAM CRC32 硬件计算
-#define CONFIG_EPROM_FD_CRC                  (31478L) //4B FD NVRAM CRC32 硬件计算
-#define CONFIG_EPROM_MCU_FW_CRC              (31482L) //4B MCU固件CRC32值 软件计算
-#define CONFIG_EPROM_LCD_FW_CRC              (31486L) //4B LCD固件CRC32值 软件计算
-#define CONFIG_EPROM_CFG_CRC                 (31480L) //4B deviceConfig CRC32值 硬件计算
-#define CONFIG_EPROM_LOG_CRC                 (31484L) //4B logInfo CRC32值 硬件计算
+//病历(治疗记录)区块: 起始紧跟BK数据区, 末端止于几何签名之前; 自动占满头部与尾部之间的全部剩余空间
+#define CONFIG_EPROM_TREATMENT_START         (epromLayoutGet()->treatmentStart)
+#define CONFIG_EPROM_TREATMENT_END           (epromLayoutGet()->treatmentEnd)
+#define CONFIG_EPROM_TREATMENT_SIZE          (epromLayoutGet()->treatmentSize) //治疗记录区块字节数(浮动)
 
-//治疗记录历史病历区块: 位于FD数据区实际末址(4639)之后、治疗CRC(31466)之前,不改动任何既有地址
-#define CONFIG_EPROM_TREATMENT_END           (31465L)
-#define CONFIG_EPROM_TREATMENT_SIZE          (26826L) //治疗记录区块字节数(START=4640)
-#define CONFIG_EPROM_TREATMENT_START         (CONFIG_EPROM_TREATMENT_END - CONFIG_EPROM_TREATMENT_SIZE + 1L)
-
-#define CONFIG_EPROM_CONFIG_START            (31488L) //宏区地址跨度1024B:前512B为设备配置口径(deviceConfig_t 392B落在其中),后512B保留;512B口径见AI_RULES 0.8(2026-12-18 N-08)
-#define CONFIG_EPROM_CONFIG_END              (32511L)
-#define CONFIG_EPROM_LOGINFO_START           (32512L) //256B 记录信息区
-#define CONFIG_EPROM_LOGINFO_END             (32767L)
+#define CONFIG_EPROM_CONFIG_START             (epromLayoutGet()->configStart)
+#define CONFIG_EPROM_CONFIG_END               (epromLayoutGet()->configEnd)
+#define CONFIG_EPROM_LOGINFO_START           (epromLayoutGet()->logInfoStart)
+#define CONFIG_EPROM_LOGINFO_END             (epromLayoutGet()->logInfoEnd)
 // -------------------------------------------------------------------------
 #ifdef __cplusplus
 }

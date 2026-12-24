@@ -23,6 +23,7 @@
 #include "sPlcConfig.h"
 #include "term.h"
 #include "libcpu.h"//softDelayMs: 统一的 DWT 精确延时(AI_RULES 第 22 章)
+#include "sPlcEprom.h"//epromLayoutGet/epromCapacity 声明(EPROM 分布表地址取运行期布局)
 // ***************************************************************************
 #ifndef CONFIG_MORSECODE_DOT_MS
   #define CONFIG_MORSECODE_DOT_MS           200

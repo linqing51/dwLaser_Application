@@ -319,13 +319,8 @@ static uint16_t CntR(void){ Recovery(); return (uint16_t)RawAt(DM_TREATMENT_NUM)
 static uint16_t CntNext(void){ Recovery(); return (uint16_t)RawAt(DM_TREATMENT_NEXT_ID); }
 
 // 最小空闲患者编号位图尺寸(字节): n 个患者的最小空缺正整数编号恒 <= n+1(抽屉原理),
-// 故按"物理患者容量+1"位预留即可。自动容量板的物理容量是运行期值, 位图按本构建支持的最大容量
-// 定尺(G5 为 256KB -> 约 1.3KB), 用文件级静态缓冲, 避免把运行期尺寸放到栈上。
-#if defined(CONFIG_EPROM_AUTO_SIZE)
+// 位图按编译期静态容量上限(CONFIG_EPROM_STATIC_MAX_SIZE)定尺, 用文件级静态缓冲, 避免把运行期尺寸放到栈上。
 #define TREATMENT_PATIENT_CAP_MAX                 ((uint32_t)(CONFIG_EPROM_STATIC_MAX_SIZE / CONFIG_EPROM_PATIENT_RECORD_SIZE))
-#else
-#define TREATMENT_PATIENT_CAP_MAX                 ((uint32_t)TREATMENT_PHYSICAL_PATIENT_CAP)
-#endif
 #define FIRST_FREE_PATIENT_ID_BITMAP_BYTES        (((TREATMENT_PATIENT_CAP_MAX + 1U) + 7U) / 8U)
 // 仅由 HMI 上下文(建患者/建议编号)与 CLI 串行调用, 与 g_bmp 同一并发假设; 不在中断内使用
 static uint8_t s_patientIdSeen[FIRST_FREE_PATIENT_ID_BITMAP_BYTES];
