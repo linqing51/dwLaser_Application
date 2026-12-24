@@ -176,6 +176,9 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define SET_HDC1080_SDA(b)                      HAL_GPIO_WritePin(HDC1080_SDA_GPIO_Port, HDC1080_SDA_Pin, b)
 #define GET_HDC1080_SDA                      HAL_GPIO_ReadPin(HDC1080_SDA_GPIO_Port, HDC1080_SDA_Pin)
 // --------------------------------------------------------------------------
+//PCA9546 I2C MUX 硬件复位(低电平复位, 释放=高; 复位脚 PD13, 见 main.h)
+#define SET_PCA9546_RESET(b)                  HAL_GPIO_WritePin(PCA9546_RESET_GPIO_Port, PCA9546_RESET_Pin, b)
+// --------------------------------------------------------------------------
 //安全锁接触 PH14
 #define SET_SAFE_RESET(b)                      HAL_GPIO_WritePin(SAFE_RESET_GPIO_Port, SAFE_RESET_Pin, b)
 #define SET_SAFE_RESET_ON                    HAL_GPIO_WritePin(SAFE_RESET_GPIO_Port, SAFE_RESET_Pin, GPIO_PIN_SET)
@@ -317,6 +320,11 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_NTC_R25                       10000.0F //25摄氏度时电阻
 #define CONFIG_NTC_VREF                      3300L //
 #define CONFIG_FIBER_PD_THRESHOLD            350 //光纤插入时ADC阈值
+// --------------------------------------------------------------------------
+// 板级能力开关(兜底默认见 sPlcBoardCap.h; 本板在 BoardConfig.h 先显式置 0, #ifndef 不覆盖)。
+// 本板 TEC 设定电压走 STM32 片内 DAC PA4/PA5(CH1/CH2), 方向/电流由 TEC0~7_PWM GPIO 翻转;
+// 不含 G5 的 "TIM9 CH2 PWM -> GP8101C 转 0-10V" TEC DAC8 链路(本板 TIM9 是喇叭 SPK PWM, 见 CONFIG_SPK_HANDLE)。
+#define CONFIG_BOARD_HAS_TEC_DAC8            0
 // --------------------------------------------------------------------------
 //配置TEC温控(共享tempCtrLoop参数)
 #define CONFIG_TEC_HT_FF_GAIN                20.0f //散热器温度前馈增益

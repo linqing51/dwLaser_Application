@@ -13,7 +13,7 @@
 
 void sPlcTimerInit(void){ chipTimerInit(); }
 void sPlcTimerEnable(void){ chipTimerEnable(); }
-void sPlcTimerDisable(void){ chipTimerDisalbe(); }
+void sPlcTimerDisable(void){ chipTimerDisable(); }
 void sPlcTimerIsr(void){ chipTimerIsr(); }
 void sPlcLaserTimerIsr(void){ chipLaserTimerIsr(); }
 void sPlcInputInit(void){ chipInputInit(); }

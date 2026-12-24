@@ -22,7 +22,7 @@ void chipLaserTimerTestBench(uint8_t st);//LASER激光发射测试
 void chipTimerInit(void);//硬件sTimer计时器初始化
 
 void chipTimerIsr(void);//硬件sTimer计时器中断 1mS
-void chipTimerDisalbe(void);//SPLC关闭计时器
+void chipTimerDisable(void);//SPLC关闭计时器
 void chipTimerEnable(void);//SPLC打开计时器
 
 void chipInputInit(void);

@@ -246,6 +246,9 @@ extern "C" {
 #define CONFIG_LASER_GAIM_OFFSET                   200
 #define CONFIG_LASER_RAIM_DEFAULT_GAIN             100
 #define CONFIG_LASER_GAIM_DEFAULT_GAIN             100
+//指示光增益系数(诊断页可再标定, 初值参照 G5 板级常量)
+#define CONFIG_LASER_RAIM_GAIN                      10
+#define CONFIG_LASER_GAIM_GAIN                      10
 
 #define CONFIG_MAX_LASER_POSWIDTH                  16000
 #define CONFIG_MIN_LASER_POSWIDTH                  1
@@ -287,6 +290,15 @@ extern "C" {
 #define CONFIG_FAN_MAX_DC                          100
 #define CONFIG_FAN_MIN_DC                          0
 
+// --------------------------------------------------------------------------
+//独立看门狗(IWDG, 寄存器级实现见 sPlcPort/sPlcWatchdog.c, 不经 CubeMX 配置)
+//是否启用只由 DM 区 DM_WATCHDOG_ENABLE 决定: 固件任何构建类型都不自动开启(无板级默认开启来源),
+//开关入口仅诊断页按键 GDDC_PAGE_DIAGNOSIS_KEY_WATCHDOG
+//IWDG_PR 编码: 0=/4 1=/8 2=/16 3=/32 4=/64 5=/128 6=/256
+#define CONFIG_WATCHDOG_PRESCALER                       4
+//重装值(12bit): 与分频共同决定窗口。PR=4(/64) + RLR=4000 => 4000*64/32000 = 8.0s(标称)
+//窗口必须覆盖"主循环单轮最长耗时", 擦除/写入等长操作按分块点补喂, 不得靠加大本值掩盖
+#define CONFIG_WATCHDOG_RELOAD                          4000
 // --------------------------------------------------------------------------
 // 病历领域参数: 患者姓名最大字符数(不含结束符)
 // 来源: 2026-12-11 与 G5_TRI_A1_20260915/AppConfig.h 同名定义对齐(值 18)。

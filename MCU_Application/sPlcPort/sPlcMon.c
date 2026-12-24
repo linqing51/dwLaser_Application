@@ -173,8 +173,12 @@ static void prv_cpuUsage(void){//依赖 prv_sampleTasks() 刚填好的任务表
 }
 
 // 前向声明: 两路出光回读接口定义在本文件后段(cal therm 段), mon 复用同一口径
+// 与后段定义同受 CONFIG_THERM_CTL_ENABLE 守卫: 未启用温控的板不编译这些静态函数,
+// 否则声明保留而定义被排除, 链接期报 #114 "referenced but not defined"。
+#if CONFIG_THERM_CTL_ENABLE
 static uint16_t prvThermAdcLaserCur(void);
 static uint16_t prvThermAdcLaserLpd(void);
+#endif
 
 // LD0/LD1/TEC 驱动电流码 -> mA: LT3763 ISMON(V=20xVsense, Rsense=3mR) 即 16.667A/V,
 // ADC1 为 12 位、3.3V 参考, 故每码 = 3.3/4095*16.667 = 13.43mA;
@@ -279,6 +283,9 @@ static void prv_drawFrame(uint32_t periodMs){
   term_printf(" TEMP     LASER %s  HT0 %s  HT1 %s  HT2 %s  HT3 %s" TERM_CLEAR_LINE_STR "\r\n",
               laser, ht0, ht1, ht2, ht3);
   // ---- 电流回读段(LD0/LD1/TEC 均为 LT3763 ISMON 折算) ------------------------
+  // 与后段 prvThermAdcLaserCur/Lpd 同受 CONFIG_THERM_CTL_ENABLE 守卫: 未启用温控的板
+  // 无 ISMON/LPD 链路, 不编译本段回读与打印。
+#if CONFIG_THERM_CTL_ENABLE
   {
     uint16_t curLd0 = prvThermAdcLaserCur();
     uint16_t curLd1 = (uint16_t)NVRAM0[SPREG_ADC_1];
@@ -296,6 +303,7 @@ static void prv_drawFrame(uint32_t periodMs){
                 (unsigned)curTec, (unsigned long)(maTec / 1000UL), (unsigned long)((maTec % 1000UL) / 10UL),
                 (unsigned)prvThermAdcLaserLpd(), (unsigned)NVRAM0[SPREG_ADC_54]);
   }
+#endif
   term_printf("          AMB %s  WATER %s  HDC1080 %s" TERM_CLEAR_LINE_STR "\r\n", amb, wat, hdc);
   // 每一路风扇各自给出占空比(%), 不做求和: 求和会把"某一路被卡在 0"平均掉, 掩盖单路异常
   // 拆两行输出, 保证不超过 80 列, 避免折行破坏 mon 的定行重绘

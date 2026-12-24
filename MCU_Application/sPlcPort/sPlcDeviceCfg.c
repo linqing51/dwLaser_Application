@@ -632,18 +632,30 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.fan0RpmMax = 0U;
     // 激光热管理: 先给预设参数(未标定), therm_cal laser 成功后才写实测值并置 magic
     deviceConfig.thermCalMagic = 0U;
+#if CONFIG_THERM_CTL_ENABLE
     deviceConfig.thermMinDuty = CONFIG_THERM_MIN_DUTY;
+#else
+    deviceConfig.thermMinDuty = 0U;
+#endif
     deviceConfig.thermCalTecPct = 0U;
     deviceConfig.thermCalLaserDac = 0U;
     deviceConfig.thermCalDiodeTempK10 = 0;
     deviceConfig.thermCalFlags = 0U;
     // NN-PID 自动整定(therm_cal tune 成功后才置 magic): 未整定时按板级默认值生效
     deviceConfig.thermPidMagic = 0U;
+#if CONFIG_USING_NN_PID == 1
     deviceConfig.thermPidKMilli = CONFIG_TEMP_CTL_K_MILLI;
     deviceConfig.thermPidEta1Milli = CONFIG_TEMP_CTL_ETA1_MILLI;
     deviceConfig.thermPidEta2Milli = CONFIG_TEMP_CTL_ETA2_MILLI;
     deviceConfig.thermPidEta3Milli = CONFIG_TEMP_CTL_ETA3_MILLI;
     deviceConfig.thermPidDeadbandMilli = CONFIG_TEMP_CTL_DEADBAND_MILLI;
+#else
+    deviceConfig.thermPidKMilli = 0U;
+    deviceConfig.thermPidEta1Milli = 0U;
+    deviceConfig.thermPidEta2Milli = 0U;
+    deviceConfig.thermPidEta3Milli = 0U;
+    deviceConfig.thermPidDeadbandMilli = 0U;
+#endif
     deviceConfig.thermReserved0 = 0U;
 #if defined(BOARD_CAL_PRESENT) && (BOARD_CAL_PRESENT == 1)
     // 出厂标定(BoardCalib.h, 由 CLI cal 的宏块烘焙): 空片/整片清除时按此播种并置 magic,
