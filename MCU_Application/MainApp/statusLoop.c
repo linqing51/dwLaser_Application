@@ -5,13 +5,17 @@
  // ----------------------------------------------------------------------------
 #include "dcHmiApp.h"
 // ***************************************************************************
-// 服务/诊断模式"安全屏蔽"会话守护(GB 9706.1-2020 14.11 / GB 9706.222-2022 201.13.1.101):
+// 服务/诊断模式"安全屏蔽"会话守护(GB 9706.1-2020 14.7/14.8 / GB 9706.222-2022 201.13.1.101):
 // 诊断页可逐项屏蔽脚踏/温度/急停/联锁/RFID/光纤/湿度/风扇/流量检查, 这类屏蔽只允许
 // 存在于"当次服务会话"内。原实现只在开机时清零, 一旦调试完忘记关闭就会带着屏蔽
 // 进入临床(等于把联锁整条摘掉, 且操作者无感知)。这里加两道兜底:
 //   a) 非工程模式下只要发现屏蔽就立即全清(屏蔽不允许跨越会话边界);
-//   b) 工程模式下持续屏蔽超过 CONFIG_SERVICE_DISABLE_TIMEOUT_MIN 分钟自动全清并记录。
-// 另有一道硬拦截: 进入 READY 前由 dcHmiApp 断言"无任何屏蔽", 有屏蔽直接拒绝。
+//   b) 工程模式下"限时屏蔽项"持续超过 CONFIG_SERVICE_DISABLE_TIMEOUT_MIN 分钟自动清并记录。
+// 限时口径(所有者 2026-12-24 定案): 急停屏蔽/安全联锁屏蔽/光纤探测屏蔽这三项**不设时限**,
+//   它们是维修/校准期间需要长时间维持的工程态, 30 分钟自动解屏蔽会让工程师误判"屏蔽失效"
+//   而反复操作; 其余六项(脚踏/温度/RFID/湿度/自动风扇/流量)仍按会话超时自动解除。
+// 另有一道硬拦截: 进入 READY 前由 dcHmiApp 断言"无任何屏蔽"(九项全算), 有屏蔽直接拒绝 E62,
+//   因此"不限时"不等于"可带屏蔽治疗"。
 static void prvServiceDisableClearAll(const char *why){
   RRES(R_DISABLE_FOOTSWITCH_CHECK);
   RRES(R_DISABLE_TEMPERATURE_CHECK);
@@ -40,6 +44,30 @@ uint8_t statusSafeCheckDisabledCount(void){
   return cnt;
 }
 
+//限时屏蔽项计数: 不含急停/安全联锁/光纤探测三项(所有者 2026-12-24 定案, 见文件头口径说明)
+static uint8_t prvServiceDisableTimedCount(void){
+  uint8_t cnt = 0U;
+
+  cnt += (uint8_t)LD(R_DISABLE_FOOTSWITCH_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_TEMPERATURE_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_RFID_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_HUMIDITY_CHECK);
+  cnt += (uint8_t)LD(R_DISABLE_AUTO_FAN);
+  cnt += (uint8_t)LD(R_DISABLE_FLOW_CHECK);
+  return cnt;
+}
+
+//会话超时只解除"限时屏蔽项"; 急停/安全联锁/光纤探测三项的屏蔽在工程模式下无限期保持
+static void prvServiceDisableClearTimed(const char *why){
+  RRES(R_DISABLE_FOOTSWITCH_CHECK);
+  RRES(R_DISABLE_TEMPERATURE_CHECK);
+  RRES(R_DISABLE_RFID_CHECK);
+  RRES(R_DISABLE_HUMIDITY_CHECK);
+  RRES(R_DISABLE_AUTO_FAN);
+  RRES(R_DISABLE_FLOW_CHECK);
+  printf("%s,%d,%s:timed safety check disable cleared(%s, estop/interlock/fiber kept)\n", __FILE__, __LINE__, __func__, why);
+}
+
 static void prvServiceDisableGuard(void){
   static uint32_t s_disableStartMs = 0U;
   static uint8_t s_disableTiming = 0U;
@@ -49,8 +77,13 @@ static void prvServiceDisableGuard(void){
     s_disableTiming = 0U;
     return;
   }
-  if(!LD(R_ENGINEER_MODE)){//不是工程模式: 屏蔽视为遗留, 立刻全清
+  if(!LD(R_ENGINEER_MODE)){//不是工程模式: 屏蔽视为遗留, 立刻全清(含不限时三项)
     prvServiceDisableClearAll("not engineer mode");
+    s_disableTiming = 0U;
+    return;
+  }
+  //只对"限时屏蔽项"计时: 急停/安全联锁/光纤探测三项屏蔽在工程模式下不限时(2026-12-24 定案)
+  if(prvServiceDisableTimedCount() == 0U){
     s_disableTiming = 0U;
     return;
   }
@@ -61,8 +94,8 @@ static void prvServiceDisableGuard(void){
     s_disableTiming = 1U;
     return;
   }
-  if((HAL_GetTick() - s_disableStartMs) >= timeoutMs){//会话超时, 自动恢复保护
-    prvServiceDisableClearAll("service session timeout");
+  if((HAL_GetTick() - s_disableStartMs) >= timeoutMs){//会话超时, 自动解除限时屏蔽项
+    prvServiceDisableClearTimed("service session timeout");
     s_disableTiming = 0U;
   }
 }
