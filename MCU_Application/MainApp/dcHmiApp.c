@@ -4232,6 +4232,8 @@ void dcHmiLoop(void){//HMI轮训程序
         printf("%s,%d,%s:ready refused, safety check disabled cnt=%u\n", __FILE__, __LINE__, __func__,
                (unsigned)statusSafeCheckDisabledCount());
         updateWarnMsgDisplay(ERR_SAFE_CHECK_DISABLED);
+        s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 否则下一拍无故障刷新会把它冲掉
+        RRES(R_STANDBY_KEY_STNADBY_DOWN);//消费按键: 不消费则按住期间每拍重复拒绝并刷屏(实测 100Hz/879 行)
         return;
       }
       //脉宽/周期/模式合法性校验(GB 9706.222-2022 201.13.1.101 c 关断失效):
@@ -4243,6 +4245,8 @@ void dcHmiLoop(void){//HMI轮训程序
                (unsigned)tmp8, (int)NVRAM0[EM_LASER_PULSE_MODE],
                (int)NVRAM0[EM_LASER_POSWIDTH], (int)NVRAM0[EM_LASER_NEGWIDTH]);
         updateWarnMsgDisplay(ERR_LASER_PARAM);
+        s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 与其它拒绝分支一致
+        RRES(R_STANDBY_KEY_STNADBY_DOWN);//消费按键: 不消费则按住期间每拍重复拒绝并刷屏
         return;
       }
       //通道DAC硬上限: 按当前标定表把上限收紧到"本通道最大额定功率"对应的码(UPDAC0/1 写口钳制)
