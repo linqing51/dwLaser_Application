@@ -338,8 +338,8 @@ extern "C" {
 #define CONFIG_LASER_MON_PERIOD_MS                      10 //采样周期
 //通道DAC硬上限默认值(0x0FFF=12位满码): READY 装订时按标定表收紧到最大额定功率对应码
 #define CONFIG_LASER_DAC_LIMIT_DEFAULT                  0x0FFF
-//诊断页"安全屏蔽"的服务会话时长上限(分钟): 超时自动解除"限时屏蔽项", 急停/联锁/光纤三项不限时(见 AI_RULES 10.8); 非工程模式立即全清
-#define CONFIG_SERVICE_DISABLE_TIMEOUT_MIN              30
+//诊断页"安全屏蔽"不再有任何时长配置: 工程模式下九项屏蔽一律不设时限(AI_RULES 10.8, 2026-12-24 定案),
+//非工程模式发现屏蔽立即全清, 进 READY 前九项任一为 1 直接拒绝(E62)。原 CONFIG_SERVICE_DISABLE_TIMEOUT_MIN 已删除, 勿再引入。
 // ***************************************************************************
 //定义指示灯亮度
 #define CONFIG_BLUE_LED_MAX_DC                          100

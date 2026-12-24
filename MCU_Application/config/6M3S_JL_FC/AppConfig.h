@@ -125,7 +125,7 @@ extern "C" {
 #define CONFIG_KEY_REPEAT_DELAY_TIME               80
 #define CONFIG_STANDBY_BEEM_DELAY_TIME             20
 #define CONFIG_WFSWITCH_LINK_TIMEOUT_MS            500 //无线脚踏链路超时(0.5s 无报文即停光, 见 AI_RULES 0.7)
-#define CONFIG_SERVICE_DISABLE_TIMEOUT_MIN          30 //工程模式下"限时安全屏蔽"会话超时(分钟, 见 AI_RULES 10.8)
+//诊断页"安全屏蔽"不设时长: 工程模式下九项屏蔽一律无限期保持(AI_RULES 10.8, 2026-12-24 定案), 非工程模式立即全清
 // --------------------------------------------------------------------------
 //配置环境信息
 #define CONFIG_USING_CLASSIC_PID                   1

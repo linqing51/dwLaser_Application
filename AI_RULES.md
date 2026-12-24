@@ -229,12 +229,12 @@
    - **排查前置项（假阳性）**：本机后台采样或脚本进程残留会占住 COM2，报 `Access to the path 'COM2' is denied`；固件静默的表现是**端口能打开、读到 0 字节**。两者现象不同，出现串口异常必须先确认无残留进程再下结论，禁止把占用误记成固件失联。
    - 无线脚踏相关改动须先按第 0 章 0.7 与第 10 章第 4 条至第 6 条对齐，并保持 `DEF-WFSW-001~010` 的处置口径；报文沿锁存、三源并存与新踩下判据见第 0 章 0.7 与第 10 章第 4 条至第 6 条。
 
-- **10.8 服务屏蔽的时限口径（强制，2026-12-24 所有者定案）**：诊断页九项安全屏蔽（脚踏/温度/急停/安全联锁/RFID/光纤探测/湿度/自动风扇/流量）按"是否限时"分两类，**不得混为一谈**：
-   - **限时六项**（脚踏 `R_DISABLE_FOOTSWITCH_CHECK`、温度 `R_DISABLE_TEMPERATURE_CHECK`、RFID `R_DISABLE_RFID_CHECK`、湿度 `R_DISABLE_HUMIDITY_CHECK`、自动风扇 `R_DISABLE_AUTO_FAN`、流量 `R_DISABLE_FLOW_CHECK`）：工程模式下持续屏蔽超过 `CONFIG_SERVICE_DISABLE_TIMEOUT_MIN`（当前三块板均为 30 分钟）即**按真实时长**自动解除，并打印 `timed safety check disable cleared(service session timeout, estop/interlock/fiber kept)`；计时一律用 `HAL_GetTick()` 无符号差值，**禁止**数 `SPCOIL_PS1MINS` 脉冲或数循环节拍（旧实现 31 拍×120 s≈62 分钟，与配置差一倍，见 MS-01）。
-   - **不限时三项**（急停 `R_DISABLE_ESTOP_CHECK`、安全联锁 `R_DISABLE_INTERLOCK_CHECK`、光纤探测 `R_DISABLE_FIBER_PROBE_CHECK`）：工程模式下**无限期保持**，超时逻辑不得清除它们——这三项是维修/校准期间需要长时间维持的工程态，自动解屏蔽会让工程师误判"屏蔽失效"而反复操作。它们只在**非工程模式**、开机初始化、`restoreDefault` 时清零。
-   - **不限时 ≠ 可带屏蔽治疗**：进入 READY 前 `statusSafeCheckDisabledCount()`（九项全计）必须为 0，任一为 1 直接拒绝并显示 `ERR_SAFE_CHECK_DISABLED`（E62）。这条硬拦截是屏蔽功能的安全底线，任何"方便维修"的说法都不得放宽。
-   - **实现落点**：`MainApp/statusLoop.c` 的 `prvServiceDisableGuard()` / `prvServiceDisableTimedCount()` / `prvServiceDisableClearTimed()`；`statusSafeCheckDisabledCount()` 保持九项全计仅供 READY 拦截与非工程模式全清使用。**禁止**把不限时项写进限时计数，也禁止在超时分支调用全清 `prvServiceDisableClearAll()`。
-   - **数值变更**：时限值改动属产品级口径，须所有者裁决并同步全部维护板（G5_TRI_A1_20260915 / LYPE_2V0_M450 / 6M3S_JL_FC），不得单板私改。
+- **10.8 服务屏蔽不设时限（强制，2026-12-24 所有者定案，覆盖全部板）**：诊断页九项安全屏蔽（脚踏/温度/急停/安全联锁/RFID/光纤探测/湿度/自动风扇/流量）在**工程模式下不设任何时间限制**，一览保持到退出工程模式、开机初始化或 `restoreDefault`。
+   - **禁止任何形式的自动解屏蔽**：不得实现"会话超时自动清"，也不得按脉冲/节拍计数间接实现；`CONFIG_SERVICE_DISABLE_TIMEOUT_MIN` 已从三块板 `AppConfig.h` 删除（G5_TRI_A1_20260915 / LYPE_2V0_M450 / 6M3S_JL_FC），**不得再引入**。理由：维修与校准作业常超过 30 分钟，自动解屏蔽会让工程师误判"屏蔽失效"而反复操作，比"多屏蔽一会儿"更危险。
+   - **非工程模式立即全清**：只要 `R_ENGINEER_MODE = 0` 且存在任一屏蔽，`statusLoop` 在同一处理周期内全清九项并打印 `safety check disable cleared(not engineer mode)`；屏蔽不允许跨越会话边界进入临床。
+   - **不设时限 ≠ 可带屏蔽治疗**：进入 READY 前 `statusSafeCheckDisabledCount()`（九项全计）必须为 0，任一为 1 直接拒绝并显示 `ERR_SAFE_CHECK_DISABLED`（E62）。这条硬拦截是屏蔽功能的安全底线，任何"方便维修"的说法都不得放宽。
+   - **实现落点**：`MainApp/statusLoop.c::prvServiceDisableGuard()`（只保留"非工程模式全清"一条判据，无计时分支）、`prvServiceDisableClearAll()`（九项全清）、`statusSafeCheckDisabledCount()`（九项全计，仅供 READY 拦截与非工程模式判据）；拦截点在 `dcHmiApp.c` 的 READY 按键块。
+   - **口径一致性**：本条对全部维护板一视同仁，不得单板私改出"带时限"的变体；如将来确需恢复时限，须所有者重新裁决并同步三块板与本条规则。
 
 # 第三部分：通用工程纪律（第 11–19 章）
 

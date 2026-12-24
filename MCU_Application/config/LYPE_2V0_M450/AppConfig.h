@@ -262,8 +262,8 @@ extern "C" {
 
 //实测功率上限(0.1W): 只作标定输入防呆, 不作功率限幅(限幅由标定表与通道上限决定)
 #define CONFIG_PWR_CAL_PMAX_10                      3000
-//诊断页"安全屏蔽"的服务会话时长上限(分钟): 超时自动恢复全部检查, 非工程模式立即恢复
-#define CONFIG_SERVICE_DISABLE_TIMEOUT_MIN          30
+//诊断页"安全屏蔽"不再有任何时长配置: 工程模式下九项屏蔽一律不设时限(AI_RULES 10.8, 2026-12-24 定案),
+//非工程模式发现屏蔽立即全清, 进 READY 前九项任一为 1 直接拒绝(E62)。原 CONFIG_SERVICE_DISABLE_TIMEOUT_MIN 已删除, 勿再引入。
 
 //定义指示灯亮度
 #define CONFIG_BLUE_LED_MAX_DC                     100
