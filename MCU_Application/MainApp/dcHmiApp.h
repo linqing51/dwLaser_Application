@@ -77,7 +77,6 @@ void updateReadyDisplay(void);//刷新 READY 页显示
 void updateDiagnosis(void);//刷新诊断页
 void updateDiagnosisInfoRaw(void);//刷新诊断-RAW值
 void updateDiagnosisCali(void);//刷新诊断-校准页静态信息
-void hmiButtonRelease(uint16_t page, uint16_t ctrl);//自锁按钮复位为弹起(立即写0 + 200ms节拍重发, 防屏幕抬手锁存覆盖)
 void updateDebugInfo(void);//刷新调试栏信息(Standby/Ready/List 共用同一调试串)
 void timeInputRefreshPageDisplay(void);//时间设置页冷加载重发(五个字段显示值 + 五选一锁存)
 void timeInputHandleKey(uint16_t control_id, uint8_t state);//RTC时间设置页按键处理(仅按下)

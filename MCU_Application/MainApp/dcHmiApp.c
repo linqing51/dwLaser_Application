@@ -270,63 +270,9 @@ static uint8_t s_clearEpromWaiting = 0U;
 static const uint16_t *prv_caliTable(uint8_t ch);
 static void prv_caliTableFillCh(uint8_t ch);
 
-// 自锁按钮"按下即复位"缺陷(2026-12-16 上板复现): 校准页 8 个 SAVE 键在屏工程里是自锁型
-// (button_type=1, 文案 SAVE/SAVING), 屏幕在手指抬起后才把控件值锁存为 1; 按键通知一到就回写 0,
-// 会被这次锁存覆盖, 表现为键一直停在 SAVING 不弹起(退回诊断页再进来会恢复, 因为进页统一重写 0)。
-// 修法: 回写 0 之后继续在 200ms 节拍上重发, 覆盖操作者的按住时间。
-#define HMI_BTN_RELEASE_SLOTS        4U //同时挂起的控件上限, 超出只做一次性复位
-#define HMI_BTN_RELEASE_MS        3000U //按下后持续重发的真实时长(ms, 与节拍无关)
-static struct{
-  uint16_t page;
-  uint16_t ctrl;
-  uint32_t untilMs;
-} s_btnRelease[HMI_BTN_RELEASE_SLOTS];
-
-void hmiButtonRelease(uint16_t page, uint16_t ctrl){//复位自锁按钮: 立即写0一次 + 挂后续节拍重发
-  uint8_t i;
-  uint8_t slot = HMI_BTN_RELEASE_SLOTS;
-
-  for(i = 0U; i < HMI_BTN_RELEASE_SLOTS; i++){//同一控件重复请求复用槽位并刷新截止时刻
-    if((s_btnRelease[i].untilMs != 0U) && (s_btnRelease[i].page == page) && (s_btnRelease[i].ctrl == ctrl)){
-      slot = i;
-      break;
-    }
-  }
-  if(slot == HMI_BTN_RELEASE_SLOTS){
-    for(i = 0U; i < HMI_BTN_RELEASE_SLOTS; i++){
-      if(s_btnRelease[i].untilMs == 0U){
-        slot = i;
-        break;
-      }
-    }
-  }
-  SetButtonValue(page, ctrl, false);//先按老路径立即写一次, 短按也能立刻恢复
-  if(slot == HMI_BTN_RELEASE_SLOTS){
-    return;//槽位已满: 只有一次性写入, 不外溢不越界
-  }
-  s_btnRelease[slot].page = page;
-  s_btnRelease[slot].ctrl = ctrl;
-  //截止时刻口径: 本函数挂在 LDP(SPCOIL_PS200MS) 上, 该线圈每 200ms FLIP、上升沿实为 400ms 一拍,
-  //按“拍数×200ms”算会变成 2 倍(原 15 拍实为 6s 而非注释的 3s, 审计 MS-02)
-  s_btnRelease[slot].untilMs = HAL_GetTick() + HMI_BTN_RELEASE_MS;
-}
-
-static void prvButtonReleaseService(void){//200ms 节拍: 重发复位直到截止时刻
-  uint8_t i;
-  uint32_t now = HAL_GetTick();
-
-  for(i = 0U; i < HMI_BTN_RELEASE_SLOTS; i++){
-    if(s_btnRelease[i].untilMs != 0U){
-      if((int32_t)(now - s_btnRelease[i].untilMs) >= 0){//到期: 只清槽位, 不再重发
-        s_btnRelease[i].untilMs = 0U;
-      }
-      else{
-        SetButtonValue(s_btnRelease[i].page, s_btnRelease[i].ctrl, false);
-      }
-    }
-  }
-}
-
+// 校准页 8 个 SAVE 键的"自锁复位"补丁已于 2026-12-24 整体删除: 屏工程按键已由所有者改为瞬变(button_style=0),
+// 屏幕在手指弹起时自行复位, 固件若继续写0, 手指按住期间会与屏幕互相顶值(写0->屏幕顶回1->再发按下),
+// 表现为一次按键连续多次写功率表(上板实测 1 次按键触发 5 次 EPROM 写)。瞬变键的复位责任只归屏幕。
 void updateDiagnosisCaliInfo(void){//更新功率校准动态信息
   char dispBuf[CONFIG_DCHMI_DISKBUF_SIZE];
   if(s_caliTableCursor < 8U){//功率表逐通道填充, 每节拍 20 条, 避免单次刷新冲垮 HMI TX 缓冲
@@ -3836,9 +3782,6 @@ void dcHmiLoop(void){//HMI轮训程序
   statusLoop();
   tempControlLoop();
   gddcHmiLoop();
-  if(LDP(SPCOIL_PS200MS)){//自锁按钮延迟复位服务(说明见 hmiButtonRelease)
-    prvButtonReleaseService();
-  }
   listTreatmentUsbLoop();//U盘提示页面轮询(非阻塞)
   listTreatmentSavePopupLoop();//病历储存提示页(38)轮询(非阻塞), 满1秒执行被延后的页面导航
   listTreatmentVerifyResendLoop();//核对页进入后延迟重发按键基线(防画面加载把切页帧覆盖成按下态)
