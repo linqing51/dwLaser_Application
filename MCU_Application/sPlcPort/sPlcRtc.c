@@ -194,6 +194,26 @@ void RtcClockForgetLseFailure(void){
   WRITE_REG(RTC_BKP_REG(RTC_CLK_LSI_BKP_REG), 0U);
 }
 
+// 强制下一次上电做完整 RTC 初始化(清魔法字 + 降级记忆): 给"RTC 已停走但备份域还有魔法字,
+// 于是永远不会重新选源"的僵持状态留一条工程出口。代价是时间回到固件构建时刻。
+void RtcClockForceReselect(void){
+  __HAL_RCC_PWR_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+  WRITE_REG(RTC_BKP_REG(RTC_CLK_LSI_BKP_REG), 0U);
+  WRITE_REG(RTC_BKP_REG(RTC_FLAG_BKP_REG), 0U);
+}
+
+// 已在走时的机器(魔法字有效): 按硬件实际源同步内存状态, 不写 BDCR。
+// 口径: 切源必须复位备份域, 会让秒计数跳变, 所以"已在走时"这一支一个寄存器都不碰。
+void RtcClockAdoptSource(uint8_t isLsi){
+  s_rtcClkSrc = (isLsi != 0U) ? RTC_CLK_SRC_LSI : RTC_CLK_SRC_LSE;
+}
+
+// 时基是否处于降级/不可用: 1=走 LSI 精度变差, 或彻底不走时(现场待机页提示 E66)
+uint8_t RtcClockDegraded(void){
+  return ((s_rtcClkHwOk == 0U) || (s_rtcClkSrc == RTC_CLK_SRC_LSI)) ? 1U : 0U;
+}
+
 uint8_t RtcClockIsLsi(void){
   return (s_rtcClkSrc == RTC_CLK_SRC_LSI) ? 1U : 0U;
 }

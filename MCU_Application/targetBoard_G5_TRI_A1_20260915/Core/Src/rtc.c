@@ -55,6 +55,11 @@ static uint8_t prvRtcLsiStart(void)
   return 1U;
 }
 
+// 文件作用域的备份域访问(与 MX_RTC_Init 内的同名宏取同一地址, 便于在 USER CODE 0 里判"已在走时")
+#define RTC_VALID_FLAG_RUN     0x52544346U
+#define RTC_FLAG_BKP_IDX_RUN   19U
+#define RTC_BKP_RUN_(idx)      (*(__IO uint32_t *)((uint32_t)&(RTC->BKP0R) + (((uint32_t)(idx)) << 2)))
+
 static uint8_t prvRtcClockCfg(uint32_t src)
 {
   RCC_PeriphCLKInitTypeDef c = {0};
@@ -65,6 +70,14 @@ static uint8_t prvRtcClockCfg(uint32_t src)
     return 0U;//LSI 都起不来就不用指望 RTC 了, 交给上层换源/标记
   }
   return (HAL_RCCEx_PeriphCLKConfig(&c) == HAL_OK) ? 1U : 0U;
+}
+
+// RTC 是否已在走时: 备份域魔法字有效且 BDCR 已选源(有 RTCCLK)。
+// 这一支只读不写: 改 RTCSEL 必须复位备份域, 会让秒计数跳变(2026-12-25, DEF-RTC-003)。
+static uint8_t prvRtcClockRunning(void)
+{
+  return ((READ_REG(RTC_BKP_RUN_(RTC_FLAG_BKP_IDX_RUN)) == RTC_VALID_FLAG_RUN) &&
+          (READ_BIT(RCC->BDCR, RCC_BDCR_RTCSEL) != 0U)) ? 1U : 0U;
 }
 
 // 先按当前判定(默认 LSE)选源; 失败换另一个源; 都失败才判 RTC 不可用
@@ -116,7 +129,17 @@ void MX_RTC_Init(void)
   /* USER CODE BEGIN RTC_Init 1 */
   //时钟源与预分频必须同源: LSE 32768Hz -> 127/255(=32768), LSI 约 32kHz -> 127/249(=32000)
   //否则改走 LSI 后 RTC 每天会慢约 35 分钟(32768/32000 = 1.024)
-  prvRtcClockSourceApply();
+  //已在走时(魔法字有效 + BDCR 已选源)的机器: 不动 BDCR, 只按硬件实际源同步内存状态。
+  //切源必须复位备份域, 会让秒计数跳变/丢时间; 只有本来就要重设时间的初始化路径才允许选源(2026-12-25, DEF-RTC-003)
+  if(prvRtcClockRunning() != 0U)
+  {
+    RtcClockAdoptSource(((RCC->BDCR & RCC_BDCR_RTCSEL_1) != 0U) ? 1U : 0U);
+    RtcClockSetHwReady(1U);
+  }
+  else
+  {
+    prvRtcClockSourceApply();
+  }
   /* USER CODE END RTC_Init 1 */
 
   /** Initialize RTC Only

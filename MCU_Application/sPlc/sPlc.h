@@ -269,6 +269,9 @@ extern void RtcClockMarkLseOk(void);//LSE 起振成功: 清降级记忆, 回到 
 extern void RtcClockMarkLseFailed(void);//LSE 起振失败: 本次降级 LSI 并写入备份域记忆
 extern void RtcClockPersistState(void);//换源会复位备份域, 把当前降级记忆补写回去
 extern void RtcClockForgetLseFailure(void);//清除"LSE 坏"记忆(换晶振后, 下次上电重试 LSE)
+extern void RtcClockForceReselect(void);//强制下次上电完整重初始化 RTC(清魔法字+降级记忆, 时间回构建时刻)
+extern void RtcClockAdoptSource(uint8_t isLsi);//已在走时: 按硬件实际源同步状态, 不动 BDCR
+extern uint8_t RtcClockDegraded(void);//1=RTC 走 LSI 或已停走(待机页提示 E66)
 extern void RtcClockSetHwReady(uint8_t ok);//RTC 外设是否真的能走时(0=时间功能失效)
 extern uint8_t RtcClockHwReady(void);
 extern uint8_t RtcClockIsLsi(void);//1=RTC 走 LSI, 0=走 LSE

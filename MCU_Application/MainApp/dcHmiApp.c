@@ -4192,7 +4192,8 @@ void dcHmiLoop(void){//HMI轮训程序
     }
     if((s_readyRefuseHoldTicks == 0U) && LDB(R_FAULT) && LDP(SPCOIL_PS100MS)){//无故障显示
       RRES(SPCOIL_BEEM_ENABLE);
-      updateWarnMsgDisplay(ERR_NO_ERROR);
+      //RTC 时基降级(LSI)或已停走不拦治疗, 但要在待机页常驻提示 E66, 否则被"无故障"文案冲掉(DEF-RTC-001)
+      updateWarnMsgDisplay((RtcClockDegraded() != 0U) ? ERR_RTC_CLOCK_DEGRADED : ERR_NO_ERROR);
       standbyKeyTouchEnable(true);
     }
     if(s_readyRefuseHoldTicks != 0U){//拒绝提示保持约 1 s, 每拍重发布局避免被无故障刷新冲掉

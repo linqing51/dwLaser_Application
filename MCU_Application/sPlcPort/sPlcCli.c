@@ -132,7 +132,8 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
   {
     "rtc_clk",
     "\r\nrtc_clk:\r\n Shows RTC clock source (LSE/LSI/STOP) and the 'LSE bad' backup-domain memory\r\n"
-    " rtc_clk retry confirm: clears that memory so the next power-up re-probes LSE\r\n",
+    " rtc_clk retry confirm: clears that memory so the next power-up re-probes LSE\r\n"
+    " rtc_clk reselect confirm: clears magic+memory so the next power-up fully re-inits RTC (time returns to build time)\r\n",
     prvRtcClkCommand,
     -1
   },
@@ -402,8 +403,10 @@ static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen
 }
 
 // rtc_clk 命令实现: RTC 时基来源与降级记忆(2026-12-25, DEF-RTC-001)
-//   rtc_clk                查看时基(LSE/LSI/STOP)、RTC 是否可用、"LSE 坏"记忆
-//   rtc_clk retry confirm  清除"LSE 坏"记忆; 下次上电重新试 LSE(换晶振/修好起振后用)
+//   rtc_clk                 查看时基(LSE/LSI/STOP)、RTC 是否可用、"LSE 坏"记忆
+//   rtc_clk retry confirm   清"LSE 坏"记忆; 下次上电重新试 LSE(换晶振/修好起振后用)
+//   rtc_clk reselect confirm 连魔法字一起清: 下次上电完整重初始化(时间回构建时刻),
+//                           用于"RTC 已停走但备份域魔法字还在, 永远不会重新选源"的僵持状态
 static BaseType_t prvRtcClkCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                    const char *pcCommandString){
   const char *p;
@@ -423,13 +426,21 @@ static BaseType_t prvRtcClkCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     return pdFALSE;
   }
   pConfirm = FreeRTOS_CLIGetParameter(pcCommandString, 2, &lenConfirm);
-  if((len != 5) || (strncmp(p, "retry", 5) != 0) ||
-     (pConfirm == NULL) || (lenConfirm != 7) || (strncmp(pConfirm, "confirm", 7) != 0)){
-    sprintf(pcWriteBuffer, "rtc_clk: usage 'rtc_clk' or 'rtc_clk retry confirm'\r\n");
+  if((pConfirm == NULL) || (lenConfirm != 7) || (strncmp(pConfirm, "confirm", 7) != 0)){
+    sprintf(pcWriteBuffer, "rtc_clk: usage 'rtc_clk | retry | reselect' + ' confirm'\r\n");
     return pdFALSE;
   }
-  RtcClockForgetLseFailure();
-  sprintf(pcWriteBuffer, "rtc_clk: LSE-failure memory cleared, power up again to re-probe LSE\r\n");
+  if((len == 5) && (strncmp(p, "retry", 5) == 0)){
+    RtcClockForgetLseFailure();
+    sprintf(pcWriteBuffer, "rtc_clk: LSE-failure memory cleared, power up again to re-probe LSE\r\n");
+    return pdFALSE;
+  }
+  if((len == 8) && (strncmp(p, "reselect", 8) == 0)){
+    RtcClockForceReselect();
+    sprintf(pcWriteBuffer, "rtc_clk: RTC will be re-initialized at next power-up (time -> build time)\r\n");
+    return pdFALSE;
+  }
+  sprintf(pcWriteBuffer, "rtc_clk: usage 'rtc_clk | retry | reselect' + ' confirm'\r\n");
   return pdFALSE;
 }
 

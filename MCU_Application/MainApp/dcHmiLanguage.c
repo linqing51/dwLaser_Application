@@ -73,7 +73,8 @@ const char *errorCodeToString[ERR_MAX_COUNT] = {
   [ERR_SAFE_CHECK_DISABLED]               = "E62: Safety check disabled",
   [ERR_WIRELESS_ADAPTER_INVALID]          = "E63: Wireless adapter invalid",
   [ERR_FOOTSWITCH_PRESSED]                = "E64: Release footswitch first",
-  [ERR_FOOTSWITCH_SRC_LOST]               = "E65: Footswitch unplugged"
+  [ERR_FOOTSWITCH_SRC_LOST]               = "E65: Footswitch unplugged",
+  [ERR_RTC_CLOCK_DEGRADED]                = "E66: RTC clock degraded"
 };
 
 const INFO_MSG_T info_msg = {

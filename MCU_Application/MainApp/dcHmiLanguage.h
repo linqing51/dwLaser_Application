@@ -80,6 +80,7 @@ typedef enum{
   ERR_WIRELESS_ADAPTER_INVALID,//无线脚踏模式适配器不在线(按故障报警)
   ERR_FOOTSWITCH_PRESSED,//按READY时脚踏已踩着: 必须先松开(AI_RULES 10.6)
   ERR_FOOTSWITCH_SRC_LOST,//在用脚踏源被拔出(有线插头/无线适配器): 立即退出READY并报警(DEF-SW-010)
+  ERR_RTC_CLOCK_DEGRADED,//RTC 时基降级(走 LSI)或已停走: 不拦治疗, 但必须让现场看到(DEF-RTC-001)
   ERR_MAX_COUNT// 错误总数
 }MSG_ID_T;
 
