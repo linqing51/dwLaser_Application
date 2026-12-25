@@ -178,7 +178,7 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define EPROM_SPI_NSS_DESEL                  HAL_GPIO_WritePin(EPROM_NSS_GPIO_Port, EPROM_NSS_Pin, GPIO_PIN_SET)
 #define EPROM_SPI_NSS_SEL                    HAL_GPIO_WritePin(EPROM_NSS_GPIO_Port, EPROM_NSS_Pin, GPIO_PIN_RESET)
 // --------------------------------------------------------------------------
-//HDC1080 软件I2C(SCL=PG14 SDA=PG13)
+//HDC1080 软件I2C(SDA=PG14 SCL=PG15, 见 main.h; SDA 为开漏, 依赖板上上拉)
 #define SET_HDC1080_SCL(b)                      HAL_GPIO_WritePin(HDC1080_SCL_GPIO_Port, HDC1080_SCL_Pin, b)
 #define SET_HDC1080_SDA(b)                      HAL_GPIO_WritePin(HDC1080_SDA_GPIO_Port, HDC1080_SDA_Pin, b)
 #define GET_HDC1080_SDA                      HAL_GPIO_ReadPin(HDC1080_SDA_GPIO_Port, HDC1080_SDA_Pin)
@@ -337,6 +337,10 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_TEC_TEMP_FILTER_ALPHA         0.5f //反馈温度一阶滤波系数(0~1), 抑制NTC噪声放大
 
 #define HDC1080_SOFTI2C_DELAY                10 //HDC1080 I2C读写频率
+// 板载 HDC1080 环境温湿度采样: 独立低优先级任务周期读取, 写 EM_HDC1080_TEMP/HUMIDITY(0.1 标度)
+#define CONFIG_HDC1080_ENABLE                 1
+#define CONFIG_HDC1080_BOOT_DELAY_MS          3000 //上电后等 I2C 上拉/传感器稳定再首采
+#define CONFIG_HDC1080_PERIOD_MS              2000 //采样周期(HDC1080 无最小刷新限制, 环境量 2s 足够)
 
 // --------------------------------------------------------------------------
 #define CONFIG_DAC_MAXBIT_CH0                0xFFFF //12BIT STM32

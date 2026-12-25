@@ -29,6 +29,10 @@ extern "C" {
 // --------------------------------------------------------------------------
 #define CONFIG_SPLC_USING_EPROM_TEST                   0 //EPROM 读写测试
 #define CONFIG_SPLC_USING_LASER_TEST                   0 //激光器脉冲模式测试
+// HDC1080 不在 sPlc 扫描循环里读: 一次读含 20ms 转换等待(软 I2C 忙等), 放进 1ms 扫描会把
+// 扫描周期顶到 20ms。本板改由独立低优先级任务周期采样(见 sPlcPort\M450_RASPI_2V0\sPlcPort.c),
+// 结果同样写 EM_HDC1080_TEMP/HUMIDITY; 此处保持 0 避免 statusLoop 重复读。
+#define CONFIG_SPLC_USING_HDC1080                      0 //使用HDC1080传感器(本板走独立任务)
 // --------------------------------------------------------------------------
 #define CONFIG_SPLC_ASSERT                             1 //检查地址范围
 #define CONFIG_SPLC_CLEAR_CODE                         0xA58E

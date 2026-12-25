@@ -17,8 +17,12 @@ extern "C" {
 #define HDC1080_HUMI_REG          0x01 // 湿度寄存器
 #define HDC1080_CONFIG_REG        0x02 // 配置寄存器
 // --------------------------------------------------------------------------
-uint8_t hdc1080_init(void);//初始化HDC1080
-void hdc1080_read(int16_t *temp, int16_t *humi);//读取温湿度数据
+uint8_t hdc1080_init(void);//初始化HDC1080: 0=成功, 1=芯片未应答
+// 公共契约入口(sPlc.h 声明): 读取温湿度, 单位 0.1℃ / 0.1%RH。
+// 读失败(未应答/总线全 1/越界)时**不写入参**, 调用方保持上一次有效值。
+void hdc1080_read(int16_t *temp, int16_t *humi);
+// 板级扩展入口: 与 hdc1080_read 同样取值, 但返回 1=本次有效, 0=失败(此时不改写入参)。
+uint8_t hdc1080_readValid(int16_t *temp, int16_t *humi);
 #ifdef __cplusplus
 }
 #endif

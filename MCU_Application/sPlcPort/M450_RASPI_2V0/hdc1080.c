@@ -145,14 +145,15 @@ uint8_t hdc1080_siic_read_byte(uint8_t ack){//读取一个字节
   return data;
 }
 
-uint8_t hdc1080_init(void){//初始化HDC1080
+uint8_t hdc1080_init(void){//初始化HDC1080: 返回 0=成功, 1=芯片未应答
   uint8_t config = 0x00;
   // 发送起始信号
   hdc1080_siic_start();
   // 发送设备地址+写命令
   hdc1080_siic_send_byte(HDC1080_ADDR);
-  if(hdc1080_siic_wait_ack()){
-    return true;
+  if(!hdc1080_siic_wait_ack()){
+    hdc1080_siic_stop();
+    return 1;
   }
   // 发送配置寄存器地址
   hdc1080_siic_send_byte(HDC1080_CONFIG_REG);
@@ -173,26 +174,43 @@ uint8_t hdc1080_init(void){//初始化HDC1080
   return 0;
 }
 
-void hdc1080_read(int16_t *temp, int16_t *humi){//读取温湿度数据
+void hdc1080_read(int16_t *temp, int16_t *humi){//公共契约入口: 只在本次有效时更新出参
+  (void)hdc1080_readValid(temp, humi);
+}
+
+uint8_t hdc1080_readValid(int16_t *temp, int16_t *humi){//读取温湿度数据: 返回 1=本次有效, 0=无应答/数据越界
   uint8_t buf[4];
   uint16_t temp_raw, humi_raw;
+  int32_t t10, h10;
 
+  if((temp == NULL) || (humi == NULL)){
+    return 0;
+  }
   // 发送起始信号
   hdc1080_siic_start();
   // 发送设备地址+写命令
   hdc1080_siic_send_byte(HDC1080_ADDR);
-  hdc1080_siic_wait_ack();
+  if(!hdc1080_siic_wait_ack()){
+    hdc1080_siic_stop();
+    return 0;
+  }
   // 发送温度寄存器地址（触发测量）
   hdc1080_siic_send_byte(HDC1080_TEMP_REG);
-  hdc1080_siic_wait_ack();
+  if(!hdc1080_siic_wait_ack()){
+    hdc1080_siic_stop();
+    return 0;
+  }
   // 发送停止信号
   hdc1080_siic_stop();
-  softDelayMs(20);  // 等待测量完成（HDC1080转换时间最大14ms）
+  softDelayMs(20);  // 等待测量完成（HDC1080 双通道 14 位转换最大约 13ms）
   // 发送起始信号
   hdc1080_siic_start();
   // 发送设备地址+读命令
   hdc1080_siic_send_byte(HDC1080_ADDR | 0x01);
-  hdc1080_siic_wait_ack();
+  if(!hdc1080_siic_wait_ack()){
+    hdc1080_siic_stop();
+    return 0;
+  }
 
   // 读取温度高字节
   buf[0] = hdc1080_siic_read_byte(0);
@@ -213,6 +231,19 @@ void hdc1080_read(int16_t *temp, int16_t *humi){//读取温湿度数据
   temp_raw = ((uint16_t)buf[0] << 8) | buf[1];
   humi_raw = ((uint16_t)buf[2] << 8) | buf[3];
 
-  *temp = (int16_t)(((temp_raw / 65536.0) * 165.0 - 40.0) * 10);  // 温度计算公式
-  *humi = (int16_t)((humi_raw / 65536.0) * 1000.0);         // 湿度计算公式
+  if((temp_raw == 0xFFFFU) || (humi_raw == 0xFFFFU)){//未应答时总线浮空全 1, 不能当有效温度写进 EM
+    return 0;
+  }
+  // 全程定点整数运算(0.1℃ / 0.1%RH), 避免在低优先级任务里跑浮点库
+  t10 = ((int32_t)temp_raw * 1650) / 65536 - 400;
+  h10 = ((int32_t)humi_raw * 1000) / 65536;
+  if((t10 < -400) || (t10 > 1250)){//HDC1080 量程 -40.0 ~ +125.0℃
+    return 0;
+  }
+  if((h10 < 0) || (h10 > 1000)){//0 ~ 100.0%RH
+    return 0;
+  }
+  *temp = (int16_t)t10;
+  *humi = (int16_t)h10;
+  return 1;
 }
