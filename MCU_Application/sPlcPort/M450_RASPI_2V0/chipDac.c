@@ -73,50 +73,56 @@ void sPlcDacInit(void){//DAC初始化
   HAL_DAC_Start(&hdac, DAC_CHANNEL_2); // 开启DAC输出
   dac8568_Init();
 }
+// DAC8568 寄存器通道编号: A=0, B=1, C=2, D=3, E=4, F=5, G=6, H=7。
+// 激光通道 ↔ DAC8568 通道对应（依据主控板原理图 LYPE_MCU_1V0_20260706.pdf 第2页：
+// U25/U26/U27/U28 四路 LTC2051 跟随器, +IN 接 VOUTx、OUT 接 LASx_DAC, 由跟随器换序）：
+//   LAS0_DAC <- VOUTD=ch3   LAS1_DAC <- VOUTB=ch1   LAS2_DAC <- VOUTH=ch7   LAS3_DAC <- VOUTF=ch5
+//   LAS4_DAC <- VOUTC=ch2   LAS5_DAC <- VOUTA=ch0   LAS6_DAC <- VOUTG=ch6   LAS7_DAC <- VOUTE=ch4
+// 实贴装: 升压板 LAS0~3、降压板 LAS4; LAS5~7 预留(未贴装), 写口保持关闭, 通道号待上板逐路点亮复核。
 void UPDAC0(void){//立即从SPREG_DAC_0中更新DAC0
   uint16_t temp;
   // 通道硬上限: 与 G5 sPlcDac.c 同口径, 本处是激光 CH0 码的唯一写出口,
   // HMI/协议/标定/NVRAM 的码全部经此钳制(上限由 sPlcDacSetLaserLimit() 按标定表收紧)
   temp = sPlcLaserDacClamp(0U, (uint16_t)(NVRAM0[SPREG_DAC_0] & 0x0FFFU));
-  dac8568_WriteDacRegister(0x3, temp);//DAC3
+  dac8568_WriteDacRegister(0x3, temp);//LAS0_DAC <- VOUTD(ch3)
 }
-void UPDAC1(void){//立即从SPREG_DAC_1中更新DAC0
+void UPDAC1(void){//立即从SPREG_DAC_1中更新DAC1
   uint16_t temp;
   temp = sPlcLaserDacClamp(1U, (uint16_t)(NVRAM0[SPREG_DAC_1] & 0x0FFFU));
-  dac8568_WriteDacRegister(0x01, temp);//DAC2
+  dac8568_WriteDacRegister(0x01, temp);//LAS1_DAC <- VOUTB(ch1)
 }
 void UPDAC2(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_2];
-  dac8568_WriteDacRegister(0x07, temp);//DAC7
+  dac8568_WriteDacRegister(0x07, temp);//LAS2_DAC <- VOUTH(ch7)
 }
 void UPDAC3(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_3];
-  dac8568_WriteDacRegister(0x05, temp);//DAC6
+  dac8568_WriteDacRegister(0x05, temp);//LAS3_DAC <- VOUTF(ch5)
 }
 void UPDAC4(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_4];
-  dac8568_WriteDacRegister(0x02, temp);//DAC3
+  dac8568_WriteDacRegister(0x02, temp);//LAS4_DAC <- VOUTC(ch2)
 }
 void UPDAC5(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_5];
-  (void)temp;//LAS5~7 预留(升压板只贴 LAS0~3、降压板 LAS4): 只读回不写口, 映射待上板核对(DEF-M450-018)
-  //dac8568_WriteDacRegister(0x04, temp);//DAC4
+  (void)temp;//LAS5 预留(未贴装): 只读回不写口; 原理图对应 VOUTA=ch0, 上板复核(DEF-M450-018)
+  //dac8568_WriteDacRegister(0x00, temp);//LAS5_DAC <- VOUTA(ch0)
 }
 void UPDAC6(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_6];
-  (void)temp;//同上: LAS6 预留
-  //dac8568_WriteDacRegister(0x00, temp);//DAC0
+  (void)temp;//LAS6 预留(未贴装): 只读回不写口; 原理图对应 VOUTG=ch6, 上板复核(DEF-M450-018)
+  //dac8568_WriteDacRegister(0x06, temp);//LAS6_DAC <- VOUTG(ch6)
 }
 void UPDAC7(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_7];
-  (void)temp;//同上: LAS7 预留
-  //dac8568_WriteDacRegister(0x01, temp);//DAC1
+  (void)temp;//LAS7 预留(未贴装): 只读回不写口; 原理图对应 VOUTE=ch4, 上板复核(DEF-M450-018)
+  //dac8568_WriteDacRegister(0x04, temp);//LAS7_DAC <- VOUTE(ch4)
 }
 void UPDAC8(void){
   uint16_t temp;
