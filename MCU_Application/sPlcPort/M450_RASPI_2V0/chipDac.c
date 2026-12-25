@@ -93,17 +93,20 @@ void UPDAC1(void){//立即从SPREG_DAC_1中更新DAC1
 }
 void UPDAC2(void){
   uint16_t temp;
-  temp = (uint16_t)NVRAM0[SPREG_DAC_2];
+  // 通道硬上限: 与 UPDAC0/1 同口径, 本处是 LAS2 码的唯一写出口; 标定上限由 sPlcDacSetLaserLimit() 后续补齐
+  temp = sPlcLaserDacClamp(2U, (uint16_t)(NVRAM0[SPREG_DAC_2] & 0x0FFFU));
   dac8568_WriteDacRegister(0x07, temp);//LAS2_DAC <- VOUTH(ch7)
 }
 void UPDAC3(void){
   uint16_t temp;
-  temp = (uint16_t)NVRAM0[SPREG_DAC_3];
+  // 通道硬上限: 与 UPDAC0/1 同口径, 本处是 LAS3 码的唯一写出口; 标定上限由 sPlcDacSetLaserLimit() 后续补齐
+  temp = sPlcLaserDacClamp(3U, (uint16_t)(NVRAM0[SPREG_DAC_3] & 0x0FFFU));
   dac8568_WriteDacRegister(0x05, temp);//LAS3_DAC <- VOUTF(ch5)
 }
 void UPDAC4(void){
   uint16_t temp;
-  temp = (uint16_t)NVRAM0[SPREG_DAC_4];
+  // 通道硬上限: 与 UPDAC0/1 同口径, 本处是 LAS4 码的唯一写出口; 标定上限由 sPlcDacSetLaserLimit() 后续补齐
+  temp = sPlcLaserDacClamp(4U, (uint16_t)(NVRAM0[SPREG_DAC_4] & 0x0FFFU));
   dac8568_WriteDacRegister(0x02, temp);//LAS4_DAC <- VOUTC(ch2)
 }
 void UPDAC5(void){

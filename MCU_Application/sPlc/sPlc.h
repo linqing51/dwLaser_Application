@@ -388,8 +388,8 @@ extern uint8_t sPlcLaserMonLoop(void);//出光期输出窗口监测(宏关闭时
 extern uint8_t sPlcLaserMonStopReq(void);//1=监测已判定停光(锁存到下次READY清除)
 extern uint8_t sPlcLaserMonErrCode(void);//停光原因(ERR_* 枚举数值, 0=无)
 extern uint8_t sPlcLaserMonWarn(void);//1=输出超差警示中(仅警示, 未停光)
-extern void sPlcDacSetLaserLimit(uint8_t ch, uint16_t code);//设置通道DAC硬上限码(UPDAC0/1写口钳制)
-extern uint16_t sPlcLaserDacClamp(uint8_t ch, uint16_t code);//按通道硬上限钳制DAC码(UPDAC0/1 调用)
+extern void sPlcDacSetLaserLimit(uint8_t ch, uint16_t code);//设置通道DAC硬上限码(UPDACn写口钳制)
+extern uint16_t sPlcLaserDacClamp(uint8_t ch, uint16_t code);//按通道硬上限钳制DAC码(UPDACn 调用)
 extern void sPlcTimerInit(void);//硬件sTimer计时器初始化
 extern void sPlcPortInit(void);//sPlcPort端口驱动初始化(ADC/IO/DAC)
 extern void sPlcInputRefresh(void);//读取X口输入

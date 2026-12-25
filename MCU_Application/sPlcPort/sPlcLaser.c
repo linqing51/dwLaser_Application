@@ -355,12 +355,17 @@ uint8_t sPlcLaserMonWarn(void){
 #endif
 // ***************************************************************************
 // 通道 DAC 硬上限(201.10.4.101 i 限制可得到的输出能量 / 14.8 防护性设计)
-// 放在"最靠近硬件的写口"(UPDAC0/1)做钳制, 与 TEC 通道 UPDAC8 的 CONFIG_TEC_DAC_LIMIT_CODE 同思路。
+// 放在"最靠近硬件的写口"(UPDACn)做钳制, 与 TEC 通道 UPDAC8 的 CONFIG_TEC_DAC_LIMIT_CODE 同思路。
 // 上层(READY 装订)按标定表把上限收紧到本通道最大额定功率对应码; 未收紧时按 12 位满码放行。
-static uint16_t s_laserDacLimit[2] = {(uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT,
-                                      (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT};
+#define LASER_DAC_CHANNELS                    8U   // LAS0~7, 对应 DAC8568 A~H
+static uint16_t s_laserDacLimit[LASER_DAC_CHANNELS] = {
+  (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT, (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT,
+  (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT, (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT,
+  (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT, (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT,
+  (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT, (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT
+};
 void sPlcDacSetLaserLimit(uint8_t ch, uint16_t code){
-  if(ch > 1U){
+  if(ch >= LASER_DAC_CHANNELS){
     return;
   }
   if(code > 0x0FFFU){
@@ -374,7 +379,7 @@ uint16_t sPlcLaserDacClamp(uint8_t ch, uint16_t code){
   if(code > 0x0FFFU){
     code = 0x0FFFU;
   }
-  if(ch > 1U){
+  if(ch >= LASER_DAC_CHANNELS){
     return code;
   }
   lim = s_laserDacLimit[ch];
