@@ -44,22 +44,6 @@ DAC5578_StatusTypeDef DAC5578_SoftReset(void);//DAC5578 软件复位（恢复上
 uint8_t DAC5578_VolToCode(float v_out, float v_ref);
 // --------------------------------------------------------------------------
 
-// 7bit I2C地址，A2 A1 A0全部接地默认0x48，左移1位给HAL库
-#define LM75A_A_I2C_ADDR        (0x4A << 1)
-#define LM75A_B_I2C_ADDR        (0x4B << 1)
-// LM75A内部寄存器地址
-#define LM75A_REG_TEMP          0x00U
-#define LM75A_REG_CONF          0x01U
-#define LM75A_REG_THYST         0x02U
-#define LM75A_REG_TOS           0x03U
-
-void LM75A_Init(I2C_HandleTypeDef *hi2c);
-float LM75A_ReadTemperature(uint16_t DevAddress);
-HAL_StatusTypeDef LM75A_WriteConfig(uint16_t DevAddress, uint8_t cfg);
-HAL_StatusTypeDef LM75A_SetTos(uint16_t DevAddress, float temp);
-HAL_StatusTypeDef LM75A_SetThyst(uint16_t DevAddress, float temp);
-HAL_StatusTypeDef LM75A_DeviceCheck(uint16_t DevAddress);
-
 // --------------------------------------------------------------------------
 // PCA9546 的枚举/原型统一归口 pca9546.h(2026-12-25 去重, DEF-M450-008):
 // 本头原先另有一份 PCA9546_* 大写原型与同名枚举, 与 pca9546.c 的实现(小写

@@ -84,7 +84,6 @@ uint8_t test_data[8] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
 CAN_TxHeaderTypeDef   TxHeader;
 uint32_t tx_mailbox;
 uint8_t code0;
-float temp;
 #endif
 
 
@@ -199,22 +198,6 @@ int main(void)
 //            uint8_t current_ch;
 //            if(PCA9546_ReadChannel(&current_ch) == HAL_OK && current_ch == PCA9546_CHANNEL_0)
 //            {
-//									LM75A_Init(&hi2c2);
-//							
-//									temp = LM75A_ReadTemperature(LM75A_A_I2C_ADDR);
-//									if(temp > -900.0f)
-//									{
-//											// 读取成功，temp即为摄氏温度
-//									}
-//									HAL_Delay(200);							
-//									temp = LM75A_ReadTemperature(LM75A_B_I2C_ADDR);
-//									if(temp > -900.0f)
-//									{
-//											// 读取成功，temp即为摄氏温度
-//									}
-//									HAL_Delay(200);							
-//									HAL_Delay(1000);							
-//												
 //            }
 //        }
 //        
@@ -377,21 +360,6 @@ int main(void)
 									DAC5578_SetChannel(DAC5578_CH_H, code0);	
 
 
-									HAL_Delay(1000);							
-									LM75A_Init(&hi2c2);
-							
-									temp = LM75A_ReadTemperature(LM75A_A_I2C_ADDR);
-									if(temp > -900.0f)
-									{
-											// 读取成功，temp即为摄氏温度
-									}
-									HAL_Delay(200);							
-									temp = LM75A_ReadTemperature(LM75A_B_I2C_ADDR);
-									if(temp > -900.0f)
-									{
-											// 读取成功，temp即为摄氏温度
-									}
-									HAL_Delay(200);							
             }
         }
     };
