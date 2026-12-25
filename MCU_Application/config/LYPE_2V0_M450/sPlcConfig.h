@@ -620,6 +620,7 @@ extern "C" {
 #define Y_GREEN_LED                                    (Y_START * 16 + 0) //YOUT0 绿灯开关
 #define Y_RED_LED                                      (Y_START * 16 + 1) //YOUT1 红灯开关
 #define Y_YELLOW_LED                                   (Y_START * 16 + 2) //YOUT2 蓝灯开关
+#define Y_BLUE_LED                                     Y_YELLOW_LED //本板蓝/黄为同一物理 LED, 线圈别名(公共 sPlcIoOut 蓝路引用)
 #define Y_TICK_LED                                     (Y_START * 16 + 3) //YOUT3 板载运行LED指示灯
 #define Y_ERR_LED                                      (Y_START * 16 + 4) //YOUT4 板载错误LED指示灯
 #define Y_BEEM_LED                                     (Y_START * 16 + 5) //YOUT5 板载错误LED指示灯

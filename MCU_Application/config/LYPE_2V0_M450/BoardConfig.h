@@ -69,6 +69,10 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define SET_BLUE_LED_ON                      HAL_GPIO_WritePin(BLUE_LED_GPIO_Port, BLUE_LED_Pin, GPIO_PIN_RESET)
 #define SET_BLUE_LED_OFF                     HAL_GPIO_WritePin(BLUE_LED_GPIO_Port, BLUE_LED_Pin, GPIO_PIN_SET)
 #define SET_BLUE_LED_DC(b)                      __nop()
+//本板无独立黄灯: 黄线圈经蓝色 LED 混色(沿用原板级 chipIoOut 映射), 公共 sPlcIoOut 黄/蓝两路都落同一引脚
+#define SET_YELLOW_LED_ON                     SET_BLUE_LED_ON
+#define SET_YELLOW_LED_OFF                    SET_BLUE_LED_OFF
+#define SET_YELLOW_LED_DC(b)                    __nop()
 #define SET_TICK_LED_ON                      HAL_GPIO_WritePin(STA3_LED_GPIO_Port, STA3_LED_Pin, GPIO_PIN_RESET)
 #define SET_TICK_LED_OFF                     HAL_GPIO_WritePin(STA3_LED_GPIO_Port, STA3_LED_Pin, GPIO_PIN_SET)
 #define SET_ERR_LED_ON                       HAL_GPIO_WritePin(STA2_LED_GPIO_Port, STA2_LED_Pin, GPIO_PIN_RESET)

@@ -931,14 +931,14 @@
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipDac.c</FilePath>
             </File>
             <File>
-              <FileName>chipIoIn.c</FileName>
+              <FileName>sPlcIoIn.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipIoIn.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcIoIn.c</FilePath>
             </File>
             <File>
-              <FileName>chipIoOut.c</FileName>
+              <FileName>sPlcIoOut.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipIoOut.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcIoOut.c</FilePath>
             </File>
             <File>
               <FileName>sPlcLaser.c</FileName>
