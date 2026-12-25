@@ -35,11 +35,11 @@ extern I2C_HandleTypeDef hi2c2;//DAC5578 I2C
 
 extern TIM_HandleTypeDef htim5;//GAIM TIM
 extern TIM_HandleTypeDef htim8;//FAN TIM
-extern TIM_HandleTypeDef htim7;//LASER TIM
+extern TIM_HandleTypeDef sPlcLaserTimHandle;//LASER TIM(时基由 sPlcLaserTim.c 程序化配置)
 extern TIM_HandleTypeDef htim9;//SKP TIM
 extern TIM_HandleTypeDef htim10;//SPI2 TIM
 extern TIM_HandleTypeDef htim12;//RAIM  TIM
-extern TIM_HandleTypeDef htim14;//SPLC  TIM
+extern TIM_HandleTypeDef sPlcScanTimHandle;//SPLC TIM(时基由 sPlcScanTim.c 程序化配置)
 extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc3;
 extern DMA_HandleTypeDef hdma_adc1;
@@ -198,11 +198,15 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define GET_PWR_KILL                         HAL_GPIO_ReadPin(POWER_KILL_GPIO_Port, POWER_KILL_Pin)
 #define FLIP_PWR_KILL                        HAL_GPIO_TogglePin(POWER_KILL_GPIO_Port, POWER_KILL_Pin)
 // --------------------------------------------------------------------------
-#define CONFIG_LASER_TIM_HANDLE              htim7
+#define CONFIG_LASER_TIM_HANDLE              sPlcLaserTimHandle
 #define CONFIG_LASER_TIM                     TIM7
+#define CONFIG_LASER_TIM_IRQn                TIM7_IRQn //参考值; NVIC 由 sPlcTimIrqN() 反查
+#define CONFIG_LASER_TIM_ISR                  TIM7_IRQHandler //该 TIM 的向量入口名, 由 sPlcLaserTim.c 定义
 
-#define CONFIG_SPLC_TIM_HANDLE               htim14 //SPLC 计时器定义
+#define CONFIG_SPLC_TIM_HANDLE               sPlcScanTimHandle
 #define CONFIG_SPLC_TIM                      TIM14
+#define CONFIG_SPLC_TIM_IRQn                 TIM8_TRG_COM_TIM14_IRQn //参考值; NVIC 由 sPlcTimIrqN() 反查
+#define CONFIG_SPLC_TIM_ISR                  TIM8_TRG_COM_TIM14_IRQHandler //向量入口名, 由 sPlcScanTim.c 定义
 
 //定时器周期(微秒): 由 sPlcPort/sPlcTimBase.c 在运行时按实际 TIM 输入时钟反算 PSC/ARR,
 //CubeMX 里 tim.c 的 Prescaler/Period 只作初值, 换 TIM 或改主频都不需要改这里以外的代码

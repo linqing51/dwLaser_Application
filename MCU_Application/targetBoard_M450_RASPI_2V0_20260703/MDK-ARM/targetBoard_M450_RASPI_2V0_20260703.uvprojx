@@ -941,19 +941,14 @@
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipIoOut.c</FilePath>
             </File>
             <File>
-              <FileName>chipLaser.c</FileName>
+              <FileName>sPlcLaser.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipLaser.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcLaser.c</FilePath>
             </File>
             <File>
-              <FileName>chipTimer.c</FileName>
+              <FileName>sPlcTimer.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipTimer.c</FilePath>
-            </File>
-            <File>
-              <FileName>dac5578.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\dac5578.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcTimer.c</FilePath>
             </File>
             <File>
               <FileName>dac8568.c</FileName>
@@ -976,11 +971,6 @@
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\hdc1080.c</FilePath>
             </File>
             <File>
-              <FileName>modbus_slave_spi.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\modbus_slave_spi.c</FilePath>
-            </File>
-            <File>
               <FileName>pca9546.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\pca9546.c</FilePath>
@@ -989,11 +979,6 @@
               <FileName>sPlcPort.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\sPlcPort.c</FilePath>
-            </File>
-            <File>
-              <FileName>chipCompat.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\chipCompat.c</FilePath>
             </File>
             <File>
               <FileName>sPlcEprom.c</FileName>

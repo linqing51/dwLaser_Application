@@ -780,7 +780,7 @@ void statusLoop(void){//温度轮询轮询
   else{
     RRES(Y_RED_LED);
   }
-  if(LaserFlag_Emiting){
+  if(LD(R_LASER_FALG_EMITING)){
     SSET(Y_YELLOW_LED);
   }
   else{

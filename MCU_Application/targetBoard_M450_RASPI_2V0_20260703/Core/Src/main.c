@@ -46,8 +46,9 @@
 /* USER CODE BEGIN Includes */
 #include "sPlc.h"
 #include "boardConfig.h"
-#include "modbus_slave_spi.h"
-// 中断入口由板级 chipCompat.c 承接为公共名, 与 G5 main.c 同口径显式声明,
+#include "sPlcLaserTim.h"//激光脉冲时基: 时钟/时基/NVIC 程序化配置
+#include "sPlcScanTim.h"//sPLC 扫描时基: 时钟/时基/NVIC 程序化配置
+// 中断入口由公共 sPlcTimer/sPlcLaser 提供, 与 G5 main.c 同口径显式声明,
 // 避免隐式声明(#223-D)把返回值当 int 推断。
 extern void sPlcTimerIsr(void);
 extern void sPlcLaserTimerIsr(void);
@@ -93,7 +94,6 @@ uint8_t code0;
 void SystemClock_Config(void);
 void MX_FREERTOS_Init(void);
 /* USER CODE BEGIN PFP */
-HAL_StatusTypeDef SPI_Slave_StartDmaTx(void);
 
 /* USER CODE END PFP */
 
@@ -149,8 +149,6 @@ int main(void)
   MX_TIM8_Init();
   MX_TIM9_Init();
   MX_FATFS_Init();
-  MX_TIM7_Init();
-  MX_TIM14_Init();
   MX_RTC_Init();
   MX_I2C2_Init();
   MX_TIM10_Init();
@@ -158,6 +156,15 @@ int main(void)
   /* Call PreOsInit function */
   MX_MBEDTLS_Init();
   /* USER CODE BEGIN 2 */
+  //激光脉冲时基: 自开时钟 + 自设 1ms 时基 + 自使能 NVIC, 替代 MX_TIM7_Init()
+  if(sPlcLaserTimInit() == 0U){
+    printf("WARN main: laser tim init failed\n");
+  }
+  //sPLC 扫描时基: 自开时钟 + 自设 1ms 时基 + 自使能 NVIC, 替代 MX_TIM14_Init()
+  //(起表仍在 sPlcInit 的 sPlcTimerInit 里, 保持扫描从软逻辑初始化那一刻开始)
+  if(sPlcScanTimInit() == 0U){
+    printf("WARN main: splc scan tim init failed\n");
+  }
 
 //	__HAL_TIM_SET_COUNTER(&htim10, 0);
 ////	HAL_TIM_Base_Stop_IT(&htim10);

@@ -12,7 +12,7 @@ static float adcFilterBuf[CONFIG_ADC1_CHANNEL] = {0.0f};  // ADC1浮点滤波缓
 static uint8_t adcBufferSelect;//ADC BUFFER选择指示
 static uint8_t adcBufferDone;//ADC 采集完毕
 // --------------------------------------------------------------------------
-void chipAdcInit(void){//ADC模块初始化
+void sPlcAdcInit(void){//ADC模块初始化
   uint8_t i;
   adcBufferSelect = 0;
   adcBufferDone = 0;
@@ -31,7 +31,7 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef* hadc){    //ADC转换完成回�
   }
 }
 
-void chipAdcProcessBuffer(void){//循环采集ADC
+void sPlcAdcProcessBuffer(void){//循环采集ADC
   uint8_t i;
   float adcRaw;
   while(adcBufferDone == 0);

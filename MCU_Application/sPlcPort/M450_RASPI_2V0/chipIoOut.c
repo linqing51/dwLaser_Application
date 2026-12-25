@@ -6,7 +6,7 @@
 
 #include "sPlc.h"
 // --------------------------------------------------------------------------
-void chipOutputInit(void){//IO输出初始化
+void sPlcOutputInit(void){//IO输出初始化
   NVRAM0[Y_START] = 0x0;
   SET_TEC_CH0_OFF;
   SET_TEC_CH1_OFF;
@@ -26,7 +26,7 @@ void chipOutputInit(void){//IO输出初始化
   printf("%s,%d,%s:output init......\n",__FILE__, __LINE__, __func__);
 }
 
-void chipOutputRefresh(void){//设置输出IO
+void sPlcOutputRefresh(void){//设置输出IO
   //YOUT0 绿灯
   if(LDP(Y_GREEN_LED)){
     SET_GREEN_LED_ON;

@@ -9,31 +9,13 @@
 extern "C" {
 #endif
 // --------------------------------------------------------------------------
-#include "dac5578.h"
 #include "hdc1080.h"
 #include "pca9546.h"
 #include "dac8568.h"
-#include "tpl0501.h"
-#include "fanSpeed.h"
 // --------------------------------------------------------------------------
+// 端口层初始化: sPlcTimer/sPlcLaser/sPlcIoIn/sPlcIoOut/sPlcAdc/sPlcDac 的公共契约
+// 声明统一在 sPlc.h; 本头仅收口板级 sPlcPortInit 与板级外设驱动。
 void sPlcPortInit(void);
-void chipLaserTimerIsr(void);//中断 激光发射
-void chipLaserTimerTestBench(uint8_t st);//LASER激光发射测试
-void chipTimerInit(void);//硬件sTimer计时器初始化
-
-void chipTimerIsr(void);//硬件sTimer计时器中断 1mS
-void chipTimerDisable(void);//SPLC关闭计时器
-void chipTimerEnable(void);//SPLC打开计时器
-
-void chipInputInit(void);
-void chipInputRefresh(void);
-void chipOutputInit(void);
-void chipOutputRefresh(void);
-void chipDacInit(void);//DAC初始化
-void chipDacRefresh(void);//刷新DAC
-void chipAdcInit(void);
-void chipAdcProcessBuffer(void);
-void chipLaserInit(void);
 // --------------------------------------------------------------------------
 #ifdef __cplusplus
 }

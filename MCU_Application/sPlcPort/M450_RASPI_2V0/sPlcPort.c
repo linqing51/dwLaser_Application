@@ -51,16 +51,14 @@ static void sPlcHdc1080Task(void *argument){
 }
 // --------------------------------------------------------------------------
 void sPlcPortInit(void){
-  chipDacInit();
-  chipAdcInit();
-  chipInputInit();
-  chipOutputInit();
-  chipLaserInit();
+  sPlcDacInit();
+  sPlcAdcInit();
+  sPlcInputInit();
+  sPlcOutputInit();
   epromInit();
   dac8568_Init();
   pca9546_Init();
   pca9546_SelectChannel(PCA9546_CHANNEL_0);
-  dac5578_Init();
   hdc1080_init();
 #if (CONFIG_HDC1080_ENABLE == 1)
   (void)osThreadNew(sPlcHdc1080Task, NULL, &s_hdc1080TaskAttr);

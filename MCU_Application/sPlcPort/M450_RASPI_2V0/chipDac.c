@@ -66,7 +66,7 @@ static void dac8568_WriteDacRegister(uint8_t ch, uint16_t dat){//写入输入寄
   dac8568SpiWrite(tmp);
 }
 
-void chipDacInit(void){//DAC初始化
+void sPlcDacInit(void){//DAC初始化
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, 0); // 设置DAC输出值
   HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, 0); // 设置DAC输出值
   HAL_DAC_Start(&hdac, DAC_CHANNEL_1); // 开启DAC输出

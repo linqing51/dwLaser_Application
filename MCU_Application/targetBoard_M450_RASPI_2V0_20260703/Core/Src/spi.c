@@ -21,7 +21,6 @@
 #include "spi.h"
 
 /* USER CODE BEGIN 0 */
-#include "modbus_slave_spi.h"
 
 /* USER CODE END 0 */
 

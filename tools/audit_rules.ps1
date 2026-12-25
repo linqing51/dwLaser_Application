@@ -396,7 +396,11 @@ $uvprojxBaseline = @(
   'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcDac.c',                # B2
   'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcEprom_I2C.c',          # B4
   'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcI2C_HDC1080.c',        # B3
-  'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcPMU_STM32.c'            # B5
+  'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcPMU_STM32.c',            # B5
+  # C1/C2: 20260106 app 为暂缓收口的旧 M450 工程，2026-12-25 板级 legacy 文件(eprom.c/chipLaser.c)随 2V0 公共化删除后失效；
+  # 待该板切到公共 sPlcEprom_SPI.c/sPlcLaser.c 链路时收口，收口后须从本基线删除(腐烂检测会判违规)。
+  'MCU_Application/targetBoard_M450_RASPI_20260106/MDK-ARM/targetBoard_M450_RASPI_20260106.uvprojx|..\..\sPlcPort\M450_RASPI_2V0\eprom.c',   # C1
+  'MCU_Application/targetBoard_M450_RASPI_20260106/MDK-ARM/targetBoard_M450_RASPI_20260106.uvprojx|..\..\sPlcPort\M450_RASPI_2V0\chipLaser.c'  # C2
 )
 $uvprojxSeen = @{}
 $uvprojxKnown = 0
