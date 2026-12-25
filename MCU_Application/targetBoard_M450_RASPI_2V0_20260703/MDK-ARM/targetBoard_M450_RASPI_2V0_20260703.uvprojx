@@ -971,9 +971,9 @@
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\hdc1080.c</FilePath>
             </File>
             <File>
-              <FileName>pca9546.c</FileName>
+              <FileName>sPlcI2cMux.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\pca9546.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcI2cMux.c</FilePath>
             </File>
             <File>
               <FileName>sPlcPort.c</FileName>

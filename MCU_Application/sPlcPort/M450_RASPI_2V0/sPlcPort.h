@@ -10,7 +10,7 @@ extern "C" {
 #endif
 // --------------------------------------------------------------------------
 #include "hdc1080.h"
-#include "pca9546.h"
+#include "sPlcI2cMux.h"
 #include "dac8568.h"
 // --------------------------------------------------------------------------
 // 端口层初始化: sPlcTimer/sPlcLaser/sPlcIoIn/sPlcIoOut/sPlcAdc/sPlcDac 的公共契约

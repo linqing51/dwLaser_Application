@@ -188,7 +188,7 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define GET_HDC1080_SDA                      HAL_GPIO_ReadPin(HDC1080_SDA_GPIO_Port, HDC1080_SDA_Pin)
 // --------------------------------------------------------------------------
 //PCA9546 I2C MUX 硬件复位(低电平复位, 释放=高; 复位脚 PD13, 见 main.h)
-#define SET_PCA9546_RESET(b)                  HAL_GPIO_WritePin(PCA9546_RESET_GPIO_Port, PCA9546_RESET_Pin, b)
+#define SET_I2CMUX_RESET(b)                  HAL_GPIO_WritePin(PCA9546_RESET_GPIO_Port, PCA9546_RESET_Pin, b)
 // --------------------------------------------------------------------------
 //安全锁接触 PH14
 #define SET_SAFE_RESET(b)                      HAL_GPIO_WritePin(SAFE_RESET_GPIO_Port, SAFE_RESET_Pin, b)

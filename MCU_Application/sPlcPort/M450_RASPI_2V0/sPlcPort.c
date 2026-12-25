@@ -57,8 +57,8 @@ void sPlcPortInit(void){
   sPlcOutputInit();
   epromInit();
   dac8568_Init();
-  pca9546_Init();
-  pca9546_SelectChannel(PCA9546_CHANNEL_0);
+  sPlcI2cMuxInit();
+  sPlcI2cMuxSelectChannel(SPLC_I2CMUX_CH0);
   hdc1080_init();
 #if (CONFIG_HDC1080_ENABLE == 1)
   (void)osThreadNew(sPlcHdc1080Task, NULL, &s_hdc1080TaskAttr);
