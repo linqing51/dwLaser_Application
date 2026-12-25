@@ -427,6 +427,11 @@ extern void sPlcFanCalBusySet(uint8_t busy);//fan_cal 扫描期间置 1: 温控�
 extern uint8_t sPlcFanCalBusyGet(void);//读取扫描忙标志(0=正常闭环控制)
 extern void sPlcFanCalSetDuty(uint32_t percent);//fan_cal 扫描专用: 直接设定 FAN0 占空比(%)
 extern uint16_t sPlcFanTachRpmWindow(uint32_t windowMs);//fan_cal 专用新鲜测速窗口(ms): 只统计窗口内新增 FG 脉冲
+extern void sPlcFlowSensorInit(void);
+extern void sPlcFlowSensorCaptureCallback(void);//TIM 输入捕获中断回调, 每脉冲一次
+extern void sPlcFlowSensorCalcPeriod(uint32_t sample_ms);//按采样周期换算流量与累计体积
+extern float sPlcFlowSensorGetFlowRate(void);//读取瞬时流量 L/min
+extern float sPlcFlowSensorGetVolume(void);//读取累计体积 L
 extern uint8_t hdc1080_init(void);//初始化HDC1080
 extern void hdc1080_read(int16_t *temp, int16_t *humi);//读取温湿度数据
 // ***************************************************************************

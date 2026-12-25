@@ -961,9 +961,9 @@
               <FilePath>..\..\sPlcPort\sPlcEprom_SPI.c</FilePath>
             </File>
             <File>
-              <FileName>flowSensor.c</FileName>
+              <FileName>sPlcFlowSensor.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\sPlcPort\M450_RASPI_2V0\flowSensor.c</FilePath>
+              <FilePath>..\..\sPlcPort\sPlcFlowSensor.c</FilePath>
             </File>
             <File>
               <FileName>hdc1080.c</FileName>

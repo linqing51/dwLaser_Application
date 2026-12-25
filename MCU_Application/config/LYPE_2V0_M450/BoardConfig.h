@@ -350,6 +350,9 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_HDC1080_BOOT_DELAY_MS          3000 //上电后等 I2C 上拉/传感器稳定再首采
 #define CONFIG_HDC1080_PERIOD_MS              2000 //采样周期(HDC1080 无最小刷新限制, 环境量 2s 足够)
 
+//液冷流量计脉冲系数: 每升对应脉冲数(传感器型号/实测待定, 暂沿用 596.0f 占位; 配套公共 sPlcFlowSensor.c)
+#define CONFIG_FLOW_PULSE_PER_LITER           596.0f
+
 // --------------------------------------------------------------------------
 #define CONFIG_DAC_MAXBIT_CH0                0xFFFF //12BIT STM32
 #define CONFIG_DAC_MAXBIT_CH1                0xFFFF //12BIT STM32
