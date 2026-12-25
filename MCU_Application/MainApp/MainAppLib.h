@@ -28,7 +28,6 @@ void addAcousticTime(void);//增加提示时间 +1
 void decAcousticTime(void);//减小提示时间 -1
 void addAcousticEnergy(void);//增加提示能量 +1
 void decAcousticEnergy(void);//减小提示能量 -1
-uint8_t fanSpeedToPwm(uint8_t speed);//风扇输入转换为占空比
 uint8_t getLcdDuty(int16_t LcdBrg);//屏幕亮度值转换为占空比
 int16_t keyRuleAdd(int16_t ps, int16_t max);
 int16_t keyRuleDec(int16_t ps, int16_t min);
