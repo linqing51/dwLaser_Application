@@ -48,6 +48,7 @@
 #include "sPlcScanTim.h"//sPLC 扫描时基: 时钟/时基/NVIC 程序化配置
 #if CONFIG_BOARD_HAS_CAN
 #include "sPlcCanBus.h"//CAN 外设总线主机侧服务层: 过滤器/启动/FIFO0 中断/收发
+#include "sPlcCanDevMgr.h"//CAN 外设设备管理器: 枚举/绑定/心跳在线监管/能力校验
 #endif
 extern void sPlcTimerIsr(void);
 extern void sPlcLaserTimerIsr(void);
@@ -205,6 +206,10 @@ int main(void)
   //启动/FIFO0 中断; 失败不阻断启动(总线是可选通道), 由 can_bus stat 的 err 字段暴露原因
   if(sPlcCanBusInit() == 0U){
     printf("WARN main: can bus init failed, see can_bus stat\n");
+  }
+  //外设设备管理器: 清表并(调度器已起时)建轮询任务; 调度器未起则由 CliPort 注册时补建
+  if(sPlcCanDevMgrInit() == 0U){
+    printf("WARN main: can dev manager init failed\n");
   }
 #endif
   /* USER CODE END 2 */

@@ -2984,6 +2984,11 @@
               <FilePath>..\..\sPlcPort\sPlcCanBus.c</FilePath>
             </File>
             <File>
+              <FileName>sPlcCanDevMgr.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcCanDevMgr.c</FilePath>
+            </File>
+            <File>
               <FileName>sPlcMon.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\sPlcMon.c</FilePath>

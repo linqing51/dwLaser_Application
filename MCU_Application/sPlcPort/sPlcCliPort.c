@@ -47,6 +47,7 @@
 #endif
 #if CONFIG_BOARD_HAS_CAN
 #include "sPlcCanBus.h"//CAN 外设总线主机侧服务层(can_bus 命令)
+#include "sPlcCanDevMgr.h"//CAN 外设设备管理器(can_dev 命令)
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -123,6 +124,8 @@ void CliPortRegisterBoardCommands(void){
 #if CONFIG_BOARD_HAS_CAN
   // CAN 外设总线命令(协议 §7.4 单帧问答): stat/mon/ping/read/send
   sPlcCanBusRegisterCommands();
+  // CAN 外设设备管理器命令(P1): can_dev list/scan/cap; 同时补建管理器任务
+  sPlcCanDevMgrRegisterCommands();
 #endif
 }
 // run-time-stats 统计时钟初始化: TIM2 32位自由计数, 20kHz(为 tick 1kHz 的 20 倍)

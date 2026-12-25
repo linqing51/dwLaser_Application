@@ -11,13 +11,15 @@
 //          本模块只做过滤器/启动/中断/收发, 不重复配置位定时;
 //   §5.1   29 位 ID: PRI(3) | TYPE(5) | DST(8) | SRC(8) | SUB(5);
 //   §7.4   SVC 单帧请求 `CUR|IDX_HI|IDX_LO|SUBIDX|DATA(<=3 B)`, 应答 `CUR|0x80 ...`;
-//   §6     ISO-TP 子集: 本模块只走单帧 SF(PCI=0x0L), 分段(FF/CF/FC) 属 P1 后续;
-//   §4.1.1 阶段 0(bxCAN 板内自环)已通过; 本模块是阶段 1(真总线 USB-CAN 对打)的主机侧实现。
+//   §6     ISO-TP 子集: 单帧 SF 走 sPlcCanBusSvcRequest(); FF/CF/FC 分段走 sPlcCanBusTpRequest()
+//          (BS/STmin 由对端 FC 决定, 单条应用层 ≤64 B; 更大载荷属外设 Bootloader/OTA 阶段);
+//   §4.1.1 阶段 0(bxCAN 板内自环)已通过; 本模块是阶段 1(真总线 USB-CAN 对打)与 P1 后半段
+//          (枚举/绑定/心跳)的主机侧底座, 设备管理器见 sPlcCanDevMgr.c。
 //
 // 本阶段刻意做小的边界(不做的事写清楚, 免得被当成"已经做完了"):
-//   - 只做"能收发、能计数、能按 SVC 单帧问答": 设备管理器/枚举状态机(§7.6)、
-//     周期调度(§7.3.1)、ISO-TP 分段(§6)、OTA(§9) 均不在本文件内;
-//   - 过滤器只开一组且掩码全 0(接受全部帧)供对打/抓包; 按 §5.4 的过滤器预算分组是 P1 后续;
+//   - 只做"能收发、能计数、能按 SVC 问答(含分段)": 描述符 TLV/功耗配额/周期调度(§7.3.1)/
+//     OTA(§9) 均不在本文件内;
+//   - 过滤器只开一组且掩码全 0(接受全部帧)供对打/抓包; 按 §5.4 的过滤器预算分组是后续项;
 //   - 接收只在 CAN2_RX0 中断里搬进历史环, 中断内不做任何 FreeRTOS 调用;
 //   - 发送/问答只能在任务上下文调用(内部用 vTaskDelay 让出 CPU 等邮箱/等应答)。
 //
@@ -80,6 +82,7 @@ extern "C" {
 #define SPLC_CAN_ERR_PARAM       4u  // 参数越界 / 模块未初始化
 #define SPLC_CAN_ERR_NEGATIVE    5u  // 对端回否定应答(详见应答第 2 字节 NRC)
 #define SPLC_CAN_ERR_MISMATCH    6u  // 应答与请求不匹配
+#define SPLC_CAN_ERR_OVERRUN     7u  // 对端流控回 OVFLW(其缓冲不足)
 
 // 收到的单帧快照(扩展帧)
 typedef struct
@@ -126,6 +129,14 @@ uint8_t sPlcCanBusSvcRequest(uint8_t dst, uint8_t cur, uint16_t index, uint8_t s
                              const uint8_t *data, uint8_t len,
                              uint8_t *resp, uint8_t respMax, uint8_t *respLen,
                              uint32_t timeoutMs);
+
+// SVC 分段请求/应答(任务上下文, §6 ISO-TP 子集): 应用层长度 4+len ≤ 7 B 走 SF,
+// 否则 FF + 等对端 FC + CF, 应答侧自动拼装 FF/CF。单条应用层上限 64 B(SPLC_CAN_TP_APP_MAX)。
+// resp 收完整应用层应答(含 CUR|0x80, 不含 PCI 字节), respLen 回长度。
+uint8_t sPlcCanBusTpRequest(uint8_t dst, uint8_t cur, uint16_t index, uint8_t sub,
+                            const uint8_t *data, uint16_t len,
+                            uint8_t *resp, uint16_t respMax, uint16_t *respLen,
+                            uint32_t timeoutMs);
 
 // 统计快照(顺便刷新 ESR 派生的错误计数, 只读寄存器, 不改业务状态)
 const sPlcCanBusStat_t *sPlcCanBusStatGet(void);

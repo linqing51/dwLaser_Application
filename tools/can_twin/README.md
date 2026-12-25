@@ -36,12 +36,18 @@ python -m can_twin.run_pcan info                          # 通道在位 + 500 k
 python -m can_twin.run_pcan monitor --seconds 10          # 被动抓包，按 §5.1 五段解码
 python -m can_twin.run_pcan monitor --seconds 10 --listen-only   # 只观察不回 ACK
 python -m can_twin.run_pcan device --node 1 --seconds 60  # 假外设：SVC Read 应答 + NMT 心跳
+python -m can_twin.run_pcan periph --uid 0x11223344 --uid 0x55667788 --seconds 60   # 多台假外设（完整枚举）
 ```
 
-配合固件侧 `can_bus`（`sPlcPort/sPlcCanBus.c`）：
-`can_bus stat` 看计数器 → `can_bus send ...` 验 G5→PC → PC 跑 `device` 后 `can_bus ping 1 10` 验 PC→G5。
+配合固件侧 `can_bus`（`sPlcPort/sPlcCanBus.c`）与 `can_dev`（`sPlcPort/sPlcCanDevMgr.c`）：
+`can_bus stat` 看计数器 → `can_bus send ...` 验 G5→PC → PC 跑 `device` 后 `can_bus ping 1 10` 验 PC→G5 →
+PC 跑 `periph` 后 `can_dev scan` / `can_dev list` / `can_dev cap 0xF` 验枚举-绑定-心跳-能力门。
 
-实测结论（2026-12-25，§4.1.2）：双向单帧字节一致、`tx_fail=0/tec=0`（ACK 通）、`ping` 10/10，往返 min 1.99 / avg 2.98 / max 4.00 ms（含 1 ms 轮询粒度）。
+`periph` 按 §7.6 应答广播 ReportUID（`slot=CRC8(UID)&7` × 2 ms 时隙）、接受带 UID 的 `Write 0x000A`（走 ISO-TP 分段）、
+被分配节点后按 `100+(i×13) ms` 错开发心跳；`--hb-until N` 在 N 秒后停发心跳，用来验 §8.2 的 300 ms 掉线判定。
+
+实测结论（2026-12-25）：§4.1.2 双向单帧字节一致、`tx_fail=0/tec=0`（ACK 通）、`ping` 10/10，往返 min 1.99 / avg 2.98 / max 4.00 ms（含 1 ms 轮询粒度）；
+§4.1.3 两台假外设 `can_dev scan` → `bound=2 online=2 took=44 ms`，停心跳 300 ms 内转 `offline`（`drop_count=1`），重扫恢复 `online`。
 
 PCAN 参数号/缓冲长度坑见 `pcan.py` 文件头注释（`BITRATE_INFO=0x18`、字符串要 64 B 缓冲、`0x0F` 是 RECEIVE_STATUS 等），不要再猜。
 

@@ -180,6 +180,23 @@
 - **覆盖边界（未做，属 P1 后续）**：枚举状态机（§7.6 全流程）、周期调度（§7.3.1）、ISO-TP 分段（FF/CF/FC 只在 Python 侧有）、SAFE 帧 alive/CRC 真机、多节点（>1 台外设）、负载率与抖动统计、热插拔与错插。
 - **接口口径**：G5 侧 CLI 是"设备作主机"的正式命令（高频调试能力固化，非临时诊断代码）；PC 侧脚本属对打工具，`tools/can_twin/` 为 §12 测试矩阵既定交付物，本次在其下补 PCAN 后端。
 
+### 4.1.3 阶段 P1 后半段验证记录：传输层分段 + 枚举/绑定/心跳（2026-12-25，G5 + PCAN-USB）
+
+> 4.1.2 只到"能收发、能单帧问答"；本节把缺的两块补上：**ISO-TP 分段**（主机侧 FF/CF 发送 + FF/CF 接收拼装）与**设备管理器**（§7.6 的 ②④⑤⑥ 步 + §8.2 心跳超时）。对手盘是 PC 侧多台假外设 `run_pcan periph`。
+
+- **固件落点**：
+  - `sPlcPort/sPlcCanBus.c` 新增 `sPlcCanBusTpRequest()`：应用层 ≤7 B 走 SF，>7 B 走 `FF(6 B) → 等对端 FC(BS/STmin) → CF(7 B/帧)`；接收侧自动拼装对端 FF/CF 并回 FC（`BS=8`、`STmin=0`），单条上限 64 B（`SPLC_CAN_TP_APP_MAX`）。**注意口径**：请求头 `CUR` **不带** bit7，只有应答头是 `CUR|0x80`（§7.4）——早期实现曾把请求也置 0x80，PC 侧按协议判为"应答"而静默丢弃，本次修正。
+  - `sPlcPort/sPlcCanDevMgr.c/.h`（新增）：`can_dev list|scan|cap`；自带 5 ms 轮询任务（栈 384 字），上电 200 ms 后自动枚举一次；`sPlcCanDevMgrCapMask()/Require(mask)` 作为 E78 判定出口（**只判定，不写报警码**，是否上 HMI 主报警条由 MainApp 决定）。
+  - CLI 注册点：`sPlcCliPort.c` 的 `CliPortRegisterBoardCommands()`；`main.c` 在 `sPlcCanBusInit()` 后调 `sPlcCanDevMgrInit()`（调度器未起时由 CLI 注册处补建任务，避免 `osKernelInitialize()` 前建任务）。
+- **枚举口径（与 §7.6 一致）**：广播 DESC/ReportUID（`SF + 子码 0x01`，dst=0xFF）→ 20 ms 窗口收 7 B 应答（`UID32(4,LE)+Class(2,LE)+ProfileMajor`）→ 按 UID32 升序占 0x01..0x03 → 逐台 `Write 0x000A`（载荷 `node(1B)+UID32(4B)`，9 B 应用层，**必须走分段**）→ 读 `Class 0x0006`（应答 3 B）与 `Capability 0x0008`（应答 5 B）校验。
+- **实测结果（两台假外设，UID 0x11223344 / 0x55667788）**：
+  - `can_dev scan` → `bound=2 online=2 took=44 ms`（含 20 ms 应答窗口 + 2×分段写 + 4 次读），两槽 `node=01/02`、`class=0x0001`、`cap=0x0000000F`、心跳 10 Hz 正常，`age_ms` 稳定 <100 ms；
+  - 单台形态 `bound=1 online=1 took=31 ms`；换 UID 重扫可整表重建（热插/换机复用同一套流程）；
+  - **能力门**：`can_dev cap 0xF` → `OK`；`can_dev cap 0xF0` → `MISSING(E78)`；
+  - **掉线注入**（假外设 `--hb-until 10` 停发心跳）：停后 300 ms 内两槽转 `offline`、`drop_count=1`、`age_ms` 持续增长，绑定信息（uid/class/cap）保留；重新 `scan` 后回到 `online`（§8.2 的热插恢复口径）。
+- **本轮未做（下一步）**：描述符 TLV（ReadDesc + CRC 校验）、功耗配额、参数下发与 Enable 使能、周期调度（§7.3.1）、`CAN_BIND` 掉电绑定段、SAFE 帧 alive/CRC 真机、E70/E71/E78 接入 HMI 主报警条。
+- **布线更正**：本节实测用 12-13 版原理图的 `CN2`（1=+24V / 2=B_CANL / 3=B_CANH / 4=GND），§4.1.2 里的 `CN8` 是旧位号，见 `原理图/原理图标注索引.md` 的「CAN 链路」小节。
+
 ### 4.2 拓扑与端接（链式，已定案）
 
 ```

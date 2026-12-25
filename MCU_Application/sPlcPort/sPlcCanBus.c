@@ -29,6 +29,9 @@
 #define SPLC_CAN_HIST_MASK        (SPLC_CAN_HIST_DEPTH - 1u)
 #define SPLC_CAN_TX_TIMEOUT_MS    20u                 // 单帧等发送邮箱上限
 #define SPLC_CAN_RESP_TIMEOUT_MS  50u                 // 单次 SVC 等应答上限
+#define SPLC_CAN_TP_APP_MAX       64u                 // ISO-TP 单条应用层报文上限(分段)(§6 ≤4095, 本阶段够用)
+#define SPLC_CAN_TP_BS            8u                  // 本机作为接收方回给对端的块大小(帧数)
+#define SPLC_CAN_TP_STMIN_MS      0u                  // 本机要求的最小帧间隔(ms)
 #define SPLC_CAN_PING_MAX         200u                // ping 次数上限(防止一条命令占住控制台太久)
 
 static CAN_HandleTypeDef *s_canHandle;                 // 板级 CAN 句柄(init 时绑定)
@@ -296,6 +299,262 @@ uint8_t sPlcCanBusSvcRequest(uint8_t dst, uint8_t cur, uint16_t index, uint8_t s
         }
       }
     }
+    if((HAL_GetTick() - t0) >= timeoutMs){
+      return SPLC_CAN_ERR_TIMEOUT;
+    }
+    vTaskDelay(pdMS_TO_TICKS(1u));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ISO-TP 分段收发(§6 子集: SF/FF/CF/FC, BS/STmin 由对端 FC 决定, 单条 ≤64 B 应用层)
+// 上层一次只有一个未完成会话(主机串行问答), 故接收拼装用一个静态上下文即可。
+// ---------------------------------------------------------------------------
+typedef struct
+{
+  uint8_t  active;                       // 1=正在拼装一条 FF/CF 报文
+  uint8_t  src;                          // 拼装来源节点
+  uint8_t  sn;                           // 下一个期望的 CF 序号(0..15)
+  uint16_t total;                        // FF 声明的总长度
+  uint16_t got;                          // 已拼装字节数
+  uint8_t  buf[SPLC_CAN_TP_APP_MAX];
+} sPlcCanTpRx_t;
+
+static sPlcCanTpRx_t s_tpRx;
+
+static uint8_t prvTpSendTo(uint8_t dst, const uint8_t *data, uint8_t len){
+  return sPlcCanBusSend(SPLC_CAN_PRI_SVC, SPLC_CAN_TYPE_SVC, dst, SPLC_CAN_NODE_HOST, 0u,
+                        data, len, SPLC_CAN_TX_TIMEOUT_MS);
+}
+
+// 把一条完整应用层应答(含 CUR|0x80)从拼装缓冲拷出并判定肯定/否定
+static uint8_t prvTpDeliver(uint8_t cur, const uint8_t *msg, uint16_t len,
+                            uint8_t *resp, uint16_t respMax, uint16_t *respLen){
+  uint16_t i;
+
+  if((len < 1u) || (msg[0] != (uint8_t)(cur | 0x80u))){
+    return SPLC_CAN_ERR_MISMATCH;
+  }
+  if(respMax < len){
+    return SPLC_CAN_ERR_LENGTH;
+  }
+  for(i = 0u; i < len; i ++){
+    resp[i] = msg[i];
+  }
+  if(respLen != 0){
+    *respLen = len;
+  }
+  if((len == 2u) && ((msg[0] & 0x80u) != 0u) && (msg[1] != 0u)){
+    return SPLC_CAN_ERR_NEGATIVE;
+  }
+  return SPLC_CAN_OK;
+}
+
+uint8_t sPlcCanBusTpRequest(uint8_t dst, uint8_t cur, uint16_t index, uint8_t sub,
+                            const uint8_t *data, uint16_t len,
+                            uint8_t *resp, uint16_t respMax, uint16_t *respLen,
+                            uint32_t timeoutMs){
+  uint8_t  app[SPLC_CAN_TP_APP_MAX];
+  uint8_t  frame[8];
+  uint16_t n;
+  uint16_t off;
+  uint16_t i;
+  uint8_t  sn;
+  uint8_t  txDone;
+  uint8_t  fcSeen;
+  uint8_t  bsSize;
+  uint8_t  bsLeft;
+  uint8_t  stmin;
+  uint32_t seq0;
+  uint32_t t0;
+  sPlcCanFrame_t f;
+
+  if((data == 0) && (len != 0u)){
+    return SPLC_CAN_ERR_PARAM;
+  }
+  n = (uint16_t)(4u + len);
+  if(n > SPLC_CAN_TP_APP_MAX){
+    return SPLC_CAN_ERR_LENGTH;
+  }
+  app[0] = cur;                        // §7.4 请求头 CUR 不带 0x80(只有应答带)
+  app[1] = (uint8_t)((index >> 8) & 0xFFu);
+  app[2] = (uint8_t)(index & 0xFFu);
+  app[3] = sub;
+  if(len != 0u){
+    memcpy(&app[4], data, len);
+  }
+
+  seq0 = s_rxSeq;
+  s_tpRx.active = 0u;
+  bsSize = SPLC_CAN_TP_BS;
+  bsLeft = SPLC_CAN_TP_BS;
+  stmin = SPLC_CAN_TP_STMIN_MS;
+  sn = 1u;
+
+  if(n <= 7u){
+    frame[0] = (uint8_t)n;
+    memcpy(&frame[1], app, n);
+    if(prvTpSendTo(dst, frame, (uint8_t)(n + 1u)) != SPLC_CAN_OK){
+      return SPLC_CAN_ERR_TX;
+    }
+    off = n;
+    txDone = 1u;
+    fcSeen = 1u;
+  }
+  else{
+    frame[0] = (uint8_t)(0x10u | ((n >> 8) & 0x0Fu));
+    frame[1] = (uint8_t)(n & 0xFFu);
+    memcpy(&frame[2], app, 6u);
+    if(prvTpSendTo(dst, frame, 8u) != SPLC_CAN_OK){
+      return SPLC_CAN_ERR_TX;
+    }
+    off = 6u;
+    txDone = 0u;
+    fcSeen = 0u;              // 等对端流控帧
+  }
+
+  if(timeoutMs == 0u){
+    timeoutMs = SPLC_CAN_RESP_TIMEOUT_MS;
+  }
+  t0 = HAL_GetTick();
+  for(;;){
+    while(seq0 < s_rxSeq){
+      if(sPlcCanBusFrameGet(seq0, &f) == 0u){
+        seq0 = s_rxSeq - SPLC_CAN_HIST_DEPTH;   // 序号已过期, 跳到环内最老可用位置
+        if((int32_t)(s_rxSeq - seq0) <= 0){
+          seq0 = s_rxSeq;
+        }
+        continue;
+      }
+      seq0 ++;
+
+      {
+        uint32_t idType = (f.id >> 21) & 0x1Fu;
+        uint32_t idSrc = (f.id >> 5) & 0xFFu;
+        uint32_t idDst = (f.id >> 13) & 0xFFu;
+        uint8_t  pci;
+
+        if((idType != SPLC_CAN_TYPE_SVC) || (idSrc != dst) || (f.dlc < 1u)){
+          continue;
+        }
+        if((idDst != SPLC_CAN_NODE_HOST) && (idDst != SPLC_CAN_NODE_BROADCAST)){
+          continue;
+        }
+        pci = (uint8_t)(f.data[0] >> 4);
+
+        if(pci == 3u){                     // 流控帧 FC
+          if((f.dlc >= 3u) && (txDone == 0u)){
+            uint8_t flow = (uint8_t)(f.data[0] & 0x0Fu);
+            if(flow == 0u){                // CTS
+              bsSize = f.data[1];
+              bsLeft = (bsSize == 0u) ? 0u : bsSize;
+              stmin  = (uint8_t)(f.data[2] & 0x7Fu);
+              fcSeen = 1u;
+            }
+            else if(flow == 1u){           // WAIT: 延长等待
+              t0 = HAL_GetTick();
+            }
+            else{                          // OVFLW
+              return SPLC_CAN_ERR_OVERRUN;
+            }
+          }
+          continue;
+        }
+
+        if(txDone == 0u){
+          continue;                        // 发送未完成, 期间不理会其它帧
+        }
+
+        if(pci == 0u){                     // SF
+          uint8_t m = (uint8_t)(f.data[0] & 0x0Fu);
+          if((m >= 1u) && ((uint32_t)m + 1u <= (uint32_t)f.dlc) &&
+             (f.data[1] == (uint8_t)(cur | 0x80u))){
+            return prvTpDeliver(cur, &f.data[1], m, resp, respMax, respLen);
+          }
+          continue;
+        }
+
+        if(pci == 1u){                     // FF: 开始拼装
+          uint16_t total;
+          if(f.dlc < 8u){
+            continue;
+          }
+          total = (uint16_t)(((uint16_t)(f.data[0] & 0x0Fu) << 8) | f.data[1]);
+          if((total < 8u) || (total > SPLC_CAN_TP_APP_MAX)){
+            continue;
+          }
+          s_tpRx.active = 1u;
+          s_tpRx.src = (uint8_t)idSrc;
+          s_tpRx.total = total;
+          s_tpRx.got = 6u;
+          s_tpRx.sn = 1u;
+          memcpy(s_tpRx.buf, &f.data[2], 6u);
+          // 回流控 CTS: BS/STmin 用本机固定值
+          frame[0] = 0x30u;
+          frame[1] = SPLC_CAN_TP_BS;
+          frame[2] = SPLC_CAN_TP_STMIN_MS;
+          (void)prvTpSendTo(dst, frame, 3u);
+          continue;
+        }
+
+        if((pci == 2u) && (s_tpRx.active != 0u) && (s_tpRx.src == (uint8_t)idSrc)){
+          if((uint8_t)(f.data[0] & 0x0Fu) == s_tpRx.sn){   // CF 序号连续
+            uint16_t room = (uint16_t)(s_tpRx.total - s_tpRx.got);
+            uint16_t cnt = (room < 7u) ? room : 7u;
+            if((uint32_t)(cnt + 1u) > (uint32_t)f.dlc){
+              s_tpRx.active = 0u;
+              continue;
+            }
+            memcpy(&s_tpRx.buf[s_tpRx.got], &f.data[1], cnt);
+            s_tpRx.got = (uint16_t)(s_tpRx.got + cnt);
+            s_tpRx.sn = (uint8_t)((s_tpRx.sn + 1u) & 0x0Fu);
+            if(s_tpRx.got >= s_tpRx.total){
+              uint16_t total = s_tpRx.total;
+              s_tpRx.active = 0u;
+              return prvTpDeliver(cur, s_tpRx.buf, total, resp, respMax, respLen);
+            }
+          }
+          else{
+            s_tpRx.active = 0u;            // 序号错: 丢弃本次拼装
+          }
+          continue;
+        }
+      }
+    }
+
+    // ---- 帧已排空: 推进发送 ----
+    if((txDone == 0u) && (fcSeen != 0u)){
+      uint16_t cnt = (uint16_t)(n - off);
+      if(cnt > 7u){
+        cnt = 7u;
+      }
+      frame[0] = (uint8_t)(0x20u | (sn & 0x0Fu));
+      for(i = 0u; i < cnt; i ++){
+        frame[1u + i] = app[off + i];
+      }
+      if(prvTpSendTo(dst, frame, (uint8_t)(cnt + 1u)) != SPLC_CAN_OK){
+        return SPLC_CAN_ERR_TX;
+      }
+      off = (uint16_t)(off + cnt);
+      sn = (uint8_t)((sn + 1u) & 0x0Fu);
+      if(off >= n){
+        txDone = 1u;
+      }
+      else if(bsSize != 0u){
+        if(bsLeft != 0u){
+          bsLeft --;
+        }
+        if(bsLeft == 0u){
+          fcSeen = 0u;                     // 已用完本块, 等下一帧 FC
+          t0 = HAL_GetTick();
+        }
+      }
+      if(stmin != 0u){
+        vTaskDelay(pdMS_TO_TICKS(stmin));
+      }
+      continue;
+    }
+
     if((HAL_GetTick() - t0) >= timeoutMs){
       return SPLC_CAN_ERR_TIMEOUT;
     }
