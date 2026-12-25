@@ -61,20 +61,10 @@ HAL_StatusTypeDef LM75A_SetThyst(uint16_t DevAddress, float temp);
 HAL_StatusTypeDef LM75A_DeviceCheck(uint16_t DevAddress);
 
 // --------------------------------------------------------------------------
-typedef enum{// PCA9546通道枚举
-  PCA9546_CHANNEL_0 = 0x01,
-  PCA9546_CHANNEL_1 = 0x02,
-  PCA9546_CHANNEL_2 = 0x04,
-  PCA9546_CHANNEL_3 = 0x08,
-  PCA9546_CHANNEL_ALL = 0x0F,
-  PCA9546_CHANNEL_NONE = 0x00
-} PCA9546_ChannelTypeDef;
-
-HAL_StatusTypeDef PCA9546_HardwareReset(void);//PCA9546硬件复位（低电平复位，延时后释放）
-void PCA9546_Reset_GPIO_Init(void);
-HAL_StatusTypeDef PCA9546_Init(void);//PCA9546整体初始化（先复位引脚初始化→硬件复位→通道复位）
-HAL_StatusTypeDef PCA9546_SelectChannel(PCA9546_ChannelTypeDef channel);//选择PCA9546的指定通道
-HAL_StatusTypeDef PCA9546_ReadChannel(PCA9546_ChannelTypeDef *pChannel);//读取PCA9546当前选中的通道
+// PCA9546 的枚举/原型统一归口 pca9546.h(2026-12-25 去重, DEF-M450-008):
+// 本头原先另有一份 PCA9546_* 大写原型与同名枚举, 与 pca9546.c 的实现(小写
+// pca9546_Init/SelectChannel/ReadChannel)不一致; 谁同时包含两个头还会枚举重定义。
+#include "pca9546.h"
 // ---------------------------------------------------------------------------
 
 #ifdef __cplusplus

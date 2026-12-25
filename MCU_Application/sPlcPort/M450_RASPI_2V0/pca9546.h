@@ -24,9 +24,9 @@ typedef enum{// PCA9546通道枚举
 } PCA9546_ChannelTypeDef;
 // --------------------------------------------------------------------------
 HAL_StatusTypeDef pca9546_Init(void);// 整体初始化（含复位）
-HAL_StatusTypeDef pca9546_HardwareReset(void);         // 硬件复位
-HAL_StatusTypeDef pca9546_SelectChannel(uint8_t channel); // 选择通道
-HAL_StatusTypeDef pca9546_ReadChannel(uint8_t *pChannel);  // 读取通道状态
+void pca9546_HardwareReset(void);         // 硬件复位（无返回值, 与 pca9546.c 实现一致）
+HAL_StatusTypeDef pca9546_SelectChannel(PCA9546_ChannelTypeDef channel); // 选择通道
+HAL_StatusTypeDef pca9546_ReadChannel(PCA9546_ChannelTypeDef *pChannel);  // 读取通道状态
 // --------------------------------------------------------------------------
 #ifdef __cplusplus
 }
