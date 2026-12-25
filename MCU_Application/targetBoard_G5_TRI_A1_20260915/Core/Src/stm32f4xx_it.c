@@ -24,6 +24,9 @@
 /* USER CODE BEGIN Includes */
 #include "sPlcConfig.h"    /* CONFIG_FAULT_DIAG: 故障诊断开关 */
 #include "BoardConfig.h"   /* CONFIG_DEBUG_UART: 调试串口句柄 */
+#if CONFIG_BOARD_HAS_CAN
+#include "can.h"           /* CONFIG_BOARD_CAN_HANDLE(CAN2 句柄) */
+#endif
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -454,5 +457,15 @@ void OTG_HS_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
-
+#if CONFIG_BOARD_HAS_CAN
+/**
+  * @brief CAN2 RX0 中断入口(过滤器/FIFO0 由 sPlcPort/sPlcCanBus.c 配置)。
+  *        收帧主体在 HAL_CAN_RxFifo0MsgPendingCallback()(sPlcCanBus.c), 那里只搬帧进
+  *        历史环, 不调用任何 FreeRTOS API, 因此本中断优先级不受 configMAX_SYSCALL 约束。
+  */
+void CAN2_RX0_IRQHandler(void)
+{
+  HAL_CAN_IRQHandler(&CONFIG_BOARD_CAN_HANDLE);
+}
+#endif
 /* USER CODE END 1 */

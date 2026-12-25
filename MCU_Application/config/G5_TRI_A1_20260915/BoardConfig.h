@@ -90,6 +90,18 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_IRQ_PRIO_UART                     5
 #define CONFIG_IRQ_PRIO_USB                      6
 #define CONFIG_IRQ_PRIO_HMI_TX_DMA               6
+#define CONFIG_IRQ_PRIO_CAN                      3 //CAN2 RX0 只搬 FIFO 到历史环, 不调 FromISR API
+
+// CAN 外设总线(治疗仪作主机, 协议 §4/§5): 单路 CAN2(PB12=RX / PB13=TX, AF9), 500 kbps 定稿。
+// 位定时在 Core/Src/can.c 的 MX_CAN2_Init() 内; 过滤器/启动/FIFO0 中断/收发由
+// sPlcPort/sPlcCanBus.c 负责, 这里只给板级坐标。
+// 过滤器 bank 固定 14: F4 双 CAN 共 28 组, CAN2SB=14 拆分后 bank 0-13 归 CAN1、14-27 归 CAN2;
+// 用 bank 0 会被 CAN1 占用导致 CAN2 过滤器保持禁止 → 表现是"能发不能收"(协议 §4.1.1 实测坑)。
+#define CONFIG_BOARD_HAS_CAN                     1
+#define CONFIG_BOARD_CAN_HANDLE                  hcan2
+#define CONFIG_BOARD_CAN_FILTER_BANK             14u
+#define CONFIG_BOARD_CAN_IRQn                    CAN2_RX0_IRQn
+#define CONFIG_BOARD_CAN_IRQ_PRIO                CONFIG_IRQ_PRIO_CAN
 
 #define CONFIG_SPK_HANDLE                        htim8 //SPK 计时器定义
 #define CONFIG_SPK_TIM                         TIM8

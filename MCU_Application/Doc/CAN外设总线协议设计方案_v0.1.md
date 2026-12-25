@@ -165,6 +165,21 @@
 - **覆盖边界**：自环只证明 MCU 控制器/寄存器/帧格式路径可用；物理层位定时、总线仲裁、ACK 应答、多节点枚举/TP/OTA 语义仍需阶段 1 对打节点（USB-CAN 适配器或第二块 STM32 开发板）在真总线上复测。
 - **固件落点**：`Core/Src/can.c`（协议位定时、自动重传、AutoBusOff）；板级调试命令 `can_lb` 模块 `Core/Src/can_lb_test.c/.h`（经所有者授权保留为调试能力，登记见工程质量门 6.1）。
 
+### 4.1.2 阶段 1 真总线对打验证记录（2026-12-25，G5 主板 + PCAN-USB）
+
+> 阶段 0 只证明 MCU 控制器可用；阶段 1 把 G5 接上真实总线，与 PC 侧 USB-CAN 适配器（PEAK PCAN-USB）互为节点，验物理层、ACK/仲裁与 SVC 单帧问答链路。
+
+- **对手盘**：PCAN-USB 单通道（`PCANBasic.dll` 4.9.0.942，500 kbps = BTR0BTR1 `0x001C`），PC 侧工具 `tools/can_twin/run_pcan.py`（`info`/`monitor`/`device`，ctypes 直调，零第三方依赖）。
+- **接线**：G5 `CN8`（1=+24V / 2=CANL / 3=CANH / 4=GND）↔ PCAN-USB DB9（2=CANL / 7=CANH / 3,6=GND）；G5 侧 `R25=120 Ω` 已焊死，PCAN 侧补 120 Ω。**CAN 线不接 +24V**。
+- **固件落点**：`sPlcPort/sPlcCanBus.c/.h`（过滤器 bank=14 / `HAL_CAN_Start` / FIFO0 中断 / 发送 / SVC 单帧问答 / 统计），板级宏在 `config/G5_TRI_A1_20260915/BoardConfig.h`（`CONFIG_BOARD_HAS_CAN=1`、`_CAN_IRQ_PRIO=3`），CLI `can_bus stat|mon|ping|read|send`。
+- **实测结果**：
+  - 初始化 `init=1 start=1 err=0 bank=14`，控制器启动后 TEC/REC=0、EWG=0、无 Bus-Off；
+  - **G5→PC** `can_bus send` 单帧，PCAN `monitor` 收到 `id=0x10800020`（五段 `P4|SVC|DST=0x00|SRC=0x01|SUB=0`）+ 4 B 负载逐字节一致，G5 侧 `tx_ok=1 tx_fail=0 tec=0`（说明 PCAN 回了 ACK，物理层与 ACK 时隙可用）；
+  - **PC→G5** PCAN `device` 假外设（node=1，100 ms NMT 心跳 + SVC Read 应答），G5 `can_bus ping 1 10` 得 `ok=10 neg=0 tmo=0 mis=0`，`Read 0x0006` 正确取回 `class=0x0001`（小端 2 B），往返 `min 1.99 ms / avg 2.98 ms / max 4.00 ms`（含 1 ms 轮询粒度）；
+  - 累计 `rx_ext=184`（174 心跳 + 10 应答）、`rx_std=0`，`can_bus mon` 能把心跳解成 `NMT P2 0x01->0xFF`。
+- **覆盖边界（未做，属 P1 后续）**：枚举状态机（§7.6 全流程）、周期调度（§7.3.1）、ISO-TP 分段（FF/CF/FC 只在 Python 侧有）、SAFE 帧 alive/CRC 真机、多节点（>1 台外设）、负载率与抖动统计、热插拔与错插。
+- **接口口径**：G5 侧 CLI 是"设备作主机"的正式命令（高频调试能力固化，非临时诊断代码）；PC 侧脚本属对打工具，`tools/can_twin/` 为 §12 测试矩阵既定交付物，本次在其下补 PCAN 后端。
+
 ### 4.2 拓扑与端接（链式，已定案）
 
 ```
@@ -964,7 +979,8 @@ G4/G0 的页粒度是 2 KB，可以按 KB 切，所以这类小件仍可用紧�
 | 层级 | 手段 | 通过判据 |
 |---|---|---|
 | 单元 | PC 端协议库（Python/C#）跑编解码/CRC/TP 分片用例 | 覆盖率 ≥ 90%（协议栈分支） |
-| 仿真 | **已在 `tools/can_twin/` 落地**（纯 Python、零依赖、虚拟总线 + 3 类外设 + 主机 + 7 场景 + 33 单测）；后续补 USB-CAN 实物对打 | 枚举、超时、冲突退避、版本不匹配全部可复现；`python -m can_twin.run_p0` 与 `python -m unittest discover -s can_twin/tests -t .` 全绿 |
+| 仿真 | **已在 `tools/can_twin/` 落地**（纯 Python、零依赖、虚拟总线 + 3 类外设 + 主机 + 7 场景 + 33 单测） | 枚举、超时、冲突退避、版本不匹配全部可复现；`python -m can_twin.run_p0` 与 `python -m unittest discover -s can_twin/tests -t .` 全绿 |
+| 实物对打 | **PCAN-USB × G5 主总线（§4.1.2，2026-12-25 已打通）**：`tools/can_twin/run_pcan.py` 的 `info`/`monitor`/`device` | 双向单帧收发字节一致、`tx_fail=0/tec=0`（ACK 通）、SVC Read 往返 10/10 |
 | 总线 | CANoe/PCAN 抓包统计 | 负载 ≤ 30%（3 台满配 200 Hz）、≤ 60%（升级）；无错误帧 |
 | **实时性** | 示波器双通道：外设按键/采样点打 IO，主机落地打 IO；统计 1000 次 | **事件路径 ≤3 ms、周期路径 ≤5 ms（均值）/≤8 ms（最坏）**；周期抖动 <0.5 ms；200 Hz 下无丢帧 |
 | 故障注入 | 拔线、短路、反接、断电、错插、错误 ID 洪水 | 全部落入预期安全态，无"假正常" |

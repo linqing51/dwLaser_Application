@@ -46,6 +46,9 @@
 #include "sPlc.h"
 #include "sPlcLaserTim.h"//激光脉冲时基: 时钟/时基/NVIC 程序化配置
 #include "sPlcScanTim.h"//sPLC 扫描时基: 时钟/时基/NVIC 程序化配置
+#if CONFIG_BOARD_HAS_CAN
+#include "sPlcCanBus.h"//CAN 外设总线主机侧服务层: 过滤器/启动/FIFO0 中断/收发
+#endif
 extern void sPlcTimerIsr(void);
 extern void sPlcLaserTimerIsr(void);
 extern void sPlcIrqPriorityInit(void);
@@ -197,6 +200,13 @@ int main(void)
     printf("WARN main: splc scan tim init failed\n");
   }
   sPlcIrqPriorityInit();//统一覆盖其余外设中断优先级, 见 sPlcMisc.c
+#if CONFIG_BOARD_HAS_CAN
+  //CAN 外设总线(治疗仪作主机): 位定时已在 MX_CAN2_Init() 内定稿 500kbps, 这里只交接过滤器/
+  //启动/FIFO0 中断; 失败不阻断启动(总线是可选通道), 由 can_bus stat 的 err 字段暴露原因
+  if(sPlcCanBusInit() == 0U){
+    printf("WARN main: can bus init failed, see can_bus stat\n");
+  }
+#endif
   /* USER CODE END 2 */
 
   /* Init scheduler */

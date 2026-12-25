@@ -45,6 +45,9 @@
 #if defined(G5_TRI_A1_20260915)
 #include "can_lb_test.h"//CAN2 板内自环 bring-up 测试(阶段0 临时诊断代码)
 #endif
+#if CONFIG_BOARD_HAS_CAN
+#include "sPlcCanBus.h"//CAN 外设总线主机侧服务层(can_bus 命令)
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -116,6 +119,10 @@ void CliPortRegisterBoardCommands(void){
 #if defined(G5_TRI_A1_20260915)
   // CAN2 板内自环 bring-up 测试命令(阶段0 临时诊断, 用完即删)
   CanLbTest_RegisterCli();
+#endif
+#if CONFIG_BOARD_HAS_CAN
+  // CAN 外设总线命令(协议 §7.4 单帧问答): stat/mon/ping/read/send
+  sPlcCanBusRegisterCommands();
 #endif
 }
 // run-time-stats 统计时钟初始化: TIM2 32位自由计数, 20kHz(为 tick 1kHz 的 20 倍)

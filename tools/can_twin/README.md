@@ -26,6 +26,25 @@ python -m unittest discover -s can_twin/tests -t . -v
 
 `run_p0.py` 退出码：0 全通过 / 1 有失败断言 / 2 脚本异常。
 
+## 真总线对打（P1，PCAN-USB × G5）
+
+`pcan.py` 是 PCAN-USB 后端（ctypes 直调 `PCANBasic.dll`，**不需要 python-can**）；`run_pcan.py` 是入口：
+
+```powershell
+cd D:\GitHub\dwLaser_Application\tools
+python -m can_twin.run_pcan info                          # 通道在位 + 500 kbps 确认
+python -m can_twin.run_pcan monitor --seconds 10          # 被动抓包，按 §5.1 五段解码
+python -m can_twin.run_pcan monitor --seconds 10 --listen-only   # 只观察不回 ACK
+python -m can_twin.run_pcan device --node 1 --seconds 60  # 假外设：SVC Read 应答 + NMT 心跳
+```
+
+配合固件侧 `can_bus`（`sPlcPort/sPlcCanBus.c`）：
+`can_bus stat` 看计数器 → `can_bus send ...` 验 G5→PC → PC 跑 `device` 后 `can_bus ping 1 10` 验 PC→G5。
+
+实测结论（2026-12-25，§4.1.2）：双向单帧字节一致、`tx_fail=0/tec=0`（ACK 通）、`ping` 10/10，往返 min 1.99 / avg 2.98 / max 4.00 ms（含 1 ms 轮询粒度）。
+
+PCAN 参数号/缓冲长度坑见 `pcan.py` 文件头注释（`BITRATE_INFO=0x18`、字符串要 64 B 缓冲、`0x0F` 是 RECEIVE_STATUS 等），不要再猜。
+
 ## 目录
 
 ```
@@ -44,7 +63,9 @@ can_twin/
 │   ├── host.py        # 主机：枚举/绑定/配额/使能 + 超时监控 + 故障码 E70–E78
 │   └── scenarios.py   # 7 个场景（S1–S7）
 ├── tests/             # unittest：协议单测 + 场景断言
-├── run_p0.py          # 入口
+├── pcan.py            # PCAN-USB 后端（ctypes 直调 PCANBasic.dll，零依赖）
+├── run_p0.py          # 入口（仿真）
+├── run_pcan.py        # 入口（真总线：info/monitor/device）
 └── P0_REPORT.md       # 本轮的实测结论与"仿真抓到的 4 个真缺陷"
 ```
 

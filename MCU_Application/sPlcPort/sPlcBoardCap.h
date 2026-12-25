@@ -48,6 +48,14 @@ extern "C" {
 #define CONFIG_BOARD_HAS_RTC             1
 #endif
 
+// CAN 外设总线(协议 §4/§5): 默认 0 = 本板无 CAN 总线口, 公共区因此不引用 CAN 符号。
+// 有 CAN 的板在自己的 BoardConfig.h 里置 1, 并同时给出 CONFIG_BOARD_CAN_HANDLE /
+// _FILTER_BANK / _IRQn / _IRQ_PRIO 四个宏(见 G5_TRI_A1_20260915/BoardConfig.h)。
+// 注意: 过滤器 bank 归属依赖 CAN2SB 拆分, 只有"CAN2 为第二路"的 F4 双 CAN 才默认 14。
+#ifndef CONFIG_BOARD_HAS_CAN
+#define CONFIG_BOARD_HAS_CAN             0
+#endif
+
 // USB Host 双实例(HS + FS): 由板级 BoardConfig.h 定义 CONFIG_BOARD_HAS_USB_HOST=1 使能,
 // 使能后该板必须提供板级 usbHostTaskTag()(两个实例在 ST 库里线程名都写死 "USBH_Queue",
 // 只有板级知道哪个 TCB 是 HS/FS)。未定义的板按"无 USB Host"处理, 公共区因此不引用 USB 符号。
