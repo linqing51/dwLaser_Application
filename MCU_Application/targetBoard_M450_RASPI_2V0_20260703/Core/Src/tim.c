@@ -255,23 +255,12 @@ void MX_TIM10_Init(void)
   /* USER CODE BEGIN TIM10_Init 1 */
 
   /* USER CODE END TIM10_Init 1 */
-//  htim10.Instance = TIM10;
-//  htim10.Init.Prescaler = 1679;
-//  htim10.Init.CounterMode = TIM_COUNTERMODE_UP;
-//  htim10.Init.Period = 39999;
-//  htim10.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
-//  htim10.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
-	
   htim10.Instance = TIM10;
-  htim10.Init.Prescaler = 6719;
+  htim10.Init.Prescaler = 167;
   htim10.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim10.Init.Period = 39999;
+  htim10.Init.Period = 9;
   htim10.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim10.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
-	
-	
-	
-//	htim10.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
   if (HAL_TIM_Base_Init(&htim10) != HAL_OK)
   {
     Error_Handler();

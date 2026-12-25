@@ -27,6 +27,8 @@
 #include "usbh_msc.h"
 #include "usbh_hid.h"
 #include "usbh_mtp.h"
+#include "fatfs.h"
+#include "sPlc.h"
 
 /* USER CODE BEGIN Includes */
 
@@ -121,14 +123,24 @@ static void USBH_UserProcess  (USBH_HandleTypeDef *phost, uint8_t id)
   break;
 
   case HOST_USER_DISCONNECTION:
+  USBH_FatFsInvalidate();//拔盘: 丢弃共享卷挂载缓存
+  RRES(R_USB_DISK_PLUG);//拔盘: 清除U盘插入标志
   Appli_state = APPLICATION_DISCONNECT;
   break;
 
   case HOST_USER_CLASS_ACTIVE:
+  if(phost->pActiveClass == USBH_MSC_CLASS){
+    SSET(R_USB_DISK_PLUG);//U盘枚举完成: 置插入标志
+  }
+  else{
+    RRES(R_USB_DISK_PLUG);//非U盘设备: 不置插入标志
+  }
   Appli_state = APPLICATION_READY;
   break;
 
   case HOST_USER_CONNECTION:
+  USBH_FatFsInvalidate();//换盘/重新插入: 下一次挂载强制重新枚举
+  RRES(R_USB_DISK_PLUG);//设备接入但尚未枚举为U盘
   Appli_state = APPLICATION_START;
   break;
 

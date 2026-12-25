@@ -270,3 +270,74 @@ void setGreenLaserPwm(int16_t pwm){//设置绿激光占空比
 #endif
 }
 
+// --------------------------------------------------------------------------
+// 公共层激光接口板级薄承接(参照 G5 sPlcLaser.c;2026-12-24)。
+// 本板保留 chipLaser.c 既有 CW/MP/SP/GP 时序链路,以下仅补齐公共 sPlc.h 声明的
+// 监测桩/参数校验/出光状态/DAC 上限接口;行为等价性待上板验证。
+#ifndef LASER_PULSE_PERIOD_MAX
+#define LASER_PULSE_PERIOD_MAX                30000 //周期上限(int16 计时器, 留裕度)
+#endif
+#ifndef CONFIG_LASER_DAC_LIMIT_DEFAULT
+#define CONFIG_LASER_DAC_LIMIT_DEFAULT        0x0FFF //12 位满码(未收紧)
+#endif
+
+static uint16_t s_laserDacLimit[2] = {
+  (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT,
+  (uint16_t)CONFIG_LASER_DAC_LIMIT_DEFAULT
+};
+void sPlcDacSetLaserLimit(uint8_t ch, uint16_t code){//设置通道DAC硬上限码(UPDAC写口钳制)
+  if(ch > 1U){
+    return;
+  }
+  if(code > 0x0FFFU){
+    code = 0x0FFFU;
+  }
+  s_laserDacLimit[ch] = code;
+}
+
+// 出光期输出窗口监测: 本板 CONFIG_LASER_MON_ENABLE 未启用, 提供空桩对齐公共契约
+void sPlcLaserMonReset(void){
+}
+uint8_t sPlcLaserMonLoop(void){
+  return 0U;
+}
+uint8_t sPlcLaserMonStopReq(void){
+  return 0U;
+}
+uint8_t sPlcLaserMonErrCode(void){
+  return 0U;
+}
+
+// 模式/脉宽/周期合法性校验(常开), 参照 G5 sPlcLaser.c
+// 返回 0=合法; 1=模式非法; 2=正脉宽越界; 3=负脉宽越界; 4=周期<=脉宽; 5=周期超限
+uint8_t sPlcLaserParamCheck(int8_t mode, int16_t poswidth, int16_t negwidth){
+  int32_t period;
+  if((mode != LASER_MODE_CW) && (mode != LASER_MODE_MP)){
+    return 1U;
+  }
+  if(mode == LASER_MODE_CW){
+    return 0U;
+  }
+  if((poswidth < (int16_t)CONFIG_MIN_LASER_POSWIDTH) ||
+     (poswidth > (int16_t)CONFIG_MAX_LASER_POSWIDTH)){
+    return 2U;
+  }
+  if((negwidth < (int16_t)CONFIG_MIN_LASER_NEGWIDTH) ||
+     (negwidth > (int16_t)CONFIG_MAX_LASER_NEGWIDTH)){
+    return 3U;
+  }
+  period = (int32_t)poswidth + (int32_t)negwidth;
+  if(period <= (int32_t)poswidth){
+    return 4U;
+  }
+  if(period > (int32_t)LASER_PULSE_PERIOD_MAX){
+    return 5U;
+  }
+  return 0U;
+}
+
+// 1=激光时基正在跑(CR1.CEN=1), 不依赖页面状态或软件标志
+uint8_t sPlcLaserIsEmitting(void){
+  return (uint8_t)(((CONFIG_LASER_TIM->CR1 & TIM_CR1_CEN) != 0U) ? 1U : 0U);
+}
+

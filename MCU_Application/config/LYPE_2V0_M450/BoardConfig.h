@@ -36,7 +36,6 @@ extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc3;
 extern DMA_HandleTypeDef hdma_adc1;
 extern DMA_HandleTypeDef hdma_adc3;
-extern CRC_HandleTypeDef hcrc;
 extern RNG_HandleTypeDef hrng;
 extern DAC_HandleTypeDef hdac;
 extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS

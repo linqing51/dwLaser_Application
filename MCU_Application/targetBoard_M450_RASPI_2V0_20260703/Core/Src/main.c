@@ -1,4 +1,4 @@
-﻿/* USER CODE BEGIN Header */
+/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : main.c
@@ -28,11 +28,12 @@
 #include "cmsis_os.h"
 #include "adc.h"
 #include "can.h"
-#include "crc.h"
 #include "dac.h"
 #include "dma.h"
 #include "fatfs.h"
 #include "i2c.h"
+#include "libjpeg.h"
+#include "mbedtls.h"
 #include "rng.h"
 #include "rtc.h"
 #include "spi.h"
@@ -131,7 +132,6 @@ int main(void)
   MX_ADC1_Init();
   MX_CAN1_Init();
   MX_CAN2_Init();
-  MX_CRC_Init();
   MX_DAC_Init();
   MX_I2C3_Init();
   MX_RNG_Init();
@@ -151,6 +151,9 @@ int main(void)
   MX_RTC_Init();
   MX_I2C2_Init();
   MX_TIM10_Init();
+  MX_LIBJPEG_Init();
+  /* Call PreOsInit function */
+  MX_MBEDTLS_Init();
   /* USER CODE BEGIN 2 */
 
 //	__HAL_TIM_SET_COUNTER(&htim10, 0);
@@ -416,9 +419,6 @@ int main(void)
 	}while(1);
 
 
-	TPL0501_SetWiper(0xff);
-	TPL0501_SetWiper(0xff);
-	
   HAL_GPIO_WritePin(HDMI_VCC_EA_GPIO_Port, HDMI_VCC_EA_Pin, GPIO_PIN_SET);
 
 

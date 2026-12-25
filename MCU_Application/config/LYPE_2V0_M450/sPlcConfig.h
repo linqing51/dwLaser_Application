@@ -85,16 +85,25 @@ extern "C" {
 #define Y_START                                        1312
 #define Y_END                                          1319
 //特殊寄存器 128
+#define CONFIG_SPREG_SIZE                              128L
 #define SPREG_START                                    1320
-#define SPREG_END                                      1447
-//特殊线圈 16 * 16 = 256
-#define SPCOIL_START                                   1448
-#define SPCOIL_END                                     1463
-//临时寄存器 16
-#define TMP_START                                      1464
-#define TMP_END                                        1479
+#define SPREG_END                                      (SPREG_START + CONFIG_SPREG_SIZE - 1L)
+//特殊线圈 16
+#define CONFIG_SPCOIL_SIZE                            16L
+#define SPCOIL_START                                   (SPREG_END + 1L)
+#define SPCOIL_END                                     (SPCOIL_START + CONFIG_SPCOIL_SIZE - 1L)
+//临时寄存器 48: TMP+0..15 被 TNTUC/TNTLC 内部占用, TMP+16..47 供 splc_test 指令自测使用
+#define CONFIG_TMP_SIZE                                48L
+#define TMP_START                                      (SPCOIL_END + 1L)
+#define TMP_END                                        (TMP_START + CONFIG_TMP_SIZE - 1L)
+//计数器区 CNT16: 非保持(不写EPROM, 掉电清零), 每组2字(当前值/预置值)+1字完成位
+#define CONFIG_CNT_COUNT                               8L
+#define CONFIG_CNT_DONE_SIZE                           1L
+#define CONFIG_CNT_SIZE                                (CONFIG_CNT_DONE_SIZE + CONFIG_CNT_COUNT * 2L)
+#define CNT_START                                      (TMP_END + 1L)
+#define CNT_END                                        (CNT_START + CONFIG_CNT_SIZE - 1L)
 // --------------------------------------------------------------------------
-#define CONFIG_NVRAM_SIZE                              (TMP_END + 1)
+#define CONFIG_NVRAM_SIZE                              (CNT_END + 1)
 // --------------------------------------------------------------------------
 //存档寄存器
 #define FD_START                                       0
@@ -120,9 +129,6 @@ extern "C" {
 #define CONFIG_TD_100MS_SIZE                           (TD_100MS_END - TD_100MS_START + 1L)
 #define CONFIG_X_SIZE                                  (X_END - X_START + 1L)
 #define CONFIG_Y_SIZE                                  (Y_END - Y_START + 1L)
-#define CONFIG_SPREG_SIZE                              (SPREG_END - SPREG_START + 1L)
-#define CONFIG_SPCOIL_SIZE                             (SPCOIL_END - SPCOIL_START + 1L)
-#define CONFIG_TMP_SIZE                                (TMP_END - TMP_START + 1L)
 // --------------------------------------------------------------------------
 #define SPCOIL_ON                                      (SPCOIL_START * 16 + 0) //长通线圈
 #define SPCOIL_START_UP                                (SPCOIL_START * 16 + 1) //初次上电
@@ -564,6 +570,11 @@ extern "C" {
 #define TMP_REG_13                                     (TMP_START + 13) //临时名称储存区
 #define TMP_REG_14                                     (TMP_START + 14) //临时名称储存区
 #define TMP_REG_15                                     (TMP_START + 15) //临时名称储存区
+//计数器区 CNT16 索引: 完成位与 LD/SSET/RRES 共用位地址空间, 可直接当线圈读
+#define CNT_DONE_W                                     (CNT_START + 0) //完成位字(共16位, 用低8位)
+#define CNT_CUR(i)                          (CNT_START + 1L + (i))                      //当前计数值(i=0..7)
+#define CNT_PRE(i)                          ((CNT_START + 1L + CONFIG_CNT_COUNT) + (i)) //预置值副本(i=0..7)
+#define CNT_DONE_BIT(i)                     (CNT_START * 16 + (i))                      //第i组完成位(LD/SSET/RRES 可用)
 // --------------------------------------------------------------------------
 #define DM_SCHEME_CLASSIFY                             (DM_START + 0) //选择的方案分类
 #define DM_SCHEME_INDEX                                (DM_START + 1) //选择的方案索引
@@ -709,6 +720,7 @@ extern "C" {
 #define R_DCHMI_RESTORE_DONE                           (R_START * 16 + 88) //HMI从FLASH中恢复设置完成
 #define R_DCHMI_DISPLAY_WARN                           (R_START * 16 + 89) //HMI显示报警信息
 #define R_DCHMI_KEY_STANDBY_ENABLE                     (R_START * 16 + 90) //STANDBY 使能
+#define R_USB_DISK_PLUG                                (R_START * 16 + 91) //U盘插入标志
 #define R_WIRELESS_ADAPTER_FAULT                       (R_START * 16 + 92) //无线脚踏模式适配器不在线故障
 // --------------------------------------------------------------------------
 #define R_STANDBY_KEY_POSWIDTH_ADD_DOWN                (R_START * 16 + 100)

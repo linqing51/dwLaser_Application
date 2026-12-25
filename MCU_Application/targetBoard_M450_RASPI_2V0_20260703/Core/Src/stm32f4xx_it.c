@@ -1,4 +1,4 @@
-﻿/* USER CODE BEGIN Header */
+/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file    stm32f4xx_it.c
@@ -241,7 +241,7 @@ void TIM1_UP_TIM10_IRQHandler(void)
   */
 void SPI2_IRQHandler(void)
 {
-//  /* USER CODE BEGIN SPI2_IRQn 0 */
+  /* USER CODE BEGIN SPI2_IRQn 0 */
 //  uint8_t rx_data = 0;
 ////  HAL_SPI_IRQHandler(&hspi2);
 //	
