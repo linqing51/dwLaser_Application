@@ -6,6 +6,18 @@
 #include "dcHmiApp.h"
 #include "tempCtrLoop.h"
 #include "tempCtlParam.h"//板级温控/PID 参数表(数值在 config/<板>/BoardConfig.h)
+// ---- 热管理风扇预置自检(AppConfig.h 的 CONFIG_THERM_*): 启用热联动时必须给全 ----
+#if (CONFIG_THERM_CTL_ENABLE == 1)
+#ifndef CONFIG_THERM_IDLE_MAX_DUTY
+#error "therm table: CONFIG_THERM_IDLE_MAX_DUTY missing (standby fan duty cap)"
+#endif
+#if (CONFIG_THERM_IDLE_MAX_DUTY > CONFIG_THERM_MAX_DUTY)
+#error "therm table: CONFIG_THERM_IDLE_MAX_DUTY must not exceed CONFIG_THERM_MAX_DUTY"
+#endif
+#if (CONFIG_THERM_IDLE_MAX_DUTY < CONFIG_THERM_MIN_DUTY)
+#error "therm table: CONFIG_THERM_IDLE_MAX_DUTY must not go below CONFIG_THERM_MIN_DUTY"
+#endif
+#endif
 // ***************************************************************************
 #if (CONFIG_USING_CLASSIC_PID == 1)
 PID_Controller_t ClassicPid_A;//恒温控制器
@@ -386,6 +398,7 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   uint16_t assistTec = 0U;
   uint16_t demand;
   uint16_t duty;
+  uint16_t maxDuty;
   uint16_t tecOut;
   uint16_t tecPct;
   int16_t  err010;
@@ -418,6 +431,23 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   floorDuty = laserThermalMinDuty();
   baseDuty = prvThermCurveDuty(s_thermHsFilt);
 
+  // 出光/待机两级上限: 未出光时只允许到 CONFIG_THERM_IDLE_MAX_DUTY, 出光才放开到 MAX。
+  // 原因: 助推与修整在待机同样会累积(管芯达不到设定 + TEC 高强度), 现场出现过
+  // "升级后待机风扇一直最高转速、整机其它功能全正常"的反馈, 待机态必须有一道硬上限。
+  // 例外: 上面的 R_TEMP_FAULT 分支仍直接给 100%, 那是过温保护, 不受本上限约束。
+  if(sPlcLaserIsEmitting() != 0U){
+    maxDuty = (uint16_t)CONFIG_THERM_MAX_DUTY;
+  }
+  else{
+    maxDuty = (uint16_t)CONFIG_THERM_IDLE_MAX_DUTY;
+  }
+  if(maxDuty > (uint16_t)CONFIG_THERM_MAX_DUTY){
+    maxDuty = (uint16_t)CONFIG_THERM_MAX_DUTY;
+  }
+  if(maxDuty < floorDuty){//待机上限不得低于最低噪音下限, 否则会把风扇压进堵转/启停区
+    maxDuty = floorDuty;
+  }
+
   // 管芯超温助推: 误差按 0.1K 计, 增益按每 K 的占空比
   err010 = (int16_t)(NVRAM0[EM_LASER_A_DIODE_TEMP] - deviceConfig.laserDiodeA_Temp);
   if(err010 > (int16_t)CONFIG_THERM_DIODE_TOL_K10){
@@ -447,8 +477,8 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   if(demand < floorDuty){
     demand = floorDuty;
   }
-  if(demand > (uint16_t)CONFIG_THERM_MAX_DUTY){
-    demand = (uint16_t)CONFIG_THERM_MAX_DUTY;
+  if(demand > maxDuty){
+    demand = maxDuty;
   }
 
   // 慢速降噪修整: 只在死区外动, 降比升慢, 避免风扇来回摆
@@ -479,8 +509,8 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   if(wantDuty < (int32_t)floorDuty){
     wantDuty = (int32_t)floorDuty;
   }
-  if(wantDuty > (int32_t)CONFIG_THERM_MAX_DUTY){
-    wantDuty = (int32_t)CONFIG_THERM_MAX_DUTY;
+  if(wantDuty > (int32_t)maxDuty){
+    wantDuty = (int32_t)maxDuty;
   }
   if(wantDuty < 0){
     wantDuty = 0;

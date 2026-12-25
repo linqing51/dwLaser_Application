@@ -295,7 +295,10 @@ void updateDiagnosisCaliInfo(void){//更新功率校准动态信息
   SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_TEXT_CWATER_TEMP, (uint8_t*)dispBuf);
 
   memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);
-  sprintf(dispBuf, "%5.1f%%", ((float)NVRAM0[EM_TPID0_OUT] * 100.0F / CONFIG_DAC_MAXBIT_CH8));
+  //TEC 强度百分比口径必须与 laserThermalTick() 的 tecPct 一致(相对 CONFIG_TEMP_CTL_OUT_MAX,
+  //即 LT3763 允许的有效量程), 不能用 12 位满码 CONFIG_DAC_MAXBIT_CH8 作分母:
+  //那样饱和时只显示约 58%, 现场会误判"TEC 还很轻", 而风扇助推其实已吃满。
+  sprintf(dispBuf, "%5.1f%%", ((float)NVRAM0[EM_TPID0_OUT] * 100.0F / (float)CONFIG_TEMP_CTL_OUT_MAX));
   SetTextValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_TEXT_PID0, (uint8_t*)dispBuf);
 
   memset(dispBuf, 0x0, CONFIG_DCHMI_DISKBUF_SIZE);

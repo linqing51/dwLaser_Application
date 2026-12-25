@@ -17,6 +17,17 @@
 // 按BKP0R基址+4*索引访问(idx取值RTC_BKP_DR0~RTC_BKP_DR19)
 #define RTC_BKP_REG(idx)  (*(__IO uint32_t *)((uint32_t)&(RTC->BKP0R) + (((uint32_t)(idx)) << 2)))
 
+// RTC 时钟源兜底(2026-12-25): 32.768kHz 晶振只服务 RTC 走时, 起不来不许把整机拖死。
+// 状态: 0=走 LSE(32768Hz, 默认) 1=降级 LSI(约32000Hz: 精度变差但能走时) 2=RTC 无法走时
+// 记忆: 备份寄存器 RTC_BKP_DR18 记住"上一轮 LSE 起不来", 有电池时跨上电保持, 避免每次
+//       开机都白等 LSE 起振; 无电池时该记忆随备份域丢失, 会重新试一次 LSE(冷启动有机会起振)。
+#define RTC_CLK_LSI_FLAG        0x4C534946U // "LSIF"
+#define RTC_CLK_LSI_BKP_REG     RTC_BKP_DR18
+#define RTC_CLK_SRC_LSE         0U
+#define RTC_CLK_SRC_LSI         1U
+static uint8_t s_rtcClkSrc   = RTC_CLK_SRC_LSE;
+static uint8_t s_rtcClkHwOk  = 1U;//0=RTC 外设配不上/不走时: 时间功能失效, 整机继续
+
 RTC_TimeTypeDef sTime;
 RTC_DateTypeDef sDate;
 // 备份域掉电标记: 本次上电检测到RTC电池掉电(备份寄存器魔法字丢失)时置1,
@@ -136,6 +147,62 @@ void RtcMarkBackupLostAtBoot(void){
 // 本次上电是否检测到RTC电池掉电: 1=掉电(开机需先输入时间) 0=未掉电(直接进入密码流程)
 uint8_t RtcBackupLostAtBoot(void){
   return s_rtcBackupLostAtBoot;
+}
+
+// 备份域是否记住"上一轮 LSE 起不来": 有电池时跨上电保持, 用于跳过反复的 5s 起振等待
+uint8_t RtcClockRememberedLsi(void){
+  return (READ_REG(RTC_BKP_REG(RTC_CLK_LSI_BKP_REG)) == RTC_CLK_LSI_FLAG) ? 1U : 0U;
+}
+
+// LSE 起振成功: 清降级记忆, 回到 32768Hz
+void RtcClockMarkLseOk(void){
+  s_rtcClkSrc = RTC_CLK_SRC_LSE;
+  __HAL_RCC_PWR_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+  WRITE_REG(RTC_BKP_REG(RTC_CLK_LSI_BKP_REG), 0U);
+}
+
+// LSE 起振失败: 本次降级 LSI, 并把"LSE 坏"写进备份域
+void RtcClockMarkLseFailed(void){
+  s_rtcClkSrc = RTC_CLK_SRC_LSI;
+  __HAL_RCC_PWR_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+  WRITE_REG(RTC_BKP_REG(RTC_CLK_LSI_BKP_REG), RTC_CLK_LSI_FLAG);
+}
+
+// 换 RTC 时钟源必须复位备份域(BDCR 只能在复位后改), 记忆会被一起清掉: 配好源后补写一次
+void RtcClockPersistState(void){
+  __HAL_RCC_PWR_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+  WRITE_REG(RTC_BKP_REG(RTC_CLK_LSI_BKP_REG),
+            (s_rtcClkSrc == RTC_CLK_SRC_LSI) ? RTC_CLK_LSI_FLAG : 0U);
+}
+
+void RtcClockSetHwReady(uint8_t ok){
+  s_rtcClkHwOk = (ok != 0U) ? 1U : 0U;
+}
+
+uint8_t RtcClockHwReady(void){
+  return s_rtcClkHwOk;
+}
+
+// 清除"LSE 坏"记忆(现场换过晶振/修好起振后使用): 只清备份域标记, 下次上电重新试 LSE。
+// 不在这里热切换时钟源——换源必须复位备份域(RTC 时间会丢), 交给下次上电的初始化流程。
+void RtcClockForgetLseFailure(void){
+  __HAL_RCC_PWR_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+  WRITE_REG(RTC_BKP_REG(RTC_CLK_LSI_BKP_REG), 0U);
+}
+
+uint8_t RtcClockIsLsi(void){
+  return (s_rtcClkSrc == RTC_CLK_SRC_LSI) ? 1U : 0U;
+}
+
+const char *RtcClockSourceName(void){
+  if(s_rtcClkHwOk == 0U){
+    return "STOP";
+  }
+  return (s_rtcClkSrc == RTC_CLK_SRC_LSI) ? "LSI" : "LSE";
 }
 
 void RtcCheckAndInit(void){//RTC掉电检测与防锁死初始化

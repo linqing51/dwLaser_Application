@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : main.c
@@ -79,12 +79,57 @@ extern void sPlcIrqPriorityInit(void);
 void SystemClock_Config(void);
 void MX_FREERTOS_Init(void);
 /* USER CODE BEGIN PFP */
-
+static void prvRtcLseInitWithFallback(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+// RTC 时钟源兜底(2026-12-25): 32.768kHz 只服务 RTC 走时, 起不来不许把整机判死。
+// 单次起振等待预算(ms): 两次共 3s, 远小于 HAL 默认 RCC_LSE_TIMEOUT_VALUE(5s/次)。
+#define RTC_LSE_START_TIMEOUT_MS   1500U
 
+// 手动拉起 LSE 并限时等起振: 不走 HAL_RCC_OscConfig, 避免 LSE 超时把 HSE/PLL 一并判失败
+static uint8_t prvRtcLseStart(uint32_t timeoutMs)
+{
+  uint32_t tickstart;
+
+  __HAL_RCC_PWR_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();//LSEON 在 BDCR 里, 必须解除备份域写保护
+  SET_BIT(RCC->BDCR, RCC_BDCR_LSEON);
+  tickstart = HAL_GetTick();
+  while((RCC->BDCR & RCC_BDCR_LSERDY) == 0U)
+  {
+    if((HAL_GetTick() - tickstart) > timeoutMs)
+    {
+      return 0U;
+    }
+  }
+  return 1U;
+}
+
+// LSE 起振 → 正常; 失败关-开重试一次 → 再失败降级 LSI(精度变差但整机照常治疗)
+static void prvRtcLseInitWithFallback(void)
+{
+  if(RtcClockRememberedLsi() != 0U)
+  {
+    RtcClockMarkLseFailed();//上一轮已确认起不来(备份域记忆), 不再白等
+    return;
+  }
+  if(prvRtcLseStart((uint32_t)RTC_LSE_START_TIMEOUT_MS) != 0U)
+  {
+    RtcClockMarkLseOk();
+    return;
+  }
+  CLEAR_BIT(RCC->BDCR, RCC_BDCR_LSEON);//先关再开: 冷启动电源斜率慢时第二次常能起振
+  if(prvRtcLseStart((uint32_t)RTC_LSE_START_TIMEOUT_MS) != 0U)
+  {
+    RtcClockMarkLseOk();
+    return;
+  }
+  //两次都不振: 关掉 LSEON, 否则后面换 LSI 时 HAL 会再等一次 LSE 复振(白等 5s)
+  CLEAR_BIT(RCC->BDCR, RCC_BDCR_LSEON);
+  RtcClockMarkLseFailed();
+}
 /* USER CODE END 0 */
 
 /**
@@ -111,7 +156,8 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  //RTC 时基(32.768kHz)独立起振: 失败降级 LSI, 绝不因晶振不启振而停摆
+  prvRtcLseInitWithFallback();
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -134,6 +180,12 @@ int main(void)
   /* Call PreOsInit function */
   MX_MBEDTLS_Init();
   /* USER CODE BEGIN 2 */
+  if(RtcClockHwReady() == 0U){
+    printf("WARN main: RTC clock unavailable (LSE/LSI both failed), time keeping disabled\n");
+  }
+  else if(RtcClockIsLsi() != 0U){
+    printf("WARN main: LSE start failed, RTC clock degraded to LSI (time drift, please set clock)\n");
+  }
   treatmentPvdInit();
   //激光脉冲时基: 自开时钟 + 自设 1ms 时基 + 自使能 NVIC, 替代原 MX_TIM7_Init()
   if(sPlcLaserTimInit() == 0U){
@@ -184,9 +236,13 @@ void SystemClock_Config(void)
   /** Initializes the RCC Oscillators according to the specified parameters
   * in the RCC_OscInitTypeDef structure.
   */
-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE|RCC_OSCILLATORTYPE_LSE;
+  // !! 主时钟只配 HSE+PLL, 禁止再把 RCC_OSCILLATORTYPE_LSE 并进这次调用 !!
+  // 本 HAL 的 LSE 段在 PLL 之前(RCC_OscConfig 行 389 < 459), LSE 起振超时会让整个
+  // 调用返回 HAL_TIMEOUT 且 PLL 根本没配上, 结果是"32.768kHz 没起来 → 整机死循环"。
+  // LSE 由 prvRtcLseInitWithFallback() 单独拉起, 失败只降级 LSI, 见 USER CODE BEGIN 0。
+  // CubeMX 重新生成后若又变回 HSE|LSE, 必须按本条改回(并复核 .ioc 的 RTC 时钟源口径)。
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
-  RCC_OscInitStruct.LSEState = RCC_LSE_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
   RCC_OscInitStruct.PLL.PLLM = 25;

@@ -263,6 +263,16 @@ extern void RtcSetDate(uint8_t tmp);
 extern void RtcSetHours(uint8_t tmp);
 extern void RtcSetMinutes(uint8_t tmp);
 extern void RtcSetSeconds(uint8_t tmp);
+// RTC 时钟源兜底(2026-12-25): LSE(32.768kHz)起不来时降级 LSI, 整机照常启动治疗
+extern uint8_t RtcClockRememberedLsi(void);//备份域是否记住"上一轮 LSE 起不来"(有电池时有效)
+extern void RtcClockMarkLseOk(void);//LSE 起振成功: 清降级记忆, 回到 32768Hz
+extern void RtcClockMarkLseFailed(void);//LSE 起振失败: 本次降级 LSI 并写入备份域记忆
+extern void RtcClockPersistState(void);//换源会复位备份域, 把当前降级记忆补写回去
+extern void RtcClockForgetLseFailure(void);//清除"LSE 坏"记忆(换晶振后, 下次上电重试 LSE)
+extern void RtcClockSetHwReady(uint8_t ok);//RTC 外设是否真的能走时(0=时间功能失效)
+extern uint8_t RtcClockHwReady(void);
+extern uint8_t RtcClockIsLsi(void);//1=RTC 走 LSI, 0=走 LSE
+extern const char *RtcClockSourceName(void);//"LSE"/"LSI"/"STOP"
 extern void RtcMarkBackupLostAtBoot(void);//标记本次上电检测到RTC电池掉电
 extern uint8_t RtcBackupLostAtBoot(void);//查询本次上电是否RTC电池掉电(1=掉电, 0=未掉电)
 extern void RtcGetBuildDateTime(uint16_t *year, uint8_t *month, uint8_t *day, uint8_t *hour, uint8_t *minute);//取固件构建时刻

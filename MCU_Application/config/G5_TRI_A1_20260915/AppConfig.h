@@ -393,7 +393,8 @@ extern "C" {
 //参数先给预设值; therm_cal laser 成功后, EPROM(deviceConfig.therm*)里的实测值优先
 #define CONFIG_THERM_CTL_ENABLE                         1 //1=启用热联动(0=回退原温度曲线+转速闭环)
 #define CONFIG_THERM_MIN_DUTY                           20 //未标定时的最低噪音占空比(%)
-#define CONFIG_THERM_MAX_DUTY                           100 //风扇占空比上限(%)
+#define CONFIG_THERM_MAX_DUTY                           100 //出光态风扇占空比上限(%)
+#define CONFIG_THERM_IDLE_MAX_DUTY                      40 //非出光态(待机/页面操作)占空比上限(%): 防助推+修整把待机风扇顶到满速
 #define CONFIG_THERM_DIODE_TOL_K10                      8 //管芯温度高于设定 +0.8K 才开始助推
 #define CONFIG_THERM_DIODE_GAIN                         8 //每超 1K 增加的占空比(%), 按 0.1K 折算
 #define CONFIG_THERM_DIODE_ASSIST_MAX                   40 //管芯超温助推上限(%)

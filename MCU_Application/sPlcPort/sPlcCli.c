@@ -45,6 +45,8 @@ static BaseType_t prvBkramClearCommand(char *pcWriteBuffer, size_t xWriteBufferL
                                        const char *pcCommandString);
 static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString);
+static BaseType_t prvRtcClkCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                   const char *pcCommandString);
 static BaseType_t prvTimeInputCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                       const char *pcCommandString);
 static BaseType_t prvEpromTestCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -126,6 +128,13 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     "\r\nrtc_reset:\r\n Resets the RTC to the default time\r\n",
     prvRtcResetCommand,
     0
+  },
+  {
+    "rtc_clk",
+    "\r\nrtc_clk:\r\n Shows RTC clock source (LSE/LSI/STOP) and the 'LSE bad' backup-domain memory\r\n"
+    " rtc_clk retry confirm: clears that memory so the next power-up re-probes LSE\r\n",
+    prvRtcClkCommand,
+    -1
   },
   {
     "time_input",
@@ -389,6 +398,38 @@ static BaseType_t prvRtcResetCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   RtcInitTimeDefault();
   sprintf(pcWriteBuffer, "RTC reset to default time.\r\n");
 
+  return pdFALSE;
+}
+
+// rtc_clk 命令实现: RTC 时基来源与降级记忆(2026-12-25, DEF-RTC-001)
+//   rtc_clk                查看时基(LSE/LSI/STOP)、RTC 是否可用、"LSE 坏"记忆
+//   rtc_clk retry confirm  清除"LSE 坏"记忆; 下次上电重新试 LSE(换晶振/修好起振后用)
+static BaseType_t prvRtcClkCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                   const char *pcCommandString){
+  const char *p;
+  const char *pConfirm;
+  BaseType_t len;
+  BaseType_t lenConfirm;
+
+  (void)xWriteBufferLen;
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if(p == NULL){
+    sprintf(pcWriteBuffer,
+            "rtc_clk: source=%s hw=%s lse_bad_mem=%u\r\n"
+            " LSI source means the time drifts: set the clock after replacing the 32.768kHz crystal\r\n",
+            RtcClockSourceName(),
+            (RtcClockHwReady() != 0U) ? "ok" : "DOWN",
+            (unsigned)RtcClockRememberedLsi());
+    return pdFALSE;
+  }
+  pConfirm = FreeRTOS_CLIGetParameter(pcCommandString, 2, &lenConfirm);
+  if((len != 5) || (strncmp(p, "retry", 5) != 0) ||
+     (pConfirm == NULL) || (lenConfirm != 7) || (strncmp(pConfirm, "confirm", 7) != 0)){
+    sprintf(pcWriteBuffer, "rtc_clk: usage 'rtc_clk' or 'rtc_clk retry confirm'\r\n");
+    return pdFALSE;
+  }
+  RtcClockForgetLseFailure();
+  sprintf(pcWriteBuffer, "rtc_clk: LSE-failure memory cleared, power up again to re-probe LSE\r\n");
   return pdFALSE;
 }
 

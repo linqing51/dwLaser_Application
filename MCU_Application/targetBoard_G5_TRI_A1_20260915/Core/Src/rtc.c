@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file    rtc.c
@@ -28,7 +28,67 @@
 #include "rtc.h"
 
 /* USER CODE BEGIN 0 */
+#include "stdio.h"//printf: 时钟降级/失败告警走调试串口
 #include "sPlc.h"//RtcInitTimeDefault(): 备份域掉电时用固件构建时刻初始化RTC
+// RTC 时钟源兜底(2026-12-25): 配置失败不再 Error_Handler(整机死循环), 而是换备用源,
+// 两个源都配不上只标记"RTC 不走时", 时间功能失效但治疗流程照常。
+// 口径与 sPlcRtc.c 的 RtcClock* 状态配套, 见 AI_RULES 24.2 与缺陷台账 DEF-RTC-001。
+// LSI(32kHz 内部 RC)起振等待上限(ms): LSI 典型 40us 即稳, 给足余量
+#define RTC_LSI_START_TIMEOUT_MS   100U
+
+// 选 LSI 作 RTC 源之前必须先把 LSI 打开并等稳定: LSI 不归备份域管, 每次上电都要重新拉。
+// 漏了这一步 RTC 收不到 RTCCLK, HAL_RTC_Init 会一直等 INITF 超时, 表现为 RTC 直接
+// DOWN(时间不走), 比精度差严重得多。
+static uint8_t prvRtcLsiStart(void)
+{
+  uint32_t tickstart;
+
+  SET_BIT(RCC->CSR, RCC_CSR_LSION);
+  tickstart = HAL_GetTick();
+  while((RCC->CSR & RCC_CSR_LSIRDY) == 0U)
+  {
+    if((HAL_GetTick() - tickstart) > RTC_LSI_START_TIMEOUT_MS)
+    {
+      return 0U;
+    }
+  }
+  return 1U;
+}
+
+static uint8_t prvRtcClockCfg(uint32_t src)
+{
+  RCC_PeriphCLKInitTypeDef c = {0};
+  c.PeriphClockSelection = RCC_PERIPHCLK_RTC;
+  c.RTCClockSelection = src;
+  if((src == RCC_RTCCLKSOURCE_LSI) && (prvRtcLsiStart() == 0U))
+  {
+    return 0U;//LSI 都起不来就不用指望 RTC 了, 交给上层换源/标记
+  }
+  return (HAL_RCCEx_PeriphCLKConfig(&c) == HAL_OK) ? 1U : 0U;
+}
+
+// 先按当前判定(默认 LSE)选源; 失败换另一个源; 都失败才判 RTC 不可用
+static void prvRtcClockSourceApply(void)
+{
+  uint32_t first = (RtcClockIsLsi() != 0U) ? RCC_RTCCLKSOURCE_LSI : RCC_RTCCLKSOURCE_LSE;
+  uint32_t alt   = (RtcClockIsLsi() != 0U) ? RCC_RTCCLKSOURCE_LSE : RCC_RTCCLKSOURCE_LSI;
+
+  if(prvRtcClockCfg(first) == 0U)
+  {
+    if(prvRtcClockCfg(alt) == 0U)
+    {
+      RtcClockSetHwReady(0U);//两个源都配不上: RTC 不走时, 整机继续
+      return;
+    }
+    if(alt == RCC_RTCCLKSOURCE_LSI)
+    {
+      RtcClockMarkLseFailed();//LSE 配不上, 已退 32kHz LSI
+    }
+  }
+  //换源会复位备份域(BDCR 只能在复位后改), 降级记忆要补写回去
+  RtcClockPersistState();
+  RtcClockSetHwReady(1U);
+}
 /* USER CODE END 0 */
 
 RTC_HandleTypeDef hrtc;
@@ -54,7 +114,9 @@ void MX_RTC_Init(void)
   RTC_DateTypeDef sDate = {0};
 
   /* USER CODE BEGIN RTC_Init 1 */
-
+  //时钟源与预分频必须同源: LSE 32768Hz -> 127/255(=32768), LSI 约 32kHz -> 127/249(=32000)
+  //否则改走 LSI 后 RTC 每天会慢约 35 分钟(32768/32000 = 1.024)
+  prvRtcClockSourceApply();
   /* USER CODE END RTC_Init 1 */
 
   /** Initialize RTC Only
@@ -62,13 +124,17 @@ void MX_RTC_Init(void)
   hrtc.Instance = RTC;
   hrtc.Init.HourFormat = RTC_HOURFORMAT_24;
   hrtc.Init.AsynchPrediv = 127;
-  hrtc.Init.SynchPrediv = 255;
+  //(127+1)*(249+1)=32000 对准 LSI, (127+1)*(255+1)=32768 对准 LSE
+  hrtc.Init.SynchPrediv = (RtcClockIsLsi() != 0U) ? 249U : 255U;
   hrtc.Init.OutPut = RTC_OUTPUT_DISABLE;
   hrtc.Init.OutPutPolarity = RTC_OUTPUT_POLARITY_HIGH;
   hrtc.Init.OutPutType = RTC_OUTPUT_TYPE_OPENDRAIN;
   if (HAL_RTC_Init(&hrtc) != HAL_OK)
   {
-    Error_Handler();
+    //RTC 起不来只丢时间功能, 不许把整机停掉(音/光/治疗/屏 均不依赖 RTC 才可动作)
+    RtcClockSetHwReady(0U);
+    printf("WARN rtc: HAL_RTC_Init failed, time keeping disabled\n");
+    return;
   }
 
   /* USER CODE BEGIN Check_RTC_BKUP */
@@ -91,7 +157,8 @@ void MX_RTC_Init(void)
   sTime.StoreOperation = RTC_STOREOPERATION_RESET;
   if (HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BCD) != HAL_OK)
   {
-    Error_Handler();
+    RtcClockSetHwReady(0U);//写不进时间只丢时间功能, 不死机
+    return;
   }
   sDate.WeekDay = RTC_WEEKDAY_MONDAY;
   sDate.Month = RTC_MONTH_JANUARY;
@@ -100,7 +167,8 @@ void MX_RTC_Init(void)
 
   if (HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BCD) != HAL_OK)
   {
-    Error_Handler();
+    RtcClockSetHwReady(0U);
+    return;
   }
   /* USER CODE BEGIN RTC_Init 2 */
   //用固件构建时刻覆盖上面的CubeMX固定日期(2020-01-01): 之后不再依赖CubeMX的时间设置
@@ -125,10 +193,13 @@ void HAL_RTC_MspInit(RTC_HandleTypeDef* rtcHandle)
   /** Initializes the peripherals clock
   */
     PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_RTC;
-    PeriphClkInitStruct.RTCClockSelection = RCC_RTCCLKSOURCE_LSE;
+    //时钟源由 prvRtcClockSourceApply() 在 MX_RTC_Init 里先定好(含 LSE→LSI 降级),
+    //这里只按同一判定重放一次; 源相同不会触发备份域复位, 时间不受影响。
+    PeriphClkInitStruct.RTCClockSelection = (RtcClockIsLsi() != 0U) ?
+                                            RCC_RTCCLKSOURCE_LSI : RCC_RTCCLKSOURCE_LSE;
     if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK)
     {
-      Error_Handler();
+      RtcClockSetHwReady(0U);//配置失败不再 Error_Handler: 时间功能失效, 整机照常
     }
 
     /* RTC clock enable */

@@ -316,6 +316,9 @@ static void prv_drawFrame(uint32_t periodMs){
               TERM_CLEAR_LINE_STR "\r\n",
               (int)NVRAM0[EM_FAN0_SET_SPEED + 4], (int)NVRAM0[EM_FAN0_SET_SPEED + 5],
               (int)NVRAM0[EM_FAN0_SET_SPEED + 6], (int)NVRAM0[EM_FAN0_SET_SPEED + 7]);
+  // RTC 时基来源: LSE 正常 / LSI 已降级(精度差, 需校时) / STOP 完全不走时
+  term_printf(" RTC      src %-4s  clock %s" TERM_CLEAR_LINE_STR "\r\n",
+              RtcClockSourceName(), (RtcClockHwReady() != 0U) ? "ok" : "DOWN");
 
   // ---- 脚踏来源段(有线/无线) ------------------------------------------------
   // MR 位 12 = 0: 有线(默认); =1: 无线。R_FOOTSWITCH_PLUG/PRESS 是 statusLoop
