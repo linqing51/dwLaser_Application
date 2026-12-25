@@ -3,8 +3,8 @@
  // 本工程源码统一使用 UTF-8(带BOM) 保存: 新建或修改任何源文件时,
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
-#ifndef __APPCONFIG_6M3S_JL_FC_H__
-#define __APPCONFIG_6M3S_JL_FC_H__
+#ifndef __APPCONFIG_H__
+#define __APPCONFIG_H__
 #ifdef __cplusplus
 extern "C" {
 #endif

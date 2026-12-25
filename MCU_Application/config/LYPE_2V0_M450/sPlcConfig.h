@@ -297,7 +297,7 @@ extern "C" {
 #define EM_LASER_POWER_CH5                             (EM_START + 59) //备用通道5
 #define EM_LASER_POWER_CH6                             (EM_START + 60) //备用通道6
 #define EM_LASER_POWER_CH7                             (EM_START + 61) //备用通道7
-#define EM_LASER_POWER_635                             (EM_START + 61) //红激光635功率(与CH7槽位复用,红激光经DAC16输出)
+#define EM_LASER_POWER_AIM                             (EM_START + 61) //指示激光功率
 #define EM_LASER_POSWIDTH                              (EM_START + 62) //多脉冲正脉宽
 #define EM_LASER_NEGWIDTH                              (EM_START + 63) //多脉冲负脉宽
 // --------------------------------------------------------------------------
