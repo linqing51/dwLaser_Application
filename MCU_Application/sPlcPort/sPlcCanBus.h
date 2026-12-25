@@ -62,6 +62,7 @@ extern "C" {
 #define SPLC_CAN_SVC_READ        0x01u
 #define SPLC_CAN_SVC_WRITE       0x02u
 #define SPLC_CAN_SVC_READ_DESC   0x04u
+#define SPLC_CAN_SVC_SET_RATE    0x06u
 #define SPLC_CAN_SVC_GET_STATUS  0x07u
 
 #define SPLC_CAN_NRC_UNSUPPORTED 0x01u
@@ -72,7 +73,10 @@ extern "C" {
 // ---- 强制对象中的对打常用项(§7.1) ----
 #define SPLC_CAN_OD_UID          0x0001u
 #define SPLC_CAN_OD_CLASS        0x0006u
+#define SPLC_CAN_OD_PROFILE_VER  0x0007u
 #define SPLC_CAN_OD_CAPABILITY   0x0008u
+#define SPLC_CAN_OD_NODE_ID      0x000Au
+#define SPLC_CAN_OD_ENABLE       0x1000u  // u8: 1=使能(使能成功后才允许外设起心跳, §7.6 ⑧)
 
 // ---- 返回码(0=成功) ----
 #define SPLC_CAN_OK              0u

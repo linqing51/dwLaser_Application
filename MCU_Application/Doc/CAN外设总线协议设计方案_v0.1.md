@@ -194,8 +194,28 @@
   - 单台形态 `bound=1 online=1 took=31 ms`；换 UID 重扫可整表重建（热插/换机复用同一套流程）；
   - **能力门**：`can_dev cap 0xF` → `OK`；`can_dev cap 0xF0` → `MISSING(E78)`；
   - **掉线注入**（假外设 `--hb-until 10` 停发心跳）：停后 300 ms 内两槽转 `offline`、`drop_count=1`、`age_ms` 持续增长，绑定信息（uid/class/cap）保留；重新 `scan` 后回到 `online`（§8.2 的热插恢复口径）。
-- **本轮未做（下一步）**：描述符 TLV（ReadDesc + CRC 校验）、功耗配额、参数下发与 Enable 使能、周期调度（§7.3.1）、`CAN_BIND` 掉电绑定段、SAFE 帧 alive/CRC 真机、E70/E71/E78 接入 HMI 主报警条。
+- **本轮未做（下一步）**：描述符 TLV（ReadDesc + CRC 校验）、功耗配额、参数下发与 Enable 使能、周期调度（§7.3.1）、`CAN_BIND` 掉电绑定段、SAFE 帧 alive/CRC 真机、E70/E71/E78 接入 HMI 主报警条。→ 前四项中的描述符/功耗/使能/SAFE 与 SetRate 已在 §4.1.4 补齐。
 - **布线更正**：本节实测用 12-13 版原理图的 `CN2`（1=+24V / 2=B_CANL / 3=B_CANH / 4=GND），§4.1.2 里的 `CN8` 是旧位号，见 `原理图/原理图标注索引.md` 的「CAN 链路」小节。
+
+### 4.1.4 阶段 P1 剩余验证记录：描述符 / 功耗配额 / 使能 / SAFE 校验（2026-12-25，G5 + PCAN-USB）
+
+> 4.1.3 的枚举只到"分到节点号 + 读 Class/Cap"；本节把 §7.6 剩下四步补完（⑤描述符 → ⑥校验 → ⑦参数 → ⑧使能 → ⑨SAFE），并把 §4.3 功耗配额、§8.1 安全帧接收端校验接到真总线。
+
+- **固件落点**：
+  - `sPlcPort/sPlcCanDevMgr.c`：`prvDescRead()`（ReadDesc `offset(u16 LE)+len(u16 LE)` → `total(u16 LE)+chunk`，单块 48 B，块间 total 不一致即判损坏、最多读 3 次）、`prvDescParse()`（只取 0x02/0x03/0x05/0x06/0x30，未知 TAG 忽略）、`prvPowerAdmit()`（§4.3 逐台 `Σ其他稳态 + 本机峰值 ≤ 1200 mA`，`power_src=01 自带` 不占总线配额、未申报 0x30 按放行并记 `power_known=0`）、`prvWriteObj()`（SetRate + Enable）、`prvHandleFrame()` 的 SAFE 分支（CRC8 SAE J1850 覆盖 body+alive、alive 高 4 位必须 0、计数器前进 1 或 2 视为合法（允许丢 1 帧）、跳变 >2 判不可信、`SPLC_CANDEV_SAFE_TIMEOUT_MS=60` 超时即置不可信），CLI 增加 `can_dev safe`，`can_dev list` 增加 `en / mA(ss/pk) / safe(ok/bad)` 列。
+  - `sPlcPort/sPlcCanBus.h`：补 `SPLC_CAN_SVC_SET_RATE=0x06`、`SPLC_CAN_OD_PROFILE_VER=0x0007`、`SPLC_CAN_OD_NODE_ID=0x000A`、`SPLC_CAN_OD_ENABLE=0x1000`。
+  - 设备状态位扩充：`4=descbad（描述符损坏）`、`5=power（功耗超限被拒）`、`6=noenable（Enable 被拒）`，与 3=`incompat` 一起构成 E71/E73/E70 的判定出口（**仍只判定不写报警码**）。
+- **对手盘口径变更（重要）**：`run_pcan periph` 改为"**使能后才起心跳 + SAFE**"，与 §7.6 硬约束 3 一致；描述符由 `tlv.encode` 现场拼（52 B，2 块读完），`ReadDesc` 应答走 ISO-TP 分段；新增 `--steady/--peak/--power-src/--desc-class-mismatch/--safe-bad-every/--alive-jump` 注入开关。
+- **实测结果（两台测温类假外设 0x11223344 / 0x55667788，cap=0x3，380/520 mA 总线取电）**：
+  - 九步全流程：`can_dev scan` → `bound=2 online=2 took=87 ms`（20 ms 应答窗 + 2×分段写 + 2×两段描述符 + 2×读 Cap + 2×SetRate + 2×Enable）；`can_dev list` 两槽 `en=1`、`mA(ss/pk)=380/520`、`hb` 稳定增长、`drop=0`；
+  - SAFE：`can_dev safe` → `all_ok=1`，连跑 1383 帧 `bad=0`、`age=2 ms`、`val=37032`（37.032 ℃，与假外设的 `37000+n` 量纲一致）；说明 200 Hz、alive 递增、CRC8 与 body 布局全对；
+  - **CRC 注入**（`--safe-bad-every 20`）：550 帧里 `bad=28`（≈1/20），单帧坏 CRC 只丢该帧、下一帧恢复 `ok=1`；
+  - **alive 跳变**：`--alive-jump 2`（等价丢 1 帧）连跑 752 帧 `bad=0`（协议允许）；`--alive-jump 3` 连跑 751 帧 `bad=75`（每 10 帧一次全部命中）；
+  - **功耗配额**：两台 380/520 与 900/1100 → `bound=2 online=1`，第二台 `state=power`、`en=0`、无心跳无 SAFE（`380+1100=1480 > 1200 mA`），第一台照常在线；
+  - **类码打架**（`--desc-class-mismatch`，描述符 0x05 写 0x0100、应答写 0x0101）：`state=incompat`、`class` 显示描述符里的 0x0100（HMI 售后判据所需）；
+  - **超时门限**：杀掉假外设后该槽 `safe(ok/bad)` 在 60 ms 内转 `0`，300 ms 内转 `offline`、`drop_count=1`，绑定信息（uid/class/cap）保留。
+- **本节踩出的坑（实现侧）**：肯定应答首字节也是 `CUR|0x80`，**只能靠"长度==2"识别否定应答**（早期按 bit7 判定，导致 ReadDesc/Write 的正向应答全被判失败，值为 0）。这条已写进 `prvReadObj/prvWriteObj/prvDescRead` 三处注释。
+- **本轮仍未做**：`CAN_BIND` 掉电绑定段（EPROM 8 槽×16 B + 版本 + CRC）、运行参数值下发（0x2001–0x2003 需上层治疗方案，当前只下发 SetRate）、周期调度主人侧相序（§7.3.1 SYNC 5 ms + 时隙）、峰值窗口 0x2005 裁决、E70/E71/E73/E78 接入 HMI 主报警条与设备页（需所有者点头，屏页面属 VisualTFT 工程）；另按用户指示，总线健康检查、枚举失败自动重试、TP 分段上限放宽三项推迟。
 
 ### 4.2 拓扑与端接（链式，已定案）
 

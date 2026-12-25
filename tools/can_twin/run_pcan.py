@@ -30,11 +30,13 @@ if __package__ in (None, ""):                     # 支持 `python run_pcan.py`
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from can_twin import pcan
+from can_twin.canproto import frame
 from can_twin.canproto import id as cid
-from can_twin.canproto import isotp, svc
+from can_twin.canproto import isotp, svc, tlv
 from can_twin.canproto.crc import crc8
 
 PCI_SF = isotp.PCI_SF
+PCI_FC = isotp.PCI_FC
 
 
 def fmt_frame(fr: pcan.PcanFrame) -> str:
@@ -202,46 +204,114 @@ def _slot_delay_s(uid: int) -> float:
 
 
 class _VirtDev:
-    """一台假外设（未配置 0xFE 起步 → 被分配节点 → 心跳 + 应答 SVC）。"""
+    """一台假外设（§7.6 九步）：0xFE 起步 → 被分配节点 → 读描述符 → 参数 → 使能后才起心跳 + SAFE。"""
 
-    def __init__(self, uid: int, class_code: int, cap: int, profile_major: int) -> None:
+    def __init__(self, uid: int, class_code: int, cap: int, profile_major: int,
+                 steady_ma: int = 380, peak_ma: int = 520, peak_ms: int = 200,
+                 power_src: int = tlv.PWR_SRC_BUS, name: str = "G5-SIM",
+                 desc_class: int | None = None) -> None:
         self.uid = uid & 0xFFFFFFFF
         self.class_code = class_code
+        self.desc_class = class_code if desc_class is None else desc_class
         self.cap = cap
         self.profile_major = profile_major
+        self.steady_ma = steady_ma
+        self.peak_ma = peak_ma
+        self.peak_ms = peak_ms
+        self.power_src = power_src
+        self.name = name
         self.node = cid.NODE_UNCONFIG
         self.tp = isotp.TpRx()
+        self.tp_tx = isotp.TpTx()
         self.objects: dict[int, bytes] = {
             svc.OD_UID: self.uid.to_bytes(4, "little"),
             svc.OD_CLASS: self.class_code.to_bytes(2, "little"),
             svc.OD_CAPABILITY: self.cap.to_bytes(4, "little"),
             svc.OD_PROFILE_VER: bytes([self.profile_major]),
+            svc.OD_ENABLE: bytes([0]),
         }
+        self.rate_ms = 5
+        self.desc = self._build_desc()
+        self.enabled = False
         self.req = 0
         self.ans_ok = 0
         self.ans_neg = 0
         self.hb = 0
+        self.safe = frame.SafeState()
+        self.safe_n = 0
         self.assigned_at: float | None = None
+        self.t_hb = 0.0            # 使能后首帧心跳时刻（100 + (i-1)*13 ms）
+        self.t_safe = 0.0
+        self.value = 0
+
+    def _build_desc(self) -> bytes:
+        ver = (self.profile_major << 8) | 0        # ProfileVer 高字节 = 主版本
+        return tlv.encode([
+            (tlv.TAG_VENDOR, (0x0000D0D0).to_bytes(4, "little")),
+            (tlv.TAG_MODEL, b"G5-CAN-SIM"),
+            (tlv.TAG_DISPLAY_NAME, self.name.encode("utf-8")),
+            (tlv.TAG_CLASS_PROFILE, self.desc_class.to_bytes(2, "little")
+             + ver.to_bytes(2, "little")),
+            (tlv.TAG_CAPABILITY, self.cap.to_bytes(4, "little")),
+            (tlv.TAG_POWER_PROFILE, tlv.power_profile(self.steady_ma, self.peak_ma,
+                                                      self.peak_ms, 4, self.power_src)),
+            (tlv.TAG_SAMPLE_RATE, (1000 // max(self.rate_ms, 1)).to_bytes(2, "little")),
+        ])
 
     def uid_report(self) -> bytes:
         return (self.uid.to_bytes(4, "little")
                 + self.class_code.to_bytes(2, "little")
                 + bytes([self.profile_major]))
 
+    def safe_body(self) -> bytes:
+        if self.class_code == 0x0101:                       # 测温：temp_mC + quality
+            return int(37000 + (self.safe_n % 50)).to_bytes(4, "little", signed=True) + bytes([0])
+        if self.class_code == 0x0201:                       # 抽拉：pos_um + speed
+            return (int(self.value).to_bytes(4, "little", signed=True)
+                    + int(120).to_bytes(2, "little", signed=True))
+        if self.class_code == 0x0301:                       # 聚焦：按键位图 + 功率请求
+            return bytes([self.safe_n & 0x01, 30])
+        return b"\x00"                                      # 未知 class：1 B 占位
+
+
+def _tp_out(ch, cid_obj, d: _VirtDev, msg: bytes, t: float, verbose: bool,
+            src: int | None = None) -> None:
+    """按 ISO-TP 发送一条应答（自动 FF/CF，等主机 FC）。"""
+    frames = d.tp_tx.start(msg, t)
+    sid = d.node if src is None else src
+    rid = cid_obj.encode(cid_obj.TYPE_SVC, cid_obj.NODE_HOST, sid)
+    for fr in frames:
+        ch.send(rid, fr)
+        if verbose:
+            print(f"  -> 0x{rid:08X} {fr.hex(' ').upper()}")
+
+
+def _per_idx(vals: list[int] | None, i: int, default: int) -> int:
+    """按设备下标取每台参数（给少了就沿用最后一个）。"""
+    if not vals:
+        return default
+    return vals[i] if i < len(vals) else vals[-1]
+
 
 def cmd_periph(args: argparse.Namespace) -> int:
-    """P1 后半段主机侧对手盘：按 §7.6 走完整枚举（ReportUID → 0x000A → 读 Class/Cap）。"""
-    devs = [_VirtDev(uid, args.class_code, args.cap, args.profile_major) for uid in args.uid]
+    """主机侧对手盘：按 §7.6 九步走完整枚举（ReportUID → 0x000A → ReadDesc → 参数 → 使能 → 心跳/SAFE）。"""
+    devs = [_VirtDev(uid, args.class_code, args.cap, args.profile_major,
+                     steady_ma=_per_idx(args.steady, i, 380),
+                     peak_ma=_per_idx(args.peak, i, 520),
+                     power_src=args.power_src, name=args.name,
+                     desc_class=(args.class_code ^ 1) if args.desc_class_mismatch else None)
+            for i, uid in enumerate(args.uid)]
     n = len(devs)
     t0 = time.monotonic()
     t_end = t0 + args.seconds
     pending: list[tuple[float, int]] = []          # (到期时刻, 设备下标) —— UID 应答时隙
-    t_hb = [t0 + args.hb_offset_ms / 1000.0 + (i * 0.013) for i in range(n)]
     other = 0
+    desc_reads = [0] * n
 
     with pcan.PcanChannel() as ch:
         print(f"假外设上线 {n} 台: " + ", ".join(
-            f"uid=0x{d.uid:08X}(slot {_slot_delay_s(d.uid)*1000:.0f}ms)" for d in devs)
+            f"uid=0x{d.uid:08X}(slot {_slot_delay_s(d.uid)*1000:.0f}ms, desc {len(d.desc)}B, "
+            f"{d.steady_ma}/{d.peak_ma}mA src={d.power_src})" for d in devs)
             + f"  hb={args.hb_ms}ms until {args.hb_until:.0f}s")
         while True:
             now = time.monotonic()
@@ -253,25 +323,40 @@ def cmd_periph(args: argparse.Namespace) -> int:
                 _, idx = pending.pop(0)
                 d = devs[idx]
                 rid = cid.encode(cid.TYPE_DESC, cid.NODE_HOST, cid.NODE_UNCONFIG)
-                frame = bytes([(PCI_SF << 4) | 7]) + d.uid_report()
+                fr = bytes([(PCI_SF << 4) | 7]) + d.uid_report()
                 try:
-                    ch.send(rid, frame)
+                    ch.send(rid, fr)
                     print(f"  [{now - t0:6.3f}s] UID 上报 0x{d.uid:08X} -> 0x{rid:08X}")
                 except pcan.PcanError as exc:
                     print(f"  上报失败: {exc}")
 
-            # 心跳
-            if now < t0 + args.hb_until:
-                for i, d in enumerate(devs):
-                    if d.assigned_at is None or now < t_hb[i]:
-                        continue
-                    t_hb[i] = now + args.hb_ms / 1000.0
+            # 心跳 / SAFE：使能后才起跳（§7.6 硬约束 3）
+            for i, d in enumerate(devs):
+                if not d.enabled or now >= t0 + args.hb_until:
+                    continue
+                if now >= d.t_hb:
+                    d.t_hb = now + args.hb_ms / 1000.0
                     payload = bytes([0x01, 0x00, 0x00, (d.hb & 0x0F)])
                     try:
                         ch.send(cid.encode(cid.TYPE_NMT, cid.NODE_BROADCAST, d.node), payload)
                         d.hb += 1
                     except pcan.PcanError:
                         pass
+                if now >= d.t_safe:
+                    d.t_safe = now + d.rate_ms / 1000.0
+                    jump = 1
+                    if args.alive_jump and (d.safe_n % 10) == 9:
+                        jump = args.alive_jump
+                    payload = b""
+                    for _ in range(jump):
+                        payload = bytearray(d.safe.wrap(d.safe_body()))
+                    if args.safe_bad_every and (d.safe_n % args.safe_bad_every) == 0:
+                        payload[-1] ^= 0xFF          # CRC 注入错误
+                    try:
+                        ch.send(cid.encode(cid.TYPE_SAFE, cid.NODE_HOST, d.node), bytes(payload))
+                    except pcan.PcanError:
+                        pass
+                    d.safe_n += 1
 
             fr = ch.recv(timeout=0.002)
             if fr is None or not fr.extended:
@@ -296,13 +381,29 @@ def cmd_periph(args: argparse.Namespace) -> int:
             if args.verbose:
                 print(f"  <SVC {fmt_frame(fr)}")
 
-            for d in devs:
-                if ci.dst not in (d.node, cid.NODE_UNCONFIG, cid.NODE_BROADCAST):
+            for idx, d in enumerate(devs):
+                if d.node != cid.NODE_UNCONFIG and ci.dst not in (d.node, cid.NODE_BROADCAST):
                     continue
+                if d.node == cid.NODE_UNCONFIG and ci.dst not in (cid.NODE_UNCONFIG, cid.NODE_BROADCAST):
+                    continue
+                # 主机发来的流控（FC）→ 继续发 CF
+                if len(fr.data) >= 1 and (fr.data[0] >> 4) == PCI_FC:
+                    try:
+                        frames = d.tp_tx.feed_fc(fr.data, time.monotonic())
+                    except isotp.TpError as exc:
+                        print(f"  流控异常: {exc}")
+                        continue
+                    rid = cid.encode(cid.TYPE_SVC, cid.NODE_HOST, d.node)
+                    for cf in frames:
+                        ch.send(rid, cf)
+                        if args.verbose:
+                            print(f"  -> 0x{rid:08X} {cf.hex(' ').upper()}")
+                    continue
+
                 msg, fc = d.tp.feed(fr.data, time.monotonic())
                 if fc:
-                    ch.send(cid.encode(cid.TYPE_SVC, ci.src, d.node if d.node != cid.NODE_UNCONFIG
-                                       else cid.NODE_UNCONFIG), fc)
+                    ch.send(cid.encode(cid.TYPE_SVC, ci.src,
+                                       d.node if d.node != cid.NODE_UNCONFIG else cid.NODE_UNCONFIG), fc)
                 if msg is None:
                     continue
                 try:
@@ -312,37 +413,81 @@ def cmd_periph(args: argparse.Namespace) -> int:
                 if cur & 0x80:
                     continue
                 d.req += 1
+                now = time.monotonic()
+                src_override: int | None = None
 
                 # ④ 分配节点号：data = node(1B) + UID32(4B)，不匹配者静默退出（不回 NRC）
                 if cur == svc.SVC_WRITE and index == 0x000A:
                     if len(data) < 5 or data[1:5] != d.uid.to_bytes(4, "little"):
                         continue
                     d.node = data[0]
-                    d.assigned_at = time.monotonic()
-                    body = svc.pos_resp(cur)
+                    d.assigned_at = now
                     d.ans_ok += 1
-                    print(f"  [{time.monotonic() - t0:6.3f}s] 分配节点 0x{d.node:02X} <- uid 0x{d.uid:08X}")
-                    reply_src = cid.NODE_UNCONFIG
-                elif cur == svc.SVC_READ and index in d.objects:
+                    src_override = cid.NODE_UNCONFIG        # 分配阶段的应答仍以 0xFE 发出
+                    print(f"  [{now - t0:6.3f}s] 分配节点 0x{d.node:02X} <- uid 0x{d.uid:08X}")
+                    _tp_out(ch, cid, d, svc.pos_resp(cur), now, args.verbose, src_override)
+                    continue
+
+                # ⑤ 读描述符块：offset(u16 LE) + len(u16 LE) → total(u16 LE) + chunk
+                if cur == svc.SVC_READ_DESC:
+                    if d.node == cid.NODE_UNCONFIG or len(data) < 4:
+                        body = svc.neg_resp(cur, svc.NRC_LENGTH)
+                    else:
+                        off = int.from_bytes(data[0:2], "little")
+                        ln = int.from_bytes(data[2:4], "little")
+                        if off > len(d.desc):
+                            body = svc.neg_resp(cur, svc.NRC_RANGE)
+                        else:
+                            chunk = d.desc[off:off + ln]
+                            body = svc.pos_resp(cur, len(d.desc).to_bytes(2, "little") + chunk)
+                            desc_reads[idx] += 1
+                    d.ans_ok += 1
+                    if args.verbose:
+                        print(f"  ReadDesc off={int.from_bytes(data[0:2],'little')} "
+                              f"len={int.from_bytes(data[2:4],'little')} -> {len(body)}B")
+                    _tp_out(ch, cid, d, body, now, args.verbose)
+                    continue
+
+                # ⑦ SetRate（index 0x0000，data = 周期 ms）
+                if cur == svc.SVC_SET_RATE and len(data) >= 2:
+                    d.rate_ms = max(1, int.from_bytes(data[0:2], "little"))
+                    d.ans_ok += 1
+                    _tp_out(ch, cid, d, svc.pos_resp(cur), now, args.verbose)
+                    continue
+
+                # ⑧ 使能：0x1000 = 1，之后才起心跳与 SAFE
+                if cur == svc.SVC_WRITE and index == svc.OD_ENABLE:
+                    if d.node == cid.NODE_UNCONFIG:
+                        body = svc.neg_resp(cur, svc.NRC_STATE)
+                        d.ans_neg += 1
+                    elif len(data) < 1:
+                        body = svc.neg_resp(cur, svc.NRC_LENGTH)
+                        d.ans_neg += 1
+                    elif data[0] == 1:
+                        d.enabled = True
+                        d.objects[svc.OD_ENABLE] = bytes([1])
+                        d.t_hb = now + 0.100 + (max(d.node, 1) - 1) * 0.013
+                        d.t_safe = now + d.rate_ms / 1000.0
+                        d.ans_ok += 1
+                        print(f"  [{now - t0:6.3f}s] 使能 node=0x{d.node:02X} uid=0x{d.uid:08X} "
+                              f"→ 心跳 {d.t_hb - t0:.3f}s 起，SAFE {1000 // d.rate_ms}Hz")
+                        body = svc.pos_resp(cur)
+                    else:
+                        d.enabled = False
+                        d.objects[svc.OD_ENABLE] = bytes([0])
+                        d.ans_ok += 1
+                        body = svc.pos_resp(cur)
+                    _tp_out(ch, cid, d, body, now, args.verbose)
+                    continue
+
+                if cur == svc.SVC_READ and index in d.objects:
                     body = svc.pos_resp(cur, d.objects[index])
                     d.ans_ok += 1
-                    reply_src = d.node
                 else:
                     body = svc.neg_resp(cur, svc.NRC_NO_OBJECT
                                         if cur == svc.SVC_READ else svc.NRC_UNSUPPORTED)
                     d.ans_neg += 1
-                    reply_src = d.node
-
-                out = bytes([(PCI_SF << 4) | len(body)]) + body
-                if d.node != cid.NODE_UNCONFIG and reply_src == cid.NODE_UNCONFIG:
-                    reply_src = cid.NODE_UNCONFIG      # 分配阶段仍以 0xFE 应答
-                rid = cid.encode(cid.TYPE_SVC, ci.src, reply_src)
-                try:
-                    ch.send(rid, out)
-                    if args.verbose:
-                        print(f"  -> 应答 0x{rid:08X} {out.hex(' ').upper()}")
-                except pcan.PcanError as exc:
-                    print(f"  应答发送失败: {exc}")
+                _tp_out(ch, cid, d, body, now, args.verbose)
 
         info = ch.info()
         st = ch.status()
@@ -351,13 +496,16 @@ def cmd_periph(args: argparse.Namespace) -> int:
             "neg": sum(d.ans_neg for d in devs), "hb": sum(d.hb for d in devs),
         }
 
-    print("汇总: 请求 %d / 肯定 %d / 否定 %d / 心跳 %d / 其他 %d"
-          % (stat["req"], stat["ok"], stat["neg"], stat["hb"], other))
-    for d in devs:
-        print(f"  uid=0x{d.uid:08X} node=0x{d.node:02X} req={d.req} ok={d.ans_ok} hb={d.hb}")
+    print("汇总: 请求 %d / 肯定 %d / 否定 %d / 心跳 %d / SAFE %d / 其他 %d"
+          % (stat["req"], stat["ok"], stat["neg"], stat["hb"],
+             sum(d.safe_n for d in devs), other))
+    for i, d in enumerate(devs):
+        print(f"  uid=0x{d.uid:08X} node=0x{d.node:02X} en={int(d.enabled)} req={d.req} "
+              f"ok={d.ans_ok} hb={d.hb} safe={d.safe_n} desc_reads={desc_reads[i]}")
     print(f"通道尾状态: status={pcan.err_name(st)} hardware={info.get('hardware')} "
           f"bitrate={info.get('bitrate_info')}")
     return 0 if stat["ok"] or stat["req"] == 0 else 1
+
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -382,18 +530,31 @@ def main(argv: list[str] | None = None) -> int:
     pd.add_argument("--hb-ms", dest="hb_ms", type=int, default=100)
     pd.set_defaults(func=cmd_device)
 
-    pp = sub.add_parser("periph", help="多台假外设：完整枚举报文对抗盘（P1 后半段）")
+    pp = sub.add_parser("periph", help="多台假外设：完整九步枚举对抗盘（P1：描述符/功耗/使能/SAFE）")
     pp.add_argument("--uid", action="append", type=lambda s: int(s, 0),
                     default=None, help="每台一个 UID32（可重复给出，最多 3 台）")
     pp.add_argument("--seconds", type=float, default=60.0)
     pp.add_argument("--class-code", dest="class_code", type=lambda s: int(s, 0), default=0x0001)
     pp.add_argument("--cap", type=lambda s: int(s, 0), default=0x0000000F)
     pp.add_argument("--profile-major", dest="profile_major", type=lambda s: int(s, 0), default=1)
+    pp.add_argument("--steady", action="append", type=int, default=None,
+                    help="描述符 0x30 稳态电流 mA（可重复，按台对应；给少了沿用最后一个）")
+    pp.add_argument("--peak", action="append", type=int, default=None,
+                    help="描述符 0x30 峰值电流 mA（可重复，按台对应）")
+    pp.add_argument("--power-src", dest="power_src", type=int, default=tlv.PWR_SRC_BUS,
+                    choices=[0, 1, 2], help="供电来源 0=总线 1=自带 2=混合")
+    pp.add_argument("--name", default="G5-SIM", help="描述符 0x03 DisplayName")
     pp.add_argument("--hb-ms", dest="hb_ms", type=int, default=100)
     pp.add_argument("--hb-offset-ms", dest="hb_offset_ms", type=int, default=100,
-                    help="首帧心跳相对启动的延时（§7.6：使能后才起跳）")
+                    help="保留参数：心跳实际由使能时刻决定（§7.6：使能后才起跳）")
     pp.add_argument("--hb-until", dest="hb_until", type=float, default=1e9,
                     help="多少秒后停发心跳（掉线注入：G5 应 300 ms 内判离线）")
+    pp.add_argument("--safe-bad-every", dest="safe_bad_every", type=int, default=0,
+                    help="每 N 帧 SAFE 故意写坏 CRC（校验注入）")
+    pp.add_argument("--desc-class-mismatch", dest="desc_class_mismatch", action="store_true",
+                    help="描述符 0x05 里的 ClassCode 与 ReportUID 应答不一致（E71 注入）")
+    pp.add_argument("--alive-jump", dest="alive_jump", type=int, default=0,
+                    help="每 10 帧把 alive 跳 J（2=允许丢 1 帧，>=3 应判不可信）")
     pp.add_argument("--verbose", action="store_true", help="打印每条收到的 SVC 帧")
     pp.set_defaults(func=cmd_periph)
 

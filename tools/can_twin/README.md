@@ -36,7 +36,11 @@ python -m can_twin.run_pcan info                          # 通道在位 + 500 k
 python -m can_twin.run_pcan monitor --seconds 10          # 被动抓包，按 §5.1 五段解码
 python -m can_twin.run_pcan monitor --seconds 10 --listen-only   # 只观察不回 ACK
 python -m can_twin.run_pcan device --node 1 --seconds 60  # 假外设：SVC Read 应答 + NMT 心跳
-python -m can_twin.run_pcan periph --uid 0x11223344 --uid 0x55667788 --seconds 60   # 多台假外设（完整枚举）
+python -m can_twin.run_pcan periph --uid 0x11223344 --uid 0x55667788 --seconds 60   # 多台假外设（完整九步）
+python -m can_twin.run_pcan periph --uid 0x11223344 --steady 380 --steady 900 --peak 520 --peak 1100   # 功耗超限注入
+python -m can_twin.run_pcan periph --uid 0x11223344 --desc-class-mismatch   # 描述符/应答类码打架（E71）
+python -m can_twin.run_pcan periph --uid 0x11223344 --safe-bad-every 20     # 每 20 帧写坏 SAFE 的 CRC
+python -m can_twin.run_pcan periph --uid 0x11223344 --alive-jump 3          # alive 每 10 帧跳 3（>2 应判不可信）
 ```
 
 配合固件侧 `can_bus`（`sPlcPort/sPlcCanBus.c`）与 `can_dev`（`sPlcPort/sPlcCanDevMgr.c`）：
@@ -44,10 +48,14 @@ python -m can_twin.run_pcan periph --uid 0x11223344 --uid 0x55667788 --seconds 6
 PC 跑 `periph` 后 `can_dev scan` / `can_dev list` / `can_dev cap 0xF` 验枚举-绑定-心跳-能力门。
 
 `periph` 按 §7.6 应答广播 ReportUID（`slot=CRC8(UID)&7` × 2 ms 时隙）、接受带 UID 的 `Write 0x000A`（走 ISO-TP 分段）、
-被分配节点后按 `100+(i×13) ms` 错开发心跳；`--hb-until N` 在 N 秒后停发心跳，用来验 §8.2 的 300 ms 掉线判定。
+应答 `ReadDesc 0x04` 分块读取（`total+chunk`，一次 48 B，走分段）、接受 `SetRate` 与 `Write 0x1000=1`，
+**使能之后才**按 `100+(node-1)×13 ms` 起心跳、并按 `SetRate` 周期发 SAFE 帧（alive+CRC8）；
+`--hb-until N` 在 N 秒后停发心跳，用来验 §8.2 的 300 ms 掉线判定。
 
 实测结论（2026-12-25）：§4.1.2 双向单帧字节一致、`tx_fail=0/tec=0`（ACK 通）、`ping` 10/10，往返 min 1.99 / avg 2.98 / max 4.00 ms（含 1 ms 轮询粒度）；
-§4.1.3 两台假外设 `can_dev scan` → `bound=2 online=2 took=44 ms`，停心跳 300 ms 内转 `offline`（`drop_count=1`），重扫恢复 `online`。
+§4.1.3 两台假外设 `can_dev scan` → `bound=2 online=2 took=44 ms`，停心跳 300 ms 内转 `offline`（`drop_count=1`），重扫恢复 `online`；
+§4.1.4 九步全流程 `bound=2 online=2 took=87 ms`，SAFE 200 Hz 连跑 1383 帧 `bad=0`、解码 `37032`（37.032 ℃），
+功耗 `380+1100 > 1200 mA` 只拒该台（`state=power`），`--desc-class-mismatch` 落 `incompat`。
 
 PCAN 参数号/缓冲长度坑见 `pcan.py` 文件头注释（`BITRATE_INFO=0x18`、字符串要 64 B 缓冲、`0x0F` 是 RECEIVE_STATUS 等），不要再猜。
 
