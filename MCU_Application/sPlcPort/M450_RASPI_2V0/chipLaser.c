@@ -294,6 +294,21 @@ void sPlcDacSetLaserLimit(uint8_t ch, uint16_t code){//设置通道DAC硬上限�
   }
   s_laserDacLimit[ch] = code;
 }
+uint16_t sPlcLaserDacClamp(uint8_t ch, uint16_t code){//按通道硬上限钳制DAC码(UPDAC0/1 调用)
+  uint16_t lim;
+
+  if(code > 0x0FFFU){
+    code = 0x0FFFU;
+  }
+  if(ch > 1U){
+    return code;
+  }
+  lim = s_laserDacLimit[ch];
+  if(code > lim){
+    code = lim;
+  }
+  return code;
+}
 
 // 出光期输出窗口监测: 本板 CONFIG_LASER_MON_ENABLE 未启用, 提供空桩对齐公共契约
 void sPlcLaserMonReset(void){

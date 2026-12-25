@@ -75,12 +75,14 @@ void chipDacInit(void){//DAC初始化
 }
 void UPDAC0(void){//立即从SPREG_DAC_0中更新DAC0
   uint16_t temp;
-  temp = (uint16_t)NVRAM0[SPREG_DAC_0];
+  // 通道硬上限: 与 G5 sPlcDac.c 同口径, 本处是激光 CH0 码的唯一写出口,
+  // HMI/协议/标定/NVRAM 的码全部经此钳制(上限由 sPlcDacSetLaserLimit() 按标定表收紧)
+  temp = sPlcLaserDacClamp(0U, (uint16_t)(NVRAM0[SPREG_DAC_0] & 0x0FFFU));
   dac8568_WriteDacRegister(0x3, temp);//DAC3
 }
 void UPDAC1(void){//立即从SPREG_DAC_1中更新DAC0
   uint16_t temp;
-  temp = (uint16_t)NVRAM0[SPREG_DAC_1];
+  temp = sPlcLaserDacClamp(1U, (uint16_t)(NVRAM0[SPREG_DAC_1] & 0x0FFFU));
   dac8568_WriteDacRegister(0x01, temp);//DAC2
 }
 void UPDAC2(void){
@@ -101,33 +103,38 @@ void UPDAC4(void){
 void UPDAC5(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_5];
+  (void)temp;//LAS5~7 预留(升压板只贴 LAS0~3、降压板 LAS4): 只读回不写口, 映射待上板核对(DEF-M450-018)
   //dac8568_WriteDacRegister(0x04, temp);//DAC4
 }
 void UPDAC6(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_6];
+  (void)temp;//同上: LAS6 预留
   //dac8568_WriteDacRegister(0x00, temp);//DAC0
 }
 void UPDAC7(void){
   uint16_t temp;
   temp = (uint16_t)NVRAM0[SPREG_DAC_7];
+  (void)temp;//同上: LAS7 预留
   //dac8568_WriteDacRegister(0x01, temp);//DAC1
 }
 void UPDAC8(void){
   uint16_t temp;
-  temp = NVRAM0[SPREG_DAC_8];
+  temp = (uint16_t)NVRAM0[SPREG_DAC_8];
   if(temp > 0xFFF){
     temp = 0xFFF;
   }
-  HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_8B_R, temp); // 设置DAC输出值
+  //TEC 电流设定走片内 DAC1(PA4): 12 位右对齐, 与 chipDacInit/CLDAC 及 dac.c 封装一致。
+  //原为 DAC_ALIGN_8B_R(8 位), 会把 12 位码截成高 8 位, TEC 恒接近满量程 —— 已按 DEF-M450-018① 纠正。
+  HAL_DAC_SetValue(&hdac, DAC_CHANNEL_1, DAC_ALIGN_12B_R, temp); // 设置DAC输出值
 }
 void UPDAC9(void){
   uint16_t temp;
-  temp = NVRAM0[SPREG_DAC_9];
+  temp = (uint16_t)NVRAM0[SPREG_DAC_9];
   if(temp > 0xFFF){
     temp = 0xFFF;
   }
-  HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_8B_R, temp); // 设置DAC输出值
+  HAL_DAC_SetValue(&hdac, DAC_CHANNEL_2, DAC_ALIGN_12B_R, temp); // 设置DAC输出值
 }
 void UPDAC10(void){
 }

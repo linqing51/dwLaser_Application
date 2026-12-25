@@ -47,6 +47,10 @@
 #include "sPlc.h"
 #include "boardConfig.h"
 #include "modbus_slave_spi.h"
+// 中断入口由板级 chipCompat.c 承接为公共名, 与 G5 main.c 同口径显式声明,
+// 避免隐式声明(#223-D)把返回值当 int 推断。
+extern void sPlcTimerIsr(void);
+extern void sPlcLaserTimerIsr(void);
 
 
 /* USER CODE END Includes */

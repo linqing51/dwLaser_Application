@@ -11,7 +11,6 @@
 #include "cliPort.h"
 #include "cli_console.h"
 #include "sPlcCli.h"
-#include "sPlcBoardCap.h"//板级能力开关: 有没有 DAC/ADC 等
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
@@ -23,6 +22,10 @@
 #include "sPlcBoot.h"//system_info 读取 bootloader CRC/版本
 #include "version_generated.h"//构建时自动生成的Git版本信息(与bootloader共用)
 #include "myConfig.h"
+// 板级能力开关: 有没有 DAC/ADC 等。必须排在板级配置之后 ——
+// sPlcBoardCap.h 的兜底是 #ifndef(CONFIG_BOARD_HAS_* 缺省 1), 先它后板配置会让
+// 板级显式置 0 变成"不兼容重定义"(#47-D), 语义含糊。
+#include "sPlcBoardCap.h"
 #if CONFIG_BOARD_HAS_PHY_DAC
 #include "dac.h"//CONFIG_BOARD_DAC_HANDLE / DAC 通道定义(片内 DAC 专有; TEC DAC8 走 tim.h)
 #endif

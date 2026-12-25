@@ -29,10 +29,19 @@ $mdkDir = Join-Path $boardDir 'MDK-ARM'
 if (-not $Project) {
   $Project = Join-Path $mdkDir 'targetBoard_G5_TRI_A1_20260915.uvprojx'
 }
+# -Project 允许相对路径, 但要相对仓库根解析; 且必须转成绝对路径再交给 UV4:
+# UV4 的 -r/-b 是相对"自身当前目录"解析工程, Start-Process 的 -WorkingDirectory 不保证生效,
+# 传相对路径会静默不生成日志(看起来像构建失败)。
+if (-not [System.IO.Path]::IsPathRooted($Project)) {
+  $Project = Join-Path $repoRoot $Project
+}
 if (-not (Test-Path -LiteralPath $Project)) {
   Write-Error "build: project not found -> $Project"
   exit 1
 }
+$Project = (Resolve-Path -LiteralPath $Project).Path
+# 日志与构建目录跟随实际工程(多板共用本脚本时, M450 的日志不再落到 G5 的 build_logs 下)
+$mdkDir = Split-Path -Parent $Project
 
 function Find-Uv4 {
   param([string]$Hint)

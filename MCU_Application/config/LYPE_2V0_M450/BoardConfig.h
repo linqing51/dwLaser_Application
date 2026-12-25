@@ -11,6 +11,14 @@
 //       STM32F407/F405 片内 BKPSRAM 4KB 均位于 0x40024000
 #define CONFIG_BKSRAM_BASE_ADDR              (0x40024000UL)
 // --------------------------------------------------------------------------
+// 板级能力开关必须在任何可能包含 sPlcBoardCap.h 的头之前给出:
+// sPlcBoardCap.h 的兜底是 #ifndef(CONFIG_BOARD_HAS_TEC_DAC8 默认 1), 若本板先被它
+// 兜底再在本文件后段重定义, 编译器只会报 #47-D 并以本文件值为准(能编但语义含糊)。
+// 本板 TEC 设定电压走 STM32 片内 DAC PA4/PA5(CH1/CH2), 方向/使能由 TEC0~7_PWM GPIO 给出;
+// 不含 G5 的 "TIM9 CH2 PWM -> GP8101C 转 0-10V" 逻辑 DAC8 链路(本板 TIM9 是喇叭 SPK PWM,
+// 见 CONFIG_SPK_HANDLE), 故显式置 0。
+#define CONFIG_BOARD_HAS_TEC_DAC8            0
+// --------------------------------------------------------------------------
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -320,10 +328,8 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_NTC_VREF                      3300L //
 #define CONFIG_FIBER_PD_THRESHOLD            350 //光纤插入时ADC阈值
 // --------------------------------------------------------------------------
-// 板级能力开关(兜底默认见 sPlcBoardCap.h; 本板在 BoardConfig.h 先显式置 0, #ifndef 不覆盖)。
-// 本板 TEC 设定电压走 STM32 片内 DAC PA4/PA5(CH1/CH2), 方向/电流由 TEC0~7_PWM GPIO 翻转;
-// 不含 G5 的 "TIM9 CH2 PWM -> GP8101C 转 0-10V" TEC DAC8 链路(本板 TIM9 是喇叭 SPK PWM, 见 CONFIG_SPK_HANDLE)。
-#define CONFIG_BOARD_HAS_TEC_DAC8            0
+// 板级能力开关见文件头(必须在 sPlcBoardCap.h 之前给出, 避免 #47-D 重定义)。
+// 本板 TEC 用片内 DAC PA4/PA5, 逻辑 DAC8(TIM9->GP8101C)置 0。
 // --------------------------------------------------------------------------
 //配置TEC温控(共享tempCtrLoop参数)
 #define CONFIG_TEC_HT_FF_GAIN                20.0f //散热器温度前馈增益

@@ -3,6 +3,9 @@ rem Build app raw image ld_mcu.bin from fromelf (used by bootloader upgrade comp
 rem fromelf path is probed at run time: registry(64/32-bit view) Keil root -> recursive search under Keil ARM root -> PATH.
 rem No machine-specific absolute path is written here.
 setlocal
+rem 某些构建壳(CI / 受限 PATH)里 System32 不在 PATH 上, reg/where 会直接找不到,
+rem 导致下面探测一律失败, 先兜底补回系统目录。
+if defined SystemRoot set "PATH=%SystemRoot%\System32;%SystemRoot%;%PATH%"
 set "FROMELF="
 set "KEIL_ARM="
 for %%K in ("HKLM\SOFTWARE\Keil\Products\MDK" "HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK") do (
