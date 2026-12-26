@@ -373,10 +373,19 @@ def cmd_periph(args: argparse.Namespace) -> int:
             ci = cid.CanId.decode(fr.raw_id)
 
             # ① 广播 ReportUID（DESC 到 0xFF，单帧 [0x01]）
+            #    协议 §7.6: 广播 ReportUID = 主机要重新走一遍九步流程, 已配置设备必须退回
+            #    未配置地址 0xFE。否则它按"已配置"规则只收 dst=自己/广播, 主机随后的
+            #    dst=0xFE 分配节点请求它收不到, 重新枚举永远失败(2026-12-26 真机实测)。
             if ci.type == cid.TYPE_DESC and ci.dst == cid.NODE_BROADCAST:
                 if len(fr.data) >= 2 and (fr.data[0] & 0xF0) == PCI_SF and fr.data[1] == 0x01:
                     now = time.monotonic()
                     for i, d in enumerate(devs):
+                        if d.node != cid.NODE_UNCONFIG:
+                            print(f"  [{now - t0:6.3f}s] 复位 node=0x{d.node:02X} -> 0xFE (重新枚举)")
+                            d.node = cid.NODE_UNCONFIG
+                            d.enabled = False
+                            d.tp = isotp.TpRx()          # 丢掉上一轮的分段残留
+                            d.objects[svc.OD_ENABLE] = bytes([0])
                         pending.append((now + _slot_delay_s(d.uid), i))
                     pending.sort()
                 else:

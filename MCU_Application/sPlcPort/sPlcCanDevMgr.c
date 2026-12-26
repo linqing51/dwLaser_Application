@@ -52,6 +52,14 @@ static sPlcCanDev_t s_dev[SPLC_CANDEV_MAX];
 static uint32_t s_pollSeq;                  // 已处理到的接收序号(心跳监管游标)
 static uint8_t  s_taskStarted;
 static uint8_t  s_scanning;                 // 1=枚举进行中(任务侧跳过超时判定)
+// 枚举请求/完成握手: 枚举**只在管理器任务上下文执行**。
+// 原因(2026-12-26 真机实测): 从 cliTask 直接跑枚举, 收集窗口里的 vTaskDelay(1) 因优先级低
+// 被拉长到上百 ms, 该跨度内 SAFE 洪水(3 台 ≈1.5 k 帧/s)足以把 UID 应答挤出接收环,
+// 表现为"开机自动枚举正常, 之后每次 can_dev scan 都 bound=0"。改成任务代跑 + CLI 等结果。
+static volatile uint8_t s_scanReq;          // CLI 置 1 请求枚举
+static volatile uint8_t s_scanDone;         // 任务置 1 表示本轮结束
+static volatile uint8_t s_scanResult;       // 本轮绑定台数
+static TaskHandle_t s_taskHandle;
 static uint8_t  s_desc[SPLC_CANDEV_DESC_MAX];   // 枚举期描述符缓存(逐台复用)
 static sPlcCanDevBind_t s_bind;             // CAN_BIND 掉电绑定表(EPROM 镜像)
 static uint8_t  s_bindValid;
@@ -315,7 +323,11 @@ static uint8_t prvCollectUid(uint32_t windowMs, sPlcCanDevCand_t *cand){
     if((prvNow() - t0) >= windowMs){
       break;
     }
-    vTaskDelay(pdMS_TO_TICKS(1u));
+    // 这里**不能** sleep: 3 台外设全使能后总线约 1.5 k 帧/s, 20 ms 窗口内 ≈30~200 帧,
+    // 而接收环只有 SPLC_CAN_HIST_DEPTH(64) 帧。实测 vTaskDelay(1) 在本任务被上级抢占后
+    // 单轮可拉到 ~7 ms, 20 轮 = 140 ms → 窗口内帧数远超环深 → UID 应答被挤掉,
+    // 表现为"开机自动枚举正常、之后 can_dev scan 永远 bound=0"(2026-12-26)。
+    // 纯忙读能跟住中断入环速度, 20 ms 的 CPU 占用对罕见操作可接受。
   }
   return n;
 }
@@ -543,6 +555,7 @@ static uint8_t prvSavedNode(uint32_t uid){
 
 uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
   sPlcCanDevCand_t cand[SPLC_CANDEV_MAX];
+  sPlcCanDev_t backup[SPLC_CANDEV_MAX];      // 扫前快照: 本轮 0 台应答时原样恢复
   uint8_t n;
   uint8_t bound = 0u;
   uint8_t i;
@@ -550,6 +563,7 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
   uint8_t usedMask = 0u;
 
   memset(cand, 0, sizeof(cand));
+  memcpy(backup, s_dev, sizeof(s_dev));
   memset(s_dev, 0, sizeof(s_dev));
   s_pollSeq = sPlcCanBusRxSeq();
   s_scanning = 1u;
@@ -563,6 +577,16 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
     windowMs = SPLC_CANDEV_ENUM_WINDOW_MS;
   }
   n = prvCollectUid(windowMs, cand);
+  if(n == 0u){
+    // 一个都没应答: 保留扫前状态, 不清空已在线设备。
+    // 理由(2026-12-26 实测): 重新枚举时总线已被 SAFE 帧占满, 清扫可能只收到 0 台,
+    // 若直接把 s_dev 清空, 用户敲一次 scan 就把整条总线"扫没了"(且 s_dev 空 → E70 也不报)。
+    // 设备真掉线由心跳超时(300 ms)负责判离线, 不依赖 scan。
+    memcpy(s_dev, backup, sizeof(s_dev));
+    s_scanning = 0u;
+    s_pollSeq = sPlcCanBusRxSeq();
+    return 0u;
+  }
   for(i = 0u; i < n; i ++){
     cand[i].pref_node = prvSavedNode(cand[i].uid);   // §7.7: 老设备先占回原节点号
   }
@@ -598,7 +622,10 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
     }
     usedMask = (uint8_t)(usedMask | (uint8_t)(1u << node));
 
-    // ④ 分配节点号: 载荷必须带 UID32, 否则所有未配置设备都会接受同一节点号
+    // ④ 分配节点号: 载荷必须带 UID32, 否则所有未配置设备都会接受同一节点号。
+    //    协议 §7.6 口径: 广播 ReportUID 会让已配置设备退回未配置地址 0xFE, 所以这里仍用
+    //    dst=0xFE 逐台分配; "重新枚举必然失败"的坑在设备侧(收到广播 ReportUID 必须复位 node),
+    //    不在主机侧, 详见 §4.1.6 实测记录。
     payload[0] = node;
     payload[1] = (uint8_t)(cand[i].uid & 0xFFu);
     payload[2] = (uint8_t)((cand[i].uid >> 8) & 0xFFu);
@@ -1047,7 +1074,7 @@ static uint8_t prvStartTask(void){
   if(s_taskStarted != 0u){
     return 1u;
   }
-  if(xTaskCreate(prvDevMgrTask, "canDevMgr", 384u, 0, (UBaseType_t)(tskIDLE_PRIORITY + 2u), 0) != pdPASS){
+  if(xTaskCreate(prvDevMgrTask, "canDevMgr", 384u, 0, (UBaseType_t)(tskIDLE_PRIORITY + 2u), &s_taskHandle) != pdPASS){
     return 0u;
   }
   s_taskStarted = 1u;
@@ -1062,6 +1089,12 @@ static void prvDevMgrTask(void *argument){
   (void)sPlcCanDevMgrScan(SPLC_CANDEV_ENUM_WINDOW_MS);
   last = xTaskGetTickCount();
   for(;;){
+    if(s_scanReq != 0u){
+      s_scanReq = 0u;
+      s_scanResult = sPlcCanDevMgrScan(SPLC_CANDEV_ENUM_WINDOW_MS);
+      s_scanDone = 1u;                 // 握手完成: CLI 侧据此返回
+      last = xTaskGetTickCount();
+    }
     if(s_scanning == 0u){
       prvSyncTick();                  // §7.3.1: 5 ms SYNC 相序基准(枚举期让路)
     }
@@ -1217,16 +1250,81 @@ static BaseType_t prvCmdCap(char *pcWriteBuffer, size_t xWriteBufferLen, const c
 
 static BaseType_t prvCmdScan(char *pcWriteBuffer, size_t xWriteBufferLen){
   uint32_t t0 = prvNow();
-  uint8_t n = sPlcCanDevMgrScan(SPLC_CANDEV_ENUM_WINDOW_MS);
+  uint8_t n;
+
+  if((s_taskStarted == 0u) || (xTaskGetCurrentTaskHandle() == s_taskHandle)){
+    n = sPlcCanDevMgrScan(SPLC_CANDEV_ENUM_WINDOW_MS);   // 无任务/本任务: 直接跑
+  }
+  else{
+    // 交给管理器任务(+2 优先级)代跑: 收集窗口不会被低优先级延迟拉长(见 s_scanReq 注释)
+    s_scanDone = 0u;
+    s_scanResult = 0u;
+    s_scanReq = 1u;
+    while(s_scanDone == 0u){
+      if((prvNow() - t0) >= 3000u){
+        break;                                            // 任务未响应: 不阻塞串口
+      }
+      vTaskDelay(pdMS_TO_TICKS(5u));
+    }
+    n = s_scanResult;
+  }
 
   snprintf(pcWriteBuffer, xWriteBufferLen,
-           "can_dev scan: bound=%u online=%u safe=%u took=%lums\r\n",
+           "can_dev scan: bound=%u online=%u safe=%u took=%lums%s\r\n",
            (unsigned)n, (unsigned)sPlcCanDevMgrOnlineCount(),
-           (unsigned)sPlcCanDevMgrSafeAllOk(), (unsigned long)(prvNow() - t0));
+           (unsigned)sPlcCanDevMgrSafeAllOk(), (unsigned long)(prvNow() - t0),
+           (n == 0u) ? " (no reply, previous state kept)" : "");
   return pdFALSE;
 }
 
-// can_dev bind [save|clear confirm]: 掉电绑定表(§7.7)。写操作属工程/管理员命令:
+// can_dev rate [ms]: 总线帧率与负载率实测(固件侧计数, 不依赖 PC 侧工具)
+//   rx_ext = CAN2 收到的全部扩展帧(本协议每帧都是扩展帧), 增量/时长即总线帧率;
+//   负载率按单帧位长折算: 29 位 ID + 8 B 数据标称 130 bit, 位填充最坏 +15% ≈ 150 bit。
+//   两档都打出来, 验收指标(§13 P1: 200 Hz 下 ≤30%)以 worst 档为准。
+static BaseType_t prvCmdRate(char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString){
+  const char *pcMs;
+  BaseType_t xMsLen = 0;
+  uint32_t ms = 1000u;
+  uint32_t rx0, tx0, rx1, tx1, el, drx, dtx;
+
+  pcMs = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xMsLen);
+  if((pcMs != 0) && (xMsLen > 0)){
+    uint32_t v = 0u;
+    BaseType_t k;
+    for(k = 0; k < xMsLen; k ++){
+      if((pcMs[k] < '0') || (pcMs[k] > '9')){
+        snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev rate: bad ms\r\n");
+        return pdFALSE;
+      }
+      v = (v * 10u) + (uint32_t)(pcMs[k] - '0');
+    }
+    if(v >= 50u && v <= 10000u){
+      ms = v;
+    }
+  }
+  rx0 = sPlcCanBusStatGet()->rx_ext;
+  tx0 = sPlcCanBusStatGet()->tx_ok;
+  el = prvNow();
+  vTaskDelay(pdMS_TO_TICKS(ms));
+  rx1 = sPlcCanBusStatGet()->rx_ext;
+  tx1 = sPlcCanBusStatGet()->tx_ok;
+  el = prvNow() - el;
+  if(el == 0u){
+    el = 1u;
+  }
+  drx = rx1 - rx0;
+  dtx = tx1 - tx0;
+  // 百分比(一位小数) = drx*位长/(el*500000)*100*10 = drx*位长*2/el... 取整口径见下
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "can_dev rate: %lums rx=%lu tx=%lu fps=%lu load=%lu.%lu%% (worst@150b %lu.%lu%%) 500k\r\n",
+           (unsigned long)el, (unsigned long)drx, (unsigned long)dtx,
+           (unsigned long)((drx * 1000u) / el),
+           (unsigned long)((drx * 26u) / el), (unsigned long)(((drx * 260u) / el) % 10u),
+           (unsigned long)((drx * 30u) / el), (unsigned long)(((drx * 300u) / el) % 10u));
+  return pdFALSE;
+}
+
+
 //   1) 过 treatmentHmiDebugWriteBlock()(与 eprom_clear dev_cfg 同一门控)
 //   2) 枚举过程本身只读表、绝不自动写(否则插拔一次就改配置区, 违反 AI_RULES 0.8)
 static BaseType_t prvCmdBind(char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString){
@@ -1411,7 +1509,7 @@ static BaseType_t prvCanDevCommand(char *pcWriteBuffer, size_t xWriteBufferLen, 
   pcSub = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xSubLen);
   if(pcSub == 0){
     snprintf(pcWriteBuffer, xWriteBufferLen,
-             "can_dev <list|scan|cap|safe|bind|param|need|page>: device manager (9-step enum/bind/heartbeat/safe)\r\n");
+             "can_dev <list|scan|cap|safe|bind|param|need|page|rate>: device manager (9-step enum/bind/heartbeat/safe)\r\n");
     return pdFALSE;
   }
   if(strncmp(pcSub, "list", (size_t)xSubLen) == 0){
@@ -1438,13 +1536,16 @@ static BaseType_t prvCanDevCommand(char *pcWriteBuffer, size_t xWriteBufferLen, 
   if(strncmp(pcSub, "page", (size_t)xSubLen) == 0){
     return prvCmdPage(pcWriteBuffer, xWriteBufferLen);
   }
+  if(strncmp(pcSub, "rate", (size_t)xSubLen) == 0){
+    return prvCmdRate(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+  }
   snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev: unknown subcommand\r\n");
   return pdFALSE;
 }
 
 static const CLI_Command_Definition_t s_canDevCmd = {
   "can_dev",
-  "\r\ncan_dev <list|scan|cap|safe|bind|param|need|page>:\r\n"
+  "\r\ncan_dev <list|scan|cap|safe|bind|param|need|page|rate>:\r\n"
   " list            device table (node/uid/class/cap/enable/power/safe/hb/offline)\r\n"
   " scan            run full enumeration (ReportUID -> 0x000A -> ReadDesc -> power -> enable)\r\n"
   " cap <mask_hex>  capability gate check (1=ok, 0=E78 missing)\r\n"
@@ -1454,7 +1555,8 @@ static const CLI_Command_Definition_t s_canDevCmd = {
   " bind clear confirm  wipe the bind table (gated; needs trailing 'confirm')\r\n"
   " param <temp|pos|power> <value>  write 0x2002/0x2001/0x2003 to the matching class\r\n"
   " need [mask_hex] declare the capability mask this machine needs (E78 gate)\r\n"
-  " page            device-page text lines the HMI page will mirror\r\n",
+  " page            device-page text lines the HMI page will mirror\r\n"
+  " rate [ms]       measure bus frame rate and load (nominal 130b / worst 150b per frame)\r\n",
   prvCanDevCommand,
   -1
 };

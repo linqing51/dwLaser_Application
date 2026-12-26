@@ -25,7 +25,11 @@
 #include <string.h>
 #include <stdarg.h>
 
-#define SPLC_CAN_HIST_DEPTH       16u                 // 接收历史环深度(2 的幂)
+// 接收历史环深度(2 的幂)。原为 16: 3 台外设全使能后 SAFE 帧 200 Hz×3 + 心跳 ≈ 630 帧/s,
+// 16 帧只覆盖 ~25 ms, 而枚举窗口是 20 ms —— 重新枚举时 UID 上报帧会被 SAFE 洪水挤出环,
+// 表现为"开机首次枚举正常、之后 CLI can_dev scan 永远 bound=0"(2026-12-26 真机实测)。
+// 64 帧 ≈ 100 ms 覆盖, 对慢读者留 4× 余量; 代价 48×20 B = 960 B RAM。
+#define SPLC_CAN_HIST_DEPTH       64u                 // 接收历史环深度(2 的幂)
 #define SPLC_CAN_HIST_MASK        (SPLC_CAN_HIST_DEPTH - 1u)
 #define SPLC_CAN_TX_TIMEOUT_MS    20u                 // 单帧等发送邮箱上限
 #define SPLC_CAN_RESP_TIMEOUT_MS  50u                 // 单次 SVC 等应答上限
