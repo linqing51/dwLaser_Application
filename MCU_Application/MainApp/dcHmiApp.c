@@ -12,6 +12,7 @@
 #include "sPlcBoot.h"//bootloader 校验/备份/擦写公共核心(与 CLI boot_update 共用)
 #include "sPlcWatchdog.h"//诊断页看门狗上电使能键回显
 #include "dcHmiProcessMessage.h"//指令分派入口(实现已拆分至该文件)
+#include "sPlcCanDevMgr.h"//CAN 外设报警码判定出口(E70/E71/E73/E78, 判定与去抖在设备管理器)
 // ***************************************************************************
 uint8_t hmiCmdBuffer[CMD_MAX_SIZE];//指令缓存
 static int8_t standbyKeyTouchEnableStatus = -1;
@@ -2108,6 +2109,28 @@ void updateReleaseTimeEnergy(void){//刷新发射时间能量
   SetTextValue(GDDC_PAGE_READY, GDDC_PAGE_READY_TEXT_ENERGY, (uint8_t*)dispBuf1);
   treatmentLog.releaseEnergy = temp2;//已发射能量(0.1J, decijoule; 与EM_LASER_RELEASE_ENERGY同源, 显示时除以10保留1位小数)
 }
+// CAN 外设报警(§8.3) → 主报警条码。判定/去抖在 sPlcCanDevMgr, 这里只做码映射:
+//   E70 离线 > E71 不兼容/描述符读不出 > E78 能力缺失(需上层声明) > E73 功耗超限
+// 未开 CAN 的板子恒返回 ERR_NO_ERROR(编译期剪掉, 不占 ROM)。
+static MSG_ID_T canDevAlarmMsg(void){
+#if CONFIG_BOARD_HAS_CAN
+  switch(sPlcCanDevMgrAlarm()){
+    case SPLC_CANDEV_ALARM_OFFLINE:
+      return ERR_CAN_DEV_OFFLINE;
+    case SPLC_CANDEV_ALARM_INCOMPAT:
+      return ERR_CAN_DEV_INCOMPAT;
+    case SPLC_CANDEV_ALARM_POWER:
+      return ERR_CAN_DEV_POWER;
+    case SPLC_CANDEV_ALARM_CAP:
+      return ERR_CAN_DEV_CAP_MISSING;
+    default:
+      return ERR_NO_ERROR;
+  }
+#else
+  return ERR_NO_ERROR;
+#endif
+}
+
 void updateWarnMsgDisplay(MSG_ID_T id){//更新警号显示框
   const char *msg;
 // switch(NVRAM0[DM_LANGUAGE]){
@@ -3778,6 +3801,7 @@ static void timeInputRequestLoop(void){//消费时间设置页请求: 仅开机�
 
 void dcHmiLoop(void){//HMI轮训程序
   uint8_t tmp8;
+  MSG_ID_T tmpMsg;
   hmiProcessResetRequest();//CLI投递的HMI复位请求, 由主循环统一串行发送
   timeInputRequestLoop();//CLI投递的时间设置页请求: 仅开机密码阶段切页, 不打断治疗流程
   powerManagementLoop();
@@ -4177,6 +4201,12 @@ void dcHmiLoop(void){//HMI轮训程序
         else if(LDB(R_RFID_PASS)){//光纤ID不匹配
           updateWarnMsgDisplay(ERR_FIBER_MISSMATE);
         }
+        else{
+          MSG_ID_T canMsg = canDevAlarmMsg();//CAN 外设报警: 硬件故障位都不亮时也要报(E70/E71/E73/E78)
+          if(canMsg != ERR_NO_ERROR){
+            updateWarnMsgDisplay(canMsg);
+          }
+        }
         standbyKeyTouchEnable(false);//禁止Standby触摸
         NVRAM0[SPREG_BEEM_MODE] = BEEM_MODE_3;//设置喇叭声音模式
         NVRAM0[SPREG_BEEM_VOLUME] = NVRAM0[DM_BEEM_VOLUME];
@@ -4184,16 +4214,23 @@ void dcHmiLoop(void){//HMI轮训程序
       }
       else{//无故障显示
         if(s_readyRefuseHoldTicks == 0U){//E64 提示保持期内不覆盖(AI_RULES 10.6)
+          MSG_ID_T canMsg = canDevAlarmMsg();//CAN 外设报警不属于 R_FAULT, 掉线/不兼容也要常驻提示
           RRES(SPCOIL_BEEM_ENABLE);
-          updateWarnMsgDisplay(ERR_NO_ERROR);
+          updateWarnMsgDisplay((canMsg != ERR_NO_ERROR) ? canMsg : ERR_NO_ERROR);
           standbyKeyTouchEnable(true);
         }
       }
     }
     if((s_readyRefuseHoldTicks == 0U) && LDB(R_FAULT) && LDP(SPCOIL_PS100MS)){//无故障显示
+      MSG_ID_T canHold = canDevAlarmMsg();
       RRES(SPCOIL_BEEM_ENABLE);
-      //RTC 时基降级(LSI)或已停走不拦治疗, 但要在待机页常驻提示 E66, 否则被"无故障"文案冲掉(DEF-RTC-001)
-      updateWarnMsgDisplay((RtcClockDegraded() != 0U) ? ERR_RTC_CLOCK_DEGRADED : ERR_NO_ERROR);
+      if(canHold != ERR_NO_ERROR){//CAN 外设报警优先于 E66 常驻提示(不改动其它码的既有刷新口径)
+        updateWarnMsgDisplay(canHold);
+      }
+      else{
+        //RTC 时基降级(LSI)或已停走不拦治疗, 但要在待机页常驻提示 E66, 否则被"无故障"文案冲掉(DEF-RTC-001)
+        updateWarnMsgDisplay((RtcClockDegraded() != 0U) ? ERR_RTC_CLOCK_DEGRADED : ERR_NO_ERROR);
+      }
       standbyKeyTouchEnable(true);
     }
     if(s_readyRefuseHoldTicks != 0U){//拒绝提示保持约 1 s, 每拍重发布局避免被无故障刷新冲掉
@@ -4259,6 +4296,18 @@ void dcHmiLoop(void){//HMI轮训程序
         s_readyRefuseHoldMsg = ERR_LASER_PARAM;//保持期内保的是本码(禁止被 E64 文案覆盖)
         s_readyRefuseHoldTicks = 5U;//提示保持约 1 s, 与其它拒绝分支一致
         RRES(R_STANDBY_KEY_STNADBY_DOWN);//消费按键: 不消费则按住期间每拍重复拒绝并刷屏
+        return;
+      }
+      //CAN 外设报警(§8.3): 绑定过的外设离线/不兼容/缺能力/功耗超限时拒绝进入 READY。
+      //判定已按 600 ms 去抖, 这里不再二次计时; 与其它拒绝分支一样消费按键, 避免按住刷屏。
+      tmpMsg = canDevAlarmMsg();
+      if(tmpMsg != ERR_NO_ERROR){
+        printf("%s,%d,%s:ready refused, can_dev alarm msg=%u\n", __FILE__, __LINE__, __func__,
+               (unsigned)tmpMsg);
+        updateWarnMsgDisplay(tmpMsg);
+        s_readyRefuseHoldMsg = tmpMsg;//保持期内保的是本码(禁止被 E64 文案覆盖)
+        s_readyRefuseHoldTicks = 5U;
+        RRES(R_STANDBY_KEY_STNADBY_DOWN);
         return;
       }
       //通道DAC硬上限: 按当前标定表把上限收紧到"本通道最大额定功率"对应的码(UPDAC0/1 写口钳制)

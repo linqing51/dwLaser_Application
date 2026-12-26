@@ -18,10 +18,12 @@
 //   §4.3 功耗配额: 逐台判 "Σ(其他设备稳态) + 本机峰值 ≤ 1200 mA", 只拒绝超限那一台(E73)。
 //   §4.2.1 能力按需校验: 缺设备不是故障, 只提供 CapMask/Require 判定(E78 出口)。
 //
-// 本阶段不做(免得被当成"已经做完了"):
-//   - CAN_BIND 掉电绑定段(8 槽×16 B + CRC)、HMI 设备页、周期调度主人侧相序(§7.3.1 SYNC 相位)、
-//     外设 Bootloader/OTA(§9)、运行时峰值窗口 0x2005 裁决(300 ms 自动失效的那条);
-//   - 报警码不在这里写: E70/E71/E73/E78 只给判定与计数出口, 是否上 HMI 主报警条由 MainApp 决定。
+// P1 收口(2026-12-26)已补: CAN_BIND 掉电绑定表(4 槽×16 B, 配置区 offset 392 起 76 B, 自 CRC)、
+//   运行参数值下发(0x2001–0x2003)、周期 SYNC 相序(§7.3.1, 载荷 seq u8 = §7.8 T6)、
+//   报警码判定出口(E70/E71/E73/E78 + 600 ms 去抖)与设备页单行文本出口。
+// 本阶段仍不做: HMI 设备页页面本体(VisualTFT 工程, 见协议 §7.9)、外设 Bootloader/OTA(§9)、
+//   运行时峰值窗口 0x2005 裁决、总线健康检查(§8.3)、枚举失败自动重试、TP 分段上限放宽。
+// 报警码: 本模块只给"该报哪条", 文案与是否拦治疗由 MainApp 决定(dcHmiApp 已接入)。
 #ifndef __SPLC_CAN_DEV_MGR_H__
 #define __SPLC_CAN_DEV_MGR_H__
 
@@ -60,6 +62,44 @@ extern "C" {
 #define SPLC_CANDEV_PWR_BUS        0u
 #define SPLC_CANDEV_PWR_SELF       1u
 #define SPLC_CANDEV_PWR_MIX        2u
+
+// ---- CAN_BIND 掉电绑定表(§7.7) ----
+// 位置: EPROM 设备配置区(CONFIG_EPROM_CONFIG_START)内、deviceConfig_t 之后, 独立小节自带 CRC32。
+// 刻意**不**改 deviceConfig_t: 那条路径的 CFG CRC 覆盖口径(AI_RULES 0.8)必须保持"升级前后不变"。
+// 槽数 4 而非协议建议 8: G5 配置区 512 B 减去 deviceConfig_t(392 B) 只剩 120 B, 8×16+12=140 B 装不下;
+// 本机外设上限本来就是 3 台(SPLC_CANDEV_MAX), 4 槽留 1 个扩展位。
+#define SPLC_CANDEV_BIND_MAGIC     0x444E4243u  // 'C','B','N','D'(按小端字节序落盘)
+#define SPLC_CANDEV_BIND_VER       1u
+#define SPLC_CANDEV_BIND_SLOTS     4u
+#define SPLC_CANDEV_BIND_BYTES     (8u + (SPLC_CANDEV_BIND_SLOTS * 16u) + 4u)   // 76 B
+
+typedef struct
+{
+  uint32_t uid;           // UID32(小端拼装)
+  uint16_t class_code;    // ClassCode
+  uint8_t  profile_major; // Profile 主版本
+  uint8_t  node;          // 固定节点号 1..3
+  uint16_t steady_ma;     // 描述符 0x30 稳态电流(冗余存, 便于掉电后仍能复核功耗)
+  uint16_t peak_ma;       // 描述符 0x30 峰值电流
+  uint8_t  power_src;     // SPLC_CANDEV_PWR_*
+  uint8_t  flags;         // bit0=上次使能成功
+  uint16_t rsv;
+} sPlcCanDevBindSlot_t;   // 16 B
+
+typedef struct
+{
+  uint32_t magic;
+  uint8_t  ver;
+  uint8_t  cnt;           // 有效槽数
+  uint8_t  rsv[2];
+  sPlcCanDevBindSlot_t slot[SPLC_CANDEV_BIND_SLOTS];
+  uint32_t crc;           // CRC32 覆盖前 72 B
+} sPlcCanDevBind_t;       // 76 B
+
+// ---- 运行参数下发(§7.8 T5) ----
+#define SPLC_CANDEV_PARAM_TEMP     0u   // 0x2002 i32(0.001 ℃) → 0x0101 测温手柄
+#define SPLC_CANDEV_PARAM_POS      1u   // 0x2001 i32(µm)      → 0x0201 抽拉
+#define SPLC_CANDEV_PARAM_POWER    2u   // 0x2003 u8(%)        → 0x0301 聚焦头
 
 // 设备描述与运行状态快照
 typedef struct
@@ -125,7 +165,43 @@ uint8_t sPlcCanDevMgrSafeAllOk(void);
 // 周期处理(管理器任务每 5 ms 调一次; 也可由上层手动驱动)
 void sPlcCanDevMgrPoll(void);
 
-// 注册 `can_dev list|scan|cap` CLI 命令
+// ---- CAN_BIND 掉电绑定表 ----
+// 上电装载(sPlcCanDevMgrInit 内已自动调一次)。返回 1=表有效(magic/ver/CRC 全对)。
+uint8_t sPlcCanDevMgrBindLoad(void);
+// 把当前设备表写回配置区(属"管理员/工程模式"写操作, CLI 侧带门控与 confirm)。
+uint8_t sPlcCanDevMgrBindSave(void);
+// 清空绑定表(写全 0 + CRC, 之后 load 判为无效)。
+uint8_t sPlcCanDevMgrBindClear(void);
+const sPlcCanDevBind_t *sPlcCanDevMgrBindTable(void);
+uint8_t sPlcCanDevMgrBindValid(void);
+
+// ---- 运行参数下发(§7.6 ⑦, 值来源由上层治疗方案给) ----
+// 按 class 定向: TEMP→0x0101/0x2002, POS→0x0201/0x2001, POWER→0x0301/0x2003。
+// 返回收到肯定应答的台数; 无匹配在线设备返回 0。
+uint8_t sPlcCanDevMgrParamSet(uint8_t kind, int32_t value);
+
+// ---- 周期调度(§7.3.1): 主机每 5 ms 广播 SYNC ----
+// 载荷定稿 = seq(u8, 0..255 循环), 见协议 §7.8 T6; 无在线设备时不发(基础机形态不占带宽)。
+uint32_t sPlcCanDevMgrSyncCount(void);
+// 实测 SYNC 发送间隔(ms): 均值/峰值/样本数; 用于判断相序是否贴住 5 ms 目标。
+void sPlcCanDevMgrSyncPeriodGet(uint32_t *avgMs, uint32_t *maxMs, uint32_t *n);
+
+// ---- HMI 报警码判定出口(§8.3) ----
+// 这里只给"该报哪条", 具体 MSG_ID_T/文案由 MainApp 决定; E77 总线质量属健康检查(未做)。
+#define SPLC_CANDEV_ALARM_NONE      0u   // 无
+#define SPLC_CANDEV_ALARM_OFFLINE   1u   // → E70 外设离线
+#define SPLC_CANDEV_ALARM_INCOMPAT  2u   // → E71 不兼容(类/版本不符或描述符读不出来)
+#define SPLC_CANDEV_ALARM_POWER     3u   // → E73 功耗超限(含使能被拒)
+#define SPLC_CANDEV_ALARM_CAP       4u   // → E78 能力缺失(需上层先声明需求量)
+#define SPLC_CANDEV_ALARM_HOLD_MS   600u // 判定去抖: 同一码稳定这么久才上报, 避免重枚举期闪码
+uint8_t sPlcCanDevMgrAlarm(void);
+// 声明本机需要的总能力位(0=不声明, E78 永不触发); 由方案/机型决定, 默认 0
+void sPlcCanDevMgrSetRequireMask(uint32_t mask);
+uint32_t sPlcCanDevMgrRequireMask(void);
+// 设备页一行文本(idx = 0..MAX-1, 台序同 list); 返回写入字符数, 0=该槽无设备
+uint16_t sPlcCanDevMgrPageText(uint8_t idx, char *buf, uint16_t len);
+
+// 注册 `can_dev list|scan|cap|safe|bind|param` CLI 命令
 void sPlcCanDevMgrRegisterCommands(void);
 
 #endif // CONFIG_BOARD_HAS_CAN

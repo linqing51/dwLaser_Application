@@ -217,6 +217,28 @@
 - **本节踩出的坑（实现侧）**：肯定应答首字节也是 `CUR|0x80`，**只能靠"长度==2"识别否定应答**（早期按 bit7 判定，导致 ReadDesc/Write 的正向应答全被判失败，值为 0）。这条已写进 `prvReadObj/prvWriteObj/prvDescRead` 三处注释。
 - **本轮仍未做**：`CAN_BIND` 掉电绑定段（EPROM 8 槽×16 B + 版本 + CRC）、运行参数值下发（0x2001–0x2003 需上层治疗方案，当前只下发 SetRate）、周期调度主人侧相序（§7.3.1 SYNC 5 ms + 时隙）、峰值窗口 0x2005 裁决、E70/E71/E73/E78 接入 HMI 主报警条与设备页（需所有者点头，屏页面属 VisualTFT 工程）；另按用户指示，总线健康检查、枚举失败自动重试、TP 分段上限放宽三项推迟。
 
+### 4.1.5 阶段 P1 收口验证记录：绑定掉电保存 / 参数下发 / SYNC 相序 / 报警码出口（2026-12-26，G5 + PCAN-USB）
+
+> 4.1.4 之后剩下四项（CAN_BIND、`0x2001–0x2003` 值下发、§7.3.1 SYNC、E70/E71/E73/E78 上主报警条）在本节闭合。健康检查、枚举失败自动重试、TP 分段上限放宽按用户指示继续推迟。
+
+- **① CAN_BIND 掉电绑定表**（`sPlcPort/sPlcCanDevMgr.c` + `sPlcCanDevMgr.h`）：
+  - 位置与布局：`CONFIG_EPROM_CONFIG_START + sizeof(deviceConfig_t)`（= 配置区 offset 392）起 **76 B** 独立小节 = `magic(4) + ver(1) + cnt(1) + rsv(2) + 4 槽×16 B + crc32(覆盖前 72 B)`；槽 = `uid(4)+class(2)+prof(1)+node(1)+steady(2)+peak(2)+src(1)+flags(1)+rsv(2)`。
+  - **刻意不改 `deviceConfig_t`**：它的长度参与 CFG CRC 覆盖口径（AI_RULES 0.8 "升级前后 CFG CRC 不变"），加字段会让存量机 CFG CRC 失效并触发 `loadDeviceConfig()` 播种默认值、丢标定。绑定小节自带 magic/ver/crc，**不参与 CFG CRC**。配置区 512 B 减去 392 B 只剩 120 B，故**槽数按 4 落地**（协议 §7.7 原文"8 槽"需扩配置区，属人工决策，已在 §7.7.1 记偏差）。
+  - 写策略：**枚举只读表**，按表分配"老设备先占回原节点号"，新设备取剩余号；写表只走 `can_dev bind save`（过 `treatmentHmiDebugWriteBlock()` 门控），清空需 `can_dev bind clear confirm` —— 与 `eprom_clear dev_cfg confirm` 同范式，满足"绑定关系：管理员/工程模式"。
+  - 实测：两台（0x11110001 测温 / 0x22220002 抽拉）`can_dev bind save` → `valid=1 cnt=2`；**复位后回读仍 `valid=1 cnt=2`**；把假外设**反序**启动再枚举，节点仍分别回到 01/02（`bound=2 online=2 took=83 ms`），证明节点号跨掉电/跨插入顺序稳定；`can_dev bind clear` 无 `confirm` 被拒，带 `confirm` 后 `valid=0`，再 save 恢复。
+  - **CFG CRC 未被扰动**：写表后复位，启动日志仍 `[EPROM] ... device config preserved (crc=732D32EE)`、`system_info` 报 `EPROM ... IDSTAT=OK CRC=OK`。
+- **② 运行参数值下发（`0x2001–0x2003`，§7.8 T5）**：新增 `sPlcCanDevMgrParamSet(kind, value)` 与 CLI `can_dev param <temp|pos|power> <value>`，按 class 定向：`0x0101→0x2002`、`0x0201→0x2001`、`0x0301→0x2003`；只对"在线且已使能"的设备发；值全程小端，i32 必然走 ISO-TP `FF+CF` 两帧（同时也验证了分段路径）。
+  - 实测：`param temp 37032` → `acked=1`，假外设收到 `temp_mC=37032 (4B)`；`param pos 12000` → `acked=1`，收到 `pos_um=12000 (4B)`；`param power 60` 在无 0x0301 设备时 `acked=0`（不误发）。
+- **③ SYNC 周期相序（§7.3.1）**：载荷按 **T6 = `seq(u8)`（0..255 循环，与 alive 同构）** 定稿；管理器任务在无在线外设时不发（基础机形态不占带宽），有在线设备时每 5 ms 广播 `TYPE=0x07 / PRI=1 / DST=0xFF / SRC=0x00`。
+  - **踩坑（重要）**：原先用 `vTaskDelay(5)` 相对延时，周期 = 5 ms + Poll 耗时 + 抢占抖动，实测设备侧 SYNC 间隔均值 **26.5 ms**（min 3.13 / max 38 ms），相序完全跑偏；改为 `vTaskDelayUntil()` 绝对节拍后，固件侧自测 `avg/max=5/5 ms`（n 连续增长），设备侧同窗口统计也回到 5 ms 级。
+  - 已知：CLI 大段打印（串口阻塞）会把单拍拉长（实测出现过 37 ms 的单次间隔），仅出现在人工敲 CLI 时；断档（离线/枚举）不计入统计。
+- **④ E70/E71/E73/E78 上主报警条 + 设备页数据**：
+  - `sPlcCanDevMgrAlarm()` 给判定出口（含 600 ms 去抖），优先级 **E70 离线 > E71 不兼容/描述符读不出 > E78 能力缺失（需上层先声明需求）> E73 功耗超限**；`sPlcCanDevMgrSetRequireMask()`/CLI `can_dev need <mask>` 声明本机能力需求（0 = 不声明，E78 永不触发）。
+  - MainApp：`dcHmiLanguage` 新增 `ERR_CAN_DEV_OFFLINE/INCOMPAT/POWER/CAP_MISSING`（E70/E71/E73/E78 文案）；`dcHmiApp.c` 在待机页报警链末尾与"无故障/常驻提示"分支接入，并在进 READY 前增加硬拒绝（与 E62/E64 同样的 1 s 保持 + 消费按键）。
+  - 设备页：屏页面属 VisualTFT 工程（AI 不改屏工程），固件侧给 `sPlcCanDevMgrPageText()` 与 CLI `can_dev page` 输出每台一行文本（`N1 37.047C q0` / `N2 POS 0um v120` / `N1 OFFLINE` / `N2 POWER>1200mA` …），页面/控件清单见 §7.9。
+  - 实测：在线 `alarm=0`；杀掉假外设 → 300 ms `offline` + 600 ms 去抖后 `alarm=1`（E70）；`--desc-class-mismatch` → `alarm=2`（E71）；`--steady 380 / 1100` → 第二台 `power`、`alarm=3`（E73）；`can_dev need 0x1F`（设备 cap=0x0F）→ `alarm=4`（E78），`need 0` 后回到 0。
+- **本轮仍未做**：设备页本体（VisualTFT 页面 + 控件 ID 绑定，交所有者）、`0x2005` 峰值窗口裁决、外设 OTA（§9）、以及用户明确推迟的三项（健康检查/枚举失败自动重试/TP 分段上限）。
+
 ### 4.2 拓扑与端接（链式，已定案）
 
 ```
@@ -695,7 +717,19 @@ NRC：`0x01` 不支持服务、`0x02` 对象不存在、`0x03` 无权限、`0x04
 
 **双份校验**：主机侧策略（上限、允许范围）与外设侧出厂标定必须交叉验证；任一侧 CRC 失效 → 设备置 `FAULT`，禁止参与治疗。
 
-### 7.8 字节级字段定稿（T1–T5，2026-12-22 P0 冻结）
+#### 7.7.1 CAN_BIND 掉电绑定表落地口径（2026-12-26）
+
+| 项 | 落地值 | 说明 |
+|---|---|---|
+| 位置 | `CONFIG_EPROM_CONFIG_START + sizeof(deviceConfig_t)` = 配置区 offset 392 | 与 `deviceConfig` 同区但**不重叠**；不改 `deviceConfig_t`，故 CFG CRC 覆盖口径（AI_RULES 0.8）不变 |
+| 长度 | 76 B（512 B 配置区 − 392 B = 120 B 余量内） | 结构 `magic(4)+ver(1)+cnt(1)+rsv(2)+4 槽×16 B+crc32(4)`，CRC32 覆盖前 72 B |
+| 槽数 | **4**（协议原文建议 8） | 8 槽×16 B + 12 B = 140 B 装不进 120 B；本机外设上限 `SPLC_CANDEV_MAX=3`，4 槽留 1 位扩展。**若将来要 8 槽，必须先扩配置区（人工决策）** |
+| 槽字段 | `uid(4)+class(2)+profile(1)+node(1)+steady(2)+peak(2)+src(1)+flags(1)+rsv(2)` = 16 B | `flags.bit0` = 上次使能成功 |
+| 写入门控 | `can_dev bind save`（过 `treatmentHmiDebugWriteBlock()`）；`can_dev bind clear confirm` | 枚举**只读表**、绝不自动写；符合 §7.7"管理员/工程模式" |
+| 节点分配 | 表里有记录且未被占 → 占回原节点号；否则取最小空闲号（1..3） | 节点号跨掉电、跨插入顺序稳定 |
+| 失效处理 | magic/ver/CRC/cnt 任一不符 → 按"无绑定关系"处理，不阻塞启动、不写 EPROM | 坏表不进播种路径 |
+
+### 7.8 字节级字段定稿（T1–T6，2026-12-22 P0 冻结 + 2026-12-26 增补 T6）
 
 P0 仿真器按下列口径实现并跑通全流程；2026-12-22 在 P0 内闭合这 5 项，现以 `tools/can_twin/` 代码为准逐字节定死。真机实现与本口径不一致时，先回归对应单测（`tests/test_canproto.py::TestFrozenLayouts`），再改实现。
 
@@ -706,8 +740,36 @@ P0 仿真器按下列口径实现并跑通全流程；2026-12-22 在 P0 内闭�
 | T3 | ReadDesc 分块编码 | 请求 `offset(u16 LE) + len(u16 LE)`；应答 `total(u16 LE) + chunk`；两端统一小端 |
 | T4 | 心跳（NMT 上行）载荷 | 4 B：`DevState(u8) + ErrLo(u8) + ErrHi(u8) + alive(u8)`；err = u16 小端；alive 复用 SAFE 同一低 4 位计数器；**不带 CRC8**，存活判定靠 §8.2 超时门限 |
 | T5 | 运行参数 `0x2001–0x2003` 语义与量纲 | `0x2001` 目标位置 i32 LE（µm，0..40000）；`0x2002` 目标温度 i32 LE（0.001 ℃，20000..90000）；`0x2003` 请求功率 u8 LE（0..100 %）；仅 READY/ACTIVE 可写，临时值只存 RAM |
+| T6 | SYNC 周期帧（TYPE=0x07，主机→广播，2026-12-26 定稿） | 载荷 **1 B**：`seq(u8)`，从 0 到 255 循环递增（与 SAFE/心跳的 alive 同构），主机每 5 ms 发一帧；`PRI=1`、`DST=0xFF`、`SRC=0x00`、DLC=1；无 CRC（单字节相位基准，丢帧只影响当拍相位，不回退）。主机无在线外设时不发。代码 `sPlcCanDevMgr.c` `prvSyncTick()` |
 
 > 后续新增字段先占 `0x7000–0x7FFF` 厂商自定义段，稳定后再提规范；任何字节序/布局变更必须先改本表与对应单测。
+
+### 7.9 HMI 设备页与报警码落地（2026-12-26，页面交所有者）
+
+固件侧已完成"判定 + 文案 + 数据出口"，**屏页面本体属 VisualTFT 工程，由所有者建页并绑控件 ID**。本节是给屏工程的规格，不是已实现页面。
+
+**① 主报警条**（复用现有待机页 `TEXT_WARN`，无需新控件）：
+
+| 码 | 触发（`sPlcCanDevMgrAlarm()`） | 文案 | 是否拦治疗 |
+|---|---|---|---|
+| E70 | 任一已绑定设备 `state=offline`（心跳 300 ms 超时） | `E70: Peripheral offline` | 拦进 READY |
+| E71 | `state=incompat`/`descbad`（类码/版本不符或描述符读不出） | `E71: Peripheral incompatible` | 拦进 READY |
+| E78 | 声明了能力需求 `need!=0` 且在线设备能力不覆盖 | `E78: Peripheral capability missing` | 拦进 READY |
+| E73 | `state=power`/`noenable`（§4.3 配额拒绝） | `E73: Peripheral power over limit` | 拦进 READY |
+
+优先级 E70 > E71/E78 > E73；判定带 600 ms 去抖，避免插拔/重枚举闪码。
+
+**② 设备页**（新建一页，建议 3 行 × 每行一个文本控件 `TEXT_DEVn`，刷新 200 ms）：
+
+| 行 | 内容来源 | 示例（CLI `can_dev page` 同源） |
+|---|---|---|
+| line0 | 槽 0 | `N1 37.047C q0`（测温：温度℃ + 质量位） |
+| line1 | 槽 1 | `N2 POS 0um v120`（抽拉：位置 µm + 速度） |
+| line2 | 槽 2 | `N3 PWR 30% K01`（聚焦：功率 % + 按键位图） |
+
+异常态同一行替换为 `N<node> OFFLINE / INCOMPAT / DESCBAD / POWER>1200mA / NOENABLE`。固件出口：`sPlcCanDevMgrPageText(idx, buf, len)`（ASCII，单行 ≤ 31 B）。
+
+**③ 需所有者完成的屏侧工作**：新建设备页（页面 ID 未占用，建议紧随 `GDDC_PAGE_WEAR_SAFETY` 之后）、建 3 个文本控件、把控件 ID 登记进 `DefineID.h` 与 `config/<board>/AppConfig.h`，之后固件在此处补 `SetTextValue()` 调用即可（当前**不加**任何未定义页面/控件宏，避免破坏屏工程与其它板）。
 
 ---
 

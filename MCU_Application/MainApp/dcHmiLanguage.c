@@ -74,7 +74,11 @@ const char *errorCodeToString[ERR_MAX_COUNT] = {
   [ERR_WIRELESS_ADAPTER_INVALID]          = "E63: Wireless adapter invalid",
   [ERR_FOOTSWITCH_PRESSED]                = "E64: Release footswitch first",
   [ERR_FOOTSWITCH_SRC_LOST]               = "E65: Footswitch unplugged",
-  [ERR_RTC_CLOCK_DEGRADED]                = "E66: RTC clock degraded"
+  [ERR_RTC_CLOCK_DEGRADED]                = "E66: RTC clock degraded",
+  [ERR_CAN_DEV_OFFLINE]                   = "E70: Peripheral offline",
+  [ERR_CAN_DEV_INCOMPAT]                  = "E71: Peripheral incompatible",
+  [ERR_CAN_DEV_POWER]                     = "E73: Peripheral power over limit",
+  [ERR_CAN_DEV_CAP_MISSING]               = "E78: Peripheral capability missing"
 };
 
 const INFO_MSG_T info_msg = {

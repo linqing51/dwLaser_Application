@@ -41,11 +41,18 @@ python -m can_twin.run_pcan periph --uid 0x11223344 --steady 380 --steady 900 --
 python -m can_twin.run_pcan periph --uid 0x11223344 --desc-class-mismatch   # 描述符/应答类码打架（E71）
 python -m can_twin.run_pcan periph --uid 0x11223344 --safe-bad-every 20     # 每 20 帧写坏 SAFE 的 CRC
 python -m can_twin.run_pcan periph --uid 0x11223344 --alive-jump 3          # alive 每 10 帧跳 3（>2 应判不可信）
+python -m can_twin.run_pcan periph --uid 0x11110001 --uid 0x22220002 --class 0x0101 --class 0x0201   # 按台指定 class（测温 + 抽拉）
 ```
+
+`--class` 可按台重复（未给则沿用 `--class-code`），用来在同一次对打里同时挂测温/抽拉/聚焦三类外设；
+`periph` 会把收到的主机参数下发（`0x2001/0x2002/0x2003`）打印成 `参数 temp_mC=37032 node=0x01 (4B)` 并计入 `targets`，
+同时统计 `TYPE=0x07` SYNC 的帧数、最小/最大间隔（`SYNC 间隔: min=… max=…`）。
 
 配合固件侧 `can_bus`（`sPlcPort/sPlcCanBus.c`）与 `can_dev`（`sPlcPort/sPlcCanDevMgr.c`）：
 `can_bus stat` 看计数器 → `can_bus send ...` 验 G5→PC → PC 跑 `device` 后 `can_bus ping 1 10` 验 PC→G5 →
-PC 跑 `periph` 后 `can_dev scan` / `can_dev list` / `can_dev cap 0xF` 验枚举-绑定-心跳-能力门。
+PC 跑 `periph` 后 `can_dev scan` / `can_dev list` / `can_dev cap 0xF` 验枚举-绑定-心跳-能力门；
+P1 收口新增：`can_dev bind`（看掉电绑定表）/ `bind save` / `bind clear confirm`、
+`can_dev param temp|pos|power <v>`（值下发）、`can_dev need <mask>`（E78 门控）、`can_dev page`（设备页单行文本）。
 
 `periph` 按 §7.6 应答广播 ReportUID（`slot=CRC8(UID)&7` × 2 ms 时隙）、接受带 UID 的 `Write 0x000A`（走 ISO-TP 分段）、
 应答 `ReadDesc 0x04` 分块读取（`total+chunk`，一次 48 B，走分段）、接受 `SetRate` 与 `Write 0x1000=1`，
@@ -55,7 +62,9 @@ PC 跑 `periph` 后 `can_dev scan` / `can_dev list` / `can_dev cap 0xF` 验枚�
 实测结论（2026-12-25）：§4.1.2 双向单帧字节一致、`tx_fail=0/tec=0`（ACK 通）、`ping` 10/10，往返 min 1.99 / avg 2.98 / max 4.00 ms（含 1 ms 轮询粒度）；
 §4.1.3 两台假外设 `can_dev scan` → `bound=2 online=2 took=44 ms`，停心跳 300 ms 内转 `offline`（`drop_count=1`），重扫恢复 `online`；
 §4.1.4 九步全流程 `bound=2 online=2 took=87 ms`，SAFE 200 Hz 连跑 1383 帧 `bad=0`、解码 `37032`（37.032 ℃），
-功耗 `380+1100 > 1200 mA` 只拒该台（`state=power`），`--desc-class-mismatch` 落 `incompat`。
+功耗 `380+1100 > 1200 mA` 只拒该台（`state=power`），`--desc-class-mismatch` 落 `incompat`；
+§4.1.5 绑定表 save→复位→回读 `valid=1 cnt=2`、反序插入后节点号仍回到 01/02，`param temp 37032` / `param pos 12000` 各 `acked=1`（4 B 走 FF+CF），
+SYNC 由 `vTaskDelayUntil` 后固件自测 `avg/max=5/5 ms`（改前相对延时实测 26.5 ms 均值，别回退），报警码 E70/E71/E73/E78 = `alarm=1/2/3/4` 逐项点亮。
 
 PCAN 参数号/缓冲长度坑见 `pcan.py` 文件头注释（`BITRATE_INFO=0x18`、字符串要 64 B 缓冲、`0x0F` 是 RECEIVE_STATUS 等），不要再猜。
 

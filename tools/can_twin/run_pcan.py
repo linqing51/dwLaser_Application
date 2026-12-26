@@ -243,6 +243,7 @@ class _VirtDev:
         self.t_hb = 0.0            # 使能后首帧心跳时刻（100 + (i-1)*13 ms）
         self.t_safe = 0.0
         self.value = 0
+        self.targets: list[tuple[str, int]] = []   # 收到的主机参数下发（tag, value）
 
     def _build_desc(self) -> bytes:
         ver = (self.profile_major << 8) | 0        # ProfileVer 高字节 = 主版本
@@ -295,17 +296,23 @@ def _per_idx(vals: list[int] | None, i: int, default: int) -> int:
 
 def cmd_periph(args: argparse.Namespace) -> int:
     """主机侧对手盘：按 §7.6 九步走完整枚举（ReportUID → 0x000A → ReadDesc → 参数 → 使能 → 心跳/SAFE）。"""
-    devs = [_VirtDev(uid, args.class_code, args.cap, args.profile_major,
+    devs = [_VirtDev(uid, _per_idx(args.class_list, i, args.class_code), args.cap,
+                     args.profile_major,
                      steady_ma=_per_idx(args.steady, i, 380),
                      peak_ma=_per_idx(args.peak, i, 520),
                      power_src=args.power_src, name=args.name,
-                     desc_class=(args.class_code ^ 1) if args.desc_class_mismatch else None)
+                     desc_class=(_per_idx(args.class_list, i, args.class_code) ^ 1)
+                     if args.desc_class_mismatch else None)
             for i, uid in enumerate(args.uid)]
     n = len(devs)
     t0 = time.monotonic()
     t_end = t0 + args.seconds
     pending: list[tuple[float, int]] = []          # (到期时刻, 设备下标) —— UID 应答时隙
     other = 0
+    sync_n = 0
+    sync_last: float | None = None
+    sync_gap_min = 1e9
+    sync_gap_max = 0.0
     desc_reads = [0] * n
 
     with pcan.PcanChannel() as ch:
@@ -376,6 +383,18 @@ def cmd_periph(args: argparse.Namespace) -> int:
                     print(f"  [DESC/忽略] {fr.data.hex(' ').upper()}")
                 continue
 
+            if ci.type == cid.TYPE_SYNC:
+                sync_n += 1
+                tnow = time.monotonic()
+                if sync_last is not None:
+                    gap = tnow - sync_last
+                    sync_gap_min = min(sync_gap_min, gap)
+                    sync_gap_max = max(sync_gap_max, gap)
+                sync_last = tnow
+                if args.verbose and (sync_n % 200) == 1:
+                    print(f"  [SYNC] seq=0x{fr.data[0]:02X} n={sync_n} "
+                          f"gap={sync_gap_min*1000:.1f}~{sync_gap_max*1000:.1f}ms")
+                continue
             if ci.type != cid.TYPE_SVC:
                 continue
             if args.verbose:
@@ -480,6 +499,32 @@ def cmd_periph(args: argparse.Namespace) -> int:
                     _tp_out(ch, cid, d, body, now, args.verbose)
                     continue
 
+                # ⑥ 运行参数下发（0x2001/0x2002/0x2003）：值全程小端，i32 会走 FF+CF 两帧
+                if cur == svc.SVC_WRITE and index in (svc.OD_TARGET_POS, svc.OD_TARGET_TEMP,
+                                                      svc.OD_REQ_POWER):
+                    if d.node == cid.NODE_UNCONFIG:
+                        body = svc.neg_resp(cur, svc.NRC_STATE)
+                        d.ans_neg += 1
+                    elif len(data) < (1 if index == svc.OD_REQ_POWER else 4):
+                        body = svc.neg_resp(cur, svc.NRC_LENGTH)
+                        d.ans_neg += 1
+                    else:
+                        d.objects[index] = bytes(data)
+                        if index == svc.OD_REQ_POWER:
+                            val = data[0]
+                            tag = "power%"
+                        else:
+                            val = int.from_bytes(data[:4], "little", signed=True)
+                            tag = "pos_um" if index == svc.OD_TARGET_POS else "temp_mC"
+                        d.value = val
+                        d.ans_ok += 1
+                        d.targets.append((tag, val))
+                        print(f"  [{now - t0:6.3f}s] 参数 {tag}={val} node=0x{d.node:02X} "
+                              f"({len(data)}B)")
+                        body = svc.pos_resp(cur)
+                    _tp_out(ch, cid, d, body, now, args.verbose)
+                    continue
+
                 if cur == svc.SVC_READ and index in d.objects:
                     body = svc.pos_resp(cur, d.objects[index])
                     d.ans_ok += 1
@@ -496,12 +541,16 @@ def cmd_periph(args: argparse.Namespace) -> int:
             "neg": sum(d.ans_neg for d in devs), "hb": sum(d.hb for d in devs),
         }
 
-    print("汇总: 请求 %d / 肯定 %d / 否定 %d / 心跳 %d / SAFE %d / 其他 %d"
+    print("汇总: 请求 %d / 肯定 %d / 否定 %d / 心跳 %d / SAFE %d / SYNC %d / 其他 %d"
           % (stat["req"], stat["ok"], stat["neg"], stat["hb"],
-             sum(d.safe_n for d in devs), other))
+             sum(d.safe_n for d in devs), sync_n, other))
+    if sync_n >= 2:
+        print(f"  SYNC 间隔: min={sync_gap_min*1000:.2f}ms max={sync_gap_max*1000:.2f}ms "
+              f"avg={(t_end - t0)/max(sync_n, 1)*1000:.2f}ms(按全程均摊)")
     for i, d in enumerate(devs):
         print(f"  uid=0x{d.uid:08X} node=0x{d.node:02X} en={int(d.enabled)} req={d.req} "
-              f"ok={d.ans_ok} hb={d.hb} safe={d.safe_n} desc_reads={desc_reads[i]}")
+              f"ok={d.ans_ok} hb={d.hb} safe={d.safe_n} desc_reads={desc_reads[i]} "
+              f"targets={d.targets}")
     print(f"通道尾状态: status={pcan.err_name(st)} hardware={info.get('hardware')} "
           f"bitrate={info.get('bitrate_info')}")
     return 0 if stat["ok"] or stat["req"] == 0 else 1
@@ -535,6 +584,8 @@ def main(argv: list[str] | None = None) -> int:
                     default=None, help="每台一个 UID32（可重复给出，最多 3 台）")
     pp.add_argument("--seconds", type=float, default=60.0)
     pp.add_argument("--class-code", dest="class_code", type=lambda s: int(s, 0), default=0x0001)
+    pp.add_argument("--class", action="append", dest="class_list", type=lambda s: int(s, 0),
+                    default=None, help="按台指定 ClassCode（可重复；未给则用 --class-code）")
     pp.add_argument("--cap", type=lambda s: int(s, 0), default=0x0000000F)
     pp.add_argument("--profile-major", dest="profile_major", type=lambda s: int(s, 0), default=1)
     pp.add_argument("--steady", action="append", type=int, default=None,

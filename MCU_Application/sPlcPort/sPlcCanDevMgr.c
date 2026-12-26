@@ -20,7 +20,9 @@
 #if CONFIG_BOARD_HAS_CAN
 
 #include "sPlcCanBus.h"
+#include "sPlc.h"              // deviceConfig_t 大小 + EPROM 读写/CRC32(配置区小节用)
 #include "cli_console.h"
+#include "treatmentHmi.h"      // treatmentHmiDebugWriteBlock(): 写配置区命令的固件门控
 #include "FreeRTOS.h"
 #include "task.h"
 #include "FreeRTOS_CLI.h"
@@ -51,6 +53,27 @@ static uint32_t s_pollSeq;                  // 已处理到的接收序号(心�
 static uint8_t  s_taskStarted;
 static uint8_t  s_scanning;                 // 1=枚举进行中(任务侧跳过超时判定)
 static uint8_t  s_desc[SPLC_CANDEV_DESC_MAX];   // 枚举期描述符缓存(逐台复用)
+static sPlcCanDevBind_t s_bind;             // CAN_BIND 掉电绑定表(EPROM 镜像)
+static uint8_t  s_bindValid;
+static uint32_t s_syncCnt;                  // 已发出的 SYNC 帧数(§7.3.1)
+static TickType_t s_syncTickPrev;           // 上一帧 SYNC 的 tick(测实际周期)
+static uint32_t s_syncGapSum;
+static uint32_t s_syncGapMax;
+static uint32_t s_syncGapN;
+static uint8_t  s_alarm;                    // 已发布的 HMI 报警码(SPLC_CANDEV_ALARM_*)
+static uint8_t  s_alarmRaw;                 // 原始判定(去抖前)
+static uint32_t s_alarmTick;                // 原始判定最近一次变化的时刻
+static uint32_t s_requireMask;              // 上层声明的能力需求位(0=不声明)
+
+// CAN_BIND 小节地址: 配置区起点 + deviceConfig_t 长度(不覆盖 deviceConfig, CFG CRC 口径不变)
+#define SPLC_CANDEV_BIND_ADDR  (CONFIG_EPROM_CONFIG_START + (uint32_t)sizeof(deviceConfig_t))
+
+// 编译期守卫: 绑定小节必须整体落在配置区(512 B)内
+typedef char sPlcCanDevBindFitsConfigRegion[
+  ((sizeof(deviceConfig_t) + SPLC_CANDEV_BIND_BYTES) <= CONFIG_EPROM_FOOTER_CONFIG_BYTES) ? 1 : -1];
+// 槽与整表字节数固定(CRC 按字计算 + 落盘布局依赖)
+typedef char sPlcCanDevBindSlotMustBe16[(sizeof(sPlcCanDevBindSlot_t) == 16u) ? 1 : -1];
+typedef char sPlcCanDevBindMustBe76[(sizeof(sPlcCanDevBind_t) == SPLC_CANDEV_BIND_BYTES) ? 1 : -1];
 
 // ---- 小工具 ----
 static uint32_t prvNow(void){
@@ -241,6 +264,7 @@ typedef struct
   uint32_t uid;
   uint16_t class_code;
   uint8_t  profile_major;
+  uint8_t  pref_node;      // CAN_BIND 表里的固定节点号(0=表里没有)
   uint8_t  used;
 } sPlcCanDevCand_t;
 
@@ -294,7 +318,20 @@ static uint8_t prvCollectUid(uint32_t windowMs, sPlcCanDevCand_t *cand){
   return n;
 }
 
-// 按 UID 升序插入排序(台数 ≤ 3, 简单稳定即可)
+// 排序键: 先"表里已登记的节点号(升序)", 再"未登记设备按 UID 升序"
+static uint8_t prvCandLess(const sPlcCanDevCand_t *a, const sPlcCanDevCand_t *b){
+  uint8_t ka = (a->pref_node != 0u) ? 0u : 1u;
+  uint8_t kb = (b->pref_node != 0u) ? 0u : 1u;
+
+  if(ka != kb){
+    return (ka < kb) ? 1u : 0u;
+  }
+  if(ka == 0u){
+    return (a->pref_node < b->pref_node) ? 1u : 0u;
+  }
+  return (a->uid < b->uid) ? 1u : 0u;
+}
+
 static void prvSortCand(sPlcCanDevCand_t *cand, uint8_t n){
   uint8_t i;
   uint8_t j;
@@ -302,7 +339,7 @@ static void prvSortCand(sPlcCanDevCand_t *cand, uint8_t n){
   for(i = 1u; i < n; i ++){
     sPlcCanDevCand_t key = cand[i];
     j = i;
-    while((j > 0u) && (cand[j - 1u].uid > key.uid)){
+    while((j > 0u) && (prvCandLess(&key, &cand[j - 1u]) != 0u)){
       cand[j] = cand[j - 1u];
       j --;
     }
@@ -486,12 +523,29 @@ static uint8_t prvPowerAdmit(const sPlcCanDev_t *d){
   return 0u;                                    // 超限: 只拒该台(E73 出口)
 }
 
+// 查 CAN_BIND 表里该 UID 固定占用的节点号(0=表里没有/表无效)
+static uint8_t prvSavedNode(uint32_t uid){
+  uint8_t i;
+
+  if(s_bindValid == 0u){
+    return 0u;
+  }
+  for(i = 0u; (i < SPLC_CANDEV_BIND_SLOTS) && (i < s_bind.cnt); i ++){
+    if((s_bind.slot[i].uid == uid) && (s_bind.slot[i].node >= 1u) &&
+       (s_bind.slot[i].node <= SPLC_CANDEV_MAX)){
+      return s_bind.slot[i].node;
+    }
+  }
+  return 0u;
+}
+
 uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
   sPlcCanDevCand_t cand[SPLC_CANDEV_MAX];
   uint8_t n;
   uint8_t bound = 0u;
   uint8_t i;
   uint8_t cmd[2];
+  uint8_t usedMask = 0u;
 
   memset(cand, 0, sizeof(cand));
   memset(s_dev, 0, sizeof(s_dev));
@@ -507,10 +561,14 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
     windowMs = SPLC_CANDEV_ENUM_WINDOW_MS;
   }
   n = prvCollectUid(windowMs, cand);
+  for(i = 0u; i < n; i ++){
+    cand[i].pref_node = prvSavedNode(cand[i].uid);   // §7.7: 老设备先占回原节点号
+  }
   prvSortCand(cand, n);
 
   for(i = 0u; i < n; i ++){
-    uint8_t node = (uint8_t)(0x01u + i);
+    uint8_t node = 0u;
+    uint8_t probe;
     uint8_t payload[5];
     uint8_t resp[16];
     uint16_t respLen = 0u;
@@ -520,6 +578,23 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
     uint8_t try;
     uint8_t got = 0u;
     sPlcCanDev_t *d = &s_dev[bound];
+
+    // 节点号: 优先用绑定表里的固定号, 被占用/没有记录就取最小空闲号
+    if((cand[i].pref_node != 0u) && ((usedMask & (uint8_t)(1u << cand[i].pref_node)) == 0u)){
+      node = cand[i].pref_node;
+    }
+    else{
+      for(probe = 1u; probe <= SPLC_CANDEV_MAX; probe ++){
+        if((usedMask & (uint8_t)(1u << probe)) == 0u){
+          node = probe;
+          break;
+        }
+      }
+    }
+    if(node == 0u){
+      continue;                                  // 节点号用满(不应发生: 候选数 ≤ 3)
+    }
+    usedMask = (uint8_t)(usedMask | (uint8_t)(1u << node));
 
     // ④ 分配节点号: 载荷必须带 UID32, 否则所有未配置设备都会接受同一节点号
     payload[0] = node;
@@ -674,6 +749,295 @@ uint8_t sPlcCanDevMgrSafeAllOk(void){
   return 1u;
 }
 
+// ---- CAN_BIND 掉电绑定表(§7.7: 绑定关系存主机配置区, 管理员/工程模式才可改) ----
+uint8_t sPlcCanDevMgrBindLoad(void){
+  uint32_t crc;
+
+  memset(&s_bind, 0, sizeof(s_bind));
+  s_bindValid = 0u;
+  if(epromRead(SPLC_CANDEV_BIND_ADDR, (uint8_t *)&s_bind, (uint16_t)sizeof(s_bind)) != HAL_OK){
+    return 0u;
+  }
+  crc = sPlcCrc32Calc((uint32_t *)&s_bind, (sizeof(s_bind) - 4u) / 4u);
+  if((s_bind.magic != SPLC_CANDEV_BIND_MAGIC) || (s_bind.ver != SPLC_CANDEV_BIND_VER) ||
+     (s_bind.cnt > SPLC_CANDEV_BIND_SLOTS) || (s_bind.crc != crc)){
+    memset(&s_bind, 0, sizeof(s_bind));      // 无表/坏表: 一律按"没有绑定关系"处理, 不阻塞启动
+    return 0u;
+  }
+  s_bindValid = 1u;
+  return 1u;
+}
+
+uint8_t sPlcCanDevMgrBindSave(void){
+  uint8_t i;
+  uint8_t n = 0u;
+
+  memset(&s_bind, 0, sizeof(s_bind));
+  s_bind.magic = SPLC_CANDEV_BIND_MAGIC;
+  s_bind.ver = SPLC_CANDEV_BIND_VER;
+  for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+    const sPlcCanDev_t *d = &s_dev[i];
+
+    if((d->state == SPLC_CANDEV_ST_EMPTY) || (d->state == SPLC_CANDEV_ST_DESC_BAD)){
+      continue;                              // 读不到描述符的不入表(下次当新设备)
+    }
+    s_bind.slot[n].uid = d->uid;
+    s_bind.slot[n].class_code = d->class_code;
+    s_bind.slot[n].profile_major = d->profile_major;
+    s_bind.slot[n].node = d->node;
+    s_bind.slot[n].steady_ma = d->steady_ma;
+    s_bind.slot[n].peak_ma = d->peak_ma;
+    s_bind.slot[n].power_src = d->power_src;
+    s_bind.slot[n].flags = (d->enabled != 0u) ? 0x01u : 0x00u;
+    n ++;
+  }
+  s_bind.cnt = n;
+  s_bind.crc = sPlcCrc32Calc((uint32_t *)&s_bind, (sizeof(s_bind) - 4u) / 4u);
+  if(epromWrite(SPLC_CANDEV_BIND_ADDR, (uint8_t *)&s_bind, (uint16_t)sizeof(s_bind)) != HAL_OK){
+    s_bindValid = 0u;
+    return 0u;
+  }
+  s_bindValid = 1u;
+  return 1u;
+}
+
+uint8_t sPlcCanDevMgrBindClear(void){
+  memset(&s_bind, 0, sizeof(s_bind));
+  s_bind.crc = sPlcCrc32Calc((uint32_t *)&s_bind, (sizeof(s_bind) - 4u) / 4u);
+  s_bindValid = 0u;
+  return (epromWrite(SPLC_CANDEV_BIND_ADDR, (uint8_t *)&s_bind,
+                     (uint16_t)sizeof(s_bind)) == HAL_OK) ? 1u : 0u;
+}
+
+const sPlcCanDevBind_t *sPlcCanDevMgrBindTable(void){
+  return &s_bind;
+}
+
+uint8_t sPlcCanDevMgrBindValid(void){
+  return s_bindValid;
+}
+
+// ---- 运行参数下发(§7.6 ⑦ / §7.8 T5): 按 class 定向, i32 参数必然走 ISO-TP 两帧 ----
+uint8_t sPlcCanDevMgrParamSet(uint8_t kind, int32_t value){
+  uint8_t i;
+  uint8_t n = 0u;
+  uint8_t buf[4];
+
+  for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+    sPlcCanDev_t *d = &s_dev[i];
+    uint16_t idx;
+    uint16_t len;
+
+    if((d->state != SPLC_CANDEV_ST_ONLINE) || (d->enabled == 0u)){
+      continue;                              // 只有已使能的在线设备接受参数
+    }
+    switch(kind){
+      case SPLC_CANDEV_PARAM_TEMP:
+        if(d->class_code != 0x0101u){
+          continue;
+        }
+        idx = 0x2002u;
+        len = 4u;
+        break;
+      case SPLC_CANDEV_PARAM_POS:
+        if(d->class_code != 0x0201u){
+          continue;
+        }
+        idx = 0x2001u;
+        len = 4u;
+        break;
+      case SPLC_CANDEV_PARAM_POWER:
+        if(d->class_code != 0x0301u){
+          continue;
+        }
+        idx = 0x2003u;
+        len = 1u;
+        break;
+      default:
+        return 0u;
+    }
+    buf[0] = (uint8_t)((uint32_t)value & 0xFFu);
+    buf[1] = (uint8_t)(((uint32_t)value >> 8) & 0xFFu);
+    buf[2] = (uint8_t)(((uint32_t)value >> 16) & 0xFFu);
+    buf[3] = (uint8_t)(((uint32_t)value >> 24) & 0xFFu);
+    if(prvWriteObj(d->node, idx, buf, len, SPLC_CANDEV_RESP_TIMEOUT_MS) != 0u){
+      n ++;
+    }
+  }
+  return n;
+}
+
+// ---- 周期调度(§7.3.1): 主机每 5 ms 广播 SYNC, 载荷 = seq(u8), 定稿见 §7.8 T6 ----
+uint32_t sPlcCanDevMgrSyncCount(void){
+  return s_syncCnt;
+}
+
+static void prvSyncTick(void){
+  uint8_t seq;
+  TickType_t now;
+
+  if(sPlcCanDevMgrOnlineCount() == 0u){
+    return;                                  // 无在线外设不发: 基础机形态不占带宽
+  }
+  seq = (uint8_t)(s_syncCnt & 0xFFu);
+  if(sPlcCanBusSend(1u, SPLC_CAN_TYPE_SYNC, SPLC_CAN_NODE_BROADCAST, SPLC_CAN_NODE_HOST, 0u,
+                    &seq, 1u, 5u) == SPLC_CAN_OK){
+    now = xTaskGetTickCount();
+    if(s_syncCnt > 0u){
+      TickType_t gap = now - s_syncTickPrev;
+
+      // 断档(离线/枚举/长时间不发)不参与统计, 否则峰值会被"停机 35 s"这种间隔污染
+      if((uint32_t)gap <= (uint32_t)pdMS_TO_TICKS(100u)){
+        s_syncGapSum += (uint32_t)gap;
+        s_syncGapN ++;
+        if((uint32_t)gap > s_syncGapMax){
+          s_syncGapMax = (uint32_t)gap;
+        }
+      }
+    }
+    s_syncTickPrev = now;
+    s_syncCnt ++;
+  }
+}
+
+// 实测 SYNC 周期(ms): 返回最近一次发送间隔的累计均值, 供 CLI 判断相序是否达标(label 5 ms)
+void sPlcCanDevMgrSyncPeriodGet(uint32_t *avgMs, uint32_t *maxMs, uint32_t *n){
+  if(avgMs != 0){
+    *avgMs = (s_syncGapN == 0u) ? 0u : (s_syncGapSum / s_syncGapN);
+  }
+  if(maxMs != 0){
+    *maxMs = s_syncGapMax;
+  }
+  if(n != 0){
+    *n = s_syncGapN;
+  }
+}
+
+// ---- HMI 报警码判定出口(§8.3) ----
+// 优先级: E70(离线) > E71(不兼容)/E78(缺能力) > E73(功耗)。
+// 去抖: 原始码变化即重新计时, 同一码连续稳定 HOLD_MS 才对外发布, 免得枚举/插拔瞬间刷屏。
+uint8_t sPlcCanDevMgrAlarm(void){
+  return s_alarm;
+}
+
+void sPlcCanDevMgrSetRequireMask(uint32_t mask){
+  s_requireMask = mask;
+}
+
+uint32_t sPlcCanDevMgrRequireMask(void){
+  return s_requireMask;
+}
+
+static uint8_t prvAlarmRaw(void){
+  uint8_t i;
+  uint8_t offline = 0u;
+  uint8_t incompat = 0u;
+  uint8_t power = 0u;
+
+  for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+    switch(s_dev[i].state){
+      case SPLC_CANDEV_ST_OFFLINE:
+        offline = 1u;
+        break;
+      case SPLC_CANDEV_ST_INCOMPAT:
+      case SPLC_CANDEV_ST_DESC_BAD:   // 描述符读不出来 = 认不出这台设备, 与"不兼容"同码
+        incompat = 1u;
+        break;
+      case SPLC_CANDEV_ST_POWER:
+      case SPLC_CANDEV_ST_NO_ENABLE:
+        power = 1u;
+        break;
+      default:
+        break;
+    }
+  }
+  if(offline != 0u){
+    return SPLC_CANDEV_ALARM_OFFLINE;
+  }
+  if(incompat != 0u){
+    return SPLC_CANDEV_ALARM_INCOMPAT;
+  }
+  if((s_requireMask != 0u) && (sPlcCanDevMgrRequire(s_requireMask) == 0u)){
+    return SPLC_CANDEV_ALARM_CAP;
+  }
+  if(power != 0u){
+    return SPLC_CANDEV_ALARM_POWER;
+  }
+  return SPLC_CANDEV_ALARM_NONE;
+}
+
+static void prvAlarmUpdate(void){
+  uint32_t now = prvNow();
+  uint8_t raw = prvAlarmRaw();
+
+  if(raw != s_alarmRaw){
+    s_alarmRaw = raw;
+    s_alarmTick = now;
+    return;
+  }
+  if((s_alarm != raw) && ((now - s_alarmTick) >= SPLC_CANDEV_ALARM_HOLD_MS)){
+    s_alarm = raw;
+  }
+}
+
+// 设备页一行文本(ASCII, 供 HMI 设备页直接 SetTextValue)
+uint16_t sPlcCanDevMgrPageText(uint8_t idx, char *buf, uint16_t len){
+  const sPlcCanDev_t *d;
+  int n;
+
+  if((idx >= SPLC_CANDEV_MAX) || (buf == 0) || (len < 8u)){
+    return 0u;
+  }
+  d = &s_dev[idx];
+  if(d->state == SPLC_CANDEV_ST_EMPTY){
+    return 0u;
+  }
+  switch(d->state){
+    case SPLC_CANDEV_ST_ONLINE:
+      if(d->class_code == 0x0101u){
+        n = snprintf(buf, len, "N%u %ld.%03ldC q%u",
+                     (unsigned)d->node, (long)(d->value_i32 / 1000),
+                     (long)((d->value_i32 >= 0) ? (d->value_i32 % 1000) : ((-d->value_i32) % 1000)),
+                     (unsigned)d->quality);
+      }
+      else if(d->class_code == 0x0201u){
+        n = snprintf(buf, len, "N%u POS %ldum v%d", (unsigned)d->node,
+                     (long)d->value_i32, (int)d->value_i16);
+      }
+      else if(d->class_code == 0x0301u){
+        n = snprintf(buf, len, "N%u PWR %u%% K%02X", (unsigned)d->node,
+                     (unsigned)(d->value_i32 & 0xFF), (unsigned)d->keys);
+      }
+      else{
+        n = snprintf(buf, len, "N%u CLASS %04lX", (unsigned)d->node,
+                     (unsigned long)d->class_code);
+      }
+      break;
+    case SPLC_CANDEV_ST_OFFLINE:
+      n = snprintf(buf, len, "N%u OFFLINE", (unsigned)d->node);
+      break;
+    case SPLC_CANDEV_ST_INCOMPAT:
+      n = snprintf(buf, len, "N%u INCOMPAT", (unsigned)d->node);
+      break;
+    case SPLC_CANDEV_ST_DESC_BAD:
+      n = snprintf(buf, len, "N%u DESCBAD", (unsigned)d->node);
+      break;
+    case SPLC_CANDEV_ST_POWER:
+      n = snprintf(buf, len, "N%u POWER>%umA", (unsigned)d->node, (unsigned)SPLC_CANDEV_POWER_LIMIT_MA);
+      break;
+    case SPLC_CANDEV_ST_NO_ENABLE:
+      n = snprintf(buf, len, "N%u NOENABLE", (unsigned)d->node);
+      break;
+    default:
+      n = snprintf(buf, len, "N%u ?", (unsigned)d->node);
+      break;
+  }
+  if(n <= 0){
+    return 0u;
+  }
+  return (uint16_t)(((uint16_t)n >= len) ? (uint16_t)(len - 1u) : (uint16_t)n);
+}
+
 // ---- 管理器任务 ----
 static void prvDevMgrTask(void *argument);
 
@@ -689,17 +1053,26 @@ static uint8_t prvStartTask(void){
 }
 
 static void prvDevMgrTask(void *argument){
+  TickType_t last;
+
   (void)argument;
   vTaskDelay(pdMS_TO_TICKS(200u));      // 让总线对端先上电稳定, 再做首次自动枚举
   (void)sPlcCanDevMgrScan(SPLC_CANDEV_ENUM_WINDOW_MS);
+  last = xTaskGetTickCount();
   for(;;){
+    if(s_scanning == 0u){
+      prvSyncTick();                  // §7.3.1: 5 ms SYNC 相序基准(枚举期让路)
+    }
     sPlcCanDevMgrPoll();
-    vTaskDelay(pdMS_TO_TICKS(SPLC_CANDEV_PERIOD_MS));
+    prvAlarmUpdate();                   // 报警码去抖(§8.3): 稳定 600 ms 才对外发布
+    // 绝对节拍而不是相对延时: 相对延时会把 Poll 耗时与抢占抖动叠加进周期, 相序会持续跑偏
+    vTaskDelayUntil(&last, pdMS_TO_TICKS(SPLC_CANDEV_PERIOD_MS));
   }
 }
 
 uint8_t sPlcCanDevMgrInit(void){
   memset(s_dev, 0, sizeof(s_dev));
+  (void)sPlcCanDevMgrBindLoad();       // §7.7: 上电先把掉电绑定表读进 RAM(只读, 不自动写)
   s_pollSeq = sPlcCanBusRxSeq();
   if(xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED){
     return 1u;                          // 调度器未起: 由 RegisterCommands(任务上下文)补建任务
@@ -743,12 +1116,22 @@ static const char *prvStateName(uint8_t state){
 static BaseType_t prvCmdList(char *pcWriteBuffer, size_t xWriteBufferLen){
   size_t used = 0u;
   uint8_t i;
+  uint32_t perAvg = 0u;
+  uint32_t perMax = 0u;
+  uint32_t perN = 0u;
 
+  sPlcCanDevMgrSyncPeriodGet(&perAvg, &perMax, &perN);
   used = prvAppend(pcWriteBuffer, xWriteBufferLen, used,
-                   "can_dev: bound=%u online=%u cap=0x%08lX safe=%s\r\n",
+                   "can_dev: bound=%u online=%u cap=0x%08lX safe=%s bind=%u/%u "
+                   "alarm=%u need=0x%08lX sync=%lu(avg/max=%lu/%lums n=%lu)\r\n",
                    (unsigned)sPlcCanDevMgrBoundCount(), (unsigned)sPlcCanDevMgrOnlineCount(),
                    (unsigned long)sPlcCanDevMgrCapMask(),
-                   (sPlcCanDevMgrSafeAllOk() != 0u) ? "ok" : "STALE");
+                   (sPlcCanDevMgrSafeAllOk() != 0u) ? "ok" : "STALE",
+                   (unsigned)sPlcCanDevMgrBindValid(),
+                   (sPlcCanDevMgrBindValid() != 0u) ? (unsigned)s_bind.cnt : 0u,
+                   (unsigned)s_alarm, (unsigned long)s_requireMask,
+                   (unsigned long)sPlcCanDevMgrSyncCount(),
+                   (unsigned long)perAvg, (unsigned long)perMax, (unsigned long)perN);
   used = prvAppend(pcWriteBuffer, xWriteBufferLen, used,
                    " idx node state    uid       class  cap        en mA(ss/pk) safe(ok/bad) hb drop\r\n");
   for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
@@ -841,6 +1224,184 @@ static BaseType_t prvCmdScan(char *pcWriteBuffer, size_t xWriteBufferLen){
   return pdFALSE;
 }
 
+// can_dev bind [save|clear confirm]: 掉电绑定表(§7.7)。写操作属工程/管理员命令:
+//   1) 过 treatmentHmiDebugWriteBlock()(与 eprom_clear dev_cfg 同一门控)
+//   2) 枚举过程本身只读表、绝不自动写(否则插拔一次就改配置区, 违反 AI_RULES 0.8)
+static BaseType_t prvCmdBind(char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString){
+  const sPlcCanDevBind_t *b = sPlcCanDevMgrBindTable();
+  const char *pcAct;
+  BaseType_t xActLen = 0;
+  size_t used = 0u;
+  uint8_t i;
+
+  pcAct = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xActLen);
+  if(pcAct != 0){
+    uint8_t isSave = (strncmp(pcAct, "save", (size_t)xActLen) == 0) ? 1u : 0u;
+    uint8_t isClear = (strncmp(pcAct, "clear", (size_t)xActLen) == 0) ? 1u : 0u;
+
+    if((isSave != 0u) || (isClear != 0u)){
+      uint8_t why = treatmentHmiDebugWriteBlock();
+      uint8_t ok;
+
+      if(why != 0u){
+        snprintf(pcWriteBuffer, xWriteBufferLen,
+                 "can_dev bind: refused, treatment/verify flow in progress\r\n");
+        return pdFALSE;
+      }
+      if(isClear != 0u){
+        const char *pcConf;
+        BaseType_t xConfLen = 0;
+
+        pcConf = FreeRTOS_CLIGetParameter(pcCommandString, 3, &xConfLen);
+        if((pcConf == 0) || (strncmp(pcConf, "confirm", (size_t)xConfLen) != 0)){
+          snprintf(pcWriteBuffer, xWriteBufferLen,
+                   "can_dev bind clear: writes the whole bind region; add trailing 'confirm'\r\n");
+          return pdFALSE;
+        }
+        ok = sPlcCanDevMgrBindClear();
+      }
+      else{
+        ok = sPlcCanDevMgrBindSave();
+      }
+      snprintf(pcWriteBuffer, xWriteBufferLen,
+               "can_dev bind %s: %s (valid=%u cnt=%u)\r\n",
+               (isClear != 0u) ? "clear" : "save", (ok != 0u) ? "ok" : "EPROM write failed",
+               (unsigned)sPlcCanDevMgrBindValid(),
+               (unsigned)((sPlcCanDevMgrBindValid() != 0u) ? b->cnt : 0u));
+      return pdFALSE;
+    }
+  }
+
+  used = prvAppend(pcWriteBuffer, xWriteBufferLen, used,
+                   "can_dev bind: valid=%u slots=%u/%u ver=%u magic=0x%08lX\r\n",
+                   (unsigned)sPlcCanDevMgrBindValid(), (unsigned)b->cnt,
+                   (unsigned)SPLC_CANDEV_BIND_SLOTS, (unsigned)b->ver,
+                   (unsigned long)b->magic);
+  for(i = 0u; i < SPLC_CANDEV_BIND_SLOTS; i ++){
+    if(i >= b->cnt){
+      break;
+    }
+    used = prvAppend(pcWriteBuffer, xWriteBufferLen, used,
+                     " slot%u node=%02X uid=%08lX class=0x%04lX prof=%u mA=%u/%u src=%u en=%u\r\n",
+                     (unsigned)i, (unsigned)b->slot[i].node, (unsigned long)b->slot[i].uid,
+                     (unsigned long)b->slot[i].class_code, (unsigned)b->slot[i].profile_major,
+                     (unsigned)b->slot[i].steady_ma, (unsigned)b->slot[i].peak_ma,
+                     (unsigned)b->slot[i].power_src, (unsigned)(b->slot[i].flags & 0x01u));
+  }
+  return pdFALSE;
+}
+
+// can_dev param <temp|pos|power> <value>: 目标参数下发(§7.6 ⑦ / §7.8 T5)
+static BaseType_t prvCmdParam(char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString){
+  const char *pcWhat;
+  const char *pcVal;
+  BaseType_t xWhatLen = 0;
+  BaseType_t xValLen = 0;
+  uint8_t kind;
+  int32_t value = 0;
+  uint8_t i;
+  uint8_t sent = 0u;
+
+  pcWhat = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xWhatLen);
+  pcVal = FreeRTOS_CLIGetParameter(pcCommandString, 3, &xValLen);
+  if((pcWhat == 0) || (pcVal == 0)){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "can_dev param <temp|pos|power> <value>  (temp: 0.001C, pos: um, power: %%)\r\n");
+    return pdFALSE;
+  }
+  if(strncmp(pcWhat, "temp", (size_t)xWhatLen) == 0){
+    kind = SPLC_CANDEV_PARAM_TEMP;
+  }
+  else if(strncmp(pcWhat, "pos", (size_t)xWhatLen) == 0){
+    kind = SPLC_CANDEV_PARAM_POS;
+  }
+  else if(strncmp(pcWhat, "power", (size_t)xWhatLen) == 0){
+    kind = SPLC_CANDEV_PARAM_POWER;
+  }
+  else{
+    snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev param: unknown target\r\n");
+    return pdFALSE;
+  }
+  for(i = 0u; i < (uint8_t)xValLen; i ++){
+    char c = pcVal[i];
+    if((c < '0') || (c > '9')){
+      snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev param: bad value\r\n");
+      return pdFALSE;
+    }
+    value = (int32_t)((value * 10) + (int32_t)(c - '0'));
+  }
+  sent = sPlcCanDevMgrParamSet(kind, value);
+  snprintf(pcWriteBuffer, xWriteBufferLen,
+           "can_dev param %s=%ld: acked=%u (online=%u)\r\n",
+           (kind == SPLC_CANDEV_PARAM_TEMP) ? "temp" :
+           ((kind == SPLC_CANDEV_PARAM_POS) ? "pos" : "power"),
+           (long)value, (unsigned)sent, (unsigned)sPlcCanDevMgrOnlineCount());
+  return pdFALSE;
+}
+
+// can_dev need [mask_hex]: 声明本机需要的能力位(E78 判定前提); 不带参数即查看
+static BaseType_t prvCmdNeed(char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString){
+  const char *pcMask;
+  BaseType_t xMaskLen = 0;
+  uint32_t mask = 0u;
+  uint8_t i;
+
+  pcMask = FreeRTOS_CLIGetParameter(pcCommandString, 2, &xMaskLen);
+  if(pcMask == 0){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "can_dev need=0x%08lX cap=0x%08lX => %s (mask omitted = read only)\r\n",
+             (unsigned long)sPlcCanDevMgrRequireMask(), (unsigned long)sPlcCanDevMgrCapMask(),
+             (sPlcCanDevMgrRequire(sPlcCanDevMgrRequireMask()) != 0u) ? "OK" : "MISSING(E78)");
+    return pdFALSE;
+  }
+  for(i = 0u; i < (uint8_t)xMaskLen; i ++){
+    uint8_t c = (uint8_t)pcMask[i];
+    uint8_t v;
+
+    if((c >= '0') && (c <= '9')){
+      v = (uint8_t)(c - '0');
+    }
+    else if((c >= 'a') && (c <= 'f')){
+      v = (uint8_t)(c - 'a' + 10u);
+    }
+    else if((c >= 'A') && (c <= 'F')){
+      v = (uint8_t)(c - 'A' + 10u);
+    }
+    else if((c == 'x') || (c == 'X')){
+      continue;
+    }
+    else{
+      snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev need: bad hex\r\n");
+      return pdFALSE;
+    }
+    mask = (uint32_t)((mask << 4) | v);
+  }
+  sPlcCanDevMgrSetRequireMask(mask);
+  snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev need=0x%08lX (E78 gate armed)\r\n",
+           (unsigned long)mask);
+  return pdFALSE;
+}
+
+// can_dev page: 打印 HMI 设备页三行文本(页面/控件由 VisualTFT 工程侧建, 见协议 §7.9)
+static BaseType_t prvCmdPage(char *pcWriteBuffer, size_t xWriteBufferLen){
+  size_t used = 0u;
+  uint8_t i;
+
+  for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+    char line[32];
+    uint16_t n = sPlcCanDevMgrPageText(i, line, (uint16_t)sizeof(line));
+
+    if(n == 0u){
+      continue;
+    }
+    used = prvAppend(pcWriteBuffer, xWriteBufferLen, used, " line%u: %s\r\n", (unsigned)i, line);
+  }
+  if(used == 0u){
+    used = prvAppend(pcWriteBuffer, xWriteBufferLen, used, "can_dev page: no device\r\n");
+  }
+  return pdFALSE;
+}
+
 static BaseType_t prvCanDevCommand(char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString){
   const char *pcSub;
   BaseType_t xSubLen = 0;
@@ -848,7 +1409,7 @@ static BaseType_t prvCanDevCommand(char *pcWriteBuffer, size_t xWriteBufferLen, 
   pcSub = FreeRTOS_CLIGetParameter(pcCommandString, 1, &xSubLen);
   if(pcSub == 0){
     snprintf(pcWriteBuffer, xWriteBufferLen,
-             "can_dev <list|scan|cap|safe>: device manager (9-step enum/bind/heartbeat/safe)\r\n");
+             "can_dev <list|scan|cap|safe|bind|param|need|page>: device manager (9-step enum/bind/heartbeat/safe)\r\n");
     return pdFALSE;
   }
   if(strncmp(pcSub, "list", (size_t)xSubLen) == 0){
@@ -863,17 +1424,35 @@ static BaseType_t prvCanDevCommand(char *pcWriteBuffer, size_t xWriteBufferLen, 
   if(strncmp(pcSub, "safe", (size_t)xSubLen) == 0){
     return prvCmdSafe(pcWriteBuffer, xWriteBufferLen);
   }
+  if(strncmp(pcSub, "bind", (size_t)xSubLen) == 0){
+    return prvCmdBind(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+  }
+  if(strncmp(pcSub, "param", (size_t)xSubLen) == 0){
+    return prvCmdParam(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+  }
+  if(strncmp(pcSub, "need", (size_t)xSubLen) == 0){
+    return prvCmdNeed(pcWriteBuffer, xWriteBufferLen, pcCommandString);
+  }
+  if(strncmp(pcSub, "page", (size_t)xSubLen) == 0){
+    return prvCmdPage(pcWriteBuffer, xWriteBufferLen);
+  }
   snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev: unknown subcommand\r\n");
   return pdFALSE;
 }
 
 static const CLI_Command_Definition_t s_canDevCmd = {
   "can_dev",
-  "\r\ncan_dev <list|scan|cap|safe>:\r\n"
+  "\r\ncan_dev <list|scan|cap|safe|bind|param|need|page>:\r\n"
   " list            device table (node/uid/class/cap/enable/power/safe/hb/offline)\r\n"
   " scan            run full enumeration (ReportUID -> 0x000A -> ReadDesc -> power -> enable)\r\n"
   " cap <mask_hex>  capability gate check (1=ok, 0=E78 missing)\r\n"
-  " safe            SAFE frame health (alive/CRC/timeout) per device\r\n",
+  " safe            SAFE frame health (alive/CRC/timeout) per device\r\n"
+  " bind            show the power-loss bind table (valid/cnt/slots)\r\n"
+  " bind save       store the current table to config region (gated; admin/engineering)\r\n"
+  " bind clear confirm  wipe the bind table (gated; needs trailing 'confirm')\r\n"
+  " param <temp|pos|power> <value>  write 0x2002/0x2001/0x2003 to the matching class\r\n"
+  " need [mask_hex] declare the capability mask this machine needs (E78 gate)\r\n"
+  " page            device-page text lines the HMI page will mirror\r\n",
   prvCanDevCommand,
   -1
 };
