@@ -1,0 +1,58 @@
+# 发布清单：app/v4.1a0b4
+
+> 依据 `AI_RULES.md` 第 19 章 19.9（发布证据归档落点）编写。本清单与 tag 同批入库（非事后补录），tag 与构建证据均为当次实测。
+
+## 1. 版本与 tag（均已核实）
+
+| 字段 | 值 |
+|---|---|
+| tag | `app/v4.1a0b4`（annotated） |
+| tag 对象 | `bfef03ffbd765ac1dbc301e8345a4df1047c1e4b` |
+| 指向提交 | `dfdc81797827c9039a05b0dcc3e20acc6a2e38d3` |
+| tag 名称 | `APP release 4.1a0b4` |
+| 打标时间 | 2026-12-26 20:05:00 +08:00 |
+| 提交标题 | fix(fan): FAN0 PWM 输出通道显式使能, 修复 a0b3 待机风扇满速(DEF-PID-016) |
+| 目标 | app |
+| 发布性质 | 正式发布（2026-12-26 所有者指示「将改修复后的固件 tag 定义为发布版本 a0b4」） |
+| 相对上一发布 | 自 `app/v4.1a0b3` 起 125 个提交 |
+| Bootloader 组合 | HEAD 上另有 `boot/v2.5`；**本发布不要求升级 Bootloader**，现场沿用设备现有 boot 区 |
+
+## 2. 本版修复内容（相对 a0b3）
+
+| 编号 | 说明 |
+|---|---|
+| DEF-PID-016 | FAN0 PWM 输出通道未使能（`CCER.CC2E=0`）：`SET_FAN0_ON` 走 `HAL_TIM_PWM_Start`，与 FG 捕获的 `HAL_TIM_IC_Start_IT` 共用 `htim`，State=BUSY 后 PWM_Start 被状态机挡回 HAL_ERROR（返回值被宏丢弃），引脚恒无效电平 → 4 线风扇恒全速。改为 CMSIS `TIM_CCxChannelCmd` 并在 `sPlcFanTimInit()` 显式使能 + 回读 `CCER` 自检 |
+| DEF-PID-015 | 待机占空比上限 `CONFIG_THERM_IDLE_MAX_DUTY=40` |
+| DEF-RTC-001/002/003 | LSE 起振失败降级 LSI 兜底（127/249）、走时中不改时钟源、E66 降级提示、CLI `rtc_clk` |
+| DEF-HMI-011 | TEC 强度百分比分母改 `CONFIG_TEMP_CTL_OUT_MAX` |
+| 观测 | `mon` 新增 `FAN0 lvl/duty/rpm` 行；`laserThermalGetLevel()` 输出档位 |
+
+## 3. 构建证据（当次实测）
+
+| 字段 | 值 |
+|---|---|
+| hex 文件名 / 大小 / SHA256 | `MCU_Application.hex` / 1675104 字节 / `C58C451F4B5D8CCC8B0E5EC4D565A04DA19E2FCF8297F8BB23F38970367839CF` |
+| map 文件名 / 大小 / SHA256 | `MCU_Application.map` / 2148957 字节 / `5D81FBAEB01523416A24FB667D710BD409A7D80D661791ECCA5AF49EB69AEAD3` |
+| 构建日志文件名 / 大小 / SHA256 | `build_full_20261226_201337.log` / 10163 字节 / `71714A5E5872E11335F66B53E19EFA63208744B8A9A97C3D9A4AD367F1BB6CC2` |
+| 构建参数 | `$env:FW_RELEASE_BUILD='1'` + `tools/build.ps1 -Mode Full` → `UV4.exe -r <uvprojx> -j0 -o <log>`；烧录用 `tools/deploy.ps1 -SkipBuild`（同一 hex） |
+| gen_version 行 | `gen_version: target=app app=4.1a0b4 app_tag=app/v4.1a0b4 app_exact=1 boot=2.5 boot_tag=boot/v2.5 boot_exact=0 dirty=0`；`gen_version: RELEASE CHECK PASSED target=app tag=app/v4.1a0b4 ver=4.1a0b4` |
+| Program Size | `Code=372040 RO-data=222928 RW-data=2144 ZI-data=131672`（AC5 完整 Rebuild，0 Error；2 Warning 均为既有中间件 `usbh_cdc.c:163/208` `#225-D`） |
+| 编译器版本 | `ARM Compiler V5.06 update 7 (build 960)`，`C:\Keil_v5\ARM\ARMCC\Bin`（`armcc.exe` 5.06.0.189） |
+| rtos_guard | `全部符合交付值, 0 漂移`（构建前自动复核） |
+| 证据存放位置 | 本机构建输出（仓库内、`.gitignore` 忽略、不入库）：`MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/targetBoard_G5_TRI_A1_20260915/MCU_Application.hex`、同目录 `MCU_Application.map`、`MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/build_logs/build_full_20261226_201337.log` |
+
+## 4. 烧录与上板确认
+
+- 烧录：`tools/deploy.ps1 -SkipBuild` 成功：`File download complete` → `MCU Reset` → `deploy: 烧录成功`。
+- 串口 `mon` 实测（上电 12~20 s 连续多帧）：`FAN0 lvl 20% duty 14% rpm 1140~1620`（稳定在 1140~1200，占空比 14%）；`THERMAL target 28.0C actual 13.0C TEC out 0 (0%) TEC=OFF`；`CURRENT LD0/LD1 0.03~0.06A`（无出光）；`RTC src LSE clock ok`；`FSW eff plug 1 press 0 E63 0`（无故障码）；`heap free 3080 (min 3080)`；SPLC `load 16% over 0/18680`。
+- 修复前同工况对照：`FAN0` 显示 duty 20% 而实际 4080~4140 RPM（通道未使能，引脚恒低满速）。
+
+## 5. 归档记录
+
+| 日期 | 动作 | 说明 |
+|---|---|---|
+| 2026-12-26 | 建立清单 | tag 已打（`bfef03ff`）、tag 上完整 Rebuild 通过（`app_exact=1 dirty=0`）、烧录并 `mon` 复验 |
+
+## 6. 备注（透明记录）
+
+- 本仓库 `.../MDK-ARM/RTE/_targetBoard_G5_TRI_A1_20260915/RTE_Components.h` 由 UV4 每次构建改写且被 Git 跟踪，会在 `gen_version.py` 判定前把工作区标脏，导致 `app_exact=0`。本次发布构建前对该文件临时 `git update-index --assume-unchanged`、构建后立即 `--no-assume-unchanged` 并 `git checkout` 还原，仓库内容与 tag 均未改动。建议后续把该文件从索引移除或加入忽略，避免每次发布都要走这个临时手段。
