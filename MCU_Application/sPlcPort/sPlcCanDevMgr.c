@@ -68,12 +68,14 @@ static uint32_t s_requireMask;              // 上层声明的能力需求位(0=
 // CAN_BIND 小节地址: 配置区起点 + deviceConfig_t 长度(不覆盖 deviceConfig, CFG CRC 口径不变)
 #define SPLC_CANDEV_BIND_ADDR  (CONFIG_EPROM_CONFIG_START + (uint32_t)sizeof(deviceConfig_t))
 
-// 编译期守卫: 绑定小节必须整体落在配置区(512 B)内
+// 编译期守卫: 绑定小节必须整体落在配置区(512 B)内; 槽数派生自外设上限, MAX 一大就会在这里炸,
+// 逼人先裁决"扩配置区(动 LAYOUT_VER + 迁移)"还是改方案, 而不是静默越界写穿到 LOGINFO 区
 typedef char sPlcCanDevBindFitsConfigRegion[
   ((sizeof(deviceConfig_t) + SPLC_CANDEV_BIND_BYTES) <= CONFIG_EPROM_FOOTER_CONFIG_BYTES) ? 1 : -1];
 // 槽与整表字节数固定(CRC 按字计算 + 落盘布局依赖)
 typedef char sPlcCanDevBindSlotMustBe16[(sizeof(sPlcCanDevBindSlot_t) == 16u) ? 1 : -1];
-typedef char sPlcCanDevBindMustBe76[(sizeof(sPlcCanDevBind_t) == SPLC_CANDEV_BIND_BYTES) ? 1 : -1];
+typedef char sPlcCanDevBindSizeMustMatch[(sizeof(sPlcCanDevBind_t) == SPLC_CANDEV_BIND_BYTES) ? 1 : -1];
+typedef char sPlcCanDevBindBytesMustBeWordMultiple[((SPLC_CANDEV_BIND_BYTES % 4u) == 0u) ? 1 : -1];
 
 // ---- 小工具 ----
 static uint32_t prvNow(void){

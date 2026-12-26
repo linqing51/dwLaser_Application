@@ -66,12 +66,17 @@ extern "C" {
 // ---- CAN_BIND 掉电绑定表(§7.7) ----
 // 位置: EPROM 设备配置区(CONFIG_EPROM_CONFIG_START)内、deviceConfig_t 之后, 独立小节自带 CRC32。
 // 刻意**不**改 deviceConfig_t: 那条路径的 CFG CRC 覆盖口径(AI_RULES 0.8)必须保持"升级前后不变"。
-// 槽数 4 而非协议建议 8: G5 配置区 512 B 减去 deviceConfig_t(392 B) 只剩 120 B, 8×16+12=140 B 装不下;
-// 本机外设上限本来就是 3 台(SPLC_CANDEV_MAX), 4 槽留 1 个扩展位。
+//
+// 槽数派生规则(协议 §7.7.1): 槽数 = 外设上限 + 1, 不写死数字。
+//   +1 是"设备换了新的、旧记录还没过期"时的过渡位; 槽数跟着 SPLC_CANDEV_MAX 自动走,
+//   避免以后再出现"协议写 8 槽、实现只有 3 台"这种对不上的情况。
+//   当前 MAX=3 → 4 槽 → 76 B(G5 配置区 512-392=120 B 余量内, 余 44 B)。
+//   若将来 MAX 提到 6, 槽数会变 7 → 124 B 塞不下, 编译期守卫会直接报错逼人扩配置区
+//   (扩配置区 = 改 CONFIG_EPROM_FOOTER_* + CONFIG_EPROM_LAYOUT_VER+1 + 迁移, 属人工裁决)。
 #define SPLC_CANDEV_BIND_MAGIC     0x444E4243u  // 'C','B','N','D'(按小端字节序落盘)
 #define SPLC_CANDEV_BIND_VER       1u
-#define SPLC_CANDEV_BIND_SLOTS     4u
-#define SPLC_CANDEV_BIND_BYTES     (8u + (SPLC_CANDEV_BIND_SLOTS * 16u) + 4u)   // 76 B
+#define SPLC_CANDEV_BIND_SLOTS     (SPLC_CANDEV_MAX + 1u)
+#define SPLC_CANDEV_BIND_BYTES     (8u + (SPLC_CANDEV_BIND_SLOTS * 16u) + 4u)   // MAX=3 时 76 B
 
 typedef struct
 {
