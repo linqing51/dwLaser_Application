@@ -270,6 +270,12 @@ static void prv_drawFrame(uint32_t periodMs){
               tgt, laser, err, (int)tecOut,
               (long)((int32_t)tecOut * 100L / (long)CONFIG_TEMP_CTL_OUT_MAX),
               (tecOut > 0) ? "ON " : "OFF", (LD(Y_TEC) != 0U) ? 1 : 0);
+#if CONFIG_THERM_CTL_ENABLE
+  term_printf(" FAN0     lvl %u%%  duty %u%%  rpm %u"//DEF-PID-016: 档位与真实占空比分开显示
+              TERM_CLEAR_LINE_STR "\r\n",
+              (unsigned)laserThermalGetLevel(), (unsigned)laserThermalGetDuty(),
+              (unsigned)getFanRpm(FAN_CH0));
+#endif
 #if CONFIG_USING_NN_PID == 1
   term_printf(" NN-PID   K %ld  w1 %ld  w2 %ld  w3 %ld  eta %ld/%ld/%ld  deadband %ldmC"
               TERM_CLEAR_LINE_STR "\r\n",

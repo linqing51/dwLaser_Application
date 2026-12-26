@@ -62,6 +62,7 @@ extern void fanCalApply(void);//用 EPROM 里的 fan_cal 标定值重配 FAN0 �
 extern void laserThermalInit(void);//上电初始化: 关激光(DAC/引脚), 占空比起步于标定下限
 extern void laserThermalTick(void);//250ms 节拍: 出光安全复查 + 控制律, 写 FAN0 占空比
 extern uint16_t laserThermalGetDuty(void);//当前热管理给出的 FAN0 占空比(%)
+extern uint16_t laserThermalGetLevel(void);//当前目标档位(%): 档位->目标转速->转速环落到真实占空比(DEF-PID-016)
 extern uint16_t laserThermalMinDuty(void);//当前最低噪音占空比(%): EPROM 标定值与原 fan_cal 下限取大
 
 // 台架出光控制(只允许 therm_cal 命令调用, 固件任何自动流程都不得调用):

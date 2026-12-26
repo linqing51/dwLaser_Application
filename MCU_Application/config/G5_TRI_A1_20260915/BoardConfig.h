@@ -294,8 +294,13 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define SET_FAN0_OFF                             HAL_GPIO_WritePin(CONFIG_FAN0_PWM_PORT, CONFIG_FAN0_PWM_PIN, GPIO_PIN_RESET)
 #define SET_FAN0_TIM_PWM(b)          __nop()
 #else
-#define SET_FAN0_ON                              HAL_TIM_PWM_Start(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL)
-#define SET_FAN0_OFF                             HAL_TIM_PWM_Stop(&CONFIG_FAN0_TIM_HANDLE, CONFIG_FAN0_PWM_CHANNEL)
+// 2026-12-26 DEF-PID-016: 不能再用 HAL_TIM_PWM_Start 开 FAN0 输出。
+// 该 TIM 同时被 FG 测速的 HAL_TIM_IC_Start_IT 占用, htim->State 变成 BUSY 之后
+// HAL_TIM_PWM_Start 会被状态机挡回 HAL_ERROR(返回值被宏丢弃), CC2E 一直不置位,
+// 引脚恒为无效电平 => 4 线风扇 PWM 恒低 => 满速(a0b3 客户机现场故障)。
+// 故改为 CMSIS 直接使能输出通道, 不依赖 htim 的单 State 模型。
+#define SET_FAN0_ON                              TIM_CCxChannelCmd(CONFIG_FAN0_TIM, CONFIG_FAN0_PWM_CHANNEL, TIM_CCx_ENABLE)
+#define SET_FAN0_OFF                             TIM_CCxChannelCmd(CONFIG_FAN0_TIM, CONFIG_FAN0_PWM_CHANNEL, TIM_CCx_DISABLE)
 #define SET_FAN0_TIM_PWM(b)          sPlcFanSetDutyPercent((uint32_t)(b))//按百分比(0-100)换算 CCR
 #endif
 

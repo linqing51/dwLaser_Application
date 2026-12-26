@@ -17,6 +17,18 @@
 #if (CONFIG_THERM_IDLE_MAX_DUTY < CONFIG_THERM_MIN_DUTY)
 #error "therm table: CONFIG_THERM_IDLE_MAX_DUTY must not go below CONFIG_THERM_MIN_DUTY"
 #endif
+#ifndef CONFIG_THERM_FAN0_RPM_TRACK
+#error "therm table: CONFIG_THERM_FAN0_RPM_TRACK missing (level->rpm tracking switch)"
+#endif
+#ifndef CONFIG_THERM_RPM_STEP_DUTY
+#error "therm table: CONFIG_THERM_RPM_STEP_DUTY missing (rpm track step in %)"
+#endif
+#if (CONFIG_THERM_RPM_STEP_DUTY < 1) || (CONFIG_THERM_RPM_STEP_DUTY > 10)
+#error "therm table: CONFIG_THERM_RPM_STEP_DUTY must be 1..10"
+#endif
+#ifndef CONFIG_THERM_RPM_DEADBAND
+#error "therm table: CONFIG_THERM_RPM_DEADBAND missing (rpm deadband)"
+#endif
 #endif
 // ***************************************************************************
 #if (CONFIG_USING_CLASSIC_PID == 1)
@@ -83,7 +95,10 @@ void fanCalApply(void){
 //   出光安全: therm_cal 打开的激光由本模块独立复查(超时/管芯接近高温极限/故障/联锁)
 //             立即关断, 不依赖 CLI 是否还在跑; 固件任何自动流程都不会调用开光。
 // ============================================================================
-static uint16_t s_thermDuty = 0U;//当前输出占空比(%)
+static uint16_t s_thermDuty = 0U;//当前输出占空比(%), 由转速环决定
+static uint16_t s_thermLevel = 0U;//当前目标档位(0..100), 曲线+助推+修整给出的"转速档"
+static uint32_t s_thermNoPulseFrom = 0U;//无 FG 脉冲起算时刻(0=当前有脉冲)
+static uint8_t  s_thermRpmFallback = 0U;//1=测速失效, 已回退"档位直出占空比"
 static int16_t  s_thermTrim = 0;//慢速降噪修整量(%)
 static float32_t s_thermHsFilt = 0.0f;//散热器温度滤波(℃)
 static float32_t s_thermDiodeFilt = 0.0f;//管芯温度滤波(℃)
@@ -202,10 +217,102 @@ uint16_t laserThermalMinDuty(void){//最低噪音占空比: EPROM 标定值与 f
   return floorDuty;
 }
 
+#if (CONFIG_THERM_FAN0_RPM_TRACK == 1)
+// ----------------------------------------------------------------------------
+// DEF-PID-016: 档位(0..100) -> 目标 RPM -> 转速环 PI -> 实际占空比
+//   本板实物风扇的"占空比-转速"不是线性: 实测 <=15% 恒定 1440rpm, 20% 直接跳到 4080rpm
+//   (接近 CONFIG_FAN0_RPM_MAX). a0b3 把曲线/助推给出的档位当占空比直出, 待机档位=曲线首点
+//   20% 就落到满速区, 与客户"升级后待机风扇一直最高转速"完全吻合。
+//   这里复用 a0b2 的语义: 档位只代表目标转速, 具体占空比由测速闭环落到硬件。
+//   测速失效(长时间无 FG 脉冲)时回退"档位直出", 散热优先。
+static uint16_t prvThermLevelToRpm(uint16_t level){//档位映射为目标转速(与 FanController_RunFeedback 同一口径)
+  uint16_t minS = (uint16_t)AutoFan0.min_speed;
+  uint16_t maxS = (uint16_t)AutoFan0.max_speed;
+  uint16_t rpmMin = (uint16_t)AutoFan0.rpm_min;
+  uint16_t rpmMax = (uint16_t)AutoFan0.rpm_max;
+
+  if(level == 0U){
+    return 0U;
+  }
+  if(maxS <= minS){
+    return rpmMax;
+  }
+  if(level <= minS){
+    return rpmMin;
+  }
+  if(level >= maxS){
+    return rpmMax;
+  }
+  return (uint16_t)((uint32_t)rpmMin +
+                    ((uint32_t)(rpmMax - rpmMin) * (uint32_t)(level - minS)) /
+                    (uint32_t)(maxS - minS));
+}
+
+static void prvThermFan0Track(uint16_t level){//把档位落到真实占空比(每 250ms 一次)
+  uint16_t targetRpm;
+  uint16_t actualRpm;
+  uint16_t step = (uint16_t)CONFIG_THERM_RPM_STEP_DUTY;
+  uint16_t deadband = (uint16_t)CONFIG_THERM_RPM_DEADBAND;
+  uint32_t now = HAL_GetTick();
+
+  if(level >= (uint16_t)CONFIG_THERM_MAX_DUTY){//档位到上限: 直接满速, 避免标定偏差限制散热能力
+    s_thermDuty = (uint16_t)CONFIG_THERM_MAX_DUTY;
+    s_thermNoPulseFrom = 0U;
+    return;
+  }
+  if(s_thermRpmFallback != 0U){//测速已判失效: 档位直出, 不再调节
+    s_thermDuty = level;
+    return;
+  }
+
+  targetRpm = prvThermLevelToRpm(level);
+  actualRpm = getFanRpm(FAN_CH0);
+
+  if(actualRpm == 0U){//无 FG 脉冲: 先按档位逐步抬升尝试起转, 超时才判测速失效
+    if(s_thermNoPulseFrom == 0U){
+      s_thermNoPulseFrom = now;
+    }
+    if((now - s_thermNoPulseFrom) >= (uint32_t)CONFIG_FAN0_TACH_TIMEOUT_MS){
+      s_thermRpmFallback = 1U;
+      s_thermDuty = level;
+      printf("WARN %s:%d fan0 tach lost after %lu ms => open-loop level=%u%%\n",
+             __FILE__, __LINE__, (unsigned long)CONFIG_FAN0_TACH_TIMEOUT_MS, (unsigned)level);
+      return;
+    }
+    if(s_thermDuty < level){
+      s_thermDuty = (uint16_t)(s_thermDuty + step);
+      if(s_thermDuty > level){
+        s_thermDuty = level;
+      }
+    }
+    return;
+  }
+  s_thermNoPulseFrom = 0U;
+
+  if((actualRpm + deadband) < targetRpm){//欠速: 加占空比
+    s_thermDuty = (uint16_t)(s_thermDuty + step);
+  }
+  else if(actualRpm > (targetRpm + deadband)){//超速: 减占空比(已到 0 就保持, 由最低转速托底)
+    if(s_thermDuty > step){
+      s_thermDuty = (uint16_t)(s_thermDuty - step);
+    }
+    else{
+      s_thermDuty = 0U;
+    }
+  }
+  if(s_thermDuty > (uint16_t)CONFIG_THERM_MAX_DUTY){
+    s_thermDuty = (uint16_t)CONFIG_THERM_MAX_DUTY;
+  }
+}
+#endif
+
 void laserThermalInit(void){
   GPIO_InitTypeDef gpio;
 
   s_thermDuty = laserThermalMinDuty();
+  s_thermLevel = s_thermDuty;//上电档位=最低噪音档, 真实占空比由转速环从当前值收敛
+  s_thermNoPulseFrom = 0U;
+  s_thermRpmFallback = 0U;
   s_thermTrim = 0;
   s_thermHsFilt = 0.0f;
   s_thermDiodeFilt = 0.0f;
@@ -370,6 +477,10 @@ uint16_t laserThermalGetDuty(void){
   return s_thermDuty;
 }
 
+uint16_t laserThermalGetLevel(void){
+  return s_thermLevel;
+}
+
 #if CONFIG_USING_NN_PID == 1
 // NN-PID 参数读写(千分之一单位): 只给 therm_cal tune / pid 命令与开机应用使用
 void laserThermalPidGet(uint16_t *kMilli, uint16_t *eta1Milli, uint16_t *eta2Milli,
@@ -397,7 +508,6 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   uint16_t assistDiode = 0U;
   uint16_t assistTec = 0U;
   uint16_t demand;
-  uint16_t duty;
   uint16_t maxDuty;
   uint16_t tecOut;
   uint16_t tecPct;
@@ -410,7 +520,9 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
     return;//标定期间由 CLI 独占 FAN0
   }
   if(LD(R_TEMP_FAULT)){
+    s_thermLevel = 100U;
     s_thermDuty = 100U;
+    s_thermNoPulseFrom = 0U;
     NVRAM0[EM_FAN0_SET_SPEED] = 100;
     return;
   }
@@ -432,8 +544,7 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   baseDuty = prvThermCurveDuty(s_thermHsFilt);
 
   // 出光/待机两级上限: 未出光时只允许到 CONFIG_THERM_IDLE_MAX_DUTY, 出光才放开到 MAX。
-  // 原因: 助推与修整在待机同样会累积(管芯达不到设定 + TEC 高强度), 现场出现过
-  // "升级后待机风扇一直最高转速、整机其它功能全正常"的反馈, 待机态必须有一道硬上限。
+  // 语义是"档位上限"(目标转速), 不是真实占空比 —— 真实占空比由 prvThermFan0Track() 落到硬件。
   // 例外: 上面的 R_TEMP_FAULT 分支仍直接给 100%, 那是过温保护, 不受本上限约束。
   if(sPlcLaserIsEmitting() != 0U){
     maxDuty = (uint16_t)CONFIG_THERM_MAX_DUTY;
@@ -499,12 +610,12 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   }
 
   wantDuty = (int32_t)demand + (int32_t)s_thermTrim;
-  // 单拍限步: 升 5%/拍、降 5%/拍, 防止助推项跳变直接拉爆噪音
-  if(wantDuty > ((int32_t)s_thermDuty + 5)){
-    wantDuty = (int32_t)s_thermDuty + 5;
+  // 单拍限步: 升 5%/拍、降 5%/拍, 防止助推项跳变直接拉爆噪音(限的是"档位", 不是真实占空比)
+  if(wantDuty > ((int32_t)s_thermLevel + 5)){
+    wantDuty = (int32_t)s_thermLevel + 5;
   }
-  if(wantDuty < ((int32_t)s_thermDuty - 5)){
-    wantDuty = (int32_t)s_thermDuty - 5;
+  if(wantDuty < ((int32_t)s_thermLevel - 5)){
+    wantDuty = (int32_t)s_thermLevel - 5;
   }
   if(wantDuty < (int32_t)floorDuty){
     wantDuty = (int32_t)floorDuty;
@@ -515,9 +626,14 @@ void laserThermalTick(void){//250ms: 出光安全复查 + 控制律
   if(wantDuty < 0){
     wantDuty = 0;
   }
-  duty = (uint16_t)wantDuty;
-  s_thermDuty = duty;
-  NVRAM0[EM_FAN0_SET_SPEED] = (int16_t)duty;
+  s_thermLevel = (uint16_t)wantDuty;
+#if (CONFIG_THERM_FAN0_RPM_TRACK == 1)
+  // DEF-PID-016: 档位只代表目标转速, 真实占空比由转速环落到硬件(本板 15%->20% 有陡跳变)
+  prvThermFan0Track(s_thermLevel);
+#else
+  s_thermDuty = s_thermLevel;
+#endif
+  NVRAM0[EM_FAN0_SET_SPEED] = (int16_t)s_thermDuty;
 }
 #endif
 // ***************************************************************************

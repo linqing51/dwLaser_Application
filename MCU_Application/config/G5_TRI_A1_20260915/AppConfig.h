@@ -395,6 +395,12 @@ extern "C" {
 #define CONFIG_THERM_MIN_DUTY                           20 //未标定时的最低噪音占空比(%)
 #define CONFIG_THERM_MAX_DUTY                           100 //出光态风扇占空比上限(%)
 #define CONFIG_THERM_IDLE_MAX_DUTY                      40 //非出光态(待机/页面操作)占空比上限(%): 防助推+修整把待机风扇顶到满速
+//DEF-PID-016 档位->目标转速->PI 落真实占空比: 本板实物风扇 15%->20% 占空比陡跳(<=15%:1440rpm, 20%:4080rpm),
+//把曲线/助推给出的"档位百分比"直接当占空比输出, 待机(低温时档位=曲线首点 20%)必然满速。
+//1=按档位换目标 RPM 再由转速环落到占空比(推荐, 与 a0b2 闭环语义一致); 0=档位直出(旧行为)
+#define CONFIG_THERM_FAN0_RPM_TRACK                     1
+#define CONFIG_THERM_RPM_STEP_DUTY                      3 //转速环每 250ms 修正步长(%)
+#define CONFIG_THERM_RPM_DEADBAND                       400 //转速死区(RPM): 必须大于"占空比-转速"的台阶(本板 15%->20% 台阶约 2640rpm)
 #define CONFIG_THERM_DIODE_TOL_K10                      8 //管芯温度高于设定 +0.8K 才开始助推
 #define CONFIG_THERM_DIODE_GAIN                         8 //每超 1K 增加的占空比(%), 按 0.1K 折算
 #define CONFIG_THERM_DIODE_ASSIST_MAX                   40 //管芯超温助推上限(%)

@@ -107,6 +107,17 @@ uint8_t sPlcFanTimInit(void){
     printf("WARN %s:%d fan fg capture start failed\n", __FILE__, __LINE__);
     return 0U;
   }
+
+  // DEF-PID-016(2026-12-26): PWM 输出通道在这里显式使能。
+  // FG 捕获的 HAL_TIM_IC_Start_IT 已把 htim->State 置 BUSY, 业务侧再调 HAL_TIM_PWM_Start
+  // 会被状态机挡回 HAL_ERROR(返回值被宏丢弃), CC2E 永不置位, PWM 引脚恒为无效电平,
+  // 4 线风扇 PWM 恒低即满速。故不走 HAL, 直接用 CMSIS 开通道并回读自检。
+  TIM_CCxChannelCmd(CONFIG_FAN0_TIM, CONFIG_FAN0_PWM_CHANNEL, TIM_CCx_ENABLE);
+  __HAL_TIM_ENABLE(htim);
+  if((CONFIG_FAN0_TIM->CCER & (TIM_CCER_CC1E << ((uint32_t)CONFIG_FAN0_PWM_CHANNEL & 0x1FU))) == 0UL){
+    printf("WARN %s:%d fan pwm channel enable failed\n", __FILE__, __LINE__);
+    return 0U;
+  }
   return 1U;
 }
 
