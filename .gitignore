@@ -108,6 +108,14 @@ bootload.bin
 # ===== 规则索引工作产物（tools/rules_index.ps1 生成，不入库） =====
 /out/
 
+# ===== 发布产物留存（release/<tag>/ 内的二进制落盘归档但不入库；清单 manifest.md 仍入库）=====
+# 依据 AI_RULES.md 19.9：每次发布都必须把 hex/bin/axf/map 复制进 release/<tag>/，
+# 但二进制本身不入库，避免把几十 MB 的构建物塞进 Git 历史。
+/release/**/*.hex
+/release/**/*.axf
+/release/**/*.map
+/release/**/*.bin
+
 # Python 缓存（tools/can_twin 仿真器）
 __pycache__/
 *.pyc

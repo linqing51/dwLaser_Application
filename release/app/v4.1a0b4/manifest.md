@@ -63,3 +63,9 @@
 - 重建产物 SHA256 与原始不同属**预期**：`FW_BUILD_TIME` 等构建时间字符串会被编入固件，每次构建字节必然不同；版本号、代码与 Program Size 一致。**本节哈希只对应重建产物，不能用来校验原始 a0b4 二进制。**
 - 重建产物（本机、不入库）：`out/release/app_v4.1a0b4/MCU_Application.hex`（1675104 B / `4B6920B9483F6C6A31200702…`）、`MCU_Application.axf`（4156244 B / `AC36629FDCE77C12ABF25355…`）、`MCU_Application.bin`（595520 B，`fromelf --bin` 生成 / `CE654CDA5FEEA9C59DEB3219…`）、`MCU_Application.map`（2148957 B / `26082CDE8637C614B5BCDE87…`）。
 - 上板确认（SWD 直写该 hex，2026-12-27 15:47）：`FW APP ver=4.1a0b4 git=874-gdfdc8179 crc=C4678997 store=20B40E41 match=NO rel=1`。`match=NO` 属预期——`CONFIG_EPROM_MCU_FW_CRC` 只由 bootloader 在 U 盘升级成功后写入（`bootLoader.c:657/744`），SWD 直写不更新该记录；走 U 盘升级后 store 会随之更新。
+## 8. 产物留存位置（2026-12-27 所有者定案：发布产物必须落 release 目录）
+
+- 四件产物已复制到 `release/app/v4.1a0b4/`：`MCU_Application.hex`（1675104 B）、`MCU_Application.bin`（595520 B）、`MCU_Application.axf`（4156244 B）、`MCU_Application.map`（2148957 B），SHA256 同第 7 节。
+- 该目录下二进制按 `.gitignore` 新增的 `/release/**/*.hex|*.axf|*.map|*.bin` 忽略（不入库、也不参与 `gen_version.py` 的 dirty 判定），仅 `manifest.md` 入库。
+- `out/release/app_v4.1a0b4/` 只作本次构建的中转副本；正式归档位置以本目录为准。
+- 同步修订 `AI_RULES.md` 19.9：此后每次发布都必须把 hex/bin/axf/map 复制进 `release/<tag>/`，清单的"证据存放位置"写该目录。
