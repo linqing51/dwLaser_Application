@@ -69,3 +69,10 @@
 - 该目录下二进制按 `.gitignore` 新增的 `/release/**/*.hex|*.axf|*.map|*.bin` 忽略（不入库、也不参与 `gen_version.py` 的 dirty 判定），仅 `manifest.md` 入库。
 - `out/release/app_v4.1a0b4/` 只作本次构建的中转副本；正式归档位置以本目录为准。
 - 同步修订 `AI_RULES.md` 19.9：此后每次发布都必须把 hex/bin/axf/map 复制进 `release/<tag>/`，清单的"证据存放位置"写该目录。
+## 9. 规则修订复核（AI_RULES 25 章）
+
+- 2026-12-27 16:06 送审 `AI_RULES.md` 19.9/19.10 修订，端点 `http://47.122.104.97:8080/v1`、模型 `qwen3.8-flash-next-iq3_s`（loaded=loaded，窗口 524288，当次 /v1/models 实测），tokens prompt=595 / completion=763，结论**需改**，三点已按意见落地：
+  1. "manifest 与 tag 同批入库"改为"tag 之后的首个发布归档提交入库"（19.10 同步）；
+  2. 19.9 显式写明被忽略的 `/release/**/*.hex|*.axf|*.map|*.bin` 不进入 `git status --porcelain`、不判脏、不影响 `FW_RELEASE_APP_EXACT=1`；
+  3. 19.9 显式写明 `FW_BUILD_TIME` 使重建产物 SHA256 必然不同，哈希只作当次留档证据、不得作跨构建校验。
+- 复核原文：`out/review_result2.md`（本机、不入库）。
