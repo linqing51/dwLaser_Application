@@ -56,3 +56,10 @@
 ## 6. 备注（透明记录）
 
 - 本仓库 `.../MDK-ARM/RTE/_targetBoard_G5_TRI_A1_20260915/RTE_Components.h` 由 UV4 每次构建改写且被 Git 跟踪，会在 `gen_version.py` 判定前把工作区标脏，导致 `app_exact=0`。本次发布构建前对该文件临时 `git update-index --assume-unchanged`、构建后立即 `--no-assume-unchanged` 并 `git checkout` 还原，仓库内容与 tag 均未改动。建议后续把该文件从索引移除或加入忽略，避免每次发布都要走这个临时手段。
+## 7. 产物重建记录（2026-12-27）
+
+- 原始发布产物（2026-12-26 20:13 构建，hex SHA256 `C58C451F…839CF`）已被 2026-12-27 15:39 的一次日常 dev 构建覆盖（同路径 `MDK-ARM/targetBoard_G5_TRI_A1_20260915/MCU_Application.hex`），原始 hex/axf/map 已不再存在。
+- 2026-12-27 15:54 在独立工作树（`git worktree add … app/v4.1a0b4`，构建后已移除）于 tag 提交 `dfdc8179` 上重做 release 构建：`gen_version: target=app app=4.1a0b4 app_tag=app/v4.1a0b4 app_exact=1 boot=2.5 boot_exact=0 dirty=0`、`RELEASE CHECK PASSED`、`Program Size: Code=372040 RO-data=222928 RW-data=2144 ZI-data=131672`（与 20:13 那次完全一致）。
+- 重建产物 SHA256 与原始不同属**预期**：`FW_BUILD_TIME` 等构建时间字符串会被编入固件，每次构建字节必然不同；版本号、代码与 Program Size 一致。**本节哈希只对应重建产物，不能用来校验原始 a0b4 二进制。**
+- 重建产物（本机、不入库）：`out/release/app_v4.1a0b4/MCU_Application.hex`（1675104 B / `4B6920B9483F6C6A31200702…`）、`MCU_Application.axf`（4156244 B / `AC36629FDCE77C12ABF25355…`）、`MCU_Application.bin`（595520 B，`fromelf --bin` 生成 / `CE654CDA5FEEA9C59DEB3219…`）、`MCU_Application.map`（2148957 B / `26082CDE8637C614B5BCDE87…`）。
+- 上板确认（SWD 直写该 hex，2026-12-27 15:47）：`FW APP ver=4.1a0b4 git=874-gdfdc8179 crc=C4678997 store=20B40E41 match=NO rel=1`。`match=NO` 属预期——`CONFIG_EPROM_MCU_FW_CRC` 只由 bootloader 在 U 盘升级成功后写入（`bootLoader.c:657/744`），SWD 直写不更新该记录；走 U 盘升级后 store 会随之更新。
