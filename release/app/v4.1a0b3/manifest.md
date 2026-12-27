@@ -40,3 +40,11 @@
 | 日期 | 动作 | 说明 |
 |---|---|---|
 | 2026-12-20 | 建立清单 | 发布时归档：tag 已打、完整 Rebuild 已通过、烧录并读回版本确认 |
+
+## 产物补录（2026-12-27）
+
+- 当次发布未把二进制落到 `release/<tag>/`（19.9 于 2026-12-27 才定案要求），原 hex/map 已被后续构建覆盖。本次在 tag 提交 `6762d085` 的独立工作树重做 release 构建补齐：
+  - 构建方式：tag 内当时的 `tools/build.ps1 -Mode Full` + `$env:FW_RELEASE_BUILD='1'`，日志 `build_full_20261227_161031.log`；`gen_version: app=4.1a0b3 app_tag=app/v4.1a0b3 app_exact=1 dirty=0`、`RELEASE CHECK PASSED`。
+  - `Program Size: Code=350752 RO-data=218256 RW-data=2040 ZI-data=129716` 与第 2 节当次记录**逐项一致**；hex 1601999 B、map 2055771 B 也与当次大小**完全一致**，可作内容一致的强旁证。
+  - 现目录产物：`MCU_Application.hex` 1601999 B / `B9BFC74D273B91DE3477…`、`MCU_Application.bin` 569532 B（`fromelf --bin` 生成）/ `59140858144FE2EB3EB5…`、`MCU_Application.axf` 4019292 B / `DB796A20560A774E7D3D…`、`MCU_Application.map` 2055771 B / `8C13D56A1DC12A5160FA…`。
+  - 哈希与第 2 节记录（`C5DF8DE5…` / `3D1519E5…`）不同属预期：`FW_BUILD_TIME` 编入镜像。**本目录四件为"重建件"**，第 2 节哈希对应"当次原件"，两者不可互换校验。

@@ -40,3 +40,12 @@
 |---|---|---|
 | 2026-12-11 | 建立清单 | 事后补录，仅核实 tag 与提交坐标；构建证据字段标注来源缺失 |
 | 2026-12-18 | 补打 tag | 所有者裁决：原 tag ref 已不在本地与远端，按本清单第 1 节记录的提交 `3c9f1097` 重新打 annotated tag（名称 `APP release 4.1a0b2`，tag 对象 `8a23c459a71bcd07bce427cbd24001ab63b5b710`，打标时间 2026-12-18 12:53:04 +08:00），已推送 origin；tag 对象变更，指向提交与二进制未变，第 1 节原 tag 对象与打标时间为历史记录 |
+
+## 产物补录（2026-12-27）
+
+- 第 2 节原标注"来源缺失"。本次在 tag 提交 `3c9f1097` 的独立工作树重做 release 构建补齐二进制：
+  - 构建方式：该 tag 尚无 `tools/build.ps1`（`tools/` 目录不存在），直接用 `UV4.exe -r <uvprojx> -j0 -o build_a0b2_rebuild.log`（工作目录 MDK-ARM），设 `$env:FW_RELEASE_BUILD='1'`；UV4 exit=1（warning 级），`0 Error(s), 2 Warning(s)`。
+  - `gen_version: target=app app=4.1a0b2 app_tag=app/v4.1a0b2 app_exact=1 boot=2.4 boot_exact=0 dirty=0`、`RELEASE CHECK PASSED`。
+  - `Program Size: Code=280716 RO-data=199388 RW-data=1712 ZI-data=126980`。
+  - 现目录产物：`MCU_Application.hex` 1351811 B / `E65AB12F13521AF51C186B…`、`MCU_Application.bin` 480580 B（`fromelf --bin` 生成）/ `17B9B7A16F98A292E1DF7C…`、`MCU_Application.axf` 3510864 B / `872DCA1AA83EF0863A260F…`、`MCU_Application.map` 1724799 B / `873187D839F660D05C4E19…`。
+  - **本目录四件为"重建件"，不是 2026-11 现场部署的原件**：第 2 节未记录当次大小/哈希（来源缺失），故无法用大小或哈希证明与部署件字节一致。其价值是"该 tag 可按 19.3 门禁复现构建"，以及日后若取得现场原件可比对 `Program Size`。
