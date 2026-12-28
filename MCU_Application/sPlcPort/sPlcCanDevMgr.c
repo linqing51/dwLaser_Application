@@ -13,7 +13,7 @@
 //      心跳"使能成功后才起跳"是协议硬约束, 本模块在 Enable 前也不判离线(枚举期自带豁免);
 //   ③ SAFE 帧按 §8.1 校验: CRC8(SAE J1850, 覆盖 body+alive) + alive 前进 1 或 2(允许丢 1 帧),
 //      连续跳变判不可信; 各 Profile 的 body 按 class 解; 超时按 §8.2 分类门限判"周期数据不可信";
-//   ④ 能力/功耗/描述符只给"判定与计数出口", 不写报警码: E70/E71/E73/E78 是否上 HMI 由 MainApp 决定;
+//   ④ 能力/功耗/描述符只给"判定与计数出口", 不写报警码: E70/E71/E73/E74/E75/E78 是否上 HMI 由 MainApp 决定;
 //   ⑤ 管理器自带 5 ms 轮询任务(栈 384 字), 不占 mainAppTask 时间片、不改现有任务表。
 #include "sPlcCanDevMgr.h"
 
@@ -117,13 +117,8 @@ static uint16_t prvSafeStaleMs(uint16_t class_code){
   }
 }
 
-// §8.2 测温告警档(15 ms 黄警); 非测温类无独立告警档, 返回 0xFFFF(永不置 safe_warn)
-static uint16_t prvSafeWarnMs(uint16_t class_code){
-  if(class_code == 0x0101u){
-    return SPLC_CANDEV_SAFE_WARN_MS;
-  }
-  return 0xFFFFu;
-}
+// §8.2 告警档只属测温 0x0101(15 ms 黄警); 非测温类 safe_warn 恒为 0, 不再设兜底门限
+// (避免 uint32 age 超过 0xFFFF 后误置 warn)。
 
 // CRC8 SAE J1850: poly=0x1D, init=0xFF, xorout=0xFF(与 tools/can_twin/canproto/crc.py 一致)
 static uint8_t prvCrc8(const uint8_t *p, uint16_t n){
@@ -203,12 +198,14 @@ static void prvHandleFrame(sPlcCanDev_t *dev, const sPlcCanFrame_t *f, uint32_t 
     if(n < 2u){                                // body 至少 0 B, 还要 alive + CRC
       dev->safe_bad ++;
       dev->safe_ok = 0u;
+      dev->safe_good = 0u;
       return;
     }
     body_n = (uint8_t)(n - 2u);
     if(prvCrc8(f->data, (uint16_t)(n - 1u)) != f->data[n - 1u]){
       dev->safe_bad ++;
       dev->safe_ok = 0u;                       // CRC 错: 本帧丢弃
+      dev->safe_good = 0u;
       return;
     }
     {
@@ -218,6 +215,7 @@ static void prvHandleFrame(sPlcCanDev_t *dev, const sPlcCanFrame_t *f, uint32_t 
       if(high != 0u){                          // §7.8 T1: 高 4 位必须为 0
         dev->safe_bad ++;
         dev->safe_ok = 0u;
+        dev->safe_good = 0u;
         return;
       }
       if((dev->safe_ok != 0u) || (dev->safe_cnt > 1u)){
@@ -226,12 +224,29 @@ static void prvHandleFrame(sPlcCanDev_t *dev, const sPlcCanFrame_t *f, uint32_t 
           dev->safe_bad ++;
           dev->safe_ok = 0u;                   // 连续 2 帧跳变 → 数据不可信
           dev->safe_alive = alive;
+          dev->safe_good = 0u;
           return;
         }
       }
       dev->safe_alive = alive;
+      if(dev->safe_latch != 0u){
+        // §8.2 已锁存(测温>30ms/抽拉>50ms): 只解码刷新显示值, safe_ok 保持 0,
+        // warn/good 不动, 绝不自动恢复; 恢复须操作者确认(重新枚举/使能)。
+        prvSafeDecode(dev, f->data, body_n);
+        return;
+      }
       dev->safe_ok = 1u;
-      dev->safe_warn = 0u;
+      if(dev->safe_warn != 0u){
+        // 告警档: 连续 GOOD_FRAMES 帧有效才清 warn; 中间坏帧已在上面分支清 good
+        dev->safe_good ++;
+        if(dev->safe_good >= SPLC_CANDEV_SAFE_GOOD_FRAMES){
+          dev->safe_warn = 0u;
+          dev->safe_good = 0u;
+        }
+      }
+      else{
+        dev->safe_good = 0u;
+      }
       prvSafeDecode(dev, f->data, body_n);
     }
   }
@@ -282,15 +297,28 @@ void sPlcCanDevMgrPoll(void){
     }
     if(s_dev[i].enabled != 0u){
       uint32_t age = prvNow() - s_dev[i].safe_tick;
+      uint8_t  isTemp   = (s_dev[i].class_code == 0x0101u);
+      uint8_t  isPuller = (s_dev[i].class_code == 0x0201u);
 
-      if(age > prvSafeWarnMs(s_dev[i].class_code)){
-        s_dev[i].safe_warn = 1u;                 // 测温超 15 ms 告警档(黄警)
+      // §8.2 告警档: 仅测温 15 ms 黄警; warn 只能由连续 5 帧有效帧清, age 回落不清;
+      // 非测温类 safe_warn 恒为 0(不设兜底门限)。
+      if(isTemp != 0u){
+        if(age > SPLC_CANDEV_SAFE_WARN_MS){
+          s_dev[i].safe_warn = 1u;
+          s_dev[i].safe_good = 0u;
+        }
       }
       else{
         s_dev[i].safe_warn = 0u;
       }
       if(age > prvSafeStaleMs(s_dev[i].class_code)){
         s_dev[i].safe_ok = 0u;                   // 周期数据超时: 该路数据不可信
+        if((isTemp != 0u) || (isPuller != 0u)){
+          // §8.2 测温>30ms/抽拉>50ms: 锁存, 需操作者确认(重枚举/重新使能)才恢复
+          s_dev[i].safe_latch = 1u;
+          s_dev[i].safe_good = 0u;
+        }
+        // 聚焦 0x0301 与未知类不锁存: 超时后有效帧可自动恢复
       }
     }
   }
@@ -890,6 +918,19 @@ uint8_t sPlcCanDevMgrTempWarn(void){
   return 0u;
 }
 
+uint8_t sPlcCanDevMgrSafeLatched(uint16_t class_code){
+  uint8_t i;
+
+  for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+    sPlcCanDev_t *d = &s_dev[i];
+
+    if((d->class_code == class_code) && (d->safe_latch != 0u)){
+      return 1u;
+    }
+  }
+  return 0u;
+}
+
 // ---- CAN_BIND 掉电绑定表(§7.7: 绑定关系存主机配置区, 管理员/工程模式才可改) ----
 uint8_t sPlcCanDevMgrBindLoad(void){
   uint32_t crc;
@@ -1071,8 +1112,8 @@ void sPlcCanDevMgrSyncPeriodGet(uint32_t *avgMs, uint32_t *maxMs, uint32_t *n){
   }
 }
 
-// ---- HMI 报警码判定出口(§8.3) ----
-// 优先级: E70(离线) > E71(不兼容)/E78(缺能力) > E73(功耗)。
+// ---- HMI 报警码判定出口(§8.4) ----
+// 优先级: E70(离线) > E75(测温无效) > E74(抽拉故障) > E71(不兼容) > E78(缺能力) > E73(功耗)。
 // 去抖: 原始码变化即重新计时, 同一码连续稳定 HOLD_MS 才对外发布, 免得枚举/插拔瞬间刷屏。
 uint8_t sPlcCanDevMgrAlarm(void){
   return s_alarm;
@@ -1091,9 +1132,13 @@ static uint8_t prvAlarmRaw(void){
   uint8_t offline = 0u;
   uint8_t incompat = 0u;
   uint8_t power = 0u;
+  uint8_t tempInvalid = 0u;
+  uint8_t pullerFault = 0u;
 
   for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
-    switch(s_dev[i].state){
+    sPlcCanDev_t *d = &s_dev[i];
+
+    switch(d->state){
       case SPLC_CANDEV_ST_OFFLINE:
         offline = 1u;
         break;
@@ -1108,9 +1153,24 @@ static uint8_t prvAlarmRaw(void){
       default:
         break;
     }
+    // §8.4 E75/E74: 已使能且在线的测温/抽拉, safe_ok==0 即对应故障(原始判定, 去抖在外层)
+    if((d->enabled != 0u) && (d->state == SPLC_CANDEV_ST_ONLINE) && (d->safe_ok == 0u)){
+      if(d->class_code == 0x0101u){
+        tempInvalid = 1u;
+      }
+      else if(d->class_code == 0x0201u){
+        pullerFault = 1u;
+      }
+    }
   }
   if(offline != 0u){
     return SPLC_CANDEV_ALARM_OFFLINE;
+  }
+  if(tempInvalid != 0u){
+    return SPLC_CANDEV_ALARM_TEMP_INVALID;
+  }
+  if(pullerFault != 0u){
+    return SPLC_CANDEV_ALARM_PULLER_FAULT;
   }
   if(incompat != 0u){
     return SPLC_CANDEV_ALARM_INCOMPAT;
@@ -1333,9 +1393,10 @@ static BaseType_t prvCmdSafe(char *pcWriteBuffer, size_t xWriteBufferLen){
       continue;
     }
     used = prvAppend(pcWriteBuffer, xWriteBufferLen, used,
-                     " node=%02X ok=%u warn=%u to=%ums alive=%2u cnt=%lu bad=%lu age=%lums "
+                     " node=%02X ok=%u warn=%u latch=%u to=%ums alive=%2u cnt=%lu bad=%lu age=%lums "
                      "val=%ld/%d key=%02X\r\n",
                      (unsigned)d->node, (unsigned)d->safe_ok, (unsigned)d->safe_warn,
+                     (unsigned)d->safe_latch,
                      (unsigned)sPlcCanDevMgrSafeTimeoutMs(d->class_code),
                      (unsigned)d->safe_alive,
                      (unsigned long)d->safe_cnt, (unsigned long)d->safe_bad,

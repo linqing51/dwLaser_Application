@@ -78,7 +78,9 @@ const char *errorCodeToString[ERR_MAX_COUNT] = {
   [ERR_CAN_DEV_OFFLINE]                   = "E70: Peripheral offline",
   [ERR_CAN_DEV_INCOMPAT]                  = "E71: Peripheral incompatible",
   [ERR_CAN_DEV_POWER]                     = "E73: Peripheral power over limit",
-  [ERR_CAN_DEV_CAP_MISSING]               = "E78: Peripheral capability missing"
+  [ERR_CAN_DEV_CAP_MISSING]               = "E78: Peripheral capability missing",
+  [ERR_CAN_DEV_TEMP_INVALID]               = "E75: Peripheral temperature invalid",
+  [ERR_CAN_DEV_PULLER_FAULT]              = "E74: Peripheral puller fault"
 };
 
 const INFO_MSG_T info_msg = {

@@ -85,6 +85,8 @@ typedef enum{
   ERR_CAN_DEV_INCOMPAT,//CAN 外设不兼容: 类/版本不符或描述符读不出来(E71)
   ERR_CAN_DEV_POWER,//CAN 外设功耗超限: 超出主机供电配额被拒使能(E73)
   ERR_CAN_DEV_CAP_MISSING,//CAN 外设能力缺失: 不满足本机声明的能力需求(E78)
+  ERR_CAN_DEV_TEMP_INVALID,//CAN 测温无效: 测温手柄 30 ms 超时/数据不可信(E75)
+  ERR_CAN_DEV_PULLER_FAULT,//CAN 抽拉机构故障: 抽拉 50 ms 超时或堵转(E74)
   ERR_MAX_COUNT// 错误总数
 }MSG_ID_T;
 

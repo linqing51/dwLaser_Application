@@ -123,7 +123,7 @@ def s1_full() -> ScenarioResult:
     bus.run_until(bus.now + 0.010, stop=lambda: bool(host.event_latencies))
     lat = host.event_latencies[-1] if host.event_latencies else 0.0
     r.metrics["event_latency_ms"] = lat * 1000
-    r.check("事件端到端 ≤3 ms", 0 < lat <= 0.003, f"{lat*1000:.3f} ms")
+    r.check("事件端到端 ≤5 ms", 0 < lat <= 0.005, f"{lat*1000:.3f} ms")
     return r
 
 

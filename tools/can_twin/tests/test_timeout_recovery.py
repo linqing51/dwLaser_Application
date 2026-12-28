@@ -1,0 +1,111 @@
+﻿# -*- coding: utf-8 -*-
+# ---------------------------------------------------------------------------
+# 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
+# ---------------------------------------------------------------------------
+"""§8.2 超时/恢复语义仿真测试 + §8.4 报警优先级。
+
+用例：
+  1. 测温停发 ~20 ms（15–30 ms 告警档）：E75 置位、出光许可保持；恢复 1–2 帧 E75 仍在
+     （不是单帧恢复）；连续 ≥5 帧正常后 E75 清除、出光许可恢复、temp_warn 解除。
+  2. 测温停发 ~40 ms（>30 ms 锁存档）：E75 置位且出光许可 False；恢复并运行 ≥100 ms
+     （≥5 帧）后 E75 仍在、出光许可仍 False（锁存不自动恢复）。
+  3. 抽拉停发 ~60 ms（>50 ms）：E74 置位；恢复并运行 100 ms 后 E74 仍在
+     （puller_latched 保持，E74 不自动清零）。
+  4. active_fault 优先级：E73 与 E71/E75 并存时，active_fault 返回 E71/E75 而非 E73。
+
+注入超时的方式：把设备 state 临时改成非 READY/ACTIVE 态（SAFE 周期帧停发、心跳继续），
+再恢复 READY；不改动 device.py。
+"""
+from __future__ import annotations
+
+import unittest
+
+from can_twin.sim import device, scenarios
+from can_twin.sim.host import (
+    E71_INCOMPAT, E73_POWER, E74_PULLER, E75_TEMP_INVALID,
+)
+
+# device.py 状态枚举里没有 IDLE；取一个非 READY/ACTIVE 的安全态，使 SAFE 停发、心跳保留。
+STATE_IDLE = getattr(device, "STATE_IDLE", device.STATE_CONFIG)
+
+
+def _setup(specs: list):
+    bus, host, devs = scenarios.new_world(specs)
+    host.enumerate()
+    bus.run_until(bus.now + 0.050)
+    return bus, host, devs
+
+
+class TestTimeoutRecovery(unittest.TestCase):
+    # ---- 用例 1：测温告警档（15–30 ms）→ 连续 5 帧后恢复
+    def test_temp_warn_recovers_after_5_frames(self):
+        bus, host, devs = _setup([scenarios.spec_temp(1)])
+        temp = devs[0]
+        di = host.devs[temp.node]
+
+        temp.state = STATE_IDLE
+        bus.run_until(bus.now + 0.020)          # 停发 ~20 ms，落在 15–30 ms 告警档
+        self.assertIn(E75_TEMP_INVALID, host.faults, "告警档未置 E75")
+        self.assertTrue(host.laser_allowed, "告警档不应锁出光")
+        self.assertTrue(di.temp_warn)
+        self.assertFalse(di.temp_latched)
+
+        temp.state = device.STATE_READY
+        # 仅恢复 1–2 帧：E75 仍应保持（恢复需连续 5 帧，不是单帧解除）
+        bus.run_until(bus.now + 0.010)
+        self.assertIn(E75_TEMP_INVALID, host.faults, "单帧即解除 E75（应为 5 帧恢复）")
+
+        # 再运行足够帧（≥5 帧、约 30 ms）
+        bus.run_until(bus.now + 0.040)
+        self.assertNotIn(E75_TEMP_INVALID, host.faults, "5 帧后 E75 未清除")
+        self.assertTrue(host.laser_allowed, "恢复后出光许可未恢复")
+        self.assertFalse(di.temp_warn)
+        self.assertEqual(di.temp_good, 0)
+
+    # ---- 用例 2：测温锁存档（>30 ms）→ 不自动恢复
+    def test_temp_latched_does_not_recover(self):
+        bus, host, devs = _setup([scenarios.spec_temp(2)])
+        temp = devs[0]
+        di = host.devs[temp.node]
+
+        temp.state = STATE_IDLE
+        bus.run_until(bus.now + 0.040)          # 停发 ~40 ms，>30 ms 锁存档
+        self.assertIn(E75_TEMP_INVALID, host.faults)
+        self.assertFalse(host.laser_allowed, "锁存档应禁止出光")
+        self.assertTrue(di.temp_latched)
+
+        temp.state = device.STATE_READY
+        bus.run_until(bus.now + 0.100)          # 恢复 ≥100 ms（≥5 帧）
+        self.assertIn(E75_TEMP_INVALID, host.faults, "锁存态 E75 被自动清除（违反 §8.2）")
+        self.assertFalse(host.laser_allowed, "锁存态出光许可被自动恢复")
+        self.assertTrue(di.temp_latched)
+
+    # ---- 用例 3：抽拉 >50 ms 锁存 → E74 不自动清零
+    def test_puller_latched(self):
+        bus, host, devs = _setup([scenarios.spec_puller(3)])
+        puller = devs[0]
+        di = host.devs[puller.node]
+
+        puller.state = STATE_IDLE
+        bus.run_until(bus.now + 0.060)          # 停发 ~60 ms，>50 ms
+        self.assertIn(E74_PULLER, host.faults, "抽拉超时未置 E74")
+        self.assertTrue(di.puller_latched)
+
+        puller.state = device.STATE_READY
+        bus.run_until(bus.now + 0.100)
+        self.assertIn(E74_PULLER, host.faults, "锁存态 E74 被自动清除（违反 §8.2）")
+        self.assertTrue(di.puller_latched)
+
+    # ---- 用例 4：§8.4 active_fault 优先级
+    def test_active_fault_priority(self):
+        _, host, _ = _setup([])
+        host.faults = {E73_POWER, E71_INCOMPAT}
+        self.assertEqual(host.active_fault(), E71_INCOMPAT, "E71 优先级应高于 E73")
+        host.faults = {E73_POWER, E75_TEMP_INVALID}
+        self.assertEqual(host.active_fault(), E75_TEMP_INVALID, "E75 优先级应高于 E73")
+        host.faults = {E71_INCOMPAT, E75_TEMP_INVALID, E74_PULLER}
+        self.assertEqual(host.active_fault(), E75_TEMP_INVALID, "E75 优先级应高于 E74")
+
+
+if __name__ == "__main__":
+    unittest.main()

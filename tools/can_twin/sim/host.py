@@ -75,6 +75,10 @@ class DevInfo:
     online: bool = True
     error: int = 0
     compat: bool = True
+    temp_warn: bool = False          # 测温告警档（15–30 ms）告警中
+    temp_good: int = 0               # 告警档恢复连续正常帧数（满 5 帧解除）
+    temp_latched: bool = False       # 测温 >30 ms 锁存：不自动恢复出光许可
+    puller_latched: bool = False     # 抽拉 >50 ms 锁存：E74 不自动清零
 
     @property
     def name(self) -> str:
@@ -147,8 +151,11 @@ class Host(Node):
                 return
             if not dev.safe.check(p):
                 return
-            dev.last_safe = self.bus.now
+            now = self.bus.now
+            gap = now - dev.last_safe if dev.last_safe >= 0 else now
             self._apply_safe(dev, p)
+            self._refresh_temp_recovery(dev, gap)
+            dev.last_safe = now
             return
         if cid.type == cid_mod.TYPE_NMT:
             dev = self.devs.get(cid.src)
@@ -163,6 +170,23 @@ class Host(Node):
             return
         if cid.type == cid_mod.TYPE_EVENT:
             self.event_latencies.append(self.bus.now)
+
+    def _refresh_temp_recovery(self, dev: DevInfo, gap: float) -> None:
+        """§8.2 测温链路恢复：锁存态不自动恢复；告警档需连续 5 帧间隔 ≤15 ms 才解除 E75。"""
+        if dev.class_code != CLASS_TEMP_HANDLE:
+            return
+        if dev.temp_latched:
+            return                      # >30 ms 锁存：只刷新数据，不自动清 E75、不恢复出光许可
+        if not dev.temp_warn:
+            return
+        if gap <= TIMEOUT_WARN_S[CLASS_TEMP_HANDLE]:
+            dev.temp_good += 1
+            if dev.temp_good >= 5:
+                dev.temp_warn = False
+                dev.temp_good = 0
+                self.faults.discard(E75_TEMP_INVALID)
+        else:
+            dev.temp_good = 0
 
     def _apply_safe(self, dev: DevInfo, p: bytes) -> None:
         body = p[:-2]
@@ -386,11 +410,22 @@ class Host(Node):
             safe_age = now - dev.last_safe
             if dev.class_code == CLASS_TEMP_HANDLE:
                 if safe_age > TIMEOUT_SAFE_S[CLASS_TEMP_HANDLE]:
+                    # >30 ms：锁存档，禁止出光；数据恢复后也不自动解除
+                    dev.temp_latched = True
+                    dev.temp_warn = True
+                    dev.temp_good = 0
                     self.faults.add(E75_TEMP_INVALID)
                     laser_ok = False
                 elif safe_age > TIMEOUT_WARN_S[CLASS_TEMP_HANDLE]:
+                    # 15–30 ms：告警档，只报 E75，不锁出光
+                    dev.temp_warn = True
+                    dev.temp_good = 0
                     self.faults.add(E75_TEMP_INVALID)
+                if dev.temp_latched:
+                    laser_ok = False
             if dev.class_code == CLASS_PULLER and safe_age > TIMEOUT_SAFE_S[CLASS_PULLER]:
+                # >50 ms：抽拉故障锁存；E74 只退出 READY/停抽拉，不强制锁出光
+                dev.puller_latched = True
                 self.faults.add(E74_PULLER)
         # E70 是**总线级**聚合故障：任一在役外设离线即置位，全部恢复才清除
         if any_offline:
@@ -417,7 +452,9 @@ class Host(Node):
         return False
 
     def active_fault(self) -> int | None:
-        for code in (E70_OFFLINE, E75_TEMP_INVALID, E74_PULLER, E73_POWER, E71_INCOMPAT, E78_CAP_MISSING):
+        # §8.4 优先级：E70 离线 > E75 测温无效 > E74 抽拉 > E71 不兼容 > E78 缺外设 > E73 功耗
+        for code in (E70_OFFLINE, E75_TEMP_INVALID, E74_PULLER, E71_INCOMPAT,
+                     E78_CAP_MISSING, E73_POWER):
             if code in self.faults:
                 return code
         return None

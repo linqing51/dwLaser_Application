@@ -28,6 +28,12 @@
 //      测温独立 safe_warn 告警档, 新增 SafeTimeoutMs/ClassSafeOk/TempWarn 判定出口;
 //   ③ 枚举 ⑥ 复核 0x0001 UID / 0x0006 ClassCode / 0x0007 ProfileVer, 已知三类主版本必须为 1;
 //   ④ §7.8 T5 参数范围前置校验(温度 20000..90000, 位置 0..40000, 功率 0..100), 越界不发送。
+// P1 恢复语义收口(2026-12-28 第二轮, 协议 §8.2 恢复列):
+//   ① 测温 15 ms 黄警 safe_warn: 连续 5 帧有效 SAFE 才自动恢复(5 帧计数 safe_good),
+//      age 回落到 15 ms 内不清 warn; 非测温类 safe_warn 恒为 0;
+//   ② 测温 >30 ms / 抽拉 >50 ms 超时后置 safe_latch=1: 需操作者确认(重新 scan 枚举/重新使能)
+//      才可恢复, 有效帧只刷新显示值, safe_ok 保持 0, 不自动放行; 聚焦 0x0301 与未知类不锁存,
+//      超时后可自动恢复; scan/使能重建结构体时 latch/warn/good 随 memset 自然清零。
 // 本阶段仍不做: HMI 设备页页面本体(VisualTFT 工程, 见协议 §7.9)、外设 Bootloader/OTA(§9)、
 //   运行时峰值窗口 0x2005 裁决、总线健康检查(§8.3, E77)、枚举失败自动重试、TP 分段上限放宽、
 //   E78 需求位来源、SPLC_CANDEV_PERIOD_MS 管理器轮询周期改动。
@@ -59,6 +65,7 @@ extern "C" {
 // §8.2 周期数据分类超时门限(ms): 测温 15 ms 告警(黄警) / 30 ms 禁止出光, 抽拉/聚焦 50 ms,
 // 未知类兜底 60 ms。心跳 300 ms 门限见 SPLC_CANDEV_HB_TIMEOUT_MS。
 #define SPLC_CANDEV_SAFE_WARN_MS        15u  // 测温告警档(§8.2 黄警 + 记录)
+#define SPLC_CANDEV_SAFE_GOOD_FRAMES    5u    // §8.2 测温黄警连续正常帧达标数(连续 5 帧才恢复)
 #define SPLC_CANDEV_SAFE_TEMP_STALE_MS  30u  // 测温禁止出光门限(§8.2)
 #define SPLC_CANDEV_SAFE_PULLER_MS      50u  // 抽拉机构(§8.2)
 #define SPLC_CANDEV_SAFE_FOCUS_MS       50u  // 聚焦头(§8.2, 无事件且无刷新)
@@ -137,6 +144,8 @@ typedef struct
   uint8_t  power_known;   // 1=描述符带 0x30 功耗项(0=未申报, 不参与配额)
   uint8_t  safe_ok;       // 1=最近 SAFE 帧 CRC+alive 通过且未超分类 stale 门限
   uint8_t  safe_warn;     // 1=测温手柄超 15 ms 告警档(未到 30 ms 禁止出光门限)
+  uint8_t  safe_latch;    // 1=已锁存(§8.2 测温>30ms/抽拉>50ms 超时): 需重新枚举/使能(操作者确认)才恢复
+  uint8_t  safe_good;     // 告警档连续正常帧计数(满 5 帧才清 safe_warn); 非 warn 态保持 0
   uint8_t  safe_alive;    // 最近 SAFE 帧 alive 低 4 位
   uint8_t  quality;       // 0x0101 测温质量位
 
@@ -192,6 +201,10 @@ uint8_t sPlcCanDevMgrClassSafeOk(uint16_t class_code);
 // 测温告警档(§8.2 15 ms 黄警): 任一已使能在线测温手柄 safe_warn=1 即返回 1。
 uint8_t sPlcCanDevMgrTempWarn(void);
 
+// §8.2 锁存态: 该类(class_code)有任意设备 safe_latch!=0 即返回 1。
+// 锁存设备需操作者确认(重新 scan 枚举/重新使能)才可恢复; 重新枚举经 memset 重建结构体清零。
+uint8_t sPlcCanDevMgrSafeLatched(uint16_t class_code);
+
 // 周期处理(管理器任务每 5 ms 调一次; 也可由上层手动驱动)
 void sPlcCanDevMgrPoll(void);
 
@@ -216,13 +229,17 @@ uint32_t sPlcCanDevMgrSyncCount(void);
 // 实测 SYNC 发送间隔(ms): 均值/峰值/样本数; 用于判断相序是否贴住 5 ms 目标。
 void sPlcCanDevMgrSyncPeriodGet(uint32_t *avgMs, uint32_t *maxMs, uint32_t *n);
 
-// ---- HMI 报警码判定出口(§8.3) ----
+// ---- HMI 报警码判定出口(§8.4) ----
 // 这里只给"该报哪条", 具体 MSG_ID_T/文案由 MainApp 决定; E77 总线质量属健康检查(未做)。
+// 判定优先级(§8.4): E70 离线 > E75 测温无效 > E74 抽拉故障 > E71 不兼容 > E78 缺能力 > E73 功耗;
+// 宏编号不代表优先级, 只作通道号。
 #define SPLC_CANDEV_ALARM_NONE      0u   // 无
 #define SPLC_CANDEV_ALARM_OFFLINE   1u   // → E70 外设离线
 #define SPLC_CANDEV_ALARM_INCOMPAT  2u   // → E71 不兼容(类/版本不符或描述符读不出来)
 #define SPLC_CANDEV_ALARM_POWER     3u   // → E73 功耗超限(含使能被拒)
 #define SPLC_CANDEV_ALARM_CAP       4u   // → E78 能力缺失(需上层先声明需求量)
+#define SPLC_CANDEV_ALARM_TEMP_INVALID 5u // → E75 测温无效(测温手柄 safe_ok==0)
+#define SPLC_CANDEV_ALARM_PULLER_FAULT 6u // → E74 抽拉故障(抽拉机构 safe_ok==0)
 #define SPLC_CANDEV_ALARM_HOLD_MS   600u // 判定去抖: 同一码稳定这么久才上报, 避免重枚举期闪码
 uint8_t sPlcCanDevMgrAlarm(void);
 // 声明本机需要的总能力位(0=不声明, E78 永不触发); 由方案/机型决定, 默认 0

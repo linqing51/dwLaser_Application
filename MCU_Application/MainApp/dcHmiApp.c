@@ -2109,20 +2109,24 @@ void updateReleaseTimeEnergy(void){//刷新发射时间能量
   SetTextValue(GDDC_PAGE_READY, GDDC_PAGE_READY_TEXT_ENERGY, (uint8_t*)dispBuf1);
   treatmentLog.releaseEnergy = temp2;//已发射能量(0.1J, decijoule; 与EM_LASER_RELEASE_ENERGY同源, 显示时除以10保留1位小数)
 }
-// CAN 外设报警(§8.3) → 主报警条码。判定/去抖在 sPlcCanDevMgr, 这里只做码映射:
-//   E70 离线 > E71 不兼容/描述符读不出 > E78 能力缺失(需上层声明) > E73 功耗超限
+// CAN 外设报警(§8.3/§8.4) → 主报警条码。判定/去抖在 sPlcCanDevMgr, 这里只做码映射, 主报警优先级:
+//   E70 离线 > E75 测温无效 > E74 抽拉故障 > E71 不兼容 > E78 能力缺失 > E73 功耗超限
 // 未开 CAN 的板子恒返回 ERR_NO_ERROR(编译期剪掉, 不占 ROM)。
 static MSG_ID_T canDevAlarmMsg(void){
 #if CONFIG_BOARD_HAS_CAN
   switch(sPlcCanDevMgrAlarm()){
     case SPLC_CANDEV_ALARM_OFFLINE:
       return ERR_CAN_DEV_OFFLINE;
+    case SPLC_CANDEV_ALARM_TEMP_INVALID:
+      return ERR_CAN_DEV_TEMP_INVALID;
+    case SPLC_CANDEV_ALARM_PULLER_FAULT:
+      return ERR_CAN_DEV_PULLER_FAULT;
     case SPLC_CANDEV_ALARM_INCOMPAT:
       return ERR_CAN_DEV_INCOMPAT;
-    case SPLC_CANDEV_ALARM_POWER:
-      return ERR_CAN_DEV_POWER;
     case SPLC_CANDEV_ALARM_CAP:
       return ERR_CAN_DEV_CAP_MISSING;
+    case SPLC_CANDEV_ALARM_POWER:
+      return ERR_CAN_DEV_POWER;
     default:
       return ERR_NO_ERROR;
   }
@@ -4202,7 +4206,7 @@ void dcHmiLoop(void){//HMI轮训程序
           updateWarnMsgDisplay(ERR_FIBER_MISSMATE);
         }
         else{
-          MSG_ID_T canMsg = canDevAlarmMsg();//CAN 外设报警: 硬件故障位都不亮时也要报(E70/E71/E73/E78)
+          MSG_ID_T canMsg = canDevAlarmMsg();//CAN 外设报警: 硬件故障位都不亮时也要报(E70/E75/E74/E71/E78/E73)
           if(canMsg != ERR_NO_ERROR){
             updateWarnMsgDisplay(canMsg);
           }
@@ -4298,7 +4302,7 @@ void dcHmiLoop(void){//HMI轮训程序
         RRES(R_STANDBY_KEY_STNADBY_DOWN);//消费按键: 不消费则按住期间每拍重复拒绝并刷屏
         return;
       }
-      //CAN 外设报警(§8.3): 绑定过的外设离线/不兼容/缺能力/功耗超限时拒绝进入 READY。
+      //CAN 外设报警(§8.3/§8.4): 绑定过的外设离线/测温无效/抽拉故障/不兼容/缺能力/功耗超限时拒绝进入 READY。
       //判定已按 600 ms 去抖, 这里不再二次计时; 与其它拒绝分支一样消费按键, 避免按住刷屏。
       tmpMsg = canDevAlarmMsg();
       if(tmpMsg != ERR_NO_ERROR){

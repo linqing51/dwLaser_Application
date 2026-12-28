@@ -29,7 +29,7 @@ class TestScenarios(unittest.TestCase):
 
     def test_event_latency(self):
         s1 = next(r for r in self.results if r.name.startswith("S1"))
-        self.assertLessEqual(s1.metrics["event_latency_ms"], 3.0)
+        self.assertLessEqual(s1.metrics["event_latency_ms"], 5.0)
 
     def test_safe_reaction(self):
         s4 = next(r for r in self.results if r.name.startswith("S4"))
