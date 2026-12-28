@@ -157,6 +157,9 @@ can_twin/
 - `SetRate 0x06` 生效：SAFE 实测 200.4/200.4/100.4 Hz（下发 5/5/10 ms）。
 - 分档时序：25 ms 只告警不锁存、恢复自动清零；只补 4 帧不够清 warn；抽拉 80 ms 锁存 E74（`alarm=6`）需重扫恢复；
   聚焦 80 ms 不锁存自动恢复。E75/E74 态注入 READY 键 → `ready refused, can_dev alarm msg=73/74` 且按键被消费。
+- HmiTwin 触摸屏仿真器（COM1 115200）联机复测（2026-12-28）：密码页 7（`0000`+ENTER）→ 待机页 9 → READY 页 26
+  真实按钮帧全流程通过；E75/E74 锁存态待机页报警栏实显对应文案（截图 `out/hmitwin_e75_standby.png`），
+  点待机页 READY 键返回 `ready refused, can_dev alarm msg=73/74` 且页面停在 9；重扫恢复后报警栏清空并放行进 26。
 - 观测坑：`can_dev list` 输出 460 余字符走阻塞 TX 约 40 ms（cliTask 优先级 8 > canDevMgr 2），会把 SYNC 拉出
   47~50 ms 尖峰并可能把测温/抽拉打进 `safe_latch`（重扫即清），读结果时要区分是否为打印副作用。
 - 事件端到端 ≤5 ms 仍**未**真机实测：EVENT 帧体/AckEvent(0x05) 布局未冻结、固件尚无事件路径。
