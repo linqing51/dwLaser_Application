@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file    stm32f4xx_it.c
@@ -240,53 +240,6 @@ void TIM1_UP_TIM10_IRQHandler(void)
 void SPI2_IRQHandler(void)
 {
   /* USER CODE BEGIN SPI2_IRQn 0 */
-//  uint8_t rx_data = 0;
-////  HAL_SPI_IRQHandler(&hspi2);
-//	
-///  // 接收非空中断
-//  if (__HAL_SPI_GET_FLAG(&hspi2, SPI_FLAG_RXNE) != RESET) {
-///    rx_data = (uint8_t)&hspi2.Instance->DR; // 获取接收数据
-
-//      if(spi2_rx_len < SPI2_FRAME_MAX_LEN)
-//      {
-//          spi_rx_buf[spi2_rx_len++] = rx_data;
-//      }
-//			else
-//				spi2_rx_len = 0;
-/////    // 存储接收数据
-////    spi_rx_buf[spi2_rx_len++] = rx_data;
-////    if (spi2_rx_len >= 2048) {
-/////      spi2_rx_len = 0; // 清空接收计数
-////    }
-
-////		if ((spi2_rx_len == 1)&& (spi_rx_buf[0] == MODBUS_SLAVE_ADDR))
-////		{
-//////				HAL_TIM_Base_Start_IT(&htim10);
-////		};
-//		if (spi_rx_buf[0] != MODBUS_SLAVE_ADDR)
-//		{
-//			  spi2_rx_len = 0;
-//		}
-//		
-//  }
-//	if (__HAL_SPI_GET_FLAG(&hspi2, SPI_FLAG_TXE) != RESET)
-//	{
-//			if (spi2_tx_index <= spi2_tx_len)
-//			{
-//					hspi2.Instance->DR = spi_tx_buf[spi2_tx_index++];
-//			}
-//			else
-//			{
-//         hspi2.Instance->DR = 0x00U;
-/////					// 希望这里关闭SPI发送中断，避免TXE一直置位导致无限中断
-////					__HAL_SPI_DISABLE_IT(&hspi2, SPI_IT_TXE);
-//			}			
-//	}	
-//	__HAL_TIM_SET_COUNTER(&htim10, 0);
-//  __HAL_TIM_ENABLE(&htim10);
-//  __HAL_TIM_ENABLE_IT(&htim10, TIM_IT_UPDATE);
-//	
-
   /* USER CODE END SPI2_IRQn 0 */
   HAL_SPI_IRQHandler(&hspi2);
   /* USER CODE BEGIN SPI2_IRQn 1 */
