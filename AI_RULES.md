@@ -2,7 +2,7 @@
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`AGENTS.md`、`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
-> 最后更新：2026-12-21
+> 最后更新：2026-12-28
 
 ## 第 0 章 总则
 
@@ -48,7 +48,7 @@
 
 ### 0.6 本地环境与目录级维护标注
 - 网络代理（按机器配置，不入库）：需要经代理访问外网时，在本机用 `git config --global http.proxy` / `https.proxy` 自行设置；仓库内不记录代理地址与端口，也不假定其他电脑同样可用。
-- 目录级维护标注：各工程目录的 `停止维护说明.md` / `维护状态说明.md` 只是目录级指针，内容逐字引用第 13 章第 2 条（停维护）或第 1 条（维护集合），不得新增规则；维护状态唯一事实源是第 13 章第 2 条。每个停维护 `targetBoard_*`（app 与 bootloader）必须各放一份逐字一致的 `停止维护说明.md`，缺失＝质量门第 0 节不通过；维护集合工程与板级层放 `维护状态说明.md`。
+- 目录级维护标注：各工程目录的 `停止维护说明.md` / `维护状态说明.md` 只是目录级指针，内容逐字引用第 13 章第 2 条（停维护）或第 1 条（维护集合、维护状态表），不得新增规则；维护状态唯一事实源是第 13 章第 1 条（维护集合与维护状态表）及第 2 条。每个停维护 `targetBoard_*`（app 与 bootloader）必须各放一份逐字一致的 `停止维护说明.md`，缺失＝质量门第 0 节不通过；维护集合工程与板级层放 `维护状态说明.md`。
 
 ### 0.7 无线脚踏按压语义：报文沿锁存 + 可选按住上限（强制）
 1. 适用范围：任何以无线脚踏（USBHS 口凯昆适配器，VID `0x16C0`/PID `0x05E2`，HID 键盘类）作为出光许可来源的实现，含试验分支与正式分支；本条只定义**无线源自身**的取值与停光判据，"仿真 / 有线 / 无线三源并存"的合成口径见第 10 章第 4 条。
@@ -186,7 +186,7 @@
 
 ## 第 9 章 未经所有者明确授权，禁止修改 VisualTFT 屏幕工程文件
 
-- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`（bootloader 屏幕工程）、`vTFT_HMI_Demo/`（演示副本，默认只读）**三目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对其执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应；命名分叉已于 2026-12-20 按所有者授权收口（见质量门 6.1 与历史取证 H-06）；此后新增命名或再次改名仍须逐次授权。**所有者裁决（R6-Q2）：`GDDC_PAGE_STANDBY_MP.tft` 确认废弃**；AI 不删除、不改动该文件，屏幕工程内的删除由所有者在 VisualTFT 手工完成并在待办文档登记，废弃结论与处置口径同时登记于《病历列表页UI规格.md》附录 B。
+- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`、`vTFT_HMI_Demo/`** 三目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；其中 `vTFT_Bootload/`（bootloader 屏幕工程）为**永久停止更新但未废弃**（AI 每次无需扫描其目录内容，保留文件不删除、不修改，维护状态表见第 13 章第 1 条），`vTFT_HMI_Demo/` 为演示副本（默认只读）。任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对三目录执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应；命名分叉已于 2026-12-20 按所有者授权收口（见质量门 6.1 与历史取证 H-06）；此后新增命名或再次改名仍须逐次授权。**所有者裁决（R6-Q2）：`GDDC_PAGE_STANDBY_MP.tft` 确认废弃**；AI 不删除、不改动该文件，屏幕工程内的删除由所有者在 VisualTFT 手工完成并在待办文档登记，废弃结论与处置口径同时登记于《病历列表页UI规格.md》附录 B。
 - **9.2 授权要求（强制）**：
    - 所有者的授权必须明确到“改哪个文件、改什么内容”；模糊或一次性的默许不构成对其他文件或后续改动的授权；
    - 授权范围之外的文件保持只读，AI 不得借任务之名顺手改动；授权任务结束后，未列入授权的改动一律不得保留。
@@ -265,16 +265,26 @@
 - **主力板 G5**：app 工程 `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（芯片 STM32F405，板型宏 `G5_TRI_A1_20260915`），配套 bootloader 工程 `MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（同一芯片与板型宏），板级配置 `MCU_Application/config/G5_TRI_A1_20260915`。bootloader 仅允许维护其**自编源码与构建链**（`.uvprojx` 钩子、`convert.bat`、`.sct`、板级/CLI 移植），不得改动其第三方库、分区与容量配置（microlib/printf 级别见第 12 章）。
 - **G5 通道与配置事实**：G5_TRI_A1 分支 **CH0 = 1470 nm、CH1 = 980 nm**、CH2 = 635 nm（红指示/瞄准）。**同一种 G5 电路板元件全部贴装**（含 980 支路 `PWR_OUT1`/U20 LT3759 与两路 DAC），两种配置的唯一差别是**第二只 980 激光器是否安装**，不得用外设存在性判断 980 是否可用。**980 驱动为降压（buck）拓扑，开路空载不会产生输出过压、无硬件安全风险**，故单路固件封锁 CH1（DAC=0、驱动关断）属**功能一致性要求**而非安全兜底，不得以「防过压」为技术理由。配置差异采用**双固件**（`AppConfig.h` 的 `MODLE_*` 宏编译期切换），通道存在性统一由 `CONFIG_LASER_CH_MASK` 表达，禁止用 `CONFIG_MAX_LASER_POWER_CHn != 0` 代替。0xA7 型号（`MODLE_JL_FC_980_1470_30W_200_22_1B`）的波长与页面由板级常量按型号分支（0xA7 → `APP_CONFIG_WAVE_1470_980_635` + 三通道页 4/12；其余 → `APP_CONFIG_WAVE_1470_635` + 双通道页 1/9），该块必须写在型号宏之后；bootloader 的 `CONFIG_LASER_VENDOR_CODE`（单路 0xA0 / 双路 0xA7，与 `BoardConfig.h` 的 `LASER_VENDOR_ENUM` 同值）派生 `bootload.bin` 尾字节，APP `sPlcInit()` 读回自检，不一致时打印 `laser vendor mismatch`。设计、型号分支、出厂功率表与通道守卫细则见 `MCU_Application/Doc/G5配置与双固件方案.md`。
    - 变体与机检：位图/变体名/断言/七处判断/单路 CH1 全链封锁已落地；机检项 16「通道位图与功率上限自洽」、机检项 17「出厂功率表末点覆盖声明上限」（型号声明的 CH1 上限必须 ≤ 该型号出厂表 `calibrationPwr1[19]`，否则装机即整通道封锁）；`build.ps1` 打印 variant。
-- **RASPI 系列**：名称含 `RASPI` 的全部 `targetBoard_*` 工程（目录名统一为大写 `RASPI`），app 与 bootloader 两侧均含——`MCU_Application/targetBoard_M450_RASPI_20260106`、`MCU_Application/targetBoard_M450_RASPI_2V0_20260703`、`MCU_Application/targetBoard_G5_TRI_A1_RASPI`、`MCU_Application/targetBoard_G9_TRI_A1_RASPI`、`MCU_Application/targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`MCU_Bootloader/targetBoard_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_G9_TRI_A1_RASPI`；及其配套板级层 `MCU_Application/sPlcPort/M450_RASPI_2V0`、`MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`MCU_Application/config/LYPE_2V0_M450`、`MCU_Application/config/6M3S_JL_FC`。该系列各板芯片与板型宏以各自 `.uvprojx`/`.ioc` 实测为准，改前先探测确认。
+- **RASPI 系列**：名称含 `RASPI` 的 `targetBoard_*` 工程（目录名统一为大写 `RASPI`），app 与 bootloader 两侧均含，**当前维护集合内的该系列工程**为——`MCU_Application/targetBoard_M450_RASPI_2V0`（原 `targetBoard_M450_RASPI_2V0_20260703`，2026-12-28 目录改名）、`MCU_Application/targetBoard_M450_RASPI_3V0`（2026-12-28 新增，当前仅含 CubeMX 配置/原理图/维护状态说明，无源码工程，待建工程后纳入编译验证）、`MCU_Application/targetBoard_G5_TRI_A1_RASPI`、`MCU_Application/targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`MCU_Bootloader/targetBoard_6M3S_RASPI_A1_20260519`；及其配套板级层 `MCU_Application/sPlcPort/M450_RASPI_2V0`、`MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`MCU_Application/config/LYPE_2V0_M450`、`MCU_Application/config/6M3S_JL_FC`。`MCU_Application/targetBoard_M450_RASPI_1V0`（仅 app 侧）、`targetBoard_G9_TRI_A1_RASPI`（app 与 bootloader 两侧）见下方维护状态表（暂时停止维护，不属本维护集合）；`MCU_Bootloader/targetBoard_M450_RASPI_2V0_20260703` 当前仅 CubeMX 占位、无源码工程且未纳入版本控制，不列入维护集合。该系列各板芯片与板型宏以各自 `.uvprojx`/`.ioc` 实测为准，改前先探测确认。
+- **维护状态表（扫描/改动边界，与上方维护集合并列）**：下表对象不属于当前维护集合；表内对象 AI 每次**无需扫描**其目录内容、**不得修改**其中任何文件，也**不得删除或重命名**实体文件（保留文件现状）。状态变更属规则变更，按第 0 章 0.3 由所有者明确授权后修改本条；本条与 13.2 第 3 项同时生效，口径冲突时以本表的状态口径为准。
+
+  | 对象 | 状态 | 扫描/改动口径 |
+  | --- | --- | --- |
+  | `EC_Application/` 目录下项目（现含 `targetBoard_M12_A1`） | **永久停更并废弃** | AI 每次无需扫描该目录内容，不得修改其中文件；不删除该目录实体文件 |
+  | `vTFT_Bootload/` 目录下项目（bootloader 屏幕工程，含 Project） | **永久停止更新但未废弃** | AI 每次无需扫描该目录内容；保留文件，不删除、不修改；第 9 章第 1 条的授权保护与第 13.2 条“不因维护集合自动开放”继续有效 |
+  | `targetBoard_G5_A0`、`targetBoard_G5_A1`、`targetBoard_G5_TRI_A1`（`MCU_Application` 与 `MCU_Bootloader` 两侧） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改；主力板仍为 `targetBoard_G5_TRI_A1_20260915`（不在本行范围） |
+| `targetBoard_G9_A1`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_M12_A1`（三者在 `MCU_Application` 与 `MCU_Bootloader` 两侧均存在；`MCU_Application/targetBoard_M12_A1` 与上表已废弃的 `EC_Application/targetBoard_M12_A1` 互不隶属，须区分标注） | **暂时停止维护** | 状态改变前 AI 每次无需扫描两侧目录内容；保留文件不删除、不修改 |
+  | `targetBoard_G5_TRI_A1_rasPi`（当前仅 `MCU_Application` 侧存在） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改；不与维护集合内大写 `targetBoard_G5_TRI_A1_RASPI` 混淆 |
+  | `targetBoard_M450_RASPI_1V0`（当前仅 `MCU_Application` 侧；对应 `MCU_Bootloader` 侧目前仍是旧名 `targetBoard_M450_RASPI_20260106`） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改（目录名已改为 1V0，内部工程文件名/内容保持原样）；bootloader 侧是否同步改名待所有者另行决定，AI 不得自行改名 |
 - **板无关公共层**（对全部维护板共用，属维护范围）：`MCU_Application/{MainApp,sPlc,dcHmi,lib}` 与 `MCU_Application/sPlcPort/` 根目录文件、`MCU_Application/config/myConfig.h`。改动须按第 17 章第 2 条用能力开关与 `CONFIG_*` 宏表达板级差异，不得为单块板把裸句柄写进公共区。
 
 ### 13.2 改动范围按“路径层”判定（不再只看工程目录）
 - 对第 13 章第 1 条维护集合内的板，允许改动的五层为：①`MCU_Application/targetBoard_<该板>/`；②`MCU_Bootloader/targetBoard_<该板>/`；③`MCU_Application/sPlcPort/<该板板层>/`；④`MCU_Application/config/<该板板层>/`；⑤第 13 章第 1 条所列板无关公共层。
 - 屏幕工程 `vTFT_HMI/`、`vTFT_Bootload/`、`vTFT_HMI_Demo/` 不因本条自动开放，一律按第 9 章逐项授权；第三方库与 CubeMX 生成层按第 5 章排除项保持原样。
-- 维护集合之外的全部 `targetBoard_*` 工程（app 与 bootloader 均含）及其专属 `sPlcPort/<板>`、`config/<板>` 一律停止维护：不得改其源文件、工程文件、include 路径、宏定义，也不为“修复其编译错误”而改动；其历史缺陷只登记不整改（第 10 章第 1 条、第 17 章的“必须保留”类条款对停维护板按本条豁免）。
+- 维护集合之外的全部 `targetBoard_*` 工程（app 与 bootloader 均含）及其专属 `sPlcPort/<板>`、`config/<板>` 一律停止维护：不得改其源文件、工程文件、include 路径、宏定义，也不为“修复其编译错误”而改动；其历史缺陷只登记不整改（第 10 章第 1 条、第 17 章的“必须保留”类条款对停维护板按本条豁免）。第 13 章第 1 条维护状态表列出的对象按该表口径执行：AI 每次无需扫描其目录内容，保留文件不删除、不修改。
 - **术语约定**：本文件其余章节出现的“活跃工程／活跃 app 工程／活跃 bootloader 工程”，一律指第 13 章第 1 条的**主力板 G5**（`build.ps1` 的默认工程、`rtos_guard.ps1` 的默认板与主力板交付判据只对它生效；`audit_rules.ps1` 全项机检覆盖 MainApp、sPlc、sPlcPort（含板级层）与 config 板级目录（G5/LYPE_2V0_M450/6M3S_JL_FC）覆盖范围以 `tools/audit_rules.ps1` 实际输出为准（不再写死文件数），lib/、dcHmi/、config 根不在全项机检内，见第 5 章判定口径）；第 13 章第 1 条内的其他板统称“维护集合内其他板”。
 - **维护集合内其他板的验证口径**：改动这些板时，必须按第 12 章对**该板自己的 `.uvprojx`** 做 AC5 完整 Rebuild 并保存日志，不得以主力板 G5 的日志、`.map` 或机检结论代替；这些板当前的构建链与风格欠账登记在 `MCU_Application/Doc/工程质量门检查清单.md` 第 6.1 节，欠账未收口前不得宣称该系列已达质量门。上述欠账经所有者同意暂缓收口，不阻断主力板 G5 交付；机检整体退出码必须为 0；非 0 即未通过，不得视为预期（G5 范围必须保持 0 违规）。
-- 本条是维护状态的**唯一来源**：各工程目录内的状态说明（`停止维护说明.md`、`维护状态说明.md` 等）只能逐字引用本条，不得另立口径；维护集合的增减属规则变更，按第 0 章 0.3 由所有者明确授权后修改本条。
+- 本条与第 13 章第 1 条（维护集合及维护状态表）共同构成维护状态的**唯一来源**：各工程目录内的状态说明（`停止维护说明.md`、`维护状态说明.md` 等）只能逐字引用本条，不得另立口径；维护集合与维护状态表的增减属规则变更，按第 0 章 0.3 由所有者明确授权后修改本条。
 
 ## 第 14 章 EPROM / 病历数据铁律
 - **14.1** 固件升级不保留任何 EPROM 病历数据：固件 CRC 变化（首次烧录/升级/CRC 失败恢复）时 `treatmentEpromClear()` 清空病历区块是**预期设计、不是缺陷**；不得新增旧格式到新格式的数据迁移。病历区清空的合法入口仅四类，不得新增：① 本条的固件 CRC 变化；② U 盘导入按备份重建（导入前清空并回滚）；③ `病历列表页UI规格` 第六部分（删除患者确认）与第十四部分（单条治疗记录删除确认）的逐条删除（确认页 + 墓碑致密）；④ 诊断页 `Clear EPROM` 的**明示全清**（语义为清除 EPROM 内全部数据、包括病历，口径见该规格第八节第 7 条）。

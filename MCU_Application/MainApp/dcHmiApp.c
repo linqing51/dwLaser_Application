@@ -13,6 +13,7 @@
 #include "sPlcWatchdog.h"//诊断页看门狗上电使能键回显
 #include "dcHmiProcessMessage.h"//指令分派入口(实现已拆分至该文件)
 #include "sPlcCanDevMgr.h"//CAN 外设报警码判定出口(E70/E71/E73/E78, 判定与去抖在设备管理器)
+#include "tempCtlParam.h"//板级温控参数表: TEC 强度百分比分母 CONFIG_TEMP_CTL_OUT_MAX 随板走
 // ***************************************************************************
 uint8_t hmiCmdBuffer[CMD_MAX_SIZE];//指令缓存
 static int8_t standbyKeyTouchEnableStatus = -1;

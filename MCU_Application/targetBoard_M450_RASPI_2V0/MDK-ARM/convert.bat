@@ -20,5 +20,5 @@ if not defined FROMELF (
 )
 echo convert.bat: using "%FROMELF%"
 del ld_mcu.bin 2>nul
-"%FROMELF%" --bin --output .\ld_mcu.bin .\targetBoard_M450_RASPI_2V0_20260703\targetBoard_M450_RASPI_2V0_20260703.axf
+"%FROMELF%" --bin --output .\ld_mcu.bin .\targetBoard_M450_RASPI_2V0\targetBoard_M450_RASPI_2V0.axf
 endlocal

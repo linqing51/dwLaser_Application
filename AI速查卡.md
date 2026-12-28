@@ -3,14 +3,15 @@
 > 用途：把每次开工都要重新 grep 一遍的项目事实集中在一页，避免反复探索浪费往返。
 > 定位：**这里只是事实与指针**；任何行为约束以 `AI_RULES.md` 为唯一权威，冲突时以 `AI_RULES.md` 为准。
 > 维护：本文件每条事实都必须在改动后同步回写，并更新“核对日期”。发现过期立即修正，不要让这里变成第二个过期规格。
-> 核对日期：2026-12-21（本轮：复核修正 F-01/F-02 文本，并按授权修正 AI_RULES 0.9 的 F-03；此前 2026-12-20：清退 BOM 历史欠账，6.1 原 ① 命名分叉（boot SURGI、HMI 635 页名）收口，25.8 拆分 `/health` 与 `/v1/models` 双超时口径，`-CheckRefs` 支持显式历史引用；此前同日：废弃 HMI 的 63 张 RGB565 PNG 待办并停用 `tools/hmi565_dither.py`；`tools/hmi565/Hmi565.cs` 与原理图 `SCH_Schematic_2026-12-13.pdf` 已随 `a3d9da83` 入库；质量门 6.1 编号引用改由 `tools/rules_index.ps1 -CheckRefs` 校验；此前 §8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
+> 核对日期：2026-12-28（本轮：M450 app 目录改名收口为 `targetBoard_M450_RASPI_1V0`/`targetBoard_M450_RASPI_2V0` 并新增 `targetBoard_M450_RASPI_3V0` 占位；AI_RULES 13.1 增维护状态表：EC_Application 永久停更并废弃、vTFT_Bootload 永久停更未废弃、G5_A0/G5_A1/G5_TRI_A1（app+boot）、G5_TRI_A1_rasPi（仅 app）、M450_RASPI_1V0（仅 app，boot 侧仍旧名待定）与 G9_A1/G9_TRI_A1_RASPI/M12_A1（app+boot，与 EC 废弃 M12 区分）暂时停止维护；此前 2026-12-21：复核修正 F-01/F-02 文本，并按授权修正 AI_RULES 0.9 的 F-03；此前 2026-12-20：清退 BOM 历史欠账，6.1 原 ① 命名分叉（boot SURGI、HMI 635 页名）收口，25.8 拆分 `/health` 与 `/v1/models` 双超时口径，`-CheckRefs` 支持显式历史引用；此前同日：废弃 HMI 的 63 张 RGB565 PNG 待办并停用 `tools/hmi565_dither.py`；`tools/hmi565/Hmi565.cs` 与原理图 `SCH_Schematic_2026-12-13.pdf` 已随 `a3d9da83` 入库；质量门 6.1 编号引用改由 `tools/rules_index.ps1 -CheckRefs` 校验；此前 §8 工具参数中性化：检索入口 `Grep -n`+`head_limit` 改为 `grep`+`read` offset/limit，适配工作方 AI 切换，规则实质未变；此前 2026-12-13：增补 `tools/hmi565_dither.py` HMI 图片 RGB565 抖动工具入口；开机RTC掉电时间设置页 `6` 的交互事实、RASPI 系列纳入维护序列、第四轮复核修复）
 
 ## 1. 仓库与构建
 
 | 项 | 值 |
 | --- | --- |
 | 主线 | `master`（`run_treatment` 已冻结，tag `frozen/run_treatment`） |
-| 维护集合（第13章 13.1） | 主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915`；RASPI 系列 app：`targetBoard_M450_RASPI_20260106`、`targetBoard_M450_RASPI_2V0_20260703`、`targetBoard_G5_TRI_A1_RASPI`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`；bootloader：`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`.../targetBoard_6M3S_RASPI_A1_20260519`、`.../targetBoard_G9_TRI_A1_RASPI`；板级层：`sPlcPort/M450_RASPI_2V0`、`sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC` |
+| 维护集合（第13章 13.1） | 主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915`；RASPI 系列 app：`targetBoard_M450_RASPI_2V0`（原 `targetBoard_M450_RASPI_2V0_20260703`）、`targetBoard_M450_RASPI_3V0`（仅 CubeMX 配置/原理图占位，无源码工程）、`targetBoard_G5_TRI_A1_RASPI`、`targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`；bootloader：`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`.../targetBoard_6M3S_RASPI_A1_20260519`；板级层：`sPlcPort/M450_RASPI_2V0`、`sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`config/LYPE_2V0_M450`、`config/6M3S_JL_FC` |
+| 维护状态表（13.1，AI 无需扫描/不修改/不删文件） | `EC_Application/`（永久停更并废弃，含 `EC_Application/targetBoard_M12_A1`）、`vTFT_Bootload/`（永久停更未废弃）、`targetBoard_G5_A0`/`targetBoard_G5_A1`/`targetBoard_G5_TRI_A1`（app+boot 两侧）、`targetBoard_G5_TRI_A1_rasPi`（仅 app 侧）、`targetBoard_M450_RASPI_1V0`（仅 app 侧，boot 侧仍为旧名 `targetBoard_M450_RASPI_20260106`，是否同步改名待定）、`targetBoard_G9_A1`/`targetBoard_G9_TRI_A1_RASPI`/`targetBoard_M12_A1`（app+boot 两侧，与 EC 下废弃的 M12 区分）＝暂时停止维护；主力板仍为 `targetBoard_G5_TRI_A1_20260915` |
 | 工程文件 | `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM/targetBoard_G5_TRI_A1_20260915.uvprojx` |
 | Keil | 开工前实时探测（注册表 Keil MDK `Path` → 安装根下逐目录找 `UV4.exe`，见 `AI_RULES` 第16章），仓库内不记录本机路径 |
 | 构建日志 | 同目录 `build_logs/`，每次构建一个新文件 |

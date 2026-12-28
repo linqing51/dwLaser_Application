@@ -4,7 +4,8 @@
 > 做任何修改、编译、提交之前，必须先完整阅读仓库根目录 `AI_RULES.md` 并严格遵守；规则以 `AI_RULES.md` 为唯一权威，本文件与其冲突时一律以 `AI_RULES.md` 为准。
 
 - 开发主线：`master` 为唯一主线；`run_treatment` 已合并并永久冻结（冻结点 tag `frozen/run_treatment`），不再提交。
-- 维护工程集合以 `AI_RULES.md` 第 13 章 13.1 为唯一权威（现含主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915` 与 RASPI 系列 8 个工程及其板级层）；集合外工程停止维护、禁止修改。
+- 维护工程集合以 `AI_RULES.md` 第 13 章 13.1 为唯一权威（现含主力板 `MCU_Application/targetBoard_G5_TRI_A1_20260915` 与 RASPI 系列工程及其板级层；M450 app 目录已改名 `targetBoard_M450_RASPI_1V0`、`targetBoard_M450_RASPI_2V0`，新增 `targetBoard_M450_RASPI_3V0` 占位目录）；集合外工程停止维护、禁止修改。
+- 维护状态表见 `AI_RULES.md` 13.1：`EC_Application/`（永久停更并废弃）、`vTFT_Bootload/`（永久停更未废弃）、`targetBoard_G5_A0`/`targetBoard_G5_A1`/`targetBoard_G5_TRI_A1`（app 与 bootloader 两侧）、`targetBoard_G5_TRI_A1_rasPi`（仅 app 侧）、`targetBoard_M450_RASPI_1V0`（仅 app 侧，boot 侧仍为旧名 `targetBoard_M450_RASPI_20260106`，是否同步改名待定）、`targetBoard_G9_A1`/`targetBoard_G9_TRI_A1_RASPI`/`targetBoard_M12_A1`（app 与 bootloader 两侧；`MCU_Application/targetBoard_M12_A1` 与已废弃 `EC_Application/targetBoard_M12_A1` 区分）为暂时停止维护——这些对象 AI 每次无需扫描其目录内容，保留文件不删除、不修改；主力板仍为 `targetBoard_G5_TRI_A1_20260915`。
 - 网络代理：见 `AI_RULES.md` 0.6（按机器配置，不入库；仓库内不记录代理地址与端口，也不假定其他电脑同样可用）。
 - HMI 交互规格：`MCU_Application/Doc/病历列表页UI规格.md` 是全硬件板通用的病历 HMI 交互单一事实源（通读范围见 `AI_RULES.md` 0.2 第 10 项、效力见 0.3（裁决顺序）；与 `AI_RULES.md` 冲突时以后者为准）。
 - 工程质量门：`MCU_Application/Doc/工程质量门检查清单.md`（全硬件板通用）是各质量门的检查清单；改动后按其条目逐项核对（判据见 `AI_RULES.md` 第 12 章及各领域章，时点数字以最新构建日志与 `.map` 实测为准）。
