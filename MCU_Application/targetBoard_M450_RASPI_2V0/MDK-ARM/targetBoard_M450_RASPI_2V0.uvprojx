@@ -951,6 +951,21 @@
               <FilePath>..\..\sPlcPort\sPlcTimer.c</FilePath>
             </File>
             <File>
+              <FileName>sPlcBus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcBus.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcI2cBus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcI2cBus.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcSpiBus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcSpiBus.c</FilePath>
+            </File>
+            <File>
               <FileName>dac8568.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\dac8568.c</FilePath>

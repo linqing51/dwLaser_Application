@@ -6,7 +6,73 @@
 
 #include "sPlc.h"
 #include "sPlcPort.h"
+#include "sPlcBus.h"
+#include "sPlcI2cBus.h"
+#include "sPlcSpiBus.h"
 #include "cmsis_os2.h"
+// --------------------------------------------------------------------------
+// 总线抽象板级胶水(2026-12-28):
+//   1) "i2c2": 硬件 I2C(hi2c2, PCA9546 所在主板总线);
+//   2) "i2c2.mux0.ch0"~"ch3": PCA9546 下游 4 个段总线(自动选通通道);
+//   3) "i2c_soft0": 软件模拟 I2C(HDC1080 所在总线, GPIO PG15/PG14);
+//   4) "spi_soft0": 软件模拟 SPI(DAC8568 所在总线, GPIO PH2/PH3/PH4, NSS 低有效)。
+// 引脚宏仍由 BoardConfig.h 提供, 驱动层只通过总线/设备名访问。
+static void m450HdcScl(uint8_t level){
+  SET_HDC1080_SCL((level != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+static void m450HdcSda(uint8_t level){
+  SET_HDC1080_SDA((level != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+static uint8_t m450HdcSdaRead(void){
+  return (GET_HDC1080_SDA == GPIO_PIN_SET) ? 1U : 0U;
+}
+static const sPlcI2cSoftCtx_t s_hdcI2cSoftCtx = {
+  .setScl = m450HdcScl,
+  .setSda = m450HdcSda,
+  .getSda = m450HdcSdaRead,
+  .delayUs = HDC1080_SOFTI2C_DELAY
+};
+
+static void m450DacSck(uint8_t level){
+  SET_DAC8568_SCK((level != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+static void m450DacMosi(uint8_t level){
+  SET_DAC8568_DOUT((level != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+static void m450DacCs(uint8_t asserted){
+  SET_DAC8568_SYNC((asserted != 0U) ? GPIO_PIN_RESET : GPIO_PIN_SET); // NSS 低有效
+  softDelayUs(1);
+}
+static const sPlcSpiSoftCtx_t s_dacSpiSoftCtx = {
+  .setSck = m450DacSck,
+  .setMosi = m450DacMosi,
+  .setCs = m450DacCs,
+  .delayUs = 1U,
+  .idleHigh = 1U
+};
+
+static const char *const s_muxSegName[4] = {
+  "i2c2.mux0.ch0", "i2c2.mux0.ch1", "i2c2.mux0.ch2", "i2c2.mux0.ch3"
+};
+static const uint8_t s_muxSegMask[4] = {
+  (uint8_t)SPLC_I2CMUX_CH0, (uint8_t)SPLC_I2CMUX_CH1,
+  (uint8_t)SPLC_I2CMUX_CH2, (uint8_t)SPLC_I2CMUX_CH3
+};
+
+static void prv_m450BusInit(void){
+  sPlcBus_t *i2cHw;
+  uint8_t i;
+
+  sPlcBusInit();
+  i2cHw = sPlcI2cHwAdd("i2c2", &CONFIG_MBI2C_BUS, CONFIG_I2CMUX_XFER_TIMEOUT_MS);
+  for(i = 0U; (i < 4U) && (i2cHw != NULL); i++){
+    (void)sPlcI2cSegmentAdd(s_muxSegName[i], i2cHw, (uint8_t)CONFIG_I2CMUX_DEV_ADDR, s_muxSegMask[i]);
+  }
+  (void)sPlcI2cSoftAdd("i2c_soft0", &s_hdcI2cSoftCtx);
+  (void)sPlcDevRegister("hdc1080", sPlcBusFind("i2c_soft0"), (uint16_t)HDC1080_ADDR, NULL, NULL);
+  (void)sPlcSpiSoftAdd("spi_soft0", &s_dacSpiSoftCtx);
+  (void)sPlcDevRegister("dac8568", sPlcBusFind("spi_soft0"), 0U, NULL, NULL);
+}
 // --------------------------------------------------------------------------
 // 板载 HDC1080 环境温湿度采样任务(DEF-M450-022)
 // 一次读取含 20ms 转换等待, 且走软 I2C 全程 GPIO 翻转。放在独立低优先级任务里跑:
@@ -51,6 +117,7 @@ static void sPlcHdc1080Task(void *argument){
 }
 // --------------------------------------------------------------------------
 void sPlcPortInit(void){
+  prv_m450BusInit();
   sPlcDacInit();
   sPlcAdcInit();
   sPlcInputInit();
@@ -67,4 +134,3 @@ void sPlcPortInit(void){
 
 
 }
-

@@ -4,27 +4,29 @@
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
 #include "dac8568.h"
+#include "sPlcSpiBus.h"
 // --------------------------------------------------------------------------
-// 32bit 帧位 bang: MSB 先行; SYNC 拉低后每个 SCLK 下降沿采样 DIN, 先置数据再拉低 SCLK。
-// 手册 ZHCSHR4F 7.3 时序: t4 SYNC 高电平 >=80ns, t2 SCLK 周期 >=20ns; 本实现
-// 每位用 1us 级软件延时, 远大于手册最小要求, 且与板内既有验证波形一致。
-static void dac8568_SendFrame(uint32_t frame){
-  uint8_t i;
+// SPI 物理层统一走公共 SPI 总线抽象: 板级在 sPlcPortInit() 注册 "spi_soft0" 实例,
+// 并挂载设备 "dac8568"; 本驱动只负责 32bit 命令帧拼装/时序语义, 不再直接翻转
+// SCK/DOUT/SYNC 引脚。CLR 引脚仍为芯片专用控制脚, 保留板级 SET_DAC8568_CLR 宏。
+// 手册 ZHCSHR4F 7.3 时序: 数据在 SCLK 下降沿采样, SCLK 空闲高(idleHigh=1),
+// 每位半周期延时由 SPI 实例配置(当前 1us, 远大于手册 t2>=20ns 最小要求)。
+static sPlcBus_t *prv_dac8568Bus(void){
+  sPlcDev_t *dev = sPlcDevFind("dac8568");
+  return (dev != NULL) ? dev->bus : NULL;
+}
 
-  SET_DAC8568_SYNC(GPIO_PIN_SET);
-  SET_DAC8568_SCK(GPIO_PIN_SET);
-  SET_DAC8568_SYNC(GPIO_PIN_RESET);
-  for(i = 0U; i < 32U; i++){
-    uint8_t bit = (uint8_t)((frame >> (31U - i)) & 0x01U);
-    SET_DAC8568_DOUT((GPIO_PinState)bit);
-    softDelayUs(1);
-    SET_DAC8568_SCK(GPIO_PIN_RESET);
-    softDelayUs(1);
-    SET_DAC8568_SCK(GPIO_PIN_SET);
+static void dac8568_SendFrame(uint32_t frame){
+  uint8_t tx[4];
+  sPlcBus_t *bus = prv_dac8568Bus();
+  if(bus == NULL){
+    return;
   }
-  softDelayUs(1);
-  SET_DAC8568_SYNC(GPIO_PIN_SET);
-  softDelayUs(1);
+  tx[0] = (uint8_t)((frame >> 24) & 0xFFU); // MSB 先行
+  tx[1] = (uint8_t)((frame >> 16) & 0xFFU);
+  tx[2] = (uint8_t)((frame >> 8) & 0xFFU);
+  tx[3] = (uint8_t)(frame & 0xFFU);
+  (void)sPlcSpiTransaction(bus, tx, NULL, 4U);
 }
 
 // 通用数据格式帧(Table 1/4): DB31=0, DB27-24=C3..C0, DB23-20=A3..A0, DB19-4=D15..D0, DB3-0=F3..F0。

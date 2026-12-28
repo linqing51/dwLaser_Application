@@ -9,8 +9,11 @@
 //       统一访问。总线句柄/复位脚均由板级 CONFIG_* 宏间接提供, 公共区不写裸句柄。
 //
 // 板级必须在 BoardConfig.h 提供:
-//   CONFIG_I2CMUX_BUS          挂 PCA9546 的 I2C 句柄(如 hi2c2)
+//   CONFIG_I2CMUX_BUS          挂 PCA9546 的 I2C 句柄(如 hi2c2) —— 旧直连口径保留兼容
 //   SET_I2CMUX_RESET(b)        复位脚电平设置(低=复位, 高=释放)
+// 总线抽象口径(sPlcI2cBus): 本模块优先经 sPlcBusFind(CONFIG_I2CMUX_BUS_NAME) 找到
+//   板级注册的硬件 I2C 实例(如 "i2c2")完成选通/收发; 另按 4 个通道注册下游段总线
+//   "i2c2.mux0.ch0"~"ch3", 新驱动可直接把设备挂到段总线上自动选通。
 // 可覆盖(缺省见下):
 //   CONFIG_I2CMUX_DEV_ADDR     PCA9546 8-bit 设备地址(A0/A1/A2 接地默认 0x70<<1)
 //   CONFIG_I2CMUX_XFER_TIMEOUT_MS 单次收发超时(ms)
@@ -29,6 +32,9 @@
 
 #include "sPlc.h"
 
+#ifndef CONFIG_I2CMUX_BUS_NAME
+#define CONFIG_I2CMUX_BUS_NAME          "i2c2"
+#endif
 #ifndef CONFIG_I2CMUX_DEV_ADDR
 #define CONFIG_I2CMUX_DEV_ADDR          (0x70U << 1)
 #endif

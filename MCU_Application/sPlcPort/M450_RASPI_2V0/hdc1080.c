@@ -4,174 +4,33 @@
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
 #include "hdc1080.h"
+#include "sPlcI2cBus.h"
 // --------------------------------------------------------------------------
-inline static void hdc1080_siic_start(void);// I2C起始信号
-inline static void hdc1080_siic_stop(void);// I2C停止信号
-inline static void hdc1080_siic_ack(void);// 发送应答信号
-inline static uint8_t hdc1080_siic_wait_ack(void);// 等待应答信号
-inline static void hdc1080_siic_nack(void);//I2C 不响应
-inline static void hdc1080_siic_send_byte(uint8_t data);// 发送一个字节
-inline static uint8_t hdc1080_siic_read_byte(uint8_t ack);// 读取一个字节
-// --------------------------------------------------------------------------
-inline static void hdc1080_siic_start(void){//发送I2C起始信号
-  //    _____
-  //SDA      \_____________
-  //    __________
-  //SCL           \________
-
-  //SDA =1
-  SET_HDC1080_SDA(GPIO_PIN_SET);
-  //SCL =1
-  SET_HDC1080_SCL(GPIO_PIN_SET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SDA = 0
-  SET_HDC1080_SDA(GPIO_PIN_RESET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SCL = 0
-  SET_HDC1080_SCL(GPIO_PIN_RESET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-}
-
-inline static void hdc1080_siic_stop(void){//发送I2C停止信号
-  //               _______
-  //SDA __________/
-  //          ____________
-  //SCL _____/
-
-  //SDA = 0
-  SET_HDC1080_SDA(GPIO_PIN_RESET);
-  //SCL = 1
-  SET_HDC1080_SCL(GPIO_PIN_SET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SDA = 1
-  SET_HDC1080_SDA(GPIO_PIN_SET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-}
-
-inline static uint8_t hdc1080_siic_wait_ack(void){//等待从机应答
-  uint32_t timeout = 0;
-  SET_HDC1080_SDA(GPIO_PIN_SET);//SDA = 1
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  SET_HDC1080_SCL(GPIO_PIN_SET);//SCL = 1
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  while(GET_HDC1080_SDA){
-    timeout++;
-    if(timeout > 200000){
-      return 0;
-    }
-  }
-
-  SET_HDC1080_SCL(GPIO_PIN_RESET);//SCL = 0
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  return 1;
-}
-
-inline static void hdc1080_siic_ack(void){//发送应答信号
-  //           ____
-  //SCL ______/    \______
-  //    ____         _____
-  //SDA     \_______/
-
-  //SDA = 0
-  SET_HDC1080_SDA(GPIO_PIN_RESET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SCL = 1
-  SET_HDC1080_SCL(GPIO_PIN_SET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SCL = 0
-  SET_HDC1080_SCL(GPIO_PIN_RESET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SDA = 1
-  SET_HDC1080_SDA(GPIO_PIN_SET);
-}
-
-inline void hdc1080_siic_nack(void){//I2C 不响应
-  //           ____
-  //SCL ______/    \______
-  //    __________________
-  //SDA
-
-  //SDA = 1
-  SET_HDC1080_SDA(GPIO_PIN_SET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SCL = 1
-  SET_HDC1080_SCL(GPIO_PIN_SET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-  //SCL = 0
-  SET_HDC1080_SCL(GPIO_PIN_RESET);
-  softDelayUs(HDC1080_SOFTI2C_DELAY);
-}
-
-void hdc1080_siic_send_byte(uint8_t data){//发送一个字节
-  uint8_t i;
-  for(i = 0; i < 8; i++){
-    if(data & 0x80){
-      //SDA = 1
-      SET_HDC1080_SDA(GPIO_PIN_SET);
-    }
-    else{
-      //SDA = 0
-      SET_HDC1080_SDA(GPIO_PIN_RESET);
-    }
-    softDelayUs(HDC1080_SOFTI2C_DELAY);
-    //SCL = 1
-    SET_HDC1080_SCL(GPIO_PIN_SET);
-    softDelayUs(HDC1080_SOFTI2C_DELAY);
-    //SCL = 0
-    SET_HDC1080_SCL(GPIO_PIN_RESET);
-    if(i == 7){
-      //SDA
-      SET_HDC1080_SDA(GPIO_PIN_SET);
-    }
-    data <<= 1;
-    softDelayUs(HDC1080_SOFTI2C_DELAY);
-  }
-}
-
-uint8_t hdc1080_siic_read_byte(uint8_t ack){//读取一个字节
-  uint8_t i, data = 0;
-  for(i = 0; i < 8; i++ ){
-    data <<= 1;
-    SET_HDC1080_SCL(GPIO_PIN_RESET);  //SCL = 0
-    SET_HDC1080_SCL(GPIO_PIN_SET);//SCL = 1
-    softDelayUs(HDC1080_SOFTI2C_DELAY);
-    if(GET_HDC1080_SDA){
-      data++;
-    }
-    //SCL = 0
-    SET_HDC1080_SCL(GPIO_PIN_RESET);
-    softDelayUs(HDC1080_SOFTI2C_DELAY);
-  }
-  return data;
+// 总线访问统一走 sPlcI2cBus 公共抽象: 本驱动只保留 HDC1080 器件协议
+// (配置寄存器写、触发温湿度转换、20ms 后读取 4 字节并定点换算),
+// 原内联软件 I2C 位 bang(start/stop/ack/读写字节)已上收至 sPlcI2cBus.c 的
+// 软件 I2C 适配器; 本器件挂载在板级注册的 I2C 总线实例上(如 "i2c_soft0"),
+// 由 sPlcDevFind("hdc1080") 取得总线与地址, 换硬件/软件 I2C 只需改板级挂载表。
+static sPlcDev_t *prv_hdc1080Dev(void){
+  return sPlcDevFind("hdc1080");
 }
 
 uint8_t hdc1080_init(void){//初始化HDC1080: 返回 0=成功, 1=芯片未应答
-  uint8_t config = 0x00;
-  // 发送起始信号
-  hdc1080_siic_start();
-  // 发送设备地址+写命令
-  hdc1080_siic_send_byte(HDC1080_ADDR);
-  if(!hdc1080_siic_wait_ack()){
-    hdc1080_siic_stop();
-    return 1;
+  sPlcDev_t *dev = prv_hdc1080Dev();
+  uint8_t buf[3];
+
+  if((dev == NULL) || (dev->bus == NULL)){
+    return 1U;
   }
-  // 发送配置寄存器地址
-  hdc1080_siic_send_byte(HDC1080_CONFIG_REG);
-  hdc1080_siic_wait_ack();
-
-  // 配置寄存器高字节（14位分辨率，同时测量温湿度）
-  config = 0x10;  // BIT4=1：同时测量温度和湿度
-  hdc1080_siic_send_byte(config);
-  hdc1080_siic_wait_ack();
-
-  // 配置寄存器低字节
-  hdc1080_siic_send_byte(0x00);
-  hdc1080_siic_wait_ack();
-
-  // 发送停止信号
-  hdc1080_siic_stop();
+  // 起始 + 设备地址(写) + 配置寄存器地址 + 高字节(0x10: 同时测温度湿度, 14位) + 低字节(0x00)
+  buf[0] = HDC1080_CONFIG_REG;
+  buf[1] = 0x10U;
+  buf[2] = 0x00U;
+  if(sPlcI2cWrite(dev->bus, (uint8_t)dev->addr, buf, 3U) != SPLC_BUS_OK){
+    return 1U;
+  }
   softDelayUs(20);// 等待配置生效
-  return 0;
+  return 0U;
 }
 
 void hdc1080_read(int16_t *temp, int16_t *humi){//公共契约入口: 只在本次有效时更新出参
@@ -179,71 +38,43 @@ void hdc1080_read(int16_t *temp, int16_t *humi){//公共契约入口: 只在本�
 }
 
 uint8_t hdc1080_readValid(int16_t *temp, int16_t *humi){//读取温湿度数据: 返回 1=本次有效, 0=无应答/数据越界
+  sPlcDev_t *dev = prv_hdc1080Dev();
+  uint8_t reg;
   uint8_t buf[4];
   uint16_t temp_raw, humi_raw;
   int32_t t10, h10;
 
-  if((temp == NULL) || (humi == NULL)){
-    return 0;
+  if((temp == NULL) || (humi == NULL) || (dev == NULL) || (dev->bus == NULL)){
+    return 0U;
   }
-  // 发送起始信号
-  hdc1080_siic_start();
-  // 发送设备地址+写命令
-  hdc1080_siic_send_byte(HDC1080_ADDR);
-  if(!hdc1080_siic_wait_ack()){
-    hdc1080_siic_stop();
-    return 0;
+  // 第一阶段: 写温度寄存器地址(触发测量), 随后 STOP 等待转换
+  reg = HDC1080_TEMP_REG;
+  if(sPlcI2cWrite(dev->bus, (uint8_t)dev->addr, &reg, 1U) != SPLC_BUS_OK){
+    return 0U;
   }
-  // 发送温度寄存器地址（触发测量）
-  hdc1080_siic_send_byte(HDC1080_TEMP_REG);
-  if(!hdc1080_siic_wait_ack()){
-    hdc1080_siic_stop();
-    return 0;
-  }
-  // 发送停止信号
-  hdc1080_siic_stop();
   softDelayMs(20);  // 等待测量完成（HDC1080 双通道 14 位转换最大约 13ms）
-  // 发送起始信号
-  hdc1080_siic_start();
-  // 发送设备地址+读命令
-  hdc1080_siic_send_byte(HDC1080_ADDR | 0x01);
-  if(!hdc1080_siic_wait_ack()){
-    hdc1080_siic_stop();
-    return 0;
+  // 第二阶段: 重新 START + 读地址, 连续读 4 字节(温度高/低, 湿度高/低)
+  if(sPlcI2cRead(dev->bus, (uint8_t)dev->addr, buf, 4U) != SPLC_BUS_OK){
+    return 0U;
   }
-
-  // 读取温度高字节
-  buf[0] = hdc1080_siic_read_byte(0);
-  hdc1080_siic_ack();
-  // 读取温度低字节
-  buf[1] = hdc1080_siic_read_byte(0);
-  hdc1080_siic_ack();
-  // 读取湿度高字节
-  buf[2] = hdc1080_siic_read_byte(0);
-  hdc1080_siic_ack();
-  // 读取湿度低字节
-  buf[3] = hdc1080_siic_read_byte(1);
-  hdc1080_siic_nack();
-  // 发送停止信号
-  hdc1080_siic_stop();
 
   // 转换为实际温度和湿度
   temp_raw = ((uint16_t)buf[0] << 8) | buf[1];
   humi_raw = ((uint16_t)buf[2] << 8) | buf[3];
 
   if((temp_raw == 0xFFFFU) || (humi_raw == 0xFFFFU)){//未应答时总线浮空全 1, 不能当有效温度写进 EM
-    return 0;
+    return 0U;
   }
   // 全程定点整数运算(0.1℃ / 0.1%RH), 避免在低优先级任务里跑浮点库
   t10 = ((int32_t)temp_raw * 1650) / 65536 - 400;
   h10 = ((int32_t)humi_raw * 1000) / 65536;
   if((t10 < -400) || (t10 > 1250)){//HDC1080 量程 -40.0 ~ +125.0℃
-    return 0;
+    return 0U;
   }
   if((h10 < 0) || (h10 > 1000)){//0 ~ 100.0%RH
-    return 0;
+    return 0U;
   }
   *temp = (int16_t)t10;
   *humi = (int16_t)h10;
-  return 1;
+  return 1U;
 }
