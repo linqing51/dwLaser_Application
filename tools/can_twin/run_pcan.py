@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # 文件编码约定: 本文件为 UTF-8 编码(带BOM)。
 # ---------------------------------------------------------------------------
@@ -13,8 +13,10 @@
       --listen-only 置 PCAN_LISTEN_ONLY（不回 ACK），用于"只看不插话"的初始接线确认。
 
   python -m can_twin.run_pcan device --node 1 --seconds 60
-      假外设：按 §7.4 回应 SVC Read（UID/ClassCode/Capability/ProfileMajor），
+      单台 ping 模式假外设：按 §7.4 回应 SVC Read（UID/ClassCode/Capability/ProfileMajor），
       并按 §7.6 周期发 NMT 心跳。G5 侧用 `can_bus ping 1` 即可看到端到端往返。
+      注意：该模式只做旧版单帧问答，不参与完整九步枚举，也不复核 8 B(u64) UID。
+      完整九步对手盘用 `periph`（见下），其 0x0001 按 §7.1 u64 8 B 应答。
 
 分工提醒：G5 固件侧 `can_bus`（sPlcPort/sPlcCanBus.c）是"设备作主机"的正式 CLI；
 本脚本是主机 PC 侧的临时对手盘，用于 P1 打通举证，不替代固件功能。
@@ -106,7 +108,9 @@ def cmd_device(args: argparse.Namespace) -> int:
     cap = args.cap
     profile_major = args.profile_major
 
-    # §7.1 强制对象里对打要用的四个
+    # §7.1 强制对象里对打要用的四个。
+    # 注意：ping 模式不走完整九步枚举，UID 保留 4 B(u32) 单帧旧口径，
+    # 不做 8 B(u64) 交叉复核；完整九步对手盘见 _VirtDev / cmd_periph。
     objects: dict[int, bytes] = {
         svc.OD_UID: uid.to_bytes(4, "little"),
         svc.OD_CLASS: class_code.to_bytes(2, "little"),
@@ -223,11 +227,15 @@ class _VirtDev:
         self.node = cid.NODE_UNCONFIG
         self.tp = isotp.TpRx()
         self.tp_tx = isotp.TpTx()
+        # §7.1 对象字典口径：UID=u64(8 B, LE)、ProfileVer=u16(2 B, LE)。
+        # UID 高 32 位固定 0xA5A50000，低 32 位 = UID32；主机复核 0x0001 时
+        # 低 4 字节须与 ReportUID 上报的 UID32 对上。8 B 应答超 SF(7 B)，
+        # 由 _tp_out 自动走 FF+FC+CF 分段。
         self.objects: dict[int, bytes] = {
-            svc.OD_UID: self.uid.to_bytes(4, "little"),
+            svc.OD_UID: ((0xA5A50000 << 32) | self.uid).to_bytes(8, "little"),
             svc.OD_CLASS: self.class_code.to_bytes(2, "little"),
             svc.OD_CAPABILITY: self.cap.to_bytes(4, "little"),
-            svc.OD_PROFILE_VER: bytes([self.profile_major]),
+            svc.OD_PROFILE_VER: ((self.profile_major << 8) | 0).to_bytes(2, "little"),
             svc.OD_ENABLE: bytes([0]),
         }
         self.rate_ms = 5
@@ -476,11 +484,21 @@ def cmd_periph(args: argparse.Namespace) -> int:
                     _tp_out(ch, cid, d, body, now, args.verbose)
                     continue
 
-                # ⑦ SetRate（index 0x0000，data = 周期 ms）
-                if cur == svc.SVC_SET_RATE and len(data) >= 2:
-                    d.rate_ms = max(1, int.from_bytes(data[0:2], "little"))
-                    d.ans_ok += 1
-                    _tp_out(ch, cid, d, svc.pos_resp(cur), now, args.verbose)
+                # ⑦ SetRate（SVC 0x06，data[0:2] = 周期 ms，u16 小端）
+                if cur == svc.SVC_SET_RATE:
+                    if len(data) < 2:
+                        body = svc.neg_resp(cur, svc.NRC_LENGTH)
+                        d.ans_neg += 1
+                        print(f"  [{now - t0:6.3f}s] SetRate 长度错 (<2B) "
+                              f"node=0x{d.node:02X}")
+                    else:
+                        d.rate_ms = max(1, int.from_bytes(data[0:2], "little"))
+                        d.ans_ok += 1
+                        body = svc.pos_resp(cur)
+                        print(f"  [{now - t0:6.3f}s] SetRate node=0x{d.node:02X} "
+                              f"uid=0x{d.uid:08X} rate={d.rate_ms}ms "
+                              f"({1000 // d.rate_ms}Hz)")
+                    _tp_out(ch, cid, d, body, now, args.verbose)
                     continue
 
                 # ⑧ 使能：0x1000 = 1，之后才起心跳与 SAFE
@@ -557,7 +575,8 @@ def cmd_periph(args: argparse.Namespace) -> int:
         print(f"  SYNC 间隔: min={sync_gap_min*1000:.2f}ms max={sync_gap_max*1000:.2f}ms "
               f"avg={(t_end - t0)/max(sync_n, 1)*1000:.2f}ms(按全程均摊)")
     for i, d in enumerate(devs):
-        print(f"  uid=0x{d.uid:08X} node=0x{d.node:02X} en={int(d.enabled)} req={d.req} "
+        print(f"  uid=0x{d.uid:08X} node=0x{d.node:02X} en={int(d.enabled)} "
+              f"rate={d.rate_ms}ms ({1000 // d.rate_ms}Hz) req={d.req} "
               f"ok={d.ans_ok} hb={d.hb} safe={d.safe_n} desc_reads={desc_reads[i]} "
               f"targets={d.targets}")
     print(f"通道尾状态: status={pcan.err_name(st)} hardware={info.get('hardware')} "

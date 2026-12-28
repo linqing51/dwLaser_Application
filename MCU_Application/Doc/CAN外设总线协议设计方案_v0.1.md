@@ -268,6 +268,19 @@
 
 **未达标项（如实记录）：事件端到端 ≤3 ms 未验证。** 假外设在 PC 上由 Python 驱动，Windows 调度抖动本身几十 ms，测不出 3 ms 量级的时延，必须等真实外设或逻辑分析仪。而且当前管理器轮询周期 `SPLC_CANDEV_PERIOD_MS = 5 ms`，事件帧从入环到被处理最坏就是 5 ms，**结构上就超过 ≤3 ms 的目标**——要么把事件帧处理从 5 ms 周期里拿出来（中断置标志 + 更高频处理），要么把指标改成 ≤5 ms。属待裁决项，不在 P1 收口内擅自改。
 
+### 4.1.7 阶段 P1 协议符合性收口（2026-12-28，代码侧；真机复测待做）
+
+> 2026-12-26 P1 验收后，对照 §7.3/§7.4/§7.6/§7.8 T5/§8.2 又查出 6 处主机侧实现与协议不一致，代码已修；本节只记录代码/仿真侧证据，真机复测另列。健康检查（§8.3/E77）、枚举失败自动重试、TP 分段上限放宽、E78 需求位来源、0x2005 峰值窗口、事件端到端 ≤3 ms 与 5 ms 轮询周期冲突仍按既定口径不动（用户明确推迟 / 待裁决 / 属所有者）。
+
+- **① SetRate 服务码修正 + 周期分档（§7.4/§7.3）**：原 `prvWriteObj(node, 0x0000, ...)` 发的是 SVC_WRITE(0x02)，而协议 §7.4 的 SetRate 服务码是 0x06（假外设 `run_pcan.py` 只处理 SVC_SET_RATE），实际被回 NRC 0x01、设备一直沿用默认周期。改为 `sPlcCanBusTpRequest(..., SPLC_CAN_SVC_SET_RATE, 0x0000, 0, rate, 2, ...)` 发送；测温/抽拉 5 ms（200 Hz）、聚焦头 10 ms（100 Hz 保底刷新）；否定应答仍忽略（视为设备用默认周期）。
+- **② §8.2 分类超时门限**：由统一 60 ms 改为 测温告警 15 ms / 禁止出光 30 ms、抽拉 50 ms、聚焦 50 ms、未知类兜底 60 ms；测温新增独立 `safe_warn` 告警档（新有效帧到达或 age 回落到 15 ms 内清零）；新增公开判定出口 `sPlcCanDevMgrSafeTimeoutMs(class)` / `sPlcCanDevMgrClassSafeOk(class)` / `sPlcCanDevMgrTempWarn()`；`can_dev safe` 打印分档门限与每台 `to=/warn=`。MainApp 侧用这些出口做"禁止出光"属治疗逻辑接缝，本轮不改 MainApp。
+- **③ 设备页聚焦头 PWR 字段**：`sPlcCanDevMgrPageText()` 原来用 `value_i32&0xFF`（聚焦头恒 0）打印功率，改为 `req_power`（§7.3 0x0301 body[1]）。
+- **④ 枚举 ⑤/⑥ 身份与版本复核（§7.6）**：补读对象 `0x0001` UID（u64 8 B，应答 9 B 走 TP；低 32 位必须等于 ReportUID 的 UID32）、`0x0006` ClassCode（u16）、`0x0007` ProfileVer（u16，高字节主版本必须等于描述符/ReportUID）；任一不符 → `INCOMPAT`（E71）；已知三类 0x0101/0x0201/0x0301 加主版本硬门禁必须 `==1`。
+- **⑤ §7.8 T5 参数范围前置校验**：温度 20000..90000（0.001 ℃）、位置 0..40000 µm、功率 0..100 %，越界 `sPlcCanDevMgrParamSet()` 直接返回 0 不发总线，CLI `can_dev param` 打印 out of range。
+- **⑥ 工具侧同步**：`tools/can_twin/run_pcan.py` 的 `_VirtDev` 将 `0x0001` 改为 8 B u64（低 32 位=UID32，应答走 FF+FC+CF）、`0x0007` 改为 u16、收到 SetRate(0x06) 后实时打印并回显每台 `rate=`；`cmd_device` ping 模式保留 4 B 单帧旧口径并注明不参与九步枚举。
+- **本轮验证（本机无 PCAN 硬件，仅代码/仿真侧）**：`tools/build.ps1 -Mode Inc` 0 Error / 0 Warning；`tools/audit_rules.ps1` 退出码 0；`python -m unittest discover -s can_twin/tests -t .` **41 条**通过（新增 `test_config_matrix.py` 8 条覆盖 §12 台数形态 0 台/单台×3/双台×3/三台共 8 种组合，含 E78 只拦功能不锁整机）；`python -m can_twin.run_p0` 7 场景 32 断言全过。
+- **待真机（G5 + PCAN-USB 500 k）复测项**：SetRate 0x06 后假外设/真外设实际按 5 ms（测温/抽拉）、10 ms（聚焦）起 SAFE；`0x0001`(9 B)/`0x0006`(3 B)/`0x0007`(3 B) 读应答下 `can_dev scan` 仍 `bound=online=3`；分档超时注入（如 `--safe-bad-every` / `--hb-until`）下 `can_dev safe` 的 `ok/warn/to` 行为。**本轮未上板，不得把本节当实测记录。**
+
 
 
 ```
@@ -1209,3 +1222,4 @@ G4/G0 的页粒度是 2 KB，可以按 KB 切，所以这类小件仍可用紧�
 | v0.1.11 | 2026-12-22 | **T1–T5 P0 冻结**（软件层闭合，规范与 `tools/can_twin` 代码对齐）：<br>① §7.8 由"待冻结假设"改为"字节级字段定稿"——T1 SAFE `body(≤6 B)+alive(低4位)+CRC8`，CRC 覆盖 body+alive 不含 ID；T2 枚举应答 SF 7 B（UID32/Class/ProfileMajor 全小端，不带候选号）；T3 ReadDesc 请求/应答头统一小端；T4 心跳 4 B（DevState/ErrLo/ErrHi/alive，err u16 LE，复用 SAFE 计数器，不带 CRC）；T5 `0x2001–0x2003` 量纲/范围/写权限进 §7.1 对象字典；<br>② §8.1 帧图重画为定稿布局；§7.1 补 `0x000A/0x1000/0x2001/0x2002/0x2003/0x2005` 对象与"数据小端、索引大端"字节序约定；§7.3 Profile 帧体对齐代码（保留位填 0）；§7.4 ReadDesc 编码定稿；§8.2 补心跳载荷；<br>③ 代码侧：ReadDesc 两端改小端（原请求/应答字节序不一致隐患消除），新增 `TestFrozenLayouts` 6 条单测固化布局；回归 33 单测 + 7 场景全绿 |
 | v0.1.12 | 2026-12-22 | **阶段 0 真机自环证据回写**：新增 §4.1.1 记录 G5 主板 bxCAN Loopback 实测——16/16 扩展帧收发、ID/数据零误码、无 EWG/BusOff，末次帧 `0x0C20200F`；固化 F4 双 CAN 过滤器 bank 归属约束（CAN2 用 bank 14–27，`CAN2SB=14`）；§4.1 现状提醒更新为 can.c 已按定稿位定时重写。未改协议定案口径 |
 | v0.1.13 | 2026-12-22 | **P0 收尾口径同步**（未改协议定案）：§0.3/§12 仿真器单测计数由旧值 27 更正为实测 **33**；未闭合项采样点 87.5% 更正为 **85.7%**（与 §4.1 位定时一致）；`tools/can_twin/P0_REPORT.md`、README 版本引用同步；阶段 0 控制器自环结果在未闭合项边界注明（真总线眼图/仲裁/ACK 仍留阶段 1） |
+| v0.1.14 | 2026-12-28 | **P1 协议符合性收口（代码侧，新增 §4.1.7）**：① SetRate 改走 SVC 0x06 并按 Profile 分档（测温/抽拉 5 ms、聚焦 10 ms）；② §8.2 分类超时门限落地（测温 15/30 ms、抽拉/聚焦 50 ms、未知 60 ms + 判定出口）；③ 设备页聚焦头 PWR 改用 `req_power`；④ 枚举补 `0x0001` UID/`0x0006` ClassCode/`0x0007` ProfileVer 交叉复核与已知三类主版本硬门禁；⑤ T5 参数范围前置校验；⑥ `run_pcan.py` 假外设同步 u64 UID/u16 ProfileVer/SetRate 回显，新增 §12 台数形态 8 组合矩阵单测（共 41 单测）。未改协议定案；真机复测项见 §4.1.7 |

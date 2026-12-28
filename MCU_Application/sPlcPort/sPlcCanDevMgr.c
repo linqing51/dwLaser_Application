@@ -8,11 +8,11 @@
 // 依据与边界见 sPlcCanDevMgr.h 头部注释。实现口径:
 //   ① 枚举串行: 广播 ReportUID → 20 ms 窗口收集 7 B 应答 → 按 UID32 升序占用 0x01..0x03
 //      → 逐台 Write 0x000A(带 UID, 5 B 应用层) → ReadDesc 分块读描述符(48 B/块, 3 次重试)
-//      → 类/版本/能力交叉校验 → §4.3 功耗逐台裁决 → SetRate → Enable(0x1000=1);
+//      → 身份/版本/能力交叉校验 → §4.3 功耗逐台裁决 → SetRate → Enable(0x1000=1);
 //   ② 心跳只认 NMT 帧(节点→广播), 300 ms 未更新即判离线并保留绑定与计数(E70 出口);
 //      心跳"使能成功后才起跳"是协议硬约束, 本模块在 Enable 前也不判离线(枚举期自带豁免);
 //   ③ SAFE 帧按 §8.1 校验: CRC8(SAE J1850, 覆盖 body+alive) + alive 前进 1 或 2(允许丢 1 帧),
-//      连续跳变判不可信; 各 Profile 的 body 按 class 解; 超时 60 ms 判"周期数据不可信";
+//      连续跳变判不可信; 各 Profile 的 body 按 class 解; 超时按 §8.2 分类门限判"周期数据不可信";
 //   ④ 能力/功耗/描述符只给"判定与计数出口", 不写报警码: E70/E71/E73/E78 是否上 HMI 由 MainApp 决定;
 //   ⑤ 管理器自带 5 ms 轮询任务(栈 384 字), 不占 mainAppTask 时间片、不改现有任务表。
 #include "sPlcCanDevMgr.h"
@@ -39,7 +39,8 @@
 #define SPLC_CANDEV_RESP_TIMEOUT_MS   50u     // 单次 SVC 等应答上限(与 sPlcCanBus 内部值一致)
 #define SPLC_CANDEV_DESC_TIMEOUT_MS   100u    // ReadDesc 单块(含 ISO-TP 分段拼装)
 #define SPLC_CANDEV_ENABLE_TIMEOUT_MS 60u     // Enable 写超时
-#define SPLC_CANDEV_RATE_MS           5u      // 上报周期 200 Hz(§7.3 Profile 周期)
+#define SPLC_CANDEV_RATE_MS           5u      // §7.3 测温/抽拉 200 Hz(5 ms)
+#define SPLC_CANDEV_RATE_FOCUS_MS     10u     // §7.3 聚焦头 100 Hz 保底刷新(10 ms)
 
 // 描述符 TLV TAG(§7.2)
 #define SPLC_CANDEV_TLV_MODEL         0x02u
@@ -104,6 +105,24 @@ static int32_t prvRdI32(const uint8_t *p){
 
 static int16_t prvRdI16(const uint8_t *p){
   return (int16_t)prvRd16(p);
+}
+
+// §8.2 分类 stale 门限(ms, 安全动作门限): 测温 30 / 抽拉 50 / 聚焦 50 / 未知 60
+static uint16_t prvSafeStaleMs(uint16_t class_code){
+  switch(class_code){
+    case 0x0101u: return SPLC_CANDEV_SAFE_TEMP_STALE_MS;
+    case 0x0201u: return SPLC_CANDEV_SAFE_PULLER_MS;
+    case 0x0301u: return SPLC_CANDEV_SAFE_FOCUS_MS;
+    default:      return SPLC_CANDEV_SAFE_TIMEOUT_MS;
+  }
+}
+
+// §8.2 测温告警档(15 ms 黄警); 非测温类无独立告警档, 返回 0xFFFF(永不置 safe_warn)
+static uint16_t prvSafeWarnMs(uint16_t class_code){
+  if(class_code == 0x0101u){
+    return SPLC_CANDEV_SAFE_WARN_MS;
+  }
+  return 0xFFFFu;
 }
 
 // CRC8 SAE J1850: poly=0x1D, init=0xFF, xorout=0xFF(与 tools/can_twin/canproto/crc.py 一致)
@@ -212,6 +231,7 @@ static void prvHandleFrame(sPlcCanDev_t *dev, const sPlcCanFrame_t *f, uint32_t 
       }
       dev->safe_alive = alive;
       dev->safe_ok = 1u;
+      dev->safe_warn = 0u;
       prvSafeDecode(dev, f->data, body_n);
     }
   }
@@ -261,7 +281,15 @@ void sPlcCanDevMgrPoll(void){
       }
     }
     if(s_dev[i].enabled != 0u){
-      if((prvNow() - s_dev[i].safe_tick) > SPLC_CANDEV_SAFE_TIMEOUT_MS){
+      uint32_t age = prvNow() - s_dev[i].safe_tick;
+
+      if(age > prvSafeWarnMs(s_dev[i].class_code)){
+        s_dev[i].safe_warn = 1u;                 // 测温超 15 ms 告警档(黄警)
+      }
+      else{
+        s_dev[i].safe_warn = 0u;
+      }
+      if(age > prvSafeStaleMs(s_dev[i].class_code)){
         s_dev[i].safe_ok = 0u;                   // 周期数据超时: 该路数据不可信
       }
     }
@@ -668,6 +696,49 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
       bound ++;
       continue;
     }
+    // 已知三类 Profile 主版本硬门禁(§7.3 版本规则): 主版本不同 = 不兼容; 未知类按描述符/应答一致放行
+    if(((d->class_code == 0x0101u) || (d->class_code == 0x0201u) ||
+        (d->class_code == 0x0301u)) && (d->profile_major != 1u)){
+      d->state = SPLC_CANDEV_ST_INCOMPAT;
+      bound ++;
+      continue;
+    }
+    // ⑥a 身份复核: 0x0001 UID(u64 8 B, 应答 9 B), 低 32 位必须等于 ReportUID 的 UID32
+    respLen = 0u;
+    if((prvReadObj(node, SPLC_CAN_OD_UID, resp, &respLen, &ms) == 0u) || (respLen != 9u)){
+      d->state = SPLC_CANDEV_ST_INCOMPAT;
+      bound ++;
+      continue;
+    }
+    if(prvRd32(&resp[1]) != d->uid){
+      d->state = SPLC_CANDEV_ST_INCOMPAT;
+      bound ++;
+      continue;
+    }
+    // ⑥b 类码复核: 0x0006 ClassCode(u16, 应答 3 B)
+    respLen = 0u;
+    if((prvReadObj(node, SPLC_CAN_OD_CLASS, resp, &respLen, &ms) == 0u) || (respLen != 3u)){
+      d->state = SPLC_CANDEV_ST_INCOMPAT;
+      bound ++;
+      continue;
+    }
+    if(prvRd16(&resp[1]) != d->class_code){
+      d->state = SPLC_CANDEV_ST_INCOMPAT;
+      bound ++;
+      continue;
+    }
+    // ⑥c ProfileVer 复核: 0x0007(u16, 应答 3 B), 高字节主版本必须一致
+    respLen = 0u;
+    if((prvReadObj(node, SPLC_CAN_OD_PROFILE_VER, resp, &respLen, &ms) == 0u) || (respLen != 3u)){
+      d->state = SPLC_CANDEV_ST_INCOMPAT;
+      bound ++;
+      continue;
+    }
+    if(resp[2] != d->profile_major){
+      d->state = SPLC_CANDEV_ST_INCOMPAT;
+      bound ++;
+      continue;
+    }
     respLen = 0u;
     if((prvReadObj(node, SPLC_CAN_OD_CAPABILITY, resp, &respLen, &ms) == 0u) || (respLen != 5u)){
       d->state = SPLC_CANDEV_ST_INCOMPAT;
@@ -688,12 +759,19 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
       continue;
     }
 
-    // ⑦ 下发参数: SetRate(周期 5 ms)。外设可回 NRC 0x01/0x02 表示用默认周期, 不算失败。
+    // ⑦ SetRate(§7.4 服务码 0x06): 测温/抽拉 5 ms, 聚焦头 10 ms(100 Hz 保底)。
+    //    外设可回 NRC 0x01/0x02 表示用默认周期, 不算失败。
     {
+      uint16_t rateMs = (d->class_code == 0x0301u) ? SPLC_CANDEV_RATE_FOCUS_MS : SPLC_CANDEV_RATE_MS;
       uint8_t rate[2];
-      rate[0] = (uint8_t)(SPLC_CANDEV_RATE_MS & 0xFFu);
-      rate[1] = (uint8_t)((SPLC_CANDEV_RATE_MS >> 8) & 0xFFu);
-      (void)prvWriteObj(node, 0x0000u, rate, 2u, SPLC_CANDEV_RESP_TIMEOUT_MS);
+      uint8_t respSet[8];
+      uint16_t setLen = 0u;
+
+      rate[0] = (uint8_t)(rateMs & 0xFFu);
+      rate[1] = (uint8_t)((rateMs >> 8) & 0xFFu);
+      (void)sPlcCanBusTpRequest(node, SPLC_CAN_SVC_SET_RATE, 0x0000u, 0u, rate, 2u,
+                                 respSet, (uint16_t)sizeof(respSet), &setLen,
+                                 SPLC_CANDEV_RESP_TIMEOUT_MS);
     }
 
     // ⑧ 使能: Write 0x1000 = 1, 成功后外设才起心跳(协议硬约束 3)
@@ -778,6 +856,40 @@ uint8_t sPlcCanDevMgrSafeAllOk(void){
   return 1u;
 }
 
+uint16_t sPlcCanDevMgrSafeTimeoutMs(uint16_t class_code){
+  return prvSafeStaleMs(class_code);
+}
+
+uint8_t sPlcCanDevMgrClassSafeOk(uint16_t class_code){
+  uint8_t i;
+
+  for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+    sPlcCanDev_t *d = &s_dev[i];
+
+    if((d->enabled == 0u) || (d->state != SPLC_CANDEV_ST_ONLINE) || (d->class_code != class_code)){
+      continue;
+    }
+    if(d->safe_ok == 0u){
+      return 0u;
+    }
+  }
+  return 1u;                                  // 该类无已使能在线设备: 不算故障
+}
+
+uint8_t sPlcCanDevMgrTempWarn(void){
+  uint8_t i;
+
+  for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+    sPlcCanDev_t *d = &s_dev[i];
+
+    if((d->enabled != 0u) && (d->state == SPLC_CANDEV_ST_ONLINE) &&
+       (d->class_code == 0x0101u) && (d->safe_warn != 0u)){
+      return 1u;
+    }
+  }
+  return 0u;
+}
+
 // ---- CAN_BIND 掉电绑定表(§7.7: 绑定关系存主机配置区, 管理员/工程模式才可改) ----
 uint8_t sPlcCanDevMgrBindLoad(void){
   uint32_t crc;
@@ -847,11 +959,28 @@ uint8_t sPlcCanDevMgrBindValid(void){
 }
 
 // ---- 运行参数下发(§7.6 ⑦ / §7.8 T5): 按 class 定向, i32 参数必然走 ISO-TP 两帧 ----
+// §7.8 T5 参数范围: 温度 20000..90000(0.001 ℃), 位置 0..40000(µm), 功率 0..100(%)
+static uint8_t prvParamInRange(uint8_t kind, int32_t value){
+  switch(kind){
+    case SPLC_CANDEV_PARAM_TEMP:
+      return ((value >= 20000) && (value <= 90000)) ? 1u : 0u;
+    case SPLC_CANDEV_PARAM_POS:
+      return ((value >= 0) && (value <= 40000)) ? 1u : 0u;
+    case SPLC_CANDEV_PARAM_POWER:
+      return ((value >= 0) && (value <= 100)) ? 1u : 0u;
+    default:
+      return 0u;
+  }
+}
+
 uint8_t sPlcCanDevMgrParamSet(uint8_t kind, int32_t value){
   uint8_t i;
   uint8_t n = 0u;
   uint8_t buf[4];
 
+  if(prvParamInRange(kind, value) == 0u){
+    return 0u;                                // 越界: 前置拦截, 不发总线
+  }
   for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
     sPlcCanDev_t *d = &s_dev[i];
     uint16_t idx;
@@ -1035,7 +1164,7 @@ uint16_t sPlcCanDevMgrPageText(uint8_t idx, char *buf, uint16_t len){
       }
       else if(d->class_code == 0x0301u){
         n = snprintf(buf, len, "N%u PWR %u%% K%02X", (unsigned)d->node,
-                     (unsigned)(d->value_i32 & 0xFF), (unsigned)d->keys);
+                     (unsigned)d->req_power, (unsigned)d->keys);
       }
       else{
         n = snprintf(buf, len, "N%u CLASS %04lX", (unsigned)d->node,
@@ -1191,16 +1320,24 @@ static BaseType_t prvCmdSafe(char *pcWriteBuffer, size_t xWriteBufferLen){
   uint8_t i;
 
   used = prvAppend(pcWriteBuffer, xWriteBufferLen, used,
-                   "can_dev safe: all_ok=%u timeout=%ums\r\n",
-                   (unsigned)sPlcCanDevMgrSafeAllOk(), (unsigned)SPLC_CANDEV_SAFE_TIMEOUT_MS);
+                   "can_dev safe: all_ok=%u temp_warn=%u timeout: temp=%ums(warn=%ums) "
+                   "puller=%ums focus=%ums other=%ums\r\n",
+                   (unsigned)sPlcCanDevMgrSafeAllOk(), (unsigned)sPlcCanDevMgrTempWarn(),
+                   (unsigned)sPlcCanDevMgrSafeTimeoutMs(0x0101u), (unsigned)SPLC_CANDEV_SAFE_WARN_MS,
+                   (unsigned)sPlcCanDevMgrSafeTimeoutMs(0x0201u),
+                   (unsigned)sPlcCanDevMgrSafeTimeoutMs(0x0301u),
+                   (unsigned)SPLC_CANDEV_SAFE_TIMEOUT_MS);
   for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
     const sPlcCanDev_t *d = &s_dev[i];
     if(d->state == SPLC_CANDEV_ST_EMPTY){
       continue;
     }
     used = prvAppend(pcWriteBuffer, xWriteBufferLen, used,
-                     " node=%02X ok=%u alive=%2u cnt=%lu bad=%lu age=%lums val=%ld/%d key=%02X\r\n",
-                     (unsigned)d->node, (unsigned)d->safe_ok, (unsigned)d->safe_alive,
+                     " node=%02X ok=%u warn=%u to=%ums alive=%2u cnt=%lu bad=%lu age=%lums "
+                     "val=%ld/%d key=%02X\r\n",
+                     (unsigned)d->node, (unsigned)d->safe_ok, (unsigned)d->safe_warn,
+                     (unsigned)sPlcCanDevMgrSafeTimeoutMs(d->class_code),
+                     (unsigned)d->safe_alive,
                      (unsigned long)d->safe_cnt, (unsigned long)d->safe_bad,
                      (unsigned long)((d->safe_cnt == 0u) ? 0u : (prvNow() - d->safe_tick)),
                      (long)d->value_i32, (int)d->value_i16, (unsigned)d->keys);
@@ -1429,6 +1566,11 @@ static BaseType_t prvCmdParam(char *pcWriteBuffer, size_t xWriteBufferLen, const
       return pdFALSE;
     }
     value = (int32_t)((value * 10) + (int32_t)(c - '0'));
+  }
+  if(prvParamInRange(kind, value) == 0u){
+    snprintf(pcWriteBuffer, xWriteBufferLen,
+             "can_dev param: out of range (temp 20000..90000, pos 0..40000, power 0..100)\r\n");
+    return pdFALSE;
   }
   sent = sPlcCanDevMgrParamSet(kind, value);
   snprintf(pcWriteBuffer, xWriteBufferLen,

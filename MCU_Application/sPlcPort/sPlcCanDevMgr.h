@@ -11,8 +11,9 @@
 //        = UID32(4,LE) + ClassCode(2,LE) + ProfileMajor(1);
 //     ④ 广播/单播 Write 0x000A, 载荷 = 节点号(1 B) + UID32(4 B)(必须带 UID);
 //     ⑤ 读描述符块(ReadDesc 0x04: offset/len → total/chunk, 单块 48 B);
-//     ⑥ 版本/能力/功率校验: 与 ReportUID 应答交叉比对 + §4.3 功耗配额逐台裁决;
-//     ⑦ 下发参数(SetRate 0x0006);
+//     ⑥ 身份/版本/能力/功率校验: 0x0001 UID 低 32 位、0x0006 ClassCode、0x0007 ProfileVer
+//        与 ReportUID/描述符交叉比对 + 已知三类主版本硬门禁 + §4.3 功耗配额逐台裁决;
+//     ⑦ SetRate(服务码 0x06): 测温/抽拉 5 ms, 聚焦头 10 ms(100 Hz 保底刷新);
 //     ⑧ 使能(Write 0x1000=1), 使能成功后才允许心跳起跳(§7.6 硬约束 3);
 //     ⑨ 周期数据(SAFE 帧 alive/CRC8 校验, §8.1) + 心跳(§8.2 300 ms 超时判离线)。
 //   §4.3 功耗配额: 逐台判 "Σ(其他设备稳态) + 本机峰值 ≤ 1200 mA", 只拒绝超限那一台(E73)。
@@ -21,8 +22,15 @@
 // P1 收口(2026-12-26)已补: CAN_BIND 掉电绑定表(4 槽×16 B, 配置区 offset 392 起 76 B, 自 CRC)、
 //   运行参数值下发(0x2001–0x2003)、周期 SYNC 相序(§7.3.1, 载荷 seq u8 = §7.8 T6)、
 //   报警码判定出口(E70/E71/E73/E78 + 600 ms 去抖)与设备页单行文本出口。
+// P1 协议符合性收口(2026-12-28)已补:
+//   ① SetRate 走 SVC 0x06(原误用 Write 0x02), 周期按 Profile 分档(测温/抽拉 5 ms, 聚焦 10 ms);
+//   ② §8.2 分类超时门限: 测温告警 15 ms / 禁止出光 30 ms, 抽拉/聚焦 50 ms, 未知类兜底 60 ms,
+//      测温独立 safe_warn 告警档, 新增 SafeTimeoutMs/ClassSafeOk/TempWarn 判定出口;
+//   ③ 枚举 ⑥ 复核 0x0001 UID / 0x0006 ClassCode / 0x0007 ProfileVer, 已知三类主版本必须为 1;
+//   ④ §7.8 T5 参数范围前置校验(温度 20000..90000, 位置 0..40000, 功率 0..100), 越界不发送。
 // 本阶段仍不做: HMI 设备页页面本体(VisualTFT 工程, 见协议 §7.9)、外设 Bootloader/OTA(§9)、
-//   运行时峰值窗口 0x2005 裁决、总线健康检查(§8.3)、枚举失败自动重试、TP 分段上限放宽。
+//   运行时峰值窗口 0x2005 裁决、总线健康检查(§8.3, E77)、枚举失败自动重试、TP 分段上限放宽、
+//   E78 需求位来源、SPLC_CANDEV_PERIOD_MS 管理器轮询周期改动。
 // 报警码: 本模块只给"该报哪条", 文案与是否拦治疗由 MainApp 决定(dcHmiApp 已接入)。
 #ifndef __SPLC_CAN_DEV_MGR_H__
 #define __SPLC_CAN_DEV_MGR_H__
@@ -47,7 +55,14 @@ extern "C" {
 #define SPLC_CANDEV_DESC_CHUNK     48u   // ReadDesc 单块(应用层应答 3+48=51 B, 走 ISO-TP 分段)
 #define SPLC_CANDEV_DESC_TRY       3u    // §7.6: 读不到/长度不一致最多读 3 次
 #define SPLC_CANDEV_POWER_LIMIT_MA 1200u // §4.3 协议内设计上限(1.2 A)
-#define SPLC_CANDEV_SAFE_TIMEOUT_MS 60u  // §8.2 周期数据门限(测温 30/抽拉 50/聚焦 50, 统一 60)
+
+// §8.2 周期数据分类超时门限(ms): 测温 15 ms 告警(黄警) / 30 ms 禁止出光, 抽拉/聚焦 50 ms,
+// 未知类兜底 60 ms。心跳 300 ms 门限见 SPLC_CANDEV_HB_TIMEOUT_MS。
+#define SPLC_CANDEV_SAFE_WARN_MS        15u  // 测温告警档(§8.2 黄警 + 记录)
+#define SPLC_CANDEV_SAFE_TEMP_STALE_MS  30u  // 测温禁止出光门限(§8.2)
+#define SPLC_CANDEV_SAFE_PULLER_MS      50u  // 抽拉机构(§8.2)
+#define SPLC_CANDEV_SAFE_FOCUS_MS       50u  // 聚焦头(§8.2, 无事件且无刷新)
+#define SPLC_CANDEV_SAFE_TIMEOUT_MS     60u  // 未知类兜底门限
 
 // 设备状态
 #define SPLC_CANDEV_ST_EMPTY       0u    // 槽空闲
@@ -120,7 +135,8 @@ typedef struct
 
   uint8_t  power_src;     // SPLC_CANDEV_PWR_*
   uint8_t  power_known;   // 1=描述符带 0x30 功耗项(0=未申报, 不参与配额)
-  uint8_t  safe_ok;       // 1=最近 SAFE 帧 CRC+alive 通过且未超时
+  uint8_t  safe_ok;       // 1=最近 SAFE 帧 CRC+alive 通过且未超分类 stale 门限
+  uint8_t  safe_warn;     // 1=测温手柄超 15 ms 告警档(未到 30 ms 禁止出光门限)
   uint8_t  safe_alive;    // 最近 SAFE 帧 alive 低 4 位
   uint8_t  quality;       // 0x0101 测温质量位
 
@@ -163,9 +179,18 @@ uint32_t sPlcCanDevMgrCapMask(void);
 // E78 判定出口: 1=在线设备能力并集覆盖 mask(该功能可执行), 0=缺能力(只拦该功能)
 uint8_t sPlcCanDevMgrRequire(uint32_t mask);
 
-// 安全帧整体健康: 1=所有"已使能且在线"设备的 SAFE 帧都在 SPLC_CANDEV_SAFE_TIMEOUT_MS 内且校验通过。
+// 安全帧整体健康: 1=所有"已使能且在线"设备的 SAFE 帧都在各自分类门限内且校验通过。
 // 无已使能设备时返回 1(基础机形态不算故障, §4.2.1)。
 uint8_t sPlcCanDevMgrSafeAllOk(void);
+
+// §8.2 某类设备的周期数据 stale 门限(ms): 测温 30 / 抽拉 50 / 聚焦 50 / 未知 60。
+uint16_t sPlcCanDevMgrSafeTimeoutMs(uint16_t class_code);
+
+// 某类设备 SAFE 帧是否全部在门限内; 该类无已使能在线设备时返回 1(基础机形态不算故障)。
+uint8_t sPlcCanDevMgrClassSafeOk(uint16_t class_code);
+
+// 测温告警档(§8.2 15 ms 黄警): 任一已使能在线测温手柄 safe_warn=1 即返回 1。
+uint8_t sPlcCanDevMgrTempWarn(void);
 
 // 周期处理(管理器任务每 5 ms 调一次; 也可由上层手动驱动)
 void sPlcCanDevMgrPoll(void);
