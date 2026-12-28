@@ -55,7 +55,7 @@ PROFILES: dict[int, Profile] = {
         class_code=CLASS_TEMP_HANDLE,
         name="光纤测温手柄",
         pdata_len=8,
-        period_ms=5,
+        period_ms=100,      # 2026-12-28 所有者裁决: 温度非瞬态量, 100 ms(10 Hz) 足够
         safe=True,
         capability=CAP_TEMP_MEASURE | CAP_TEMP_CLOSED_LOOP,
         steady_ma=80,
@@ -86,14 +86,14 @@ PROFILES: dict[int, Profile] = {
     ),
 }
 
-# 超时矩阵（§8.2，2026-12-22 收紧后）
+# 超时矩阵（§8.2；2026-12-28 测温周期 100 ms 后按 3 帧/6 帧换算为 300/600 ms）
 TIMEOUT_WARN_S = {
-    CLASS_TEMP_HANDLE: 0.015,
+    CLASS_TEMP_HANDLE: 0.300,   # 3 帧
     CLASS_PULLER: 0.050,
     CLASS_FOCUS_HEAD: 0.050,
 }
 TIMEOUT_SAFE_S = {
-    CLASS_TEMP_HANDLE: 0.030,   # → 禁止出光
+    CLASS_TEMP_HANDLE: 0.600,   # 6 帧 → 禁止出光（>600 ms 锁存）
     CLASS_PULLER: 0.050,        # → 停止抽拉
     CLASS_FOCUS_HEAD: 0.050,    # → 忽略请求
 }

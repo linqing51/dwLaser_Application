@@ -4,10 +4,10 @@
 # ---------------------------------------------------------------------------
 """§8.2 超时/恢复语义仿真测试 + §8.4 报警优先级。
 
-用例：
-  1. 测温停发 ~20 ms（15–30 ms 告警档）：E75 置位、出光许可保持；恢复 1–2 帧 E75 仍在
-     （不是单帧恢复）；连续 ≥5 帧正常后 E75 清除、出光许可恢复、temp_warn 解除。
-  2. 测温停发 ~40 ms（>30 ms 锁存档）：E75 置位且出光许可 False；恢复并运行 ≥100 ms
+用例（2026-12-28 测温 SAFE 周期 100 ms 后：告警档 300 ms / 锁存档 600 ms，按 3 帧/6 帧换算）：
+  1. 测温停发 ~400 ms（300–600 ms 告警档）：E75 置位、出光许可保持；恢复 1–2 帧 E75 仍在
+     （不是单帧恢复）；连续 ≥5 帧有效间隔后 E75 清除、出光许可恢复、temp_warn 解除。
+  2. 测温停发 ~750 ms（>600 ms 锁存档）：E75 置位且出光许可 False；恢复并运行 ≥600 ms
      （≥5 帧）后 E75 仍在、出光许可仍 False（锁存不自动恢复）。
   3. 抽拉停发 ~60 ms（>50 ms）：E74 置位；恢复并运行 100 ms 后 E74 仍在
      （puller_latched 保持，E74 不自动清零）。
@@ -37,45 +37,47 @@ def _setup(specs: list):
 
 
 class TestTimeoutRecovery(unittest.TestCase):
-    # ---- 用例 1：测温告警档（15–30 ms）→ 连续 5 帧后恢复
+    # ---- 用例 1：测温告警档（300–600 ms）→ 连续 5 帧后恢复
     def test_temp_warn_recovers_after_5_frames(self):
         bus, host, devs = _setup([scenarios.spec_temp(1)])
         temp = devs[0]
         di = host.devs[temp.node]
 
         temp.state = STATE_IDLE
-        bus.run_until(bus.now + 0.020)          # 停发 ~20 ms，落在 15–30 ms 告警档
+        # 停发 400 ms：末帧最坏落后当前 100 ms，故 age 落在 400–500 ms（>300 且 <600）
+        bus.run_until(bus.now + 0.400)
         self.assertIn(E75_TEMP_INVALID, host.faults, "告警档未置 E75")
         self.assertTrue(host.laser_allowed, "告警档不应锁出光")
         self.assertTrue(di.temp_warn)
         self.assertFalse(di.temp_latched)
 
         temp.state = device.STATE_READY
-        # 仅恢复 1–2 帧：E75 仍应保持（恢复需连续 5 帧，不是单帧解除）
-        bus.run_until(bus.now + 0.010)
-        self.assertIn(E75_TEMP_INVALID, host.faults, "单帧即解除 E75（应为 5 帧恢复）")
+        # 恢复后的第 1 帧间隔 >300 ms（不清计数），此后每 100 ms 一帧；0.16 s 内最多到 2 帧，E75 仍应保持
+        bus.run_until(bus.now + 0.160)
+        self.assertIn(E75_TEMP_INVALID, host.faults, "单帧即解除 E75（应为连续 5 帧恢复）")
 
-        # 再运行足够帧（≥5 帧、约 30 ms）
-        bus.run_until(bus.now + 0.040)
+        # 再运行 0.50 s（首帧最坏 +100 ms，其后 5 帧共 500 ms，合计 ≤600 ms）
+        bus.run_until(bus.now + 0.500)
         self.assertNotIn(E75_TEMP_INVALID, host.faults, "5 帧后 E75 未清除")
         self.assertTrue(host.laser_allowed, "恢复后出光许可未恢复")
         self.assertFalse(di.temp_warn)
         self.assertEqual(di.temp_good, 0)
 
-    # ---- 用例 2：测温锁存档（>30 ms）→ 不自动恢复
+    # ---- 用例 2：测温锁存档（>600 ms）→ 不自动恢复
     def test_temp_latched_does_not_recover(self):
         bus, host, devs = _setup([scenarios.spec_temp(2)])
         temp = devs[0]
         di = host.devs[temp.node]
 
         temp.state = STATE_IDLE
-        bus.run_until(bus.now + 0.040)          # 停发 ~40 ms，>30 ms 锁存档
+        # 停发 750 ms：末帧最坏落后 100 ms → age ≥ 750 ms > 600 ms 锁存档
+        bus.run_until(bus.now + 0.750)
         self.assertIn(E75_TEMP_INVALID, host.faults)
         self.assertFalse(host.laser_allowed, "锁存档应禁止出光")
         self.assertTrue(di.temp_latched)
 
         temp.state = device.STATE_READY
-        bus.run_until(bus.now + 0.100)          # 恢复 ≥100 ms（≥5 帧）
+        bus.run_until(bus.now + 0.700)          # 恢复 ≥700 ms（≥6 帧）
         self.assertIn(E75_TEMP_INVALID, host.faults, "锁存态 E75 被自动清除（违反 §8.2）")
         self.assertFalse(host.laser_allowed, "锁存态出光许可被自动恢复")
         self.assertTrue(di.temp_latched)

@@ -13,7 +13,7 @@
 //     ⑤ 读描述符块(ReadDesc 0x04: offset/len → total/chunk, 单块 48 B);
 //     ⑥ 身份/版本/能力/功率校验: 0x0001 UID 低 32 位、0x0006 ClassCode、0x0007 ProfileVer
 //        与 ReportUID/描述符交叉比对 + 已知三类主版本硬门禁 + §4.3 功耗配额逐台裁决;
-//     ⑦ SetRate(服务码 0x06): 测温/抽拉 5 ms, 聚焦头 10 ms(100 Hz 保底刷新);
+//     ⑦ SetRate(服务码 0x06): 测温 100 ms(10 Hz, 2026-12-28 所有者裁决), 抽拉 5 ms, 聚焦头 10 ms(100 Hz 保底刷新);
 //     ⑧ 使能(Write 0x1000=1), 使能成功后才允许心跳起跳(§7.6 硬约束 3);
 //     ⑨ 周期数据(SAFE 帧 alive/CRC8 校验, §8.1) + 心跳(§8.2 300 ms 超时判离线)。
 //   §4.3 功耗配额: 逐台判 "Σ(其他设备稳态) + 本机峰值 ≤ 1200 mA", 只拒绝超限那一台(E73)。
@@ -23,15 +23,16 @@
 //   运行参数值下发(0x2001–0x2003)、周期 SYNC 相序(§7.3.1, 载荷 seq u8 = §7.8 T6)、
 //   报警码判定出口(E70/E71/E73/E78 + 600 ms 去抖)与设备页单行文本出口。
 // P1 协议符合性收口(2026-12-28)已补:
-//   ① SetRate 走 SVC 0x06(原误用 Write 0x02), 周期按 Profile 分档(测温/抽拉 5 ms, 聚焦 10 ms);
-//   ② §8.2 分类超时门限: 测温告警 15 ms / 禁止出光 30 ms, 抽拉/聚焦 50 ms, 未知类兜底 60 ms,
+//   ① SetRate 走 SVC 0x06(原误用 Write 0x02), 周期按 Profile 分档(测温 100 ms, 抽拉 5 ms, 聚焦 10 ms);
+//   ② §8.2 分类超时门限: 测温告警 300 ms / 禁止出光 600 ms(原 15/30 ms, 随 100 ms 周期按 3 帧/6 帧等比换算),
+//      抽拉/聚焦 50 ms, 未知类兜底 60 ms,
 //      测温独立 safe_warn 告警档, 新增 SafeTimeoutMs/ClassSafeOk/TempWarn 判定出口;
 //   ③ 枚举 ⑥ 复核 0x0001 UID / 0x0006 ClassCode / 0x0007 ProfileVer, 已知三类主版本必须为 1;
 //   ④ §7.8 T5 参数范围前置校验(温度 20000..90000, 位置 0..40000, 功率 0..100), 越界不发送。
 // P1 恢复语义收口(2026-12-28 第二轮, 协议 §8.2 恢复列):
-//   ① 测温 15 ms 黄警 safe_warn: 连续 5 帧有效 SAFE 才自动恢复(5 帧计数 safe_good),
-//      age 回落到 15 ms 内不清 warn; 非测温类 safe_warn 恒为 0;
-//   ② 测温 >30 ms / 抽拉 >50 ms 超时后置 safe_latch=1: 需操作者确认(重新 scan 枚举/重新使能)
+//   ① 测温 300 ms 黄警 safe_warn: 连续 5 帧有效 SAFE 才自动恢复(5 帧计数 safe_good, 100 ms 周期下 = 500 ms),
+//      age 回落到 300 ms 内不清 warn; 非测温类 safe_warn 恒为 0;
+//   ② 测温 >600 ms / 抽拉 >50 ms 超时后置 safe_latch=1: 需操作者确认(重新 scan 枚举/重新使能)
 //      才可恢复, 有效帧只刷新显示值, safe_ok 保持 0, 不自动放行; 聚焦 0x0301 与未知类不锁存,
 //      超时后可自动恢复; scan/使能重建结构体时 latch/warn/good 随 memset 自然清零。
 // 本阶段仍不做: HMI 设备页页面本体(VisualTFT 工程, 见协议 §7.9)、外设 Bootloader/OTA(§9)、
@@ -62,11 +63,11 @@ extern "C" {
 #define SPLC_CANDEV_DESC_TRY       3u    // §7.6: 读不到/长度不一致最多读 3 次
 #define SPLC_CANDEV_POWER_LIMIT_MA 1200u // §4.3 协议内设计上限(1.2 A)
 
-// §8.2 周期数据分类超时门限(ms): 测温 15 ms 告警(黄警) / 30 ms 禁止出光, 抽拉/聚焦 50 ms,
-// 未知类兜底 60 ms。心跳 300 ms 门限见 SPLC_CANDEV_HB_TIMEOUT_MS。
-#define SPLC_CANDEV_SAFE_WARN_MS        15u  // 测温告警档(§8.2 黄警 + 记录)
+// §8.2 周期数据分类超时门限(ms): 测温 300 ms 告警(黄警) / 600 ms 禁止出光(100 ms 周期下 3 帧/6 帧),
+// 抽拉/聚焦 50 ms, 未知类兜底 60 ms。心跳 300 ms 门限见 SPLC_CANDEV_HB_TIMEOUT_MS。
+#define SPLC_CANDEV_SAFE_WARN_MS        300u // 测温告警档(§8.2 黄警 + 记录, 3 帧)
 #define SPLC_CANDEV_SAFE_GOOD_FRAMES    5u    // §8.2 测温黄警连续正常帧达标数(连续 5 帧才恢复)
-#define SPLC_CANDEV_SAFE_TEMP_STALE_MS  30u  // 测温禁止出光门限(§8.2)
+#define SPLC_CANDEV_SAFE_TEMP_STALE_MS  600u // 测温禁止出光门限(§8.2, 6 帧)
 #define SPLC_CANDEV_SAFE_PULLER_MS      50u  // 抽拉机构(§8.2)
 #define SPLC_CANDEV_SAFE_FOCUS_MS       50u  // 聚焦头(§8.2, 无事件且无刷新)
 #define SPLC_CANDEV_SAFE_TIMEOUT_MS     60u  // 未知类兜底门限
@@ -143,8 +144,8 @@ typedef struct
   uint8_t  power_src;     // SPLC_CANDEV_PWR_*
   uint8_t  power_known;   // 1=描述符带 0x30 功耗项(0=未申报, 不参与配额)
   uint8_t  safe_ok;       // 1=最近 SAFE 帧 CRC+alive 通过且未超分类 stale 门限
-  uint8_t  safe_warn;     // 1=测温手柄超 15 ms 告警档(未到 30 ms 禁止出光门限)
-  uint8_t  safe_latch;    // 1=已锁存(§8.2 测温>30ms/抽拉>50ms 超时): 需重新枚举/使能(操作者确认)才恢复
+  uint8_t  safe_warn;     // 1=测温手柄超 300 ms 告警档(未到 600 ms 禁止出光门限)
+  uint8_t  safe_latch;    // 1=已锁存(§8.2 测温>600ms/抽拉>50ms 超时): 需重新枚举/使能(操作者确认)才恢复
   uint8_t  safe_good;     // 告警档连续正常帧计数(满 5 帧才清 safe_warn); 非 warn 态保持 0
   uint8_t  safe_alive;    // 最近 SAFE 帧 alive 低 4 位
   uint8_t  quality;       // 0x0101 测温质量位
@@ -192,13 +193,13 @@ uint8_t sPlcCanDevMgrRequire(uint32_t mask);
 // 无已使能设备时返回 1(基础机形态不算故障, §4.2.1)。
 uint8_t sPlcCanDevMgrSafeAllOk(void);
 
-// §8.2 某类设备的周期数据 stale 门限(ms): 测温 30 / 抽拉 50 / 聚焦 50 / 未知 60。
+// §8.2 某类设备的周期数据 stale 门限(ms): 测温 600 / 抽拉 50 / 聚焦 50 / 未知 60。
 uint16_t sPlcCanDevMgrSafeTimeoutMs(uint16_t class_code);
 
 // 某类设备 SAFE 帧是否全部在门限内; 该类无已使能在线设备时返回 1(基础机形态不算故障)。
 uint8_t sPlcCanDevMgrClassSafeOk(uint16_t class_code);
 
-// 测温告警档(§8.2 15 ms 黄警): 任一已使能在线测温手柄 safe_warn=1 即返回 1。
+// 测温告警档(§8.2 300 ms 黄警): 任一已使能在线测温手柄 safe_warn=1 即返回 1。
 uint8_t sPlcCanDevMgrTempWarn(void);
 
 // §8.2 锁存态: 该类(class_code)有任意设备 safe_latch!=0 即返回 1。

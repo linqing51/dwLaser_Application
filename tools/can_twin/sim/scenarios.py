@@ -5,10 +5,10 @@
 """P0 场景：把文档里"应该怎样"逐条跑成"实际怎样"。
 
 场景清单（与 §0.3 P0 判据对应）：
-  S1 三台满配：上电枚举 → 读描述符 → 配额 → 使能 → 200 Hz 周期 → 带宽/延迟实测
+  S1 三台满配：上电枚举 → 读描述符 → 配额 → 使能 → 周期（测温 100 ms/抽拉 5 ms/聚焦 100 ms） → 带宽/延迟实测
   S2 只挂 1 台：单台独立可用，缺设备不报警（§4.2.1）
   S3 零台外设：基础机可用，能力集为空，只按需报 E78
-  S4 运行中拔线：30 ms 禁止出光 / 300 ms 判离线（§8.2）
+  S4 运行中拔线：300 ms 判离线（E70）/ 600 ms 测温锁存禁止出光（E75）（§8.2）
   S5 同候选号冲突：两台设备 CRC8 槽相同，仍被正确分配不同节点
   S6 功耗超限：峰值超 1.2 A 的设备被拒绝（E73）
   S7 Profile 主版本不符：标记不兼容（E71），不影响其他设备
@@ -173,7 +173,7 @@ def s4_unplug() -> ScenarioResult:
     t_off = None
     step = 0.001
     t = t_unplug + step
-    while t < t_unplug + 0.400:
+    while t < t_unplug + 0.700:
         bus.run_until(t)
         if t_laser is None and not host.laser_allowed:
             t_laser = t - t_unplug
@@ -182,7 +182,8 @@ def s4_unplug() -> ScenarioResult:
         t += step
     r.metrics["laser_off_ms"] = -1.0 if t_laser is None else round(t_laser * 1000, 1)
     r.metrics["offline_ms"] = -1.0 if t_off is None else round(t_off * 1000, 1)
-    r.check("≤30 ms 禁止出光（E75）", t_laser is not None and t_laser <= 0.035,
+    r.check("≤650 ms 且按 600 ms 门限锁存禁止出光（E75）",
+            t_laser is not None and 0.450 <= t_laser <= 0.650,
             f"{(t_laser or 0)*1000:.1f} ms")
     r.check("≤300 ms 判离线（E70）", t_off is not None and t_off <= 0.310,
             f"{(t_off or 0)*1000:.1f} ms")

@@ -75,9 +75,9 @@ class DevInfo:
     online: bool = True
     error: int = 0
     compat: bool = True
-    temp_warn: bool = False          # 测温告警档（15–30 ms）告警中
+    temp_warn: bool = False          # 测温告警档（300–600 ms）告警中
     temp_good: int = 0               # 告警档恢复连续正常帧数（满 5 帧解除）
-    temp_latched: bool = False       # 测温 >30 ms 锁存：不自动恢复出光许可
+    temp_latched: bool = False       # 测温 >600 ms 锁存：不自动恢复出光许可
     puller_latched: bool = False     # 抽拉 >50 ms 锁存：E74 不自动清零
 
     @property
@@ -172,11 +172,11 @@ class Host(Node):
             self.event_latencies.append(self.bus.now)
 
     def _refresh_temp_recovery(self, dev: DevInfo, gap: float) -> None:
-        """§8.2 测温链路恢复：锁存态不自动恢复；告警档需连续 5 帧间隔 ≤15 ms 才解除 E75。"""
+        """§8.2 测温链路恢复：锁存态不自动恢复；告警档需连续 5 帧间隔 ≤300 ms 才解除 E75。"""
         if dev.class_code != CLASS_TEMP_HANDLE:
             return
         if dev.temp_latched:
-            return                      # >30 ms 锁存：只刷新数据，不自动清 E75、不恢复出光许可
+            return                      # >600 ms 锁存：只刷新数据，不自动清 E75、不恢复出光许可
         if not dev.temp_warn:
             return
         if gap <= TIMEOUT_WARN_S[CLASS_TEMP_HANDLE]:
@@ -406,18 +406,19 @@ class Host(Node):
                 dev.online = True
             if not dev.online:
                 any_offline = True
-                continue
+            # 离线后仍按 safe_age 判超时（与固件一致：Poll 对已使能设备不区分状态）：
+            # 测温断流 >600 ms 同样锁存 E75，抽拉断流 >50 ms 锁存 E74。
             safe_age = now - dev.last_safe
             if dev.class_code == CLASS_TEMP_HANDLE:
                 if safe_age > TIMEOUT_SAFE_S[CLASS_TEMP_HANDLE]:
-                    # >30 ms：锁存档，禁止出光；数据恢复后也不自动解除
+                    # >600 ms：锁存档，禁止出光；数据恢复后也不自动解除
                     dev.temp_latched = True
                     dev.temp_warn = True
                     dev.temp_good = 0
                     self.faults.add(E75_TEMP_INVALID)
                     laser_ok = False
                 elif safe_age > TIMEOUT_WARN_S[CLASS_TEMP_HANDLE]:
-                    # 15–30 ms：告警档，只报 E75，不锁出光
+                    # 300–600 ms：告警档，只报 E75，不锁出光
                     dev.temp_warn = True
                     dev.temp_good = 0
                     self.faults.add(E75_TEMP_INVALID)

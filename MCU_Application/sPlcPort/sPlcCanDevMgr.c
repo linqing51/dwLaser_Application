@@ -39,7 +39,8 @@
 #define SPLC_CANDEV_RESP_TIMEOUT_MS   50u     // 单次 SVC 等应答上限(与 sPlcCanBus 内部值一致)
 #define SPLC_CANDEV_DESC_TIMEOUT_MS   100u    // ReadDesc 单块(含 ISO-TP 分段拼装)
 #define SPLC_CANDEV_ENABLE_TIMEOUT_MS 60u     // Enable 写超时
-#define SPLC_CANDEV_RATE_MS           5u      // §7.3 测温/抽拉 200 Hz(5 ms)
+#define SPLC_CANDEV_RATE_MS           5u      // §7.3 抽拉/未知类 200 Hz(5 ms)
+#define SPLC_CANDEV_RATE_TEMP_MS      100u    // §7.3 测温 100 ms(10 Hz; 2026-12-28 所有者裁决: 温度非瞬态量, 100 ms 足够)
 #define SPLC_CANDEV_RATE_FOCUS_MS     10u     // §7.3 聚焦头 100 Hz 保底刷新(10 ms)
 
 // 描述符 TLV TAG(§7.2)
@@ -107,7 +108,7 @@ static int16_t prvRdI16(const uint8_t *p){
   return (int16_t)prvRd16(p);
 }
 
-// §8.2 分类 stale 门限(ms, 安全动作门限): 测温 30 / 抽拉 50 / 聚焦 50 / 未知 60
+// §8.2 分类 stale 门限(ms, 安全动作门限): 测温 600 / 抽拉 50 / 聚焦 50 / 未知 60
 static uint16_t prvSafeStaleMs(uint16_t class_code){
   switch(class_code){
     case 0x0101u: return SPLC_CANDEV_SAFE_TEMP_STALE_MS;
@@ -117,7 +118,7 @@ static uint16_t prvSafeStaleMs(uint16_t class_code){
   }
 }
 
-// §8.2 告警档只属测温 0x0101(15 ms 黄警); 非测温类 safe_warn 恒为 0, 不再设兜底门限
+// §8.2 告警档只属测温 0x0101(300 ms 黄警); 非测温类 safe_warn 恒为 0, 不再设兜底门限
 // (避免 uint32 age 超过 0xFFFF 后误置 warn)。
 
 // CRC8 SAE J1850: poly=0x1D, init=0xFF, xorout=0xFF(与 tools/can_twin/canproto/crc.py 一致)
@@ -300,7 +301,7 @@ void sPlcCanDevMgrPoll(void){
       uint8_t  isTemp   = (s_dev[i].class_code == 0x0101u);
       uint8_t  isPuller = (s_dev[i].class_code == 0x0201u);
 
-      // §8.2 告警档: 仅测温 15 ms 黄警; warn 只能由连续 5 帧有效帧清, age 回落不清;
+      // §8.2 告警档: 仅测温 300 ms 黄警; warn 只能由连续 5 帧有效帧清, age 回落不清;
       // 非测温类 safe_warn 恒为 0(不设兜底门限)。
       if(isTemp != 0u){
         if(age > SPLC_CANDEV_SAFE_WARN_MS){
@@ -314,7 +315,7 @@ void sPlcCanDevMgrPoll(void){
       if(age > prvSafeStaleMs(s_dev[i].class_code)){
         s_dev[i].safe_ok = 0u;                   // 周期数据超时: 该路数据不可信
         if((isTemp != 0u) || (isPuller != 0u)){
-          // §8.2 测温>30ms/抽拉>50ms: 锁存, 需操作者确认(重枚举/重新使能)才恢复
+          // §8.2 测温>600ms/抽拉>50ms: 锁存, 需操作者确认(重枚举/重新使能)才恢复
           s_dev[i].safe_latch = 1u;
           s_dev[i].safe_good = 0u;
         }
@@ -787,10 +788,16 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
       continue;
     }
 
-    // ⑦ SetRate(§7.4 服务码 0x06): 测温/抽拉 5 ms, 聚焦头 10 ms(100 Hz 保底)。
+    // ⑦ SetRate(§7.4 服务码 0x06): 测温 100 ms(10 Hz), 抽拉 5 ms, 聚焦头 10 ms(100 Hz 保底)。
     //    外设可回 NRC 0x01/0x02 表示用默认周期, 不算失败。
     {
-      uint16_t rateMs = (d->class_code == 0x0301u) ? SPLC_CANDEV_RATE_FOCUS_MS : SPLC_CANDEV_RATE_MS;
+      uint16_t rateMs = SPLC_CANDEV_RATE_MS;
+      if(d->class_code == 0x0101u){
+        rateMs = SPLC_CANDEV_RATE_TEMP_MS;
+      }
+      else if(d->class_code == 0x0301u){
+        rateMs = SPLC_CANDEV_RATE_FOCUS_MS;
+      }
       uint8_t rate[2];
       uint8_t respSet[8];
       uint16_t setLen = 0u;
@@ -822,7 +829,7 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
 
   // 枚举收尾对齐时基: 设备在枚举中途就逐个使能, 之后还要继续枚举后面的设备(约 100 ms+),
   // 而扫描期间 Poll 不判超时; 若沿用"使能时刻"当 safe_tick, 扫描结束后首轮 Poll 会算出
-  // age > 门限(测温 30 ms / 抽拉 50 ms) → 误置 safe_latch, 一上电就自报 E75/E74。
+  // age > 门限(测温 600 ms / 抽拉 50 ms) → 误置 safe_latch, 一上电就自报 E75/E74。
   // 扫描结束统一把在线设备的心跳/SAFE 时基重置为此刻。
   {
     uint32_t now = prvNow();
