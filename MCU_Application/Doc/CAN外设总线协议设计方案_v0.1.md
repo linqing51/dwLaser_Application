@@ -388,6 +388,17 @@
 
 - **④ 质量门与回归**：`tools/build.ps1 -Mode Full` 0 Error/2 Warning（既有 usbh_cdc 基线）；`tools/audit_rules.ps1` 退出码 0；45 单测 + P0 7 场景 32 断言全绿；提交前还原 `RTE_Components.h`。实屏复验仍按待办等外设节点完成后进行。
 
+### 4.1.13 2026-12-28 所有者裁决：CAN 外设报警功能临时全部屏蔽（外设未就绪，不正式发布）
+
+- **板级开关**：`config/G5_TRI_A1_20260915/BoardConfig.h` 新增 `CONFIG_CAN_DEV_ALARM_ENABLE 0`（`sPlcBoardCap.h` 兜底同为 0）；置 `1` 即恢复全部 E70/E71/E73/E74/E75/E78 报警动作。
+- **屏蔽范围（`=0` 时）**：`sPlcCanDevMgrAlarm()` 恒返回 `SPLC_CANDEV_ALARM_NONE`，`prvAlarmUpdate()` 不计算/不保持报警码且 `s_alarm=0`：
+  - 不置 `R_FAULT`（`statusLoop` 的 CAN 并入分支恒为假，纯 CAN 故障不会触发 READY 401–404 停光/退待机）；
+  - `canDevAlarmMsg()` 恒为 `ERR_NO_ERROR`：READY 入口不因 CAN 报警拒绝，待机报警栏不显示 E7x，不触发 CAN 故障蜂鸣/禁触控；
+  - `can_dev list` 的 `alarm=` 恒为 0；`can_dev need` 输出改为 `E78 alarm masked`。
+- **保留不变（台架调试可继续）**：CAN 枚举/绑定/心跳/SAFE 周期与超时判定、`safe_ok`/`safe_warn`/`safe_latch` 内部状态、`can_dev scan/list/safe/cap/rate/page/param/bind` 命令、描述符/功耗/能力校验全部照常；`can_dev safe` 仍可观测超时/锁存/黄警。
+- **其它故障不受影响**：急停/温度/联锁/湿度/流量/光纤/RFID/无线适配器等硬件故障的 `R_FAULT` 路径与 READY 守卫保持原样。
+- **恢复方法**：将 `CONFIG_CAN_DEV_ALARM_ENABLE` 置 `1` 并完整 Rebuild；无需改 MainApp/管理器调用点。§4.1.11/§4.1.12 的 CAN EXX 报警/HMI/R_FAULT 台架记录为开关=1 时的历史实测，开关=0 时相应报警行为按本节屏蔽。
+
 
 
 ```
@@ -1298,6 +1309,8 @@ G4/G0 的页粒度是 2 KB，可以按 KB 切，所以这类小件仍可用紧�
 
 **已裁决（2026-12-28，防矛盾收尾，实测见 §4.1.12）**：① 枚举窗口=**窗口本身 20 ms（现状不变）**，`SPLC_CANDEV_ENUM_WINDOW_MS` 36→20 u，槽位 `(1+(CRC8(UID32_LE)&7))×2 ms` = 2–16 ms，不加宽不迁就 PC 假外设抖动；② **can_dev EXX 并入 R_FAULT 统一故障路径**：`statusLoop` 将 `sPlcCanDevMgrAlarm()!=SPLC_CANDEV_ALARM_NONE` 并入 R_FAULT，`dcHmiApp` 在 READY 401–404 统一以 `LD(R_FAULT)` 停光/清 DAC/退待机并补上 401/402 缺口；报警消失不自动恢复，须操作者重新按 READY；待机故障分支 CAN 兜底显示 E70/E75/E74/E71/E78/E73；③ 新增字节级实施规范 `CAN外设节点通信协议_v1.0.md`（含 EVENT/AckEvent T7 定稿）；④ 实屏复验仍待外设节点完成后进行。
 
+**已裁决（2026-12-28，CAN 报警临时屏蔽）**：外设尚未就绪、本功能不正式发布，与 CAN 外设有关的报警功能暂时全部屏蔽——G5 板级 `CONFIG_CAN_DEV_ALARM_ENABLE=0`（`sPlcBoardCap.h` 兜底 0）：`sPlcCanDevMgrAlarm()` 恒 `NONE`、`prvAlarmUpdate()` 不发布报警码（`s_alarm=0`），不置 `R_FAULT`、不拦 READY、不显示 E7x、`can_dev list alarm=0`；内部枚举/心跳/SAFE 超时/锁存与 `can_dev safe` 等诊断保留；其它硬件故障 `R_FAULT` 路径不受影响；置 1 并完整 Rebuild 即恢复（详见 §4.1.13）。
+
 **待拍板项：无协议层决策。** 上述各批裁决已覆盖拓扑、节点、速率、周期、供电、接地、报警码、升级口径（9.3.1 **口径 A 定案**）、"外设/病历解耦"（8.4.1 定案）与实时性事件指标（2026-12-28）；T1–T5 已冻结。剩余未闭合项均为**硬件实测依赖**（功耗台账、探头刷新率、隔离耐压/漏电流、500 k 眼图采样点），不在协议层决策范围，清单见 `tools/can_twin/P0_REPORT.md` §5；`0x2005` 峰值窗口属应用层参数待所有者定，不阻塞 P1 协议收口。
 
 其余（探头刷新率实测、各台数功耗实测、隔离变压器耐压验证）都是**验证项**，不阻塞本轮规划，已列进 P0 与 12 章测试。
@@ -1352,3 +1365,4 @@ G4/G0 的页粒度是 2 KB，可以按 KB 切，所以这类小件仍可用紧�
 | v0.1.18 | 2026-12-28 | **所有者裁决：测温 0x0101 周期 5 ms → 100 ms（10 Hz）**（温度不是瞬态量，100 ms 刷新足够）：新增 `SPLC_CANDEV_RATE_TEMP_MS=100u` 按类分档 SetRate（测温 100 / 抽拉 5 / 聚焦 10 ms）；测温超时按 3 帧/6 帧换算为 300 ms 黄警 / 600 ms 禁出光；同步 §0.0/§2/§4.2/§5.3/§7.3/§7.3.1/§7.5/§8.2/§8.4/§10.3/§12/§14、仿真 `profiles.py`/`host.py`/`scenarios.py`/单测与 README；新增 §4.1.10：台架实测 SetRate 100/5/10 ms、SAFE 10/200/100 Hz、负载 8.8%（worst 10.2%，改前 13.7%）、300 ms 黄警不锁存 / 5 帧清 warn / 600 ms 锁存 E75 不自动解除 / 重扫恢复、HmiTwin 联机报警栏与 READY 拒绝（msg=73）/放行 |
 | v0.1.20 | 2026-12-28 | **第四轮收尾（新增 §4.1.12，实测 G5 + PCAN-USB + 3 台假外设 + HmiTwin）**：① 枚举窗口语义按所有者裁决回退为**窗口本身 20 ms**（`36u→20u`，不迁就假外设抖动），连续 6 次 `scan` 全 `bound=3`、`took=151–162 ms`；② **can_dev EXX 并入 R_FAULT 统一故障路径**：`statusLoop.c` 将 `sPlcCanDevMgrAlarm()!=NONE` 并入 R_FAULT，`dcHmiApp.c` 用统一 `LD(R_FAULT)` 守卫覆盖 READY 401–404（补 401/402 缺口）、待机故障分支 CAN 兜底显示；实测 E70/E75（含黄警去抖）/step=404 注入均经 `ready fault exit(R_FAULT)` 退待机、报警保留、不自动恢复；③ 新增 §7.8 **T7 EVENT/AckEvent(0x05) 字节布局定稿**；④ 新增字节级实施规范 `CAN外设节点通信协议_v1.0.md`；⑤ 质量门与回归全绿 |
 | v0.1.19 | 2026-12-28 | **所有者第二轮裁决落地 + 台架实测（新增 §4.1.11，G5 + PCAN-USB + 3 台假外设 + HmiTwin）**：① 测温黄警 `safe_warn!=0` 进 E75 原始码 → 未锁存也报 E75 并拦 READY（实测 `safe=ok alarm=5` 持续 ~550 ms 后转锁存）；② `dcHmiApp.c` READY 全阶段（401–404）遇 can_dev 报警强制停光退待机，报警消失不自动恢复（实测 `forced stop, step=402/403/404` → page 9；首版报警栏被重绘清空已修）；③ `cliTask` 优先级 8→1（`.ioc`/`freertos.c` 同步），CLI 连续长打印期间 `sync max` 42–76 → 8 ms；④ `SPLC_CANDEV_ENUM_WINDOW_MS` 20→36 ms（最大槽位 16 + 20 ms 余量），连续 6 次重扫全 `bound=3`、`took=168–174 ms`；⑤ 记录实屏复验待办与事件 ≤5 ms 真机测量方案；抽拉 50 ms / 优先级 / 去抖 / 文案不变 |
+| v0.1.21 | 2026-12-28 | **所有者裁决：CAN 外设报警功能暂时全部屏蔽（外设未就绪，不正式发布）**：新增 §4.1.13；`CONFIG_CAN_DEV_ALARM_ENABLE`（G5 板级与 `sPlcBoardCap.h` 默认 0）关闭 `sPlcCanDevMgrAlarm()`/`prvAlarmUpdate()` 报警发布，`R_FAULT`/READY 拒绝/待机 E7x/蜂鸣均不再由 CAN 触发，`can_dev list alarm=0`、`can_dev need` 提示 masked；枚举/SAFE/超时/锁存及 `can_dev safe` 等诊断保留；置 1 可恢复。 |

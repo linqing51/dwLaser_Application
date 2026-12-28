@@ -71,8 +71,10 @@ static uint32_t s_syncGapSum;
 static uint32_t s_syncGapMax;
 static uint32_t s_syncGapN;
 static uint8_t  s_alarm;                    // 已发布的 HMI 报警码(SPLC_CANDEV_ALARM_*)
+#if CONFIG_CAN_DEV_ALARM_ENABLE
 static uint8_t  s_alarmRaw;                 // 原始判定(去抖前)
 static uint32_t s_alarmTick;                // 原始判定最近一次变化的时刻
+#endif
 static uint32_t s_requireMask;              // 上层声明的能力需求位(0=不声明)
 
 // CAN_BIND 小节地址: 配置区起点 + deviceConfig_t 长度(不覆盖 deviceConfig, CFG CRC 口径不变)
@@ -1137,7 +1139,11 @@ void sPlcCanDevMgrSyncPeriodGet(uint32_t *avgMs, uint32_t *maxMs, uint32_t *n){
 // 优先级: E70(离线) > E75(测温无效) > E74(抽拉故障) > E71(不兼容) > E78(缺能力) > E73(功耗)。
 // 去抖: 原始码变化即重新计时, 同一码连续稳定 HOLD_MS 才对外发布, 免得枚举/插拔瞬间刷屏。
 uint8_t sPlcCanDevMgrAlarm(void){
+#if CONFIG_CAN_DEV_ALARM_ENABLE
   return s_alarm;
+#else
+  return SPLC_CANDEV_ALARM_NONE;                // 报警功能临时屏蔽(外设未就绪): 对外恒无报警
+#endif
 }
 
 void sPlcCanDevMgrSetRequireMask(uint32_t mask){
@@ -1148,6 +1154,7 @@ uint32_t sPlcCanDevMgrRequireMask(void){
   return s_requireMask;
 }
 
+#if CONFIG_CAN_DEV_ALARM_ENABLE
 static uint8_t prvAlarmRaw(void){
   uint8_t i;
   uint8_t offline = 0u;
@@ -1220,6 +1227,12 @@ static void prvAlarmUpdate(void){
     s_alarm = raw;
   }
 }
+#else
+static void prvAlarmUpdate(void){
+  // 报警功能临时屏蔽(外设未就绪): 不计算/不发布 E7x; 原始检测与 can_dev safe 诊断照常更新
+  s_alarm = SPLC_CANDEV_ALARM_NONE;
+}
+#endif
 
 // 设备页一行文本(ASCII, 供 HMI 设备页直接 SetTextValue)
 uint16_t sPlcCanDevMgrPageText(uint8_t idx, char *buf, uint16_t len){
@@ -1703,8 +1716,13 @@ static BaseType_t prvCmdNeed(char *pcWriteBuffer, size_t xWriteBufferLen, const 
     mask = (uint32_t)((mask << 4) | v);
   }
   sPlcCanDevMgrSetRequireMask(mask);
+#if CONFIG_CAN_DEV_ALARM_ENABLE
   snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev need=0x%08lX (E78 gate armed)\r\n",
            (unsigned long)mask);
+#else
+  snprintf(pcWriteBuffer, xWriteBufferLen, "can_dev need=0x%08lX (E78 alarm masked)\r\n",
+           (unsigned long)mask);
+#endif
   return pdFALSE;
 }
 

@@ -165,3 +165,4 @@ can_twin/
   47~50 ms 尖峰并可能把测温/抽拉打进 `safe_latch`（重扫即清），读结果时要区分是否为打印副作用。
 - 事件端到端 ≤5 ms 仍**未**真机实测：EVENT 帧体/AckEvent(0x05) 布局未冻结、固件尚无事件路径
 - **第三轮（2026-12-28，测温降频 100 ms，协议 v0.1.18）**：`PROFILES[0x0101].period_ms=100`、`TIMEOUT_WARN_S/SAFE_S=0.300/0.600`，仿真 S4 改为 offline ≤300 ms / 禁止出光 ≤650 ms，单测 45 条 + P0 7 场景 32 断言全绿；上一条台架记录的 25 ms/80 ms 注入时长属旧 5/15/30 ms 口径，新口径实测见协议 §4.1.10。。
+- **2026-12-28 临时屏蔽**：G5 板级 `CONFIG_CAN_DEV_ALARM_ENABLE=0`，CAN E7x 报警对外全部屏蔽（不置 R_FAULT/不拦 READY/不显 E7x，`can_dev list alarm=0`，`can_dev safe` 诊断保留）；以上 E75/E74/READY 拒绝台架记录为开关=1 时的历史实测，复测报警需先将该宏置 1 并完整 Rebuild。

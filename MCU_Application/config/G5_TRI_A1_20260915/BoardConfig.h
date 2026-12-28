@@ -98,6 +98,9 @@ extern USBH_HandleTypeDef hUsbHostFS;
 // 过滤器 bank 固定 14: F4 双 CAN 共 28 组, CAN2SB=14 拆分后 bank 0-13 归 CAN1、14-27 归 CAN2;
 // 用 bank 0 会被 CAN1 占用导致 CAN2 过滤器保持禁止 → 表现是"能发不能收"(协议 §4.1.1 实测坑)。
 #define CONFIG_BOARD_HAS_CAN                     1
+// CAN 外设报警(E70/E71/E73/E74/E75/E78)功能开关: 0=临时屏蔽(外设未就绪, 不发布报警码/不拦 READY/不置 R_FAULT/不显示 E7x);
+// 1=恢复全部报警动作. 检测/超时/锁存与 can_dev safe/list/cap 诊断不受影响.
+#define CONFIG_CAN_DEV_ALARM_ENABLE              0
 #define CONFIG_BOARD_CAN_HANDLE                  hcan2
 #define CONFIG_BOARD_CAN_FILTER_BANK             14u
 #define CONFIG_BOARD_CAN_IRQn                    CAN2_RX0_IRQn

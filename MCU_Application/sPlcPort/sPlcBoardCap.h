@@ -56,6 +56,13 @@ extern "C" {
 #define CONFIG_BOARD_HAS_CAN             0
 #endif
 
+// CAN 外设报警(E70/E71/E73/E74/E75/E78)功能开关(功能开关, 非硬件能力):
+// 0=屏蔽(默认; 外设未就绪前不发布报警码/不拦 READY/不置 R_FAULT/不显示 E7x), 1=启用.
+// 板级 BoardConfig.h 可覆盖; 仅 CONFIG_BOARD_HAS_CAN=1 时生效, 检测/超时/锁存与 can_dev safe 诊断保留.
+#ifndef CONFIG_CAN_DEV_ALARM_ENABLE
+#define CONFIG_CAN_DEV_ALARM_ENABLE       0
+#endif
+
 // USB Host 双实例(HS + FS): 由板级 BoardConfig.h 定义 CONFIG_BOARD_HAS_USB_HOST=1 使能,
 // 使能后该板必须提供板级 usbHostTaskTag()(两个实例在 ST 库里线程名都写死 "USBH_Queue",
 // 只有板级知道哪个 TCB 是 HS/FS)。未定义的板按"无 USB Host"处理, 公共区因此不引用 USB 符号。

@@ -583,6 +583,8 @@ EVENT 帧 ID=0x00600020 DLC=8 : 01 01 01 00 34 12 00 79
 
 ## 9. 主机报警码 E7x、去抖与故障联动
 
+> **2026-12-28 临时屏蔽说明**：当前 G5 固件 `CONFIG_CAN_DEV_ALARM_ENABLE=0`（外设未就绪，不正式发布），本节 E7x 报警的对外发布、READY 拦截、`R_FAULT` 联动与 HMI/蜂鸣动作**全部暂不生效**（`sPlcCanDevMgrAlarm()` 恒返回 NONE、`can_dev list alarm=0`）；枚举/SAFE 超时/锁存等内部状态与 `can_dev safe` 诊断照常。置 1 并完整 Rebuild 后本节行为恢复。
+
 ### 9.1 报警判定（主机实现，外设需知结果）
 
 | 码 | 主机主报警文案 | 触发原始条件 | 拦 READY | READY/EMITING 时动作 |
@@ -918,6 +920,7 @@ poll_5ms():
 5. **质量位 quality**：主机当前只显示（设备页 `qN`），尚未作为独立禁止出光判据；测温传感器失效时节点必须走 FAULT/停 SAFE 让主机 600 ms 超时 E75，不得仅改 quality 继续发有效 SAFE。
 6. **旧 P0 仿真器差异**：`tools/can_twin/sim/device.py` 为早期单测仿真，其 UID 应答槽位/UID 对象构造与真机线级口径不完全一致；**线级兼容参考实现以 `tools/can_twin/run_pcan.py`、`canproto/*` 与主机固件为准**。
 7. **物理实屏复验**：DC10600M101 像素级外观、VisualTFT 设备页本体与报警栏实屏显示仍记待办，等外设节点完成后复验（HmiTwin 仿真器联测已通过，见设计稿 §4.1.12）。
+8. **CAN 报警临时屏蔽（2026-12-28 所有者裁决）**：G5 板级 `CONFIG_CAN_DEV_ALARM_ENABLE=0` 时，本规范 §9 的 E7x 报警对外发布、拦 READY、置 `R_FAULT` 与 HMI 显示全部屏蔽；外设侧只需保证 §4.5 超时/锁存行为不变，待主机置 1 恢复后即可按本节联动。
 
 ---
 
@@ -932,7 +935,7 @@ poll_5ms():
 | `tools/can_twin/canproto/{id,isotp,svc,tlv,crc,frame,profiles}.py` | 线级协议常量与纯函数参考（单测黄金模型） |
 | `tools/can_twin/run_pcan.py` | PC 假外设（九步/周期/心跳/故障注入 `--gap`）与主机对打 |
 | `tools/can_twin/tests/*`、`run_p0.py` | 45 单测 + P0 7 场景 32 断言（协议层回归） |
-| `MCU_Application/Doc/CAN外设总线协议设计方案_v0.1.md` | 设计论证、裁决记录、台架实测（v0.1.20） |
+| `MCU_Application/Doc/CAN外设总线协议设计方案_v0.1.md` | 设计论证、裁决记录、台架实测（v0.1.21） |
 
 | 版本 | 日期 | 说明 |
 |---|---|---|

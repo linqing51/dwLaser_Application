@@ -44,6 +44,9 @@
 //   运行时峰值窗口 0x2005 裁决、总线健康检查(§8.3, E77)、枚举失败自动重试、TP 分段上限放宽、
 //   E78 需求位来源、SPLC_CANDEV_PERIOD_MS 管理器轮询周期改动。
 // 报警码: 本模块只给"该报哪条", 文案与是否拦治疗由 MainApp 决定(dcHmiApp 已接入)。
+// 2026-12-28 临时屏蔽: 外设未就绪不正式发布 CAN 报警功能, 板级 CONFIG_CAN_DEV_ALARM_ENABLE=0 时
+//   不发布报警码、不拦 READY、不置 R_FAULT、不显示 E7x; 检测/超时/锁存/can_dev safe 诊断保留,
+//   置 1 即恢复全部报警动作.
 #ifndef __SPLC_CAN_DEV_MGR_H__
 #define __SPLC_CAN_DEV_MGR_H__
 
