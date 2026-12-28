@@ -4,6 +4,7 @@
  // 请以 UTF-8 编码保存, 并在文件头保留本注释。
  // ----------------------------------------------------------------------------
 #include "dcHmiApp.h"
+#include "sPlcCanDevMgr.h"//CAN 外设报警(E70/E71/E73/E74/E75/E78)并入 R_FAULT 统一故障路径
 // ***************************************************************************
 // 服务/诊断模式"安全屏蔽"会话守护(GB 9706.1-2020 14.7/14.8 / GB 9706.222-2022 201.13.1.101):
 // 诊断页可逐项屏蔽脚踏/温度/急停/联锁/RFID/光纤/湿度/风扇/流量检查, 这类屏蔽只允许
@@ -743,6 +744,11 @@ void statusLoop(void){//温度轮询轮询
   //flag |= LDB(R_RFID_PASS);
   flag |= LD(R_ESTOP);
   flag |= LD(R_INTERLOCK);
+#if CONFIG_BOARD_HAS_CAN
+  // CAN 外设报警(EXX)与设备硬件故障同级并入 R_FAULT: READY/EMITING 统一走既有 R_FAULT 停光退待机,
+  // 待机页故障分支统一显示/禁触/报警音(2026-12-28 所有者裁决: 与设备故障同一条路径, 风格统一)
+  flag |= (sPlcCanDevMgrAlarm() != SPLC_CANDEV_ALARM_NONE);
+#endif
   if(flag){
     SSET(R_FAULT);
   }
