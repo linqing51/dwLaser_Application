@@ -385,7 +385,7 @@ if ((Test-Path -LiteralPath $cfgRoot) -and (Test-Path -LiteralPath $devCfgPath))
 #     维护集合外的历史工程(G5_A0/G5_TRI_A1/M12 等)与 build_logs/out 下的备份不在本项范围。
 $uvprojxScope = Get-ChildItem -LiteralPath $repoRoot -Recurse -Filter *.uvprojx | Where-Object {
   $_.FullName -notmatch '\\(out|build_logs)\\' -and
-  ($_.FullName -match 'RASPI|rasPi' -or $_.FullName -match 'G5_TRI_A1_20260915')
+  ($_.FullName -match 'RASPI' -or $_.FullName -match 'G5_TRI_A1_20260915')
 }
 # 基线键 = 工程相对路径(/) + '|' + 工程内原始 FilePath
 # 键与待裁决编号的对应(证据见 out/uvprojx_broken_refs_20261219.md B 节, 各键在工程内出现 2 次):
@@ -397,9 +397,9 @@ $uvprojxBaseline = @(
   'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcEprom_I2C.c',          # B4
   'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcI2C_HDC1080.c',        # B3
   'MCU_Application/targetBoard_G9_TRI_A1_RASPI/MDK-ARM/targetBoard_G9_TRI_A1_RASPI.uvprojx|..\..\sPlcPort\sPlcPMU_STM32.c',            # B5
-  # C1/C2: 1V0（原 20260106 目录）app 为暂缓收口的旧 M450 工程，2026-12-25 板级 legacy 文件(eprom.c/chipLaser.c)随 2V0 公共化删除后失效；
+  # C1/C2: 1V0（原 20260106 目录）app 已列入 13.1 暂时停止维护，为暂缓收口的旧 M450 工程，2026-12-25 板级 legacy 文件(eprom.c/chipLaser.c)随 2V0 公共化删除后失效；
   # C3/C4: 同日板级 chipIoIn.c/chipIoOut.c 收口到公共 sPlcIoIn.c/sPlcIoOut.c 后，旧工程这两条引用一并失效；
-  # 待该板切到公共 sPlcEprom_SPI.c/sPlcLaser.c/sPlcIoIn.c/sPlcIoOut.c 链路时收口，收口后须从本基线删除(腐烂检测会判违规)。
+  # 维持既有欠账基线（停维护目录不改动），状态改变/收口时须从本基线删除（腐烂检测会判违规）。
   'MCU_Application/targetBoard_M450_RASPI_1V0/MDK-ARM/targetBoard_M450_RASPI_20260106.uvprojx|..\..\sPlcPort\M450_RASPI_2V0\eprom.c',   # C1
   'MCU_Application/targetBoard_M450_RASPI_1V0/MDK-ARM/targetBoard_M450_RASPI_20260106.uvprojx|..\..\sPlcPort\M450_RASPI_2V0\chipLaser.c', # C2
   'MCU_Application/targetBoard_M450_RASPI_1V0/MDK-ARM/targetBoard_M450_RASPI_20260106.uvprojx|..\..\sPlcPort\M450_RASPI_2V0\chipIoIn.c',  # C3

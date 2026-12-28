@@ -186,7 +186,7 @@
 
 ## 第 9 章 未经所有者明确授权，禁止修改 VisualTFT 屏幕工程文件
 
-- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`、`vTFT_HMI_Demo/`** 三目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；其中 `vTFT_Bootload/`（bootloader 屏幕工程）为**永久停止更新但未废弃**（AI 每次无需扫描其目录内容，保留文件不删除、不修改，维护状态表见第 13 章第 1 条），`vTFT_HMI_Demo/` 为演示副本（默认只读）。任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对三目录执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应；命名分叉已于 2026-12-20 按所有者授权收口（见质量门 6.1 与历史取证 H-06）；此后新增命名或再次改名仍须逐次授权。**所有者裁决（R6-Q2）：`GDDC_PAGE_STANDBY_MP.tft` 确认废弃**；AI 不删除、不改动该文件，屏幕工程内的删除由所有者在 VisualTFT 手工完成并在待办文档登记，废弃结论与处置口径同时登记于《病历列表页UI规格.md》附录 B。
+- **9.1 规则定位**：VisualTFT 屏幕工程（**`vTFT_HMI/`、`vTFT_Bootload/`** 两目录并列，含全部 `.tft` 页面、`.tftprj` 主工程、`.tftres`、`.lua`/`.xml`/`.bin` 及图片、字体等配套资源）是 HMI 交互的权威来源；其中 `vTFT_Bootload/`（bootloader 屏幕工程）为**永久停止更新但未废弃**（AI 每次无需扫描其目录内容，保留文件不删除、不修改，维护状态表见第 13 章第 1 条）。任何 AI 在没有仓库所有者**针对具体改动的明确授权**前，一律不得对两目录执行新建、编辑、替换、删除、重命名、保存或任何写操作。屏幕工程页面名须与 `dcHmiRes.h` 页面宏一一对应；命名分叉已于 2026-12-20 按所有者授权收口（见质量门 6.1 与历史取证 H-06）；此后新增命名或再次改名仍须逐次授权。**所有者裁决（R6-Q2）：`GDDC_PAGE_STANDBY_MP.tft` 确认废弃**；AI 不删除、不改动该文件，屏幕工程内的删除由所有者在 VisualTFT 手工完成并在待办文档登记，废弃结论与处置口径同时登记于《病历列表页UI规格.md》附录 B。
 - **9.2 授权要求（强制）**：
    - 所有者的授权必须明确到“改哪个文件、改什么内容”；模糊或一次性的默许不构成对其他文件或后续改动的授权；
    - 授权范围之外的文件保持只读，AI 不得借任务之名顺手改动；授权任务结束后，未列入授权的改动一律不得保留。
@@ -274,13 +274,12 @@
   | `vTFT_Bootload/` 目录下项目（bootloader 屏幕工程，含 Project） | **永久停止更新但未废弃** | AI 每次无需扫描该目录内容；保留文件，不删除、不修改；第 9 章第 1 条的授权保护与第 13.2 条“不因维护集合自动开放”继续有效 |
   | `targetBoard_G5_A0`、`targetBoard_G5_A1`、`targetBoard_G5_TRI_A1`（`MCU_Application` 与 `MCU_Bootloader` 两侧） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改；主力板仍为 `targetBoard_G5_TRI_A1_20260915`（不在本行范围） |
   | `targetBoard_G9_A1`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_M12_A1`（三者在 `MCU_Application` 与 `MCU_Bootloader` 两侧均存在；`MCU_Application/targetBoard_M12_A1` 与上表已废弃的 `EC_Application/targetBoard_M12_A1` 互不隶属，须区分标注） | **暂时停止维护** | 状态改变前 AI 每次无需扫描两侧目录内容；保留文件不删除、不修改 |
-  | `targetBoard_G5_TRI_A1_rasPi`（当前仅 `MCU_Application` 侧存在） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改；不与维护集合内大写 `targetBoard_G5_TRI_A1_RASPI` 混淆 |
   | `targetBoard_M450_RASPI_1V0`（当前仅 `MCU_Application` 侧；对应 `MCU_Bootloader` 侧目前仍是旧名 `targetBoard_M450_RASPI_20260106`） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改（目录名已改为 1V0，内部工程文件名/内容保持原样）；bootloader 侧是否同步改名待所有者另行决定，AI 不得自行改名 |
 - **板无关公共层**（对全部维护板共用，属维护范围）：`MCU_Application/{MainApp,sPlc,dcHmi,lib}` 与 `MCU_Application/sPlcPort/` 根目录文件、`MCU_Application/config/myConfig.h`。改动须按第 17 章第 2 条用能力开关与 `CONFIG_*` 宏表达板级差异，不得为单块板把裸句柄写进公共区。
 
 ### 13.2 改动范围按“路径层”判定（不再只看工程目录）
 - 对第 13 章第 1 条维护集合内的板，允许改动的五层为：①`MCU_Application/targetBoard_<该板>/`；②`MCU_Bootloader/targetBoard_<该板>/`；③`MCU_Application/sPlcPort/<该板板层>/`；④`MCU_Application/config/<该板板层>/`；⑤第 13 章第 1 条所列板无关公共层。
-- 屏幕工程 `vTFT_HMI/`、`vTFT_Bootload/`、`vTFT_HMI_Demo/` 不因本条自动开放，一律按第 9 章逐项授权；第三方库与 CubeMX 生成层按第 5 章排除项保持原样。
+- 屏幕工程 `vTFT_HMI/`、`vTFT_Bootload/` 不因本条自动开放，一律按第 9 章逐项授权；第三方库与 CubeMX 生成层按第 5 章排除项保持原样。
 - 维护集合之外的全部 `targetBoard_*` 工程（app 与 bootloader 均含）及其专属 `sPlcPort/<板>`、`config/<板>` 一律停止维护：不得改其源文件、工程文件、include 路径、宏定义，也不为“修复其编译错误”而改动；其历史缺陷只登记不整改（第 10 章第 1 条、第 17 章的“必须保留”类条款对停维护板按本条豁免）。第 13 章第 1 条维护状态表列出的对象按该表口径执行：AI 每次无需扫描其目录内容，保留文件不删除、不修改。
 - **术语约定**：本文件其余章节出现的“活跃工程／活跃 app 工程／活跃 bootloader 工程”，一律指第 13 章第 1 条的**主力板 G5**（`build.ps1` 的默认工程、`rtos_guard.ps1` 的默认板与主力板交付判据只对它生效；`audit_rules.ps1` 全项机检覆盖 MainApp、sPlc、sPlcPort（含板级层）与 config 板级目录（G5/LYPE_2V0_M450/6M3S_JL_FC）覆盖范围以 `tools/audit_rules.ps1` 实际输出为准（不再写死文件数），lib/、dcHmi/、config 根不在全项机检内，见第 5 章判定口径）；第 13 章第 1 条内的其他板统称“维护集合内其他板”。
 - **维护集合内其他板的验证口径**：改动这些板时，必须按第 12 章对**该板自己的 `.uvprojx`** 做 AC5 完整 Rebuild 并保存日志，不得以主力板 G5 的日志、`.map` 或机检结论代替；这些板当前的构建链与风格欠账登记在 `MCU_Application/Doc/工程质量门检查清单.md` 第 6.1 节，欠账未收口前不得宣称该系列已达质量门。上述欠账经所有者同意暂缓收口，不阻断主力板 G5 交付；机检整体退出码必须为 0；非 0 即未通过，不得视为预期（G5 范围必须保持 0 违规）。
