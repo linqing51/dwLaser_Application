@@ -1,4 +1,4 @@
- AI_RULES.md — AI 智能体改动本仓库前的强制规则（必读）
+﻿ AI_RULES.md — AI 智能体改动本仓库前的强制规则（必读）
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`AGENTS.md`、`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
@@ -273,7 +273,7 @@
   | `EC_Application/` 目录下项目（现含 `targetBoard_M12_A1`） | **永久停更并废弃** | AI 每次无需扫描该目录内容，不得修改其中文件；不删除该目录实体文件 |
   | `vTFT_Bootload/` 目录下项目（bootloader 屏幕工程，含 Project） | **永久停止更新但未废弃** | AI 每次无需扫描该目录内容；保留文件，不删除、不修改；第 9 章第 1 条的授权保护与第 13.2 条“不因维护集合自动开放”继续有效 |
   | `targetBoard_G5_A0`、`targetBoard_G5_A1`、`targetBoard_G5_TRI_A1`（`MCU_Application` 与 `MCU_Bootloader` 两侧） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改；主力板仍为 `targetBoard_G5_TRI_A1_20260915`（不在本行范围） |
-| `targetBoard_G9_A1`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_M12_A1`（三者在 `MCU_Application` 与 `MCU_Bootloader` 两侧均存在；`MCU_Application/targetBoard_M12_A1` 与上表已废弃的 `EC_Application/targetBoard_M12_A1` 互不隶属，须区分标注） | **暂时停止维护** | 状态改变前 AI 每次无需扫描两侧目录内容；保留文件不删除、不修改 |
+  | `targetBoard_G9_A1`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_M12_A1`（三者在 `MCU_Application` 与 `MCU_Bootloader` 两侧均存在；`MCU_Application/targetBoard_M12_A1` 与上表已废弃的 `EC_Application/targetBoard_M12_A1` 互不隶属，须区分标注） | **暂时停止维护** | 状态改变前 AI 每次无需扫描两侧目录内容；保留文件不删除、不修改 |
   | `targetBoard_G5_TRI_A1_rasPi`（当前仅 `MCU_Application` 侧存在） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改；不与维护集合内大写 `targetBoard_G5_TRI_A1_RASPI` 混淆 |
   | `targetBoard_M450_RASPI_1V0`（当前仅 `MCU_Application` 侧；对应 `MCU_Bootloader` 侧目前仍是旧名 `targetBoard_M450_RASPI_20260106`） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改（目录名已改为 1V0，内部工程文件名/内容保持原样）；bootloader 侧是否同步改名待所有者另行决定，AI 不得自行改名 |
 - **板无关公共层**（对全部维护板共用，属维护范围）：`MCU_Application/{MainApp,sPlc,dcHmi,lib}` 与 `MCU_Application/sPlcPort/` 根目录文件、`MCU_Application/config/myConfig.h`。改动须按第 17 章第 2 条用能力开关与 `CONFIG_*` 宏表达板级差异，不得为单块板把裸句柄写进公共区。
