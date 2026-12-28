@@ -1,6 +1,6 @@
 # can_twin —— CAN 外设总线协议 P0 参考实现
 
-对应文档：`MCU_Application/Doc/CAN外设总线协议设计方案_v0.1.md`（v0.1.15）。
+对应文档：`MCU_Application/Doc/CAN外设总线协议设计方案_v0.1.md`（v0.1.16）。
 本目录是**协议的可执行定义**：文档说"应该怎样"，这里跑出"实际怎样"。凡两者不一致，以能跑通的这一侧为准，并回头改文档。
 
 ## 它是什么 / 不是什么
@@ -59,6 +59,9 @@ P1 收口新增：`can_dev bind`（看掉电绑定表）/ `bind save` / `bind cl
 应答 `ReadDesc 0x04` 分块读取（`total+chunk`，一次 48 B，走分段）、接受 `SetRate` 与 `Write 0x1000=1`，
 **使能之后才**按 `100+(node-1)×13 ms` 起心跳、并按 `SetRate` 周期发 SAFE 帧（alive+CRC8）；
 `--hb-until N` 在 N 秒后停发心跳，用来验 §8.2 的 300 ms 掉线判定。
+`--gap NODE,AFTER_S,GAP_MS,GOOD`（可重复）做 §8.2 分档超时注入：该台使能后 AFTER_S 秒起停发 SAFE GAP_MS 毫秒，
+然后只发 GOOD 帧（`GOOD<0` 发完恢复常态；`GOOD>=0` 发完永久停发 SAFE、心跳继续）；心跳/SAFE 用**绝对排程**（到期点累加），
+`recv` 等到最近到期点为止（否则 5 ms 周期的 SAFE 实测只跑到 ~144 Hz）。
 **收到广播 ReportUID 时若已分配节点，先退回 0xFE**（打印 `复位 node=0x01 -> 0xFE (重新枚举)`）——协议 §7.6 硬约束 4，
 不这么做的话"主机重启、外设不断电"时重新枚举永远失败（`can_dev scan` 恒 `bound=0`）。
 
@@ -141,3 +144,19 @@ can_twin/
 | T3 | ReadDesc 请求/应答统一小端 | `sim/device.py` ReadDesc 分支、`sim/host.py` `_read_desc` |
 | T4 | 心跳 NMT 载荷 4 B | `sim/device.py` `_tick_heartbeat` |
 | T5 | `0x2001–0x2003` 量纲与范围 | `canproto/svc.py` OD 常量 |
+
+## 台架实测（2026-12-28，G5 + PCAN-USB，对应协议 §4.1.9）
+
+3 台假外设（`0x11110001` 测温 / `0x22220002` 抽拉 / `0x33330003` 聚焦）挂 G5 主板，`tools/deploy.ps1 -Mode Full` 烧录后实测：
+
+- 真机发现并已修 `sPlcCanDevMgrScan()` 收尾时基未对齐（扫描结束后首轮 Poll 对测温/抽拉误置 `safe_latch`
+  → 一上电/重扫就自报 E75/E74，缺陷登记 DEF-CAN-001）：修后 `can_dev scan: bound=3 online=3 safe=0 took=160ms`，
+  `can_dev safe: all_ok=1 temp_warn=0`、`can_dev list: safe=ok alarm=0`。
+- `reset_mcu` 后 15 s 零 CLI：`bound=3 online=3 safe=ok alarm=0`（开机自动枚举）、`sync avg/max=5/21ms`；
+  `can_dev rate 2000` → `rx=1059 tx=401 fps=529 load=13.7% (worst@150b 15.8%)`（SYNC ≈200.5 Hz）。
+- `SetRate 0x06` 生效：SAFE 实测 200.4/200.4/100.4 Hz（下发 5/5/10 ms）。
+- 分档时序：25 ms 只告警不锁存、恢复自动清零；只补 4 帧不够清 warn；抽拉 80 ms 锁存 E74（`alarm=6`）需重扫恢复；
+  聚焦 80 ms 不锁存自动恢复。E75/E74 态注入 READY 键 → `ready refused, can_dev alarm msg=73/74` 且按键被消费。
+- 观测坑：`can_dev list` 输出 460 余字符走阻塞 TX 约 40 ms（cliTask 优先级 8 > canDevMgr 2），会把 SYNC 拉出
+  47~50 ms 尖峰并可能把测温/抽拉打进 `safe_latch`（重扫即清），读结果时要区分是否为打印副作用。
+- 事件端到端 ≤5 ms 仍**未**真机实测：EVENT 帧体/AckEvent(0x05) 布局未冻结、固件尚无事件路径。

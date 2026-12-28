@@ -820,6 +820,20 @@ uint8_t sPlcCanDevMgrScan(uint32_t windowMs){
     bound ++;
   }
 
+  // 枚举收尾对齐时基: 设备在枚举中途就逐个使能, 之后还要继续枚举后面的设备(约 100 ms+),
+  // 而扫描期间 Poll 不判超时; 若沿用"使能时刻"当 safe_tick, 扫描结束后首轮 Poll 会算出
+  // age > 门限(测温 30 ms / 抽拉 50 ms) → 误置 safe_latch, 一上电就自报 E75/E74。
+  // 扫描结束统一把在线设备的心跳/SAFE 时基重置为此刻。
+  {
+    uint32_t now = prvNow();
+
+    for(i = 0u; i < SPLC_CANDEV_MAX; i ++){
+      if(s_dev[i].state == SPLC_CANDEV_ST_ONLINE){
+        s_dev[i].safe_tick = now;
+        s_dev[i].last_seen = now;
+      }
+    }
+  }
   s_pollSeq = sPlcCanBusRxSeq();
   s_scanning = 0u;
   return bound;

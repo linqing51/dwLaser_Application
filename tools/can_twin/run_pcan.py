@@ -252,6 +252,13 @@ class _VirtDev:
         self.t_safe = 0.0
         self.value = 0
         self.targets: list[tuple[str, int]] = []   # 收到的主机参数下发（tag, value）
+        # 故障注入(§4.1.8 分档超时复测): --gap NODE,AFTER_S,GAP_MS,GOOD
+        self.enabled_at = 0.0
+        self.gap: tuple[float, float, int] | None = None   # (after_s, gap_ms, good)
+        self.gap_stage = 0         # 0 未触发 / 1 停发窗口 / 2 只发 good 帧 / 3 结束
+        self.gap_end = 0.0
+        self.gap_left = 0
+        self.safe_off = False      # good 帧发完后永久停发 SAFE(心跳继续)
 
     def _build_desc(self) -> bytes:
         ver = (self.profile_major << 8) | 0        # ProfileVer 高字节 = 主版本
@@ -315,6 +322,11 @@ def cmd_periph(args: argparse.Namespace) -> int:
     n = len(devs)
     t0 = time.monotonic()
     t_end = t0 + args.seconds
+    gap_plan: dict[int, tuple[float, float, int]] = {}
+    for spec in (args.gap or []):
+        p = spec.split(",")
+        if len(p) == 4:
+            gap_plan[int(p[0], 0)] = (float(p[1]), float(p[2]), int(p[3], 0))
     pending: list[tuple[float, int]] = []          # (到期时刻, 设备下标) —— UID 应答时隙
     other = 0
     sync_n = 0
@@ -350,7 +362,10 @@ def cmd_periph(args: argparse.Namespace) -> int:
                 if not d.enabled or now >= t0 + args.hb_until:
                     continue
                 if now >= d.t_hb:
-                    d.t_hb = now + args.hb_ms / 1000.0
+                    # 绝对排程(累加而非 now+period): 循环唤醒晚个零点几 ms 不会把周期越拖越长
+                    d.t_hb += args.hb_ms / 1000.0
+                    if d.t_hb < now - args.hb_ms / 1000.0:
+                        d.t_hb = now
                     payload = bytes([0x01, 0x00, 0x00, (d.hb & 0x0F)])
                     try:
                         ch.send(cid.encode(cid.TYPE_NMT, cid.NODE_BROADCAST, d.node), payload)
@@ -358,7 +373,36 @@ def cmd_periph(args: argparse.Namespace) -> int:
                     except pcan.PcanError:
                         pass
                 if now >= d.t_safe:
-                    d.t_safe = now + d.rate_ms / 1000.0
+                    d.t_safe += d.rate_ms / 1000.0
+                    if d.t_safe < now - d.rate_ms / 1000.0:
+                        d.t_safe = now
+                    # 故障注入: 到点后停发 SAFE gap_ms（模拟超时档），随后只发 good 帧
+                    # （good<0 = 发完恢复常态；good>=0 = 发完 good 帧后永久停发 SAFE、心跳继续）
+                    if d.gap is not None:
+                        if d.gap_stage == 0 and now >= d.enabled_at + d.gap[0]:
+                            d.gap_stage = 1
+                            d.gap_end = now + d.gap[1] / 1000.0
+                            print(f"  [{now - t0:6.3f}s] 注入 node=0x{d.node:02X}: SAFE 停发 {d.gap[1]:.0f} ms"
+                                  f" (good={d.gap[2]})")
+                        if d.gap_stage == 1:
+                            if now < d.gap_end:
+                                continue
+                            print(f"  [{now - t0:6.3f}s] 注入 node=0x{d.node:02X}: 停发结束 "
+                                  f"({(now - (d.gap_end - d.gap[1] / 1000.0)) * 1000:.1f} ms)")
+                            if d.gap[2] < 0:
+                                d.gap_stage = 3
+                            else:
+                                d.gap_stage = 2
+                                d.gap_left = d.gap[2]
+                        if d.gap_stage == 2:
+                            if d.gap_left <= 0:
+                                d.gap_stage = 3
+                                d.safe_off = True
+                                print(f"  [{now - t0:6.3f}s] 注入 node=0x{d.node:02X}: good 帧发完, SAFE 停发")
+                                continue
+                            d.gap_left -= 1
+                        if d.gap_stage == 3 and d.safe_off:
+                            continue
                     jump = 1
                     if args.alive_jump and (d.safe_n % 10) == 9:
                         jump = args.alive_jump
@@ -373,7 +417,16 @@ def cmd_periph(args: argparse.Namespace) -> int:
                         pass
                     d.safe_n += 1
 
-            fr = ch.recv(timeout=0.002)
+            # 收包等待不超过最近一个发送到期点: 原先固定 recv(2 ms) 会让 5 ms 周期的 SAFE
+            # 帧平均晚 1~2 ms 才发出(实测下发 5 ms 只想跑到 ~144 Hz, 像是外设没跟上)
+            nxt = 0.002
+            for d in devs:
+                if d.enabled and now < t0 + args.hb_until:
+                    for due in (d.t_hb, d.t_safe):
+                        w = due - now
+                        if 0.0 < w < nxt:
+                            nxt = w
+            fr = ch.recv(timeout=nxt)
             if fr is None or not fr.extended:
                 if fr is not None:
                     other += 1
@@ -514,6 +567,8 @@ def cmd_periph(args: argparse.Namespace) -> int:
                         d.objects[svc.OD_ENABLE] = bytes([1])
                         d.t_hb = now + 0.100 + (max(d.node, 1) - 1) * 0.013
                         d.t_safe = now + d.rate_ms / 1000.0
+                        d.enabled_at = now
+                        d.gap = gap_plan.get(d.node)
                         d.ans_ok += 1
                         print(f"  [{now - t0:6.3f}s] 使能 node=0x{d.node:02X} uid=0x{d.uid:08X} "
                               f"→ 心跳 {d.t_hb - t0:.3f}s 起，SAFE {1000 // d.rate_ms}Hz")
@@ -635,6 +690,10 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--alive-jump", dest="alive_jump", type=int, default=0,
                     help="每 10 帧把 alive 跳 J（2=允许丢 1 帧，>=3 应判不可信）")
     pp.add_argument("--verbose", action="store_true", help="打印每条收到的 SVC 帧")
+    pp.add_argument("--gap", action="append", default=None,
+                    help="故障注入(§4.1.8 分档超时复测): NODE,AFTER_S,GAP_MS,GOOD "
+                         "=使能后 AFTER_S 秒起停发 SAFE GAP_MS 毫秒, 随后只发 GOOD 帧"
+                         "(GOOD<0 发完恢复常态; GOOD>=0 发完永久停发 SAFE/心跳继续)")
     pp.set_defaults(func=cmd_periph)
 
     args = ap.parse_args(argv)

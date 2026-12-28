@@ -270,7 +270,7 @@
 
 **真机复测仍待做（如实记录）：** 假外设在 PC 上由 Python 驱动，Windows 调度抖动本身几十 ms，测不出 5 ms 量级时延，事件端到端 ≤5 ms 仍需真实外设 + 示波器/逻辑分析仪按 §12 复测（本机无 PCAN 硬件，本轮未上板）。
 
-### 4.1.7 阶段 P1 协议符合性收口（2026-12-28，代码侧；真机复测待做）
+### 4.1.7 阶段 P1 协议符合性收口（2026-12-28，代码侧；台架复测见 §4.1.9）
 
 > 2026-12-26 P1 验收后，对照 §7.3/§7.4/§7.6/§7.8 T5/§8.2 又查出 6 处主机侧实现与协议不一致，代码已修；本节只记录代码/仿真侧证据，真机复测另列。健康检查（§8.3/E77）、枚举失败自动重试、TP 分段上限放宽、E78 需求位来源、0x2005 峰值窗口仍按既定口径不动（用户明确推迟 / 待裁决 / 属所有者）；事件端到端指标已按 2026-12-28 所有者裁决改为 ≤5 ms（见 §4.1.6/§14）。
 
@@ -281,9 +281,9 @@
 - **⑤ §7.8 T5 参数范围前置校验**：温度 20000..90000（0.001 ℃）、位置 0..40000 µm、功率 0..100 %，越界 `sPlcCanDevMgrParamSet()` 直接返回 0 不发总线，CLI `can_dev param` 打印 out of range。
 - **⑥ 工具侧同步**：`tools/can_twin/run_pcan.py` 的 `_VirtDev` 将 `0x0001` 改为 8 B u64（低 32 位=UID32，应答走 FF+FC+CF）、`0x0007` 改为 u16、收到 SetRate(0x06) 后实时打印并回显每台 `rate=`；`cmd_device` ping 模式保留 4 B 单帧旧口径并注明不参与九步枚举。
 - **本轮验证（本机无 PCAN 硬件，仅代码/仿真侧）**：`tools/build.ps1 -Mode Inc` 0 Error / 0 Warning；`tools/audit_rules.ps1` 退出码 0；`python -m unittest discover -s can_twin/tests -t .` **41 条**通过（新增 `test_config_matrix.py` 8 条覆盖 §12 台数形态 0 台/单台×3/双台×3/三台共 8 种组合，含 E78 只拦功能不锁整机）；`python -m can_twin.run_p0` 7 场景 32 断言全过。
-- **待真机（G5 + PCAN-USB 500 k）复测项**：SetRate 0x06 后假外设/真外设实际按 5 ms（测温/抽拉）、10 ms（聚焦）起 SAFE；`0x0001`(9 B)/`0x0006`(3 B)/`0x0007`(3 B) 读应答下 `can_dev scan` 仍 `bound=online=3`；分档超时注入（如 `--safe-bad-every` / `--hb-until`）下 `can_dev safe` 的 `ok/warn/to` 行为。**本轮未上板，不得把本节当实测记录。**
+- **待真机（G5 + PCAN-USB 500 k）复测项**：SetRate 0x06 后假外设/真外设实际按 5 ms（测温/抽拉）、10 ms（聚焦）起 SAFE；`0x0001`(9 B)/`0x0006`(3 B)/`0x0007`(3 B) 读应答下 `can_dev scan` 仍 `bound=online=3`；分档超时注入（如 `--safe-bad-every` / `--hb-until`）下 `can_dev safe` 的 `ok/warn/to` 行为。**本轮未上板，不得把本节当实测记录。** → 2026-12-28 已在 G5 + PCAN-USB 台架复测，结果见 **§4.1.9 ①③④**（真外设/屏端项仍见 §4.1.9 ⑤⑦）。
 
-### 4.1.8 2026-12-28 裁决落地与 P1 剩余收口（代码侧；真机复测待做）
+### 4.1.8 2026-12-28 裁决落地与 P1 剩余收口（代码侧；台架复测见 §4.1.9）
 
 - **事件实时性裁决落地**：按 2026-12-28 所有者裁决，事件端到端指标由 ≤3 ms 改为 **≤5 ms**；同步 §0.0/§0.3/§2/§7.3.1/§12/§14、`tools/can_twin/sim/scenarios.py`（S1 阈值 0.005 s）与 `tests/test_scenarios.py`（5.0 ms），并更新 `tools/can_twin/README.md` / `P0_REPORT.md`。理由：200 Hz 周期天然粒度，`SPLC_CANDEV_PERIOD_MS=5 ms` 下事件帧入环到被处理最坏即 5 ms；不重构轮询。
 - **§8.2 恢复语义（主机管理器 + 仿真器）**：
@@ -295,7 +295,35 @@
   - MainApp：`dcHmiLanguage` 新增 `ERR_CAN_DEV_TEMP_INVALID` / `ERR_CAN_DEV_PULLER_FAULT`（`"E75: Peripheral temperature invalid"` / `"E74: Peripheral puller fault"`），`canDevAlarmMsg()` 映射后自动复用现有主报警条与进 READY 硬拒绝；未做治疗中停光改造（仍属治疗安全路径接缝）。
   - 仿真器 `sim/host.py` 同步恢复语义（`temp_warn/temp_good/temp_latched/puller_latched`；15–30 ms 只告警不锁出光、>30 ms 锁存不自动恢复、E75 连续 5 帧清除、抽拉 >50 ms 锁存不自动清 E74），`active_fault()` 优先级改为 E70 > E75 > E74 > E71 > E78 > E73；新增 `tests/test_timeout_recovery.py` 4 条用例。
 - **本轮验证（无 PCAN 硬件，代码/仿真侧）**：`tools/build.ps1 -Mode Inc` 0 Error / 0 Warning；`tools/audit_rules.ps1` 退出码 0；`python -m unittest discover -s can_twin/tests -t .` **45 条**通过（41 + 新增 4）；`python -m can_twin.run_p0` 7 场景 32 断言全过（S1 事件实测 0.220 ms ≤5 ms）。
-- **待真机/台架复测**：§8.2 恢复与锁存时序（15/30/50 ms）、E74/E75 主报警条与 READY 拒绝、事件端到端 ≤5 ms 示波器实测，仍需 G5 + PCAN-USB/真实外设。**不得把本节当实测记录。**
+- **待真机/台架复测**：§8.2 恢复与锁存时序（15/30/50 ms）、E74/E75 主报警条与 READY 拒绝、事件端到端 ≤5 ms 示波器实测，仍需 G5 + PCAN-USB/真实外设。**不得把本节当实测记录。** → 2026-12-28 已在 G5 + PCAN-USB 台架复测恢复/锁存时序与 READY 拒绝（见 **§4.1.9 ④⑤**）；主报警条屏显、事件 ≤5 ms 真机时延仍未测（见 §4.1.9 ⑤⑦）。
+
+### 4.1.9 2026-12-28 台架实测：G5 + PCAN-USB 500 k + 3 台假外设（§4.1.7/§4.1.8 真机复测）
+
+> 本节是**实测记录**（台架 DESKTOP-285K：G5_TRI_A1_20260915 主板 + PCAN-USB + 3 台 Python 假外设 `tools/can_twin/run_pcan.py`；固件 = `7a89bc82` + 下方①的 scan 收尾时基修复，`tools/deploy.ps1 -Mode Full` 烧录，Code=372964，0 Error/2 Warning 属既有 usbh_cdc 基线）。原始日志在 `out/`（不入库）。假外设仍是 PC 软件，Windows 调度抖动几十 ms，**不能**用于 5 ms 量级时延实测（见⑦）。
+
+- **① 真机发现并已修：scan 收尾时基未对齐 → 上电/重扫后首轮 Poll 误锁存**
+  - 现象：`can_dev scan: bound=3 online=3` 后 1 s 内 node1（测温）就 `ok=0 warn=1 latch=1`，`can_dev list` → `safe=STALE alarm=5`（E75）；单台抽拉同样 `alarm=6`（E74）。
+  - 根因：`sPlcCanDevMgrScan()` 逐台使能时把 `safe_tick` 写成"该台使能时刻"，但扫描还要继续枚举后续设备（约 100 ms+），扫描期间 `sPlcCanDevMgrPoll()` 不判超时；扫描结束后首轮 Poll 用"使能时刻"算 age，测温（30 ms）/抽拉（50 ms）已超门限 → 立刻 `safe_latch=1`。
+  - 修复：`sPlcCanDevMgrScan()` 末尾（`s_scanning = 0` 之前）把 `state == SPLC_CANDEV_ST_ONLINE` 设备的 `safe_tick`、`last_seen` 统一切到 `prvNow()`。修后 `can_dev scan: bound=3 online=3 safe=0 took=160ms`、`can_dev safe: all_ok=1 temp_warn=0`（三台 ok=1 warn=0 latch=0）、`can_dev list: safe=ok alarm=0`（日志 `p1_final_verify.log`）。
+- **② 工具侧 `tools/can_twin/run_pcan.py`**：心跳/SAFE 改**绝对排程**（累加到期点，迟到超一个周期才回落到 now），`recv` 等待掐到最近到期点（原 `now+period` 排程 + 固定 `recv(2 ms)` 让 SAFE 平均晚 1–2 ms，实测只跑到 ~144/144/86 Hz）；新增 `--gap NODE,AFTER_S,GAP_MS,GOOD` 故障注入（使能后 AFTER_S 秒起停发 SAFE GAP_MS，随后发 GOOD 帧；GOOD<0 发完恢复常态、GOOD≥0 发完永久停发 SAFE、心跳继续）。修后 SAFE 实测：node1 200.4 Hz、node2 200.4 Hz、node3 100.4 Hz（对应下发 5/5/10 ms）。
+- **③ 枚举 / SetRate / 负载（§4.1.7 复测项）**
+  - `reset_mcu` 后 15 s 零 CLI：`can_dev list` → `bound=3 online=3 safe=ok alarm=0`，三台 `hb=80~81`、`drop=0`；开机自动枚举（任务启动 200 ms 后）无需人工 scan。掉电绑定表 `slots=2/4`：`11110001→node1`、`22220002→node2`，`33330003` 取最小空闲 node3。
+  - `can_dev scan: bound=3 online=3 safe=0 took=160ms` —— 枚举 ⑤/⑥ 新增的 `0x0001`(9 B)/`0x0006`(3 B)/`0x0007`(3 B) 复核经 TP 全部通过（任一不符会进 INCOMPAT/E71，`bound` 就不等于 3）。
+  - `SetRate 0x06`：假外设日志 `<SVC ... [06 06 00 00 00 0A 00]>` → `SetRate node=0x01 uid=0x33330003 rate=10ms (100Hz)`，另两台 `05 00` → 5 ms；G5 `can_dev safe` 的 `cnt` 增量 200.4/200.4/100.4 Hz。
+  - 带宽/负载：`can_dev rate 2000` → `rx=1059 tx=401 fps=529 load=13.7% (worst@150b 15.8%) 500k`（G5 自发的 401/2 s ≈ 200.5 Hz 是 SYNC）。3 台满配 13.7% 远低于 §13 P1 的 ≤30%。
+- **④ §8.2 / §4.1.8 分档超时与恢复语义（实测，单台注入）**
+
+  | 注入（`--gap`） | 设备/节点 | 实测结果 | 日志 |
+  |---|---|---|---|
+  | 停发 25 ms 后恢复常态 | 测温 node1 | `can_dev safe`: all_ok=1 temp_warn=0、node1 ok=1 warn=0 latch=0；`list` alarm=0 → 15–30 ms 只告警不锁存，warn 被后续有效帧清零、自动恢复 | `t3_gap25_resume.log` |
+  | 停发 25 ms 后只补 4 帧有效帧再静默 | 测温 node1 | 4 帧不够清 warn（门限 5 帧）→ warn=1 保持，随后 age>30 ms → latch=1 ok=0；`list` alarm=5(E75)，设备仍 online（心跳未丢） | `t1_warn4.log` |
+  | 停发 80 ms（>50 ms）后恢复 | 抽拉 node2 | 恢复后 cnt 照涨、age=9 ms（帧在解码）但 ok=0 latch=1 → alarm=6(E74)；重新 `can_dev scan`（操作者确认）后 ok=1 latch=0 alarm=0 | `t4_puller80.log` |
+  | 停发 80 ms（>50 ms）后恢复 | 聚焦 node1 | 不锁存：恢复后 ok=1 warn=0 latch=0，alarm=0 | `t5_focus80.log` |
+
+- **⑤ §8.4 E75/E74 的 READY 硬拒绝（实测）**：E75 锁存态（alarm=5）注入 READY 按键位 → 串口 `..\..\MainApp\dcHmiApp.c,4309,dcHmiLoop:ready refused, can_dev alarm msg=73`（msg 73 = `ERR_CAN_DEV_TEMP_INVALID`），按键位被消费（`reg_bit 1646` 1→0，RRES）；E74 态（alarm=6）→ `msg=74`（`ERR_CAN_DEV_PULLER_FAULT`）。**口径限制**：台架 HMI 屏未接（`system_info`: `PAGE=7 STEP=301`，停在开机密码页），故用 `reg_set 349 400 confirm` 把 `EM_HMI_OPERA_STEP` 强置 STANDBY + `reg_bit_set 1646 1 confirm` 注入按键位来打这条分支；**主报警条屏上文案与真实触屏按 READY 仍待屏到位复验**（文案映射走 `updateWarnMsgDisplay(canDevAlarmMsg())`，代码上复用既有刷新；未做屏端抓图）。
+- **⑥ SYNC 相序实测与观测副作用**：`reset_mcu` 后 15 s 零 CLI：`sync=1620(avg/max=5/21ms n=1619)`；`can_dev rate 2000` → `tx=401`（≈200.5 Hz）。CLI 大量打印会把 SYNC 拉出尖峰：`can_dev list` 一行 460 余字符走调试串口 115200 **轮询 TX 阻塞约 40 ms**，cliTask（优先级 8）高于 canDevMgr（优先级 2），期间 canDevMgr 得不到 CPU → `sync max` 记到 47–50 ms，且超 30 ms 就可能把测温/抽拉写进 `safe_latch`（实测出现 `safe`/`list` 打印后 latch=1，重新 scan 即清）。属**台架 CLI 观测副作用**（治疗路径不走 CLI 输出）；复测读 `safe`/`list` 时须区分"打印本身造成的锁存"。改进方向（未做）：CLI 输出改中断/DMA，或降 cliTask 优先级。
+- **⑦ 事件端到端 ≤5 ms：本轮仍无法在真机测**。EVENT 帧体与 AckEvent(0x05) 的字节布局未进 §7.8 T1–T6 冻结（§4.1.6 遗留），固件尚无事件路径；仿真 S1 的 0.220 ms 与"200 Hz 粒度 ≤5 ms"只是口径/仿真结论，真机时延需协议冻结后 + 真实外设 + 示波器/逻辑分析仪按 §12 测。
+- **⑧ 台架工具坑（非固件）**：PCAN-USB 长跑偶发"硬件仍 ACK、`CAN_Read` 恒空"挂死 → `pnputil /restart-device` 重启设备（本机经 UAC 提权）；`run_pcan periph` 直跑偶发用户态卡死（进程在、日志停）→ 用带看门狗线程栈 dump 的包装脚本跑；两者都会表现为 G5 侧设备离线 → E70，须与固件问题区分。另 `can_dev rate 2000` 这类 2 s 命令期间若假外设/PCAN 抖动 >30 ms 也会造成一次锁存（见⑥，非 rate 命令本身）。
 
 
 
@@ -1245,3 +1273,4 @@ G4/G0 的页粒度是 2 KB，可以按 KB 切，所以这类小件仍可用紧�
 | v0.1.13 | 2026-12-22 | **P0 收尾口径同步**（未改协议定案）：§0.3/§12 仿真器单测计数由旧值 27 更正为实测 **33**；未闭合项采样点 87.5% 更正为 **85.7%**（与 §4.1 位定时一致）；`tools/can_twin/P0_REPORT.md`、README 版本引用同步；阶段 0 控制器自环结果在未闭合项边界注明（真总线眼图/仲裁/ACK 仍留阶段 1） |
 | v0.1.14 | 2026-12-28 | **P1 协议符合性收口（代码侧，新增 §4.1.7）**：① SetRate 改走 SVC 0x06 并按 Profile 分档（测温/抽拉 5 ms、聚焦 10 ms）；② §8.2 分类超时门限落地（测温 15/30 ms、抽拉/聚焦 50 ms、未知 60 ms + 判定出口）；③ 设备页聚焦头 PWR 改用 `req_power`；④ 枚举补 `0x0001` UID/`0x0006` ClassCode/`0x0007` ProfileVer 交叉复核与已知三类主版本硬门禁；⑤ T5 参数范围前置校验；⑥ `run_pcan.py` 假外设同步 u64 UID/u16 ProfileVer/SetRate 回显，新增 §12 台数形态 8 组合矩阵单测（共 41 单测）。未改协议定案；真机复测项见 §4.1.7 |
 | v0.1.15 | 2026-12-28 | **所有者裁决：事件端到端指标 ≤3 ms → ≤5 ms**（200 Hz 周期天然粒度，`SPLC_CANDEV_PERIOD_MS=5 ms` 下事件帧入环到处理最坏即 5 ms），同步更新 §0.0/§0.3/§2/§7.3.1/§12/§14 与 `tools/can_twin` 仿真断言；新增 §4.1.8：§8.2 告警连续 5 帧恢复、测温 30 ms/抽拉 50 ms 超时锁存、E75/E74 报警出口接入 MainApp（主报警条/拦进 READY，新增语言码）、仿真器恢复语义与单测。未改协议定案 |
+| v0.1.16 | 2026-12-28 | **台架实测回写（新增 §4.1.9，G5 + PCAN-USB 500 k + 3 台假外设）**：① 修真机暴露的 scan 收尾时基未对齐（扫描结束后首轮 Poll 对测温/抽拉误置 `safe_latch` → 一上电/重扫就自报 E75/E74）；② 实测 SetRate 0x06 生效（SAFE 200.4/200.4/100.4 Hz）、枚举 `bound=online=3`、SYNC 200.5 Hz、总线负载 13.7%（worst 15.8%）；③ 分档时序逐项复测（25 ms 告警不锁存、4 帧不够清 warn、抽拉 80 ms 锁存 E74 需重扫恢复、聚焦 80 ms 不锁存自动恢复）；④ E75/E74 READY 拒绝实测（`msg=73/74` + 按键消费；屏未接，触屏与主报警条屏显待复验）；⑤ 事件 ≤5 ms 仍待协议冻结后在真外设实测；⑥ 记录 CLI 打印阻塞对 SYNC 的观测副作用；⑦ `tools/can_twin/run_pcan.py` 绝对排程 + `--gap` 故障注入 |
