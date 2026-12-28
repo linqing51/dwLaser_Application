@@ -35,6 +35,11 @@
 //   ② 测温 >600 ms / 抽拉 >50 ms 超时后置 safe_latch=1: 需操作者确认(重新 scan 枚举/重新使能)
 //      才可恢复, 有效帧只刷新显示值, safe_ok 保持 0, 不自动放行; 聚焦 0x0301 与未知类不锁存,
 //      超时后可自动恢复; scan/使能重建结构体时 latch/warn/good 随 memset 自然清零。
+// 2026-12-28 裁决收口(黄警报警 + 枚举窗口余量):
+//   ① 测温告警档 safe_warn!=0(未到 600 ms 锁存)同样进入 E75 原始码 → 经 600 ms 去抖后报 E75,
+//      与锁存态一样拦 READY 进入; 锁存恢复仍只认操作者确认(重新 scan 枚举/重新使能);
+//   ② 枚举应答窗口按"最大槽位 (1+7)×2 ms=16 ms + 20 ms 余量"放宽为 36 ms, 消除 14 ms 槽位
+//      (抽拉 0x22220002)贴窗偶发漏收 UID 应答。
 // 本阶段仍不做: HMI 设备页页面本体(VisualTFT 工程, 见协议 §7.9)、外设 Bootloader/OTA(§9)、
 //   运行时峰值窗口 0x2005 裁决、总线健康检查(§8.3, E77)、枚举失败自动重试、TP 分段上限放宽、
 //   E78 需求位来源、SPLC_CANDEV_PERIOD_MS 管理器轮询周期改动。
@@ -55,7 +60,7 @@ extern "C" {
 
 #define SPLC_CANDEV_MAX            3u    // 外设槽上限(§5.1 节点 0x01..0x03)
 #define SPLC_CANDEV_HB_TIMEOUT_MS  300u  // §8.2 心跳 3 帧未到 → 离线
-#define SPLC_CANDEV_ENUM_WINDOW_MS 20u   // §7.6 枚举应答窗口
+#define SPLC_CANDEV_ENUM_WINDOW_MS 36u   // §7.6 枚举应答窗口: 最大槽位 (1+7)×2=16 ms + 20 ms 余量
 #define SPLC_CANDEV_PERIOD_MS      5u    // 管理器轮询周期(心跳/安全帧超时分辨率)
 
 #define SPLC_CANDEV_DESC_MAX       256u  // 描述符缓存上限(§7.2 允许 1024, 本机三类设备够用)

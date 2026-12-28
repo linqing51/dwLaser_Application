@@ -291,8 +291,8 @@
   - 测温 >30 ms、抽拉 >50 ms 超时置 `safe_latch=1`，有效帧只刷新显示值、`safe_ok` 保持 0，需操作者确认（重新 `scan` 枚举/重新使能，结构体重建清零）才恢复；聚焦 0x0301 与未知类不锁存、可自动恢复。
   - 新增 `sPlcCanDevMgrSafeLatched(class)`；`can_dev safe` 每设备行加 `latch=`。
 - **§8.4 E74/E75 报警出口接 MainApp**：
-  - 管理器新增 `SPLC_CANDEV_ALARM_TEMP_INVALID=5`（E75）、`SPLC_CANDEV_ALARM_PULLER_FAULT=6`（E74）；`prvAlarmRaw()` 对已使能在线测温/抽拉 `safe_ok==0` 判定，优先级 E70 > E75 > E74 > E71 > E78 > E73（600 ms 去抖不变）。
-  - MainApp：`dcHmiLanguage` 新增 `ERR_CAN_DEV_TEMP_INVALID` / `ERR_CAN_DEV_PULLER_FAULT`（`"E75: Peripheral temperature invalid"` / `"E74: Peripheral puller fault"`），`canDevAlarmMsg()` 映射后自动复用现有主报警条与进 READY 硬拒绝；未做治疗中停光改造（仍属治疗安全路径接缝）。
+  - 管理器新增 `SPLC_CANDEV_ALARM_TEMP_INVALID=5`（E75）、`SPLC_CANDEV_ALARM_PULLER_FAULT=6`（E74）；`prvAlarmRaw()` 对已使能在线测温/抽拉 `safe_ok==0` 判定，优先级 E70 > E75 > E74 > E71 > E78 > E73（600 ms 去抖不变）。→ 2026-12-28 第二轮裁决：测温 `safe_warn!=0`（黄警未锁存）同样进 E75 原始码，黄警也报 E75 并拦 READY（§4.1.11 ①）。
+  - MainApp：`dcHmiLanguage` 新增 `ERR_CAN_DEV_TEMP_INVALID` / `ERR_CAN_DEV_PULLER_FAULT`（`"E75: Peripheral temperature invalid"` / `"E74: Peripheral puller fault"`），`canDevAlarmMsg()` 映射后自动复用现有主报警条与进 READY 硬拒绝；未做治疗中停光改造（仍属治疗安全路径接缝）→ 2026-12-28 第二轮已补：READY 全阶段（401/402/403/404）遇 can_dev 报警强制停光并退待机，报警消失不自动恢复（§4.1.11 ②）。
   - 仿真器 `sim/host.py` 同步恢复语义（`temp_warn/temp_good/temp_latched/puller_latched`；15–30 ms 只告警不锁出光、>30 ms 锁存不自动恢复、E75 连续 5 帧清除、抽拉 >50 ms 锁存不自动清 E74），`active_fault()` 优先级改为 E70 > E75 > E74 > E71 > E78 > E73；新增 `tests/test_timeout_recovery.py` 4 条用例。
 - **本轮验证（无 PCAN 硬件，代码/仿真侧）**：`tools/build.ps1 -Mode Inc` 0 Error / 0 Warning；`tools/audit_rules.ps1` 退出码 0；`python -m unittest discover -s can_twin/tests -t .` **45 条**通过（41 + 新增 4）；`python -m can_twin.run_p0` 7 场景 32 断言全过（S1 事件实测 0.220 ms ≤5 ms）。
 - **待真机/台架复测**：§8.2 恢复与锁存时序（15/30/50 ms）、E74/E75 主报警条与 READY 拒绝、事件端到端 ≤5 ms 示波器实测，仍需 G5 + PCAN-USB/真实外设。**不得把本节当实测记录。** → 2026-12-28 已在 G5 + PCAN-USB 台架复测恢复/锁存时序与 READY 拒绝（见 **§4.1.9 ④⑤**）；主报警条屏显、事件 ≤5 ms 真机时延仍未测（见 §4.1.9 ⑤⑦）。
@@ -321,7 +321,7 @@
   | 停发 80 ms（>50 ms）后恢复 | 聚焦 node1 | 不锁存：恢复后 ok=1 warn=0 latch=0，alarm=0 | `t5_focus80.log` |
 
 - **⑤ §8.4 E75/E74 的 READY 硬拒绝（实测）**：E75 锁存态（alarm=5）注入 READY 按键位 → 串口 `..\..\MainApp\dcHmiApp.c,4309,dcHmiLoop:ready refused, can_dev alarm msg=73`（msg 73 = `ERR_CAN_DEV_TEMP_INVALID`），按键位被消费（`reg_bit 1646` 1→0，RRES）；E74 态（alarm=6）→ `msg=74`（`ERR_CAN_DEV_PULLER_FAULT`）。**口径限制**：台架 HMI 屏未接（`system_info`: `PAGE=7 STEP=301`，停在开机密码页），故用 `reg_set 349 400 confirm` 把 `EM_HMI_OPERA_STEP` 强置 STANDBY + `reg_bit_set 1646 1 confirm` 注入按键位来打这条分支；**主报警条屏上文案与真实触屏按 READY 仍待屏到位复验**（文案映射走 `updateWarnMsgDisplay(canDevAlarmMsg())`，代码上复用既有刷新；未做屏端抓图）。→ **2026-12-28 HmiTwin 触摸屏仿真器联机复测已补**（DESKTOP-285K，HmiTwin 重编译连 COM1 115200）：开机密码页 7 用 HmiTwin 点击 `0 0 0 0`+ENTER（普通模式）正常进待机页 9（`STEP=400`）；E75 锁存态待机页报警栏实显 `E75: Peripheral temperature invalid`，点 `GDDC_PAGE_STANDBY_KEY_STANDBY`（真实 `B1 11` 按钮帧）→ 串口 `ready refused, can_dev alarm msg=73`，页面仍停 9 且报警栏文本保持；重启无注入假外设 + `can_dev scan` 后报警栏清空、再点同键 → `page=26 GDDC_PAGE_READY`、`STEP=403`（放行）；页 26 点 `GDDC_PAGE_READY_KEY_READY` 回到页 9；E74 锁存态报警栏实显 `E74: Peripheral puller fault`，点 READY 键 → `msg=74`，重扫后恢复放行进 26。**残留**：物理 DC10600M101 实屏与 HmiTwin Canvas 渲染的像素级差异、VisualTFT 设备页本体仍属所有者/实屏复验；HmiTwin 联机截图 `out/hmitwin_e75_standby.png`（不入库）。
-- **⑥ SYNC 相序实测与观测副作用**：`reset_mcu` 后 15 s 零 CLI：`sync=1620(avg/max=5/21ms n=1619)`；`can_dev rate 2000` → `tx=401`（≈200.5 Hz）。CLI 大量打印会把 SYNC 拉出尖峰：`can_dev list` 一行 460 余字符走调试串口 115200 **轮询 TX 阻塞约 40 ms**，cliTask（优先级 8）高于 canDevMgr（优先级 2），期间 canDevMgr 得不到 CPU → `sync max` 记到 47–50 ms，且超 30 ms 就可能把测温/抽拉写进 `safe_latch`（实测出现 `safe`/`list` 打印后 latch=1，重新 scan 即清）。属**台架 CLI 观测副作用**（治疗路径不走 CLI 输出）；复测读 `safe`/`list` 时须区分"打印本身造成的锁存"。改进方向（未做）：CLI 输出改中断/DMA，或降 cliTask 优先级。
+- **⑥ SYNC 相序实测与观测副作用**：`reset_mcu` 后 15 s 零 CLI：`sync=1620(avg/max=5/21ms n=1619)`；`can_dev rate 2000` → `tx=401`（≈200.5 Hz）。CLI 大量打印会把 SYNC 拉出尖峰：`can_dev list` 一行 460 余字符走调试串口 115200 **轮询 TX 阻塞约 40 ms**，cliTask（优先级 8）高于 canDevMgr（优先级 2），期间 canDevMgr 得不到 CPU → `sync max` 记到 47–50 ms，且超 30 ms 就可能把测温/抽拉写进 `safe_latch`（实测出现 `safe`/`list` 打印后 latch=1，重新 scan 即清）。属**台架 CLI 观测副作用**（治疗路径不走 CLI 输出）；复测读 `safe`/`list` 时须区分"打印本身造成的锁存"。改进方向（未做）：CLI 输出改中断/DMA，或降 cliTask 优先级。→ 2026-12-28 第二轮已把 `cliTask` 优先级 8→1（低于 `canDevMgr` 2），CLI 连续长打印期间 `sync max` 由 42–76 ms 降到 8 ms（§4.1.11 ③）；中断/DMA 输出仍未做。
 - **⑦ 事件端到端 ≤5 ms：本轮仍无法在真机测**。EVENT 帧体与 AckEvent(0x05) 的字节布局未进 §7.8 T1–T6 冻结（§4.1.6 遗留），固件尚无事件路径；仿真 S1 的 0.220 ms 与"200 Hz 粒度 ≤5 ms"只是口径/仿真结论，真机时延需协议冻结后 + 真实外设 + 示波器/逻辑分析仪按 §12 测。
 - **⑧ 台架工具坑（非固件）**：PCAN-USB 长跑偶发"硬件仍 ACK、`CAN_Read` 恒空"挂死 → `pnputil /restart-device` 重启设备（本机经 UAC 提权）；`run_pcan periph` 直跑偶发用户态卡死（进程在、日志停）→ 用带看门狗线程栈 dump 的包装脚本跑；两者都会表现为 G5 侧设备离线 → E70，须与固件问题区分。另 `can_dev rate 2000` 这类 2 s 命令期间若假外设/PCAN 抖动 >30 ms 也会造成一次锁存（见⑥，非 rate 命令本身）。
 
@@ -344,7 +344,23 @@
 
 - **⑤ HMI（HmiTwin 联机，COM1 115200）**：密码页 7 点 `0 0 0 0`+ENTER → 待机页 9；E75 锁存态待机页报警栏实显 `E75: Peripheral temperature invalid`；点 `GDDC_PAGE_STANDBY_KEY_STANDBY` → 串口 `dcHmiApp.c,4309,dcHmiLoop:ready refused, can_dev alarm msg=73`，页面停 9、报警栏保持；`can_dev scan` 恢复后报警栏清空（`TEXT_WARN` 空），再点同键 → `@HMI notify page=26`（`/api/state` page=26，放行）。
 - **⑥ 观测副作用变化**：测温门限放宽到 300/600 ms 后，CLI `can_dev safe`/`list` 阻塞打印（~20–40 ms，SYNC 峰值 42–76 ms）**不再**把测温/抽拉打进 `safe_latch`——本轮全程 `sync avg/max=5/42~76ms` 下三台 `ok=1 latch=0`（§4.1.9 ⑥ 的 SYNC 尖峰仍在，误锁存风险随门限放宽消除；尖峰本身未修）。
-- **⑦ 台架工具观察（非固件）**：`--gap` 复测期间有两次 `can_dev scan` 得 `bound=2`（缺抽拉 0x22220002：其 UID 上报槽位 14 ms 贴近 20 ms 枚举窗口，Python 调度抖动下偶发漏收）；同一固件随后 `scan` 即恢复 `bound=3`。枚举窗口/槽位余量是否加大列待办，不影响本轮结论。
+- **⑦ 台架工具观察（非固件）**：`--gap` 复测期间有两次 `can_dev scan` 得 `bound=2`（缺抽拉 0x22220002：其 UID 上报槽位 14 ms 贴近 20 ms 枚举窗口，Python 调度抖动下偶发漏收）；同一固件随后 `scan` 即恢复 `bound=3`。枚举窗口/槽位余量是否加大列待办，不影响本轮结论。→ 2026-12-28 第二轮裁决余量 20 ms，窗口 20→36 ms（最大槽位 16 ms + 20 ms 余量），连续 6 次重扫全 `bound=3`、`took=168–174 ms`（§4.1.11 ④）。
+
+### 4.1.11 2026-12-28 第三轮台架实测：黄警 E75 / READY+EMITING 强制停光 / CLI 降优先级 / 枚举余量 20 ms
+
+> 实测记录（DESKTOP-285K：G5_TRI_A1_20260915 + PCAN-USB 500 k + 3 台 Python 假外设 `tools/can_twin/run_pcan.py` + HmiTwin 触摸屏仿真器 COM1 115200；固件 = 本次改动经 `tools/deploy.ps1 -Mode Full` 烧录，Code=373308，0 Error/2 Warning 属既有 usbh_cdc 基线）。原始日志在 `out/`（不入库）。
+
+- **① 黄警（未锁存）即报 E75（代码 + 实测）**：`sPlcCanDevMgr.c prvAlarmRaw()` 的 E75 原始码条件由 `safe_ok==0` 扩为 `(safe_ok==0) || (class==0x0101 && safe_warn!=0)`（`sPlcCanDevMgr.h` 注释同步；仿真 `sim/host.py` 原本已是 warn→E75，无需改）。实测注入 `--gap 1,1.0,420,4`（node1 停发 420 ms→补 4 帧不足 5 帧清警→永久静默），`can_dev list` 高频轮询（`out/hw_r2_warn_only_e75.log`）：最早 1809 ms 起 `safe=ok ... alarm=5`（黄警未锁存，`ok=1 warn=1 latch=0`）持续约 550 ms，至 2354 ms 后转 `safe=STALE ... alarm=5`（>600 ms 锁存，`ok=0 latch=1`）；期间设备仍 `online`（心跳未丢）。即 300 ms 黄警经 600 ms 去抖即可上报 E75，不再等 600 ms 锁存才报。
+- **② READY 全阶段强制停光 + 退待机 + 不自动恢复（代码 + HmiTwin/串口实测）**：`dcHmiApp.c` 在 READY 步骤分派前加统一守卫（`EM_HMI_OPERA_STEP ∈ {401 READY_LOAD_PARA, 402 READY_LOAD_DONE, 403 LASER_WAIT_TRIGGER, 404 LASER_EMITING}` 且 `canDevAlarmMsg()!=ERR_NO_ERROR`）：`EDLAR()` 停光、`prvSpeakerStop()` 停声、DAC0–7/16/17 清零、停 2 s 定时器、`returnStandbyDisplay()` 回待机页并 `updateWarnMsgDisplay()` 强制重发报警码（SetScreen 重绘会把报警栏恢复空串，先清缓存再重发）。
+  - E75 锁存态待机页点 `GDDC_PAGE_STANDBY_KEY_STANDBY` → 串口 `dcHmiApp.c,4310,dcHmiLoop:ready refused, can_dev alarm msg=73`，页面保持 9、报警栏保持 `E75: Peripheral temperature invalid`（HmiTwin `/api/state`）。
+  - 无报警进入 READY 页（page=26）后杀假外设注入 E70：串口 `dcHmiApp.c,4501,dcHmiLoop:can_dev alarm forced stop, step=402 msg=69`（另一轮为 `step=403`）→ `@HMI notify page=9`，HmiTwin page=9 且报警栏 `E70: Peripheral offline`。
+  - EMITING 分支（避开真实出光，用 CLI `reg_set 349 404 confirm` 注入步骤 404 + 报警在存）→ 串口 `can_dev alarm forced stop, step=404 msg=73/69` → page=9，报警栏保留 `E75: Peripheral temperature invalid`（首版此处报警栏被 SetScreen 重绘清空，已按上款修复并复测）。
+  - 报警消失后不自动恢复：重启正常假外设 + `can_dev scan` → `alarm=0`、报警栏清空、页面仍停 9（未自动回 READY/未起光）；点 `GDDC_PAGE_STANDBY_KEY_STANDBY` 才人工进 page=26，点 `GDDC_PAGE_READY_KEY_READY` 回 page=9。
+- **③ CLI 降优先级（实测）**：`freertos.c` `cliTask_attributes.priority` `osPriorityLow(8)` → `osPriorityIdle(1)`（低于 `canDevMgr` 的 `tskIDLE_PRIORITY+2=2`，`.ioc` `cliTask,8,1024`→`cliTask,1,1024` 同步）。实测连续 6 s 每 120 ms 发一条 `can_dev list`（共 48 条长打印）期间，`can_dev list` 自带统计 `sync=5802(avg/max=5/8ms n=5800)`（改前同口径 42–76 ms），三台全程 `ok=1 latch=0 drop=0`。
+- **④ 枚举窗口余量 20 ms（实测）**：`SPLC_CANDEV_ENUM_WINDOW_MS 20u→36u`（最大槽位 `(1+CRC8&7)×2 ms=16 ms` + 20 ms 余量；`run_pcan.py` 实现即 `(1+(crc8&7))×2 ms`）。3 台假外设正常在线连续 6 次 `can_dev scan` 全部 `bound=3 online=3 safe=0`，`took=168–174 ms`（20 ms 窗口时期 155–165 ms，+~12–15 ms 与窗口加宽一致）；此前 §4.1.10 ⑦ 抽拉 14 ms 槽位贴窗偶发 `bound=2` 的余量由 6 ms 扩到 20 ms。
+- **⑤ 事件 ≤5 ms 真机实测方案（待协议冻结，未测）**：① 先冻结 EVENT 帧与 AckEvent(0x05) 字节布局（§4.1.6 遗留，写入 §7.8 T1–T6）；② 真外设 + 逻辑分析仪/示波器双通道法：外设按键/采样触发点打 GPIO-A（上升沿），主机收到 EVENT 帧进入处理/置标志处打 GPIO-B，双臂测 A→B 延时，连续 1000 次取 p50/p95/p99/max，门限 ≤5 ms（同时记录主机 `SPLC_CANDEV_PERIOD_MS=5 ms` 轮询等待贡献，用于判定是否需中断置标志优化）；③ 无 GPIO 打点条件时可用主机 CLI 读 DWT CYCCNT：CAN RX 中断置时间戳 + 处理落地时间戳，统计同一分布。假外设/PC Windows 调度抖动几十 ms，不能用于该量级实测。
+- **⑥ 实屏复验待办**：物理 DC10600M101 实屏像素级外观、VisualTFT 设备页/报警栏本体与外设节点一并复验，等外设节点完成后再测（记入 `MCU_Application/Doc/软件缺陷列表.md` 待办，不阻塞本轮）。
+- **⑦ 质量门**：`tools/build.ps1 -Mode Full` 0 Error/2 Warning（既有 usbh_cdc 基线），`tools/audit_rules.ps1` 退出码 0，单测 45 条、P0 7 场景 32 断言全绿。
 
 
 
@@ -722,6 +738,7 @@ Profile 版本规则：
 
 > 2026-12-28 所有者裁决：事件端到端指标由 ≤3 ms 调整为 **≤5 ms**（200 Hz 周期天然粒度）。理由：当前管理器轮询周期 `SPLC_CANDEV_PERIOD_MS = 5 ms`，事件帧从入环到被处理最坏即 5 ms；上表理论预算未计这 5 ms 等待。采用"调整指标"而非"中断置标志 + 更高频处理"重构，记录见 §4.1.6 与 §14。
 > 2026-12-28 所有者裁决（测温降频）：**0x0101 测温周期由 5 ms 放宽为 100 ms（10 Hz）**——温度不是瞬态变化的量，100 ms 刷新足够（人工测温同样足够）。抽拉 5 ms、聚焦 10 ms、SYNC 5 ms、主机轮询 `SPLC_CANDEV_PERIOD_MS = 5 ms` 与心跳 100 ms 均不变；测温超时门限按 3 帧/6 帧等比换算为 300 ms 黄警 / 600 ms 禁止出光（§8.2 已同步，台架实测见 §4.1.10）；仿真 `PROFILES[0x0101].period_ms=100`、`TIMEOUT_WARN_S/SAFE_S=0.300/0.600`。
+> 2026-12-28 所有者裁决（第二轮，EXX 安全收口）：① 测温**黄警 safe_warn（未锁存）也报 E75 并拦 READY**（与 600 ms 锁存态同码，600 ms 去抖不变）；② 治疗中/READY 阶段**出现 EXX 报警立即强制停光并退出 READY 回待机，报警消失后不自动恢复出光，须操作者重新进入 READY**；③ 锁存后恢复需操作者确认（重新 `can_dev scan`）；④ 抽拉 50 ms 门限不变；⑤ CLI 降优先级（`cliTask` 8 → 1，低于 `canDevMgr` 2），CLI 打印不得阻塞实时任务；⑥ 枚举窗口余量放宽到 20 ms（窗口 20 → 36 ms）；⑦ 事件 ≤5 ms 真机实测方案见 §4.1.11 ⑤；⑧ 物理实屏复验记为待办（等外设节点完成）。台架实测见 §4.1.11。
 
 **带宽核算（3 台外设满配）**
 
@@ -796,7 +813,7 @@ NRC：`0x01` 不支持服务、`0x02` 对象不存在、`0x03` 无权限、`0x04
 主机                                    外设(0xFE)
  │ ① 广播 NMT/Reset? (可选)                 │
  │ ② 广播 DESC/ReportUID ─────────────────▶ │ 按 slot=CRC8(UID32)&0x07 延时应答
- │ ◀──── UID32+Class+ProfileMaj（单帧 7 B） │ (slot×2 ms，窗口 20 ms)
+ │ ◀──── UID32+Class+ProfileMaj（单帧 7 B） │ ((1+slot)×2 ms = 2–16 ms，窗口 36 ms = 16+20 余量)
  │ ③ 冲突检测：同 slot 多应答 → 主机按序改派 │
  │ ④ 分配节点号 (Write 0x000A = node+UID32)▶ │ 仅 UID 匹配者接受；其余静默退出
  │ ⑤ 读描述符块 (DESC/ReadDesc) ──────────▶ │
@@ -816,7 +833,7 @@ NRC：`0x01` 不支持服务、`0x02` 对象不存在、`0x03` 无权限、`0x04
 3. **心跳在使能成功后才起跳**，且按节点错开 13 ms（`0.100 + (node-1)×13 ms`）。若所有设备从上电就 100 ms 齐发，会与 SYNC、周期帧在 100 ms 整点叠成 7 帧排队（实测单帧等待冲到 1.876 ms，正是这条被 P0 抓出来的）。
 4. **收到广播 ReportUID 必须退回未配置地址 `0xFE`**（2026-12-26 真机新增硬约束）。广播 ReportUID 的语义是"主机要重新走一遍九步"，设备**不论当前是否已分配节点**都要把 node 清回 `0xFE`、停心跳与 SAFE、丢弃分段残留，然后用 `0xFE` 应答。若已配置设备只应答 UID 却不复位，它仍按"只收 dst=自己/广播"过滤，主机紧接着的 `dst=0xFE` 分配节点请求它收不到 → **重新枚举永远失败**。这条是"主机重启、外设没断电"场景的必需项，实测表现为 `can_dev scan` 恒 `bound=0`、设备日志只有"UID 上报"没有"分配节点"。
 
-时间预算（P0 实测，3 台满配）：广播应答窗口 20 ms + 三台分配/描述符/使能 ≈ 40 ms，**单节点枚举 ≈ 20 ms、满配 40 ms**，远好于"上电 1 s 内可用"。原估算 4 节点 ≤180 ms 属过度保守，按实测更新为 ≤60 ms。
+时间预算（P0 实测，3 台满配）：广播应答窗口 36 ms（2026-12-28 由 20 ms 放宽：最大槽位 (1+7)×2 ms=16 ms + 20 ms 余量）+ 三台分配/描述符/使能 ≈ 40 ms，**满配枚举实测 168–180 ms**（含 ⑤⑥ 复核读与分段），远好于"上电 1 s 内可用"。
 失败处理：3 次无应答 → 标记"离线"；描述符 CRC 错 → 重读 2 次后标记"描述符损坏"；版本不符 → "不兼容"（仍显示在 HMI，便于售后判断）。
 
 ### 7.7 参数、标定与权限
@@ -866,13 +883,13 @@ P0 仿真器按下列口径实现并跑通全流程；2026-12-22 在 P0 内闭�
 | 码 | 触发（`sPlcCanDevMgrAlarm()`） | 文案 | 是否拦治疗 |
 |---|---|---|---|
 | E70 | 任一已绑定设备 `state=offline`（心跳 300 ms 超时） | `E70: Peripheral offline` | 拦进 READY |
-| E75 | 测温 0x0101 已使能在线且 `safe_ok=0`（600 ms 超时/锁存；300 ms 告警档为独立 `safe_warn`，不锁出光；2026-12-28 按测温 100 ms 周期换算） | `E75: Peripheral temperature invalid` | 拦进 READY；禁止出光判定出口 `sPlcCanDevMgrClassSafeOk(0x0101)` / `sPlcCanDevMgrTempWarn()`（2026-12-28 增补） |
+| E75 | 测温 0x0101 已使能在线且（`safe_ok=0` 600 ms 超时/锁存，**或 `safe_warn!=0` 300 ms 告警档未锁存**；2026-12-28 按测温 100 ms 周期换算，第二轮裁决黄警同样报 E75） | `E75: Peripheral temperature invalid` | 拦进 READY；黄警与锁存态同码同拦；禁止出光判定出口 `sPlcCanDevMgrClassSafeOk(0x0101)` / `sPlcCanDevMgrTempWarn()`；READY/EMITING 中出现即强制停光退待机、不自动恢复（2026-12-28 第二轮） |
 | E74 | 抽拉 0x0201 已使能在线且 `safe_ok=0`（50 ms 超时/锁存） | `E74: Peripheral puller fault` | 拦进 READY；停止抽拉并保持位置，重新枚举+回零恢复（2026-12-28 增补） |
 | E71 | `state=incompat`/`descbad`（类码/版本不符或描述符读不出） | `E71: Peripheral incompatible` | 拦进 READY |
 | E78 | 声明了能力需求 `need!=0` 且在线设备能力不覆盖 | `E78: Peripheral capability missing` | 拦进 READY |
 | E73 | `state=power`/`noenable`（§4.3 配额拒绝） | `E73: Peripheral power over limit` | 拦进 READY |
 
-优先级 E70 > E75 > E74 > E71 > E78 > E73（2026-12-28 增补 E75/E74 后按 §8.4 排序）；判定带 600 ms 去抖，避免插拔/重枚举闪码。
+优先级 E70 > E75 > E74 > E71 > E78 > E73（2026-12-28 增补 E75/E74 后按 §8.4 排序）；判定带 600 ms 去抖，避免插拔/重枚举闪码。2026-12-28 第二轮：**黄警（未锁存）也报 E75 并拦 READY**；**READY 全阶段（401/402/403/404，含 EMITING）出现任一 EXX 报警即强制停光并退待机，报警消失后不自动恢复出光，须操作者重新进入 READY**；锁存恢复只认操作者确认（重新 `can_dev scan`）。
 
 **② 设备页**（新建一页，建议 3 行 × 每行一个文本控件 `TEXT_DEVn`，刷新 200 ms）：
 
@@ -917,6 +934,7 @@ byte n+1:   CRC8 u8（SAE J1850，覆盖 body + alive，不含 CAN ID）
 | 总线 Bus-Off | — | 立即 | 主机记录 + HMI 报警；外设侧本地停机 | 自动恢复（`AutoBusOff`），2 s 内重入 |
 
 > 超时门限一律按周期帧数定义：2026-12-22 提速到 200 Hz 时收紧为 15/30 ms（3/6 帧）。**2026-12-28 所有者裁决测温放宽到 100 ms（10 Hz，温度不是瞬态量）后，按同口径换算为 300 ms 黄警（3 帧）/ 600 ms 禁止出光（6 帧）**；抽拉 5 ms/50 ms、聚焦 10 ms/50 ms 不变。600 ms 锁存与 300 ms 心跳离线门限并存：整机断连时优先级更高的 E70 先在 300 ms 报出；"心跳在但 SAFE 断流"由 600 ms 锁存 E75 兜底。
+> 2026-12-28 第二轮裁决：测温 300 ms 黄警 `safe_warn!=0` **也上报 E75 并拦 READY 进入**（与锁存态同码，600 ms 去抖不变）；锁存后恢复**只认操作者确认**（重新 `can_dev scan` 枚举/重新使能，有效帧只刷新显示值）；**READY 全阶段（含 EMITING）出现任一 EXX 报警 → 立即停光并退待机，报警消失后不自动恢复出光，须操作者重新按 READY 进入**；抽拉 50 ms 门限保持不变。
 
 > **心跳载荷定稿（T4，§7.8）**：NMT 上行广播 4 B = `DevState(u8) + ErrLo(u8) + ErrHi(u8) + alive(u8)`，err = u16 小端，alive 复用 SAFE 同一低 4 位计数器；心跳不带 CRC8，存活只靠 300 ms 超时门限判定。
 
@@ -1249,6 +1267,8 @@ G4/G0 的页粒度是 2 KB，可以按 KB 切，所以这类小件仍可用紧�
 **已裁决（2026-12-28）**：事件端到端指标由 **≤3 ms 调整为 ≤5 ms**——理由：200 Hz 周期天然粒度，且 `SPLC_CANDEV_PERIOD_MS = 5 ms`，事件帧从入环到被处理最坏即 5 ms；采用调整指标方案，不重构 5 ms 轮询为"中断置标志 + 更高频处理"（见 §4.1.6，§0.0/§0.3/§2/§7.3.1/§12 同步更新）。
 **已裁决（2026-12-28，测温降频）**：**0x0101 测温周期由 5 ms 放宽为 100 ms（10 Hz）**——理由：温度不是瞬态变化的量，100 ms 刷新足够；抽拉 5 ms、聚焦 10 ms、SYNC 5 ms、`SPLC_CANDEV_PERIOD_MS = 5 ms` 与心跳 100 ms 不变；测温超时按 3 帧/6 帧换算为 300 ms 黄警 / 600 ms 禁止出光（§7.3/§7.3.1/§8.2/§8.4/§12/§14 同步，实测见 §4.1.10）。
 
+**已裁决（2026-12-28，第二轮 EXX 安全收口，实测见 §4.1.11）**：① 测温**黄警（未锁存）也报 E75 并拦 READY**（`safe_warn!=0` 进 E75 原始码，600 ms 去抖不变）；② **READY 全阶段（401/402/403/404，含 EMITING）出现任一 EXX 报警立即强制停光并退待机，报警消失后不自动恢复出光，须操作者重新进入 READY**；③ 锁存后恢复需操作者确认（重新 `can_dev scan` 枚举/重新使能）；④ 抽拉 50 ms 门限保持不变；⑤ 报警优先级/去抖/文案按现状；⑥ CLI 不得影响正常应用，`cliTask` 优先级 8→1（低于 `canDevMgr` 2）；⑦ 枚举窗口余量放宽到 20 ms（窗口 20→36 ms）；⑧ 事件 ≤5 ms 真机实测方案：协议冻结 EVENT/AckEvent(0x05) 布局后示波器/逻辑分析仪双通道 GPIO 打点 1000 次统计（§4.1.11 ⑤）；⑨ 物理实屏（DC10600M101 像素级外观 + VisualTFT 设备页本体）复验记为待办，等外设节点完成后再测。
+
 **待拍板项：无协议层决策。** 上述各批裁决已覆盖拓扑、节点、速率、周期、供电、接地、报警码、升级口径（9.3.1 **口径 A 定案**）、"外设/病历解耦"（8.4.1 定案）与实时性事件指标（2026-12-28）；T1–T5 已冻结。剩余未闭合项均为**硬件实测依赖**（功耗台账、探头刷新率、隔离耐压/漏电流、500 k 眼图采样点），不在协议层决策范围，清单见 `tools/can_twin/P0_REPORT.md` §5；`0x2005` 峰值窗口属应用层参数待所有者定，不阻塞 P1 协议收口。
 
 其余（探头刷新率实测、各台数功耗实测、隔离变压器耐压验证）都是**验证项**，不阻塞本轮规划，已列进 P0 与 12 章测试。
@@ -1301,3 +1321,4 @@ G4/G0 的页粒度是 2 KB，可以按 KB 切，所以这类小件仍可用紧�
 | v0.1.16 | 2026-12-28 | **台架实测回写（新增 §4.1.9，G5 + PCAN-USB 500 k + 3 台假外设）**：① 修真机暴露的 scan 收尾时基未对齐（扫描结束后首轮 Poll 对测温/抽拉误置 `safe_latch` → 一上电/重扫就自报 E75/E74）；② 实测 SetRate 0x06 生效（SAFE 200.4/200.4/100.4 Hz）、枚举 `bound=online=3`、SYNC 200.5 Hz、总线负载 13.7%（worst 15.8%）；③ 分档时序逐项复测（25 ms 告警不锁存、4 帧不够清 warn、抽拉 80 ms 锁存 E74 需重扫恢复、聚焦 80 ms 不锁存自动恢复）；④ E75/E74 READY 拒绝实测（`msg=73/74` + 按键消费；屏未接，触屏与主报警条屏显待复验）；⑤ 事件 ≤5 ms 仍待协议冻结后在真外设实测；⑥ 记录 CLI 打印阻塞对 SYNC 的观测副作用；⑦ `tools/can_twin/run_pcan.py` 绝对排程 + `--gap` 故障注入 |
 | v0.1.17 | 2026-12-28 | **HmiTwin 触摸屏仿真器联机复测（补 §4.1.9 ⑤ 残留）**：COM1 115200 接 HmiTwin，密码页 7（`0000`+ENTER）→ 待机页 9（STEP=400）→ READY 页 26（STEP=403）真实按钮帧全流程通过；E75/E74 锁存态待机页报警栏实显 `E75: Peripheral temperature invalid` / `E74: Peripheral puller fault`，点待机页 READY 键（`GDDC_PAGE_STANDBY_KEY_STANDBY`）→ 串口 `ready refused, can_dev alarm msg=73/74`、页面停 9；重扫恢复后报警栏清空、再点同键进 READY 页 26。未改协议定案；物理实屏像素级外观与 VisualTFT 设备页仍属所有者 |
 | v0.1.18 | 2026-12-28 | **所有者裁决：测温 0x0101 周期 5 ms → 100 ms（10 Hz）**（温度不是瞬态量，100 ms 刷新足够）：新增 `SPLC_CANDEV_RATE_TEMP_MS=100u` 按类分档 SetRate（测温 100 / 抽拉 5 / 聚焦 10 ms）；测温超时按 3 帧/6 帧换算为 300 ms 黄警 / 600 ms 禁出光；同步 §0.0/§2/§4.2/§5.3/§7.3/§7.3.1/§7.5/§8.2/§8.4/§10.3/§12/§14、仿真 `profiles.py`/`host.py`/`scenarios.py`/单测与 README；新增 §4.1.10：台架实测 SetRate 100/5/10 ms、SAFE 10/200/100 Hz、负载 8.8%（worst 10.2%，改前 13.7%）、300 ms 黄警不锁存 / 5 帧清 warn / 600 ms 锁存 E75 不自动解除 / 重扫恢复、HmiTwin 联机报警栏与 READY 拒绝（msg=73）/放行 |
+| v0.1.19 | 2026-12-28 | **所有者第二轮裁决落地 + 台架实测（新增 §4.1.11，G5 + PCAN-USB + 3 台假外设 + HmiTwin）**：① 测温黄警 `safe_warn!=0` 进 E75 原始码 → 未锁存也报 E75 并拦 READY（实测 `safe=ok alarm=5` 持续 ~550 ms 后转锁存）；② `dcHmiApp.c` READY 全阶段（401–404）遇 can_dev 报警强制停光退待机，报警消失不自动恢复（实测 `forced stop, step=402/403/404` → page 9；首版报警栏被重绘清空已修）；③ `cliTask` 优先级 8→1（`.ioc`/`freertos.c` 同步），CLI 连续长打印期间 `sync max` 42–76 → 8 ms；④ `SPLC_CANDEV_ENUM_WINDOW_MS` 20→36 ms（最大槽位 16 + 20 ms 余量），连续 6 次重扫全 `bound=3`、`took=168–174 ms`；⑤ 记录实屏复验待办与事件 ≤5 ms 真机测量方案；抽拉 50 ms / 优先级 / 去抖 / 文案不变 |

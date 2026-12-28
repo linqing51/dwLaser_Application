@@ -4490,6 +4490,31 @@ void dcHmiLoop(void){//HMI轮训程序
     }
     return;
   }
+  // CAN 外设报警(E70/E71/E73/E74/E75/E78; 测温黄警 safe_warn 也报 E75)在 READY 流程任意阶段出现:
+  // 强制停光并退回待机; 报警消失后不自动恢复出光/不回 READY, 必须操作者重新按 READY 进入(2026-12-28 裁决)
+  if((NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_READY_LOAD_PARA) ||
+     (NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_READY_LOAD_DONE) ||
+     (NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_LASER_WAIT_TRIGGER) ||
+     (NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_LASER_EMITING)){
+    tmpMsg = canDevAlarmMsg();
+    if(tmpMsg != ERR_NO_ERROR){
+      printf("%s,%d,%s:can_dev alarm forced stop, step=%d msg=%u\n", __FILE__, __LINE__, __func__,
+             (int)NVRAM0[EM_HMI_OPERA_STEP], (unsigned)tmpMsg);
+      EDLAR();//停止发射
+      prvSpeakerStop();//停提示音: 光停与音停必须同拍
+      NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;
+      NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
+      UPDAC0();UPDAC1();UPDAC2();UPDAC3();UPDAC4();UPDAC5();UPDAC6();UPDAC7();
+      NVRAM0[SPREG_DAC_16] = 0;UPDAC16();//关闭红激光
+      NVRAM0[SPREG_DAC_17] = 0;UPDAC17();//关闭绿激光
+      T100MS(T100MS_READY_BEEM_DELAY, false, 3);//停止2秒计时器
+      returnStandbyDisplay();//统一返回待机页面(报警消失后不回 READY、不自动恢复出光)
+      standbyKeyValue(0);
+      updateWarnMsgDisplay(ERR_NO_ERROR);//SetScreen 重绘会把报警栏恢复默认空串, 先清缓存再强制重发本码
+      updateWarnMsgDisplay(tmpMsg);
+      return;
+    }
+  }
   if(NVRAM0[EM_HMI_OPERA_STEP] == FSMSTEP_READY_LOAD_PARA){//等待蜂鸣器
     //进入READY即按声学使能状态放开提示音键, 无需先踩脚踏发射激光(回归 7bf6d620)
     if(LD(R_ACOUSTIC_ENABLE)){

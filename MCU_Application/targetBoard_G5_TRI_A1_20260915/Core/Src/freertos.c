@@ -74,7 +74,8 @@ osThreadId_t cliTaskHandle;
 const osThreadAttr_t cliTask_attributes = {
   .name = "cliTask",
   .stack_size = 1024 * 4,
-  .priority = (osPriority_t) osPriorityLow,
+  // 降到最低用户优先级(1): 低于 canDevMgr(tskIDLE_PRIORITY+2), CLI 串口阻塞打印不得拖慢 SYNC/监管任务
+  .priority = (osPriority_t) osPriorityIdle,
 };
 /* Definitions for xFatfsMutex */
 osMutexId_t xFatfsMutexHandle;

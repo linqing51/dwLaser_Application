@@ -1174,8 +1174,10 @@ static uint8_t prvAlarmRaw(void){
       default:
         break;
     }
-    // §8.4 E75/E74: 已使能且在线的测温/抽拉, safe_ok==0 即对应故障(原始判定, 去抖在外层)
-    if((d->enabled != 0u) && (d->state == SPLC_CANDEV_ST_ONLINE) && (d->safe_ok == 0u)){
+    // §8.4 E75/E74: 已使能且在线的测温/抽拉, safe_ok==0 即对应故障(原始判定, 去抖在外层);
+    // 测温黄警(safe_warn!=0, 超 300 ms 未刷新但未到 600 ms 锁存)同样报 E75 并拦 READY(2026-12-28 裁决)
+    if((d->enabled != 0u) && (d->state == SPLC_CANDEV_ST_ONLINE) &&
+       ((d->safe_ok == 0u) || ((d->class_code == 0x0101u) && (d->safe_warn != 0u)))){
       if(d->class_code == 0x0101u){
         tempInvalid = 1u;
       }
