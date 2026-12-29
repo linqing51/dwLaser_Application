@@ -17,6 +17,7 @@
 #include "timers.h"
 #include "FreeRTOS_CLI.h"
 #include "sPlc.h"
+#include "libcpu.h"//cpuGetFlashSize: 按芯片容量寄存器实测FLASH大小
 #include "sPlcTimBase.h"//sPlcTimIrqN/sPlcTimClockHz: 定时器实例->中断号与时钟换算
 #include "sPlcFanTim.h"//风扇 PWM 周期/占空比回读
 #include "sPlcBoot.h"//system_info 读取 bootloader CRC/版本
@@ -427,6 +428,20 @@ static BaseType_t prvIrqInfoCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   return pdFALSE;
 }
 
+// 由DBGMCU_IDCODE.DEV_ID识别芯片系列(只读调试寄存器, 不依赖预先写死的型号串)。
+// STM32F405/407/415/417共用DEV_ID=0x413, 片内ID无法区分具体子型号与封装引脚数。
+static const char *prvMcuFamilyName(uint32_t devId){
+  switch(devId){
+    case 0x413U: return "STM32F405/407/415/417";
+    case 0x419U: return "STM32F42x/43x";
+    case 0x421U: return "STM32F446";
+    case 0x431U: return "STM32F411";
+    case 0x441U: return "STM32F412";
+    case 0x463U: return "STM32F413/423";
+    default:     return "STM32F4(unknown DEV_ID)";
+  }
+}
+
 void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUsed, uint8_t ucPart){
   uint8_t epId[4] = {0};
   HAL_StatusTypeDef epSt;
@@ -462,10 +477,24 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   }
 
   if(ucPart == 0U){
-    // MCU 规格: 型号/封装/内核/主频/Flash/总SRAM(128K主SRAM+64K CCM)
-    xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "MCU STM32F405RGT6 LQFP64 Cortex-M4F %luMHz FLASH=1024K SRAM=192K(128+64CCM)\r\n",
-                             (unsigned long)(SystemCoreClock / 1000000U));
+    // MCU 规格: 系列/DEV_ID/REV/内核/主频/实测FLASH; 不写死具体型号与封装
+    {
+      uint32_t ulDevId = HAL_GetDEVID();
+      uint32_t ulRevId = HAL_GetREVID();
+      uint16_t usFlashKb = cpuGetFlashSize();
+
+      xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                               "MCU %s DEVID=0x%03lX REV=0x%04lX Cortex-M4F %luMHz FLASH=%luK",
+                               prvMcuFamilyName(ulDevId), (unsigned long)ulDevId,
+                               (unsigned long)ulRevId,
+                               (unsigned long)(SystemCoreClock / 1000000U),
+                               (unsigned long)usFlashKb);
+      if(ulDevId == 0x413U){
+        xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
+                                 " SRAM=192K(128+64CCM)");
+      }
+      xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed, "\r\n");
+    }
 
     // 固件版本/CRC: APP 当前CRC与bootloader记录的EPROM CRC比较; BOOT为当前完整64KB CRC
     epromLock();
