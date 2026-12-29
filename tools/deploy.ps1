@@ -172,6 +172,9 @@ $ocdArgs = @(
   '-c','transport select swd',
   '-f','target/stm32f4x.cfg',
   '-c',"adapter speed $AdapterSpeed",
+  # target/stm32f4x.cfg 的 reset-init 会把 SWD 提到 8000 kHz；CMSIS-DAP 下易掉线（cannot read IDR），
+  # 覆盖该事件保持用户指定速率（默认 1000 kHz）
+  '-c',"stm32f4x.cpu configure -event reset-init { adapter speed $AdapterSpeed }",
   '-c',$programCmd
 )
 Write-Host "deploy: OpenOCD -> $ocdExe (CMSIS-DAP, SWD)"
