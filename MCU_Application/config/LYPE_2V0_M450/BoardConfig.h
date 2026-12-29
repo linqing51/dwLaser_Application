@@ -259,9 +259,11 @@ extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
 #define CONFIG_EPROM_BUS                     SPI3
 
 #define CONFIG_DEBUG_UART                    huart5 //调试串口
+#define CONFIG_DEBUG_UART_IRQn               UART5_IRQn //调试串口NVIC中断号
 #define CONFIG_CLI_RX_QUEUE_LEN              64 //CLI 中断->任务字符队列深度
 #define CONFIG_GDDC_UART                     huart3 //GDDC串口
 #define CONFIG_GDDC_UART_INSTANCE            USART3 //GDDC串口中断
+#define CONFIG_GDDC_UART_IRQn                USART3_IRQn //GDDC串口NVIC中断号
 
 #define CONFIG_MBI2C_BUS                     hi2c2 //主板I2C总线
 #define CONFIG_I2CMUX_BUS                    CONFIG_MBI2C_BUS //I2C MUX(PCA9546)/DAC5578 复用主板I2C总线

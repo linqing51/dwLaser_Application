@@ -58,8 +58,15 @@ const osThreadAttr_t defaultTask_attributes = {
 osThreadId_t mainAppTaskHandle;
 const osThreadAttr_t mainAppTask_attributes = {
   .name = "mainAppTask",
-  .stack_size = 8192 * 4,
+  .stack_size = 6144 * 4,
   .priority = (osPriority_t) osPriorityNormal,
+};
+/* Definitions for cliTask */
+osThreadId_t cliTaskHandle;
+const osThreadAttr_t cliTask_attributes = {
+  .name = "cliTask",
+  .stack_size = 1024 * 4,
+  .priority = (osPriority_t) osPriorityIdle,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -69,6 +76,7 @@ const osThreadAttr_t mainAppTask_attributes = {
 
 void StartDefaultTask(void *argument);
 extern void StartMainAppTask(void *argument);
+extern void StartCliTask(void *argument);
 
 extern void MX_USB_HOST_Init(void);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
@@ -117,6 +125,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of mainAppTask */
   mainAppTaskHandle = osThreadNew(StartMainAppTask, NULL, &mainAppTask_attributes);
+
+  /* creation of cliTask */
+  cliTaskHandle = osThreadNew(StartCliTask, NULL, &cliTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */

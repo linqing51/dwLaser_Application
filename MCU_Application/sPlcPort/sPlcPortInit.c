@@ -44,13 +44,13 @@ void delayMs(uint32_t delayMs){
 
 
 // 中断优先级统一收口: CubeMX 各外设初始化都会写默认优先级 5, 这里在进入
-// FreeRTOS 调度前统一覆盖。USART3 CLI 在 ISR 中调用 xQueueSendFromISR, 必须保持 >=5。
+// FreeRTOS 调度前统一覆盖。调试串口 CLI 在 ISR 中调用 xQueueSendFromISR, 必须保持 >=5。
 // 激光/SPLC 两个业务定时器的优先级由各自模块初始化时自设(sPlcLaserTimInit/sPlcScanTimInit), 这里不重复。
 void sPlcIrqPriorityInit(void){
   HAL_NVIC_SetPriority(ADC_IRQn, CONFIG_IRQ_PRIO_ADC, 0);
   HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, CONFIG_IRQ_PRIO_ADC, 0);
-  HAL_NVIC_SetPriority(USART1_IRQn, CONFIG_IRQ_PRIO_UART, 0);
-  HAL_NVIC_SetPriority(USART3_IRQn, CONFIG_IRQ_PRIO_UART, 0);
+  HAL_NVIC_SetPriority(CONFIG_GDDC_UART_IRQn, CONFIG_IRQ_PRIO_UART, 0);
+  HAL_NVIC_SetPriority(CONFIG_DEBUG_UART_IRQn, CONFIG_IRQ_PRIO_UART, 0);
   HAL_NVIC_SetPriority(OTG_FS_IRQn, CONFIG_IRQ_PRIO_USB, 0);
   HAL_NVIC_SetPriority(OTG_HS_IRQn, CONFIG_IRQ_PRIO_USB, 0);
 }

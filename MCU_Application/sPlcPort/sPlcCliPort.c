@@ -370,9 +370,11 @@ typedef struct{
 static const IRQ_INFO_ITEM s_irqInfoItems[] = {
   {"ADC", ADC_IRQn},
   {"DMA2S0 ADC", DMA2_Stream0_IRQn},
-  {"USART1 HMI", USART1_IRQn},
-  {"USART3 CLI", USART3_IRQn},
-  {"DMA2S7 HMI_TX", DMA2_Stream7_IRQn},
+  {"HMI UART", CONFIG_GDDC_UART_IRQn},
+  {"CLI UART", CONFIG_DEBUG_UART_IRQn},
+#if defined(CONFIG_GDDC_UART_TX_DMA_IRQN)
+  {"HMI UART TX DMA", CONFIG_GDDC_UART_TX_DMA_IRQN},
+#endif
   {"OTG_FS USB", OTG_FS_IRQn},
   {"OTG_HS USB", OTG_HS_IRQn}
 };
@@ -654,7 +656,7 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   ulHmiTxErr = hmiUartGetTxErrorCount();
   if((ulHmiCrc == 0U) || (ulHmiCrc == 0xFFFFFFFFUL)){
     xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=NA DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
+                             "HMI UART %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=NA DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
                              (unsigned long)hmiUartGetBaud(),
                              (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
                              (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),
@@ -663,7 +665,7 @@ void CliSystemInfoExtra(char *pcWriteBuffer, size_t xWriteBufferLen, size_t xUse
   }
   else{
     xUsed = CliSysInfoAppend(pcWriteBuffer, xWriteBufferLen, xUsed,
-                             "HMI USART1 %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=%08lX DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
+                             "HMI UART %lu PAGE=%d STEP=%d RST=%d RSTORE=%d UPD=%d WARN=%d IMG_CRC=%08lX DRV=%d TX_DROP=%lu TX_ERR=%lu\r\n",
                              (unsigned long)hmiUartGetBaud(),
                              (int)NVRAM0[EM_DC_PAGE], (int)NVRAM0[EM_HMI_OPERA_STEP],
                              (int)LD(R_DCHMI_RESET_DONE), (int)LD(R_DCHMI_RESTORE_DONE),

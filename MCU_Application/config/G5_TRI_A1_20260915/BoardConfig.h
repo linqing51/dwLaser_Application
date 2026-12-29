@@ -148,6 +148,7 @@ extern USBH_HandleTypeDef hUsbHostFS;
 #define CONFIG_EPROM_BUS                       SPI3
 
 #define CONFIG_DEBUG_UART                        huart3 //调试串口
+#define CONFIG_DEBUG_UART_IRQn                   USART3_IRQn //调试串口NVIC中断号
 #define CONFIG_CLI_RX_QUEUE_LEN                  64 //CLI 中断->任务字符队列深度
 
 #define CONFIG_GDDC_UART                         huart1 //GDDC串口
