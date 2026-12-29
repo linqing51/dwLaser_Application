@@ -756,7 +756,7 @@ void statusLoop(void){//温度轮询轮询
     RRES(R_FAULT);
   }
 
-#ifndef LYPE_2V0_20260703_M450
+#ifndef M450_2V0
   if(LD(R_FAULT)){
     RRES(Y_GREEN_LED);//关闭绿灯
     RRES(Y_BLUE_LED);//关闭黄灯

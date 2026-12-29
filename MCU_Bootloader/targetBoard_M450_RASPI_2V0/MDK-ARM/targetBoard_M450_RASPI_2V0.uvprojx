@@ -337,7 +337,7 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls></MiscControls>
-              <Define>USE_HAL_DRIVER,STM32F407xx,LYPE_2V0_20260703_M450,CONFIG_BOOTLOADER_BUILD,TERM_OMIT_LIBC_FORMAT</Define>
+              <Define>USE_HAL_DRIVER,STM32F407xx,M450_2V0,CONFIG_BOOTLOADER_BUILD,TERM_OMIT_LIBC_FORMAT</Define>
               <Undefine></Undefine>
               <IncludePath>../Core/Inc;../FATFS/Target;../FATFS/App;../USB_HOST/App;../USB_HOST/Target;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FatFs/src;../Middlewares/ST/STM32_USB_Host_Library/Core/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../../../MCU_Application/sPlc;../../../MCU_Application/lib;../../../MCU_Application/lib/term;../../../MCU_Application/MainApp;../../../MCU_Application/sPlcPort;../../../MCU_Application/config;../../../MCU_Application/config/LYPE_2V0_M450;../../Bootloader</IncludePath>
             </VariousControls>

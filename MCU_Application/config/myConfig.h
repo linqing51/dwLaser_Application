@@ -27,7 +27,7 @@ extern const char LaserVendor;
 #include ".\6M3S_JL_FC\sPlcConfig.h"
 #endif
 
-#if defined(LYPE_2V0_20260703_M450)
+#if defined(M450_2V0)
 #include ".\LYPE_2V0_M450\AppConfig.h"
 #include ".\LYPE_2V0_M450\BoardConfig.h"
 #include ".\LYPE_2V0_M450\sPlcConfig.h"
