@@ -26,6 +26,10 @@
 tools\build.ps1 -Mode Inc
 # 交付：全量 Rebuild + 出 hex + 尺寸
 tools\build.ps1 -Mode Full
+# 构建+烧录+复位（按板选择调试器：G5 走 ST-LINK，M450 2V0 走 CMSIS-DAP + OpenOCD）
+tools\deploy.ps1 -Mode Full -Board g5
+tools\deploy.ps1 -Mode Full -Board m450_2v0 -Target app
+tools\deploy.ps1 -Mode Full -Board m450_2v0 -Target boot
 # 编码与风格机检（0 违规才算过门，项数与结果以 tools/audit_rules.ps1 当次输出为准）
 tools\audit_rules.ps1 -ShowPass
 # RTOS 栈/堆守卫（CubeMX 重新生成后先跑；build.ps1 已自动执行 -Fix）

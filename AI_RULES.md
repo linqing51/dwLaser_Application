@@ -17,7 +17,7 @@
 4. 发现与任务无关的问题：只记录、不修复，在报告中标注“非本任务范围”。
 5. **任务隔离（控制上下文，省 token）**：相互独立的任务用独立会话或委派子 agent；子 agent 只回传结论与必要坐标，不在单个超长会话里连续堆叠多个任务，避免上下文只增不减导致每轮重读、成本随轮次累积。
 6. **工具输出最小化（强制）**：读文件必带 offset/limit 精准定位；Grep 优先 files_with_matches 或精确 pattern；命令只取需要的行（Select-Object -First/-Last、Where-Object 过滤），禁止把完整日志、整页位图、整文件读入上下文；不重复读同一文件、不反复跑 status/diff 做无增量确认。例外：第 0 章 0.2 第 10 项与第 5 章要求的完整通读仅适用于规则/规格 `.md`；源码与构建日志仍按本条精准读取。工具参数名以当前工具等价能力为准，无该参数时以精确模式代替。
-7. **合并调用、复用脚本（强制）**：相关操作写进一个脚本一次执行，减少往返；优先复用 `tools` 下脚本——`cli_serial.ps1`（串口 CLI 一行调用）、`deploy.ps1`（构建+SWD 烧录+复位）、`ctx.ps1`（开工现状）、`build.ps1`、`audit_rules.ps1`、`ai_review.ps1`（本地模型交叉复核，见第 25 章）、`audit_consensus.ps1`（可选三方会诊辅助工具，不强制，见 0.9）、`rules_index.ps1`（规则索引与切片，见第 26 章），禁止重复粘贴 SerialPort 等样板代码。
+7. **合并调用、复用脚本（强制）**：相关操作写进一个脚本一次执行，减少往返；优先复用 `tools` 下脚本——`cli_serial.ps1`（串口 CLI 一行调用）、`deploy.ps1`（按板构建+烧录+复位：G5 走 ST-LINK/STM32_Programmer_CLI，M450 系列走 CMSIS-DAP/OpenOCD，`-Board`/`-Target` 指定）、`ctx.ps1`（开工现状）、`build.ps1`、`audit_rules.ps1`、`ai_review.ps1`（本地模型交叉复核，见第 25 章）、`audit_consensus.ps1`（可选三方会诊辅助工具，不强制，见 0.9）、`rules_index.ps1`（规则索引与切片，见第 26 章），禁止重复粘贴 SerialPort 等样板代码。
 8. **批量构建（强制）**：一批改动完成并自检后再构建，调试用 Inc、交付才 Full；正式烧录、交付、提测、发布一律 `tools/deploy.ps1 -Mode Full`（第 12 章第 3 条② 要求上述场景烧录前全量 Rebuild；脚本默认已为 Full）；**增量构建后烧录仅限排障**：排障可用 `tools/deploy.ps1 -Mode Inc` 烧录增量构建结果，但须在日志/记录中标注「排障烧录」、不得用于交付举证；`-Mode Inc` 也可仅用于不烧录的语法/链接验证；长耗时操作后台运行，期间处理不依赖其结果的工作。
 9. **高频能力固化（强制）**：常用调试能力固化为正式 CLI/脚本，禁止“临时加命令→测试→删除→再构建”的循环；确需临时命令前，先评估能否复用现有工具，确需保留则直接转为正式命令。
 10. **规则与规格文件的读取范围（按任务区分，替代“全量”模糊口径）**：
@@ -145,7 +145,7 @@
 - **6.1 授权与目标**：允许 AI 通过本机串口直接连接嵌入式设备的 COM 终端、从终端读取诊断信息；并允许 AI 自行**新增、修改诊断输出**，再由主机侧自动读取、解析、判定，按“写诊断 → 读诊断 → 判定 → 改进”循环迭代，形成可复现的设计闭环。
 - **6.2 物理连接（当前 G5 工程）**：调试串口为 USART3（PB10/PB11，115200 8N1，`fputc/fgetc` 经 libdbg.c 重定向），经 ST-Link V3 的虚拟串口读取；目标 MCU 经 STM32CubeProgrammer SWD 复位以触发完整开机日志（工具路径见第 16 章）。屏幕通信走 USART1，与调试串口互不干扰。**屏幕侧波特率运行期可配**：上电按 DM 区 `DM_HMI_BAUD_100`（`DM_START+16`，单位 100baud）初始化，CLI `hmi_baud <rate|default> confirm` 可改并立即落盘；`usart.c`/`main.c` 中的 115200 仅作上电初始与兜底值，调整速率一律走该 DM/命令，不得为改速率去改 CubeMX 生成代码；改速率时触摸屏工程参数必须同步。
 - **6.2.1 物理连接（M450 系列板）**：主机侧串口对应固定为——**调试串口接 COM2**、**触摸屏接口接 COM1**（不得与 G5 的调试 USART3/屏 USART1 口径混用；串口诊断、日志抓取与烧录后验证按此接线核对）。M450 2V0 固件侧调试串口为 UART5（`CONFIG_DEBUG_UART` = `huart5`，115200 8N1），触摸屏通信为 USART3（`CONFIG_GDDC_UART` = `huart3`）。
-- **6.2.2 MCU 调试器按板选择（M450 系列板）**：M450 系列 board 的 MCU 调试使用 **CMSIS-DAP Debugger，不是 ST-LINK**；SWD 烧录、复位、在线调试等工具与流程须对 CMSIS-DAP 单独做适配，禁止沿用 G5 的 ST-LINK / `STM32_Programmer_CLI port=SWD` 默认链路。所有调试/烧录/复位工具必须按目标 board 选择对应调试器（G5 → ST-LINK；M450 系列 → CMSIS-DAP），不得写死单一调试器。
+- **6.2.2 MCU 调试器按板选择（M450 系列板）**：M450 系列 board 的 MCU 调试使用 **CMSIS-DAP Debugger，不是 ST-LINK**；SWD 烧录、复位、在线调试等工具与流程须对 CMSIS-DAP 单独做适配，禁止沿用 G5 的 ST-LINK / `STM32_Programmer_CLI port=SWD` 默认链路。所有调试/烧录/复位工具必须按目标 board 选择对应调试器（G5 → ST-LINK；M450 系列 → CMSIS-DAP），不得写死单一调试器。落地：`tools/deploy.ps1 -Board m450_2v0 [-Target app|boot]` 通过 OpenOCD（`interface/cmsis-dap.cfg` + `target/stm32f4x.cfg`，SWD）烧录校验并复位；OpenOCD 路径按 `-OpenOcd` → 环境变量 `OPENOCD_EXE` → PATH → 常见安装目录探测。
 - **6.3 诊断格式要求**：固件侧诊断统一输出**机器可解析**的结构化行（如 `@DIAG key=value`，用 `BEGIN/END` 界定一次完整快照）；主机侧脚本自动捕获、解析为结构化数据（JSON）并做健康判定。新增诊断项应保持命名稳定、含义明确，便于回归对比。
 - **6.4 安全与边界（强制）**：
    - 诊断采集默认**纯只读、无副作用**，不得为采集诊断而改变业务状态或写入病历数据，诊断函数不得在正常写/提交事务上引入额外 FRAM 写入；
