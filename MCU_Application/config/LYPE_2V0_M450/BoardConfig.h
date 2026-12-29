@@ -40,10 +40,14 @@ extern TIM_HandleTypeDef htim9;//SKP TIM
 extern TIM_HandleTypeDef htim10;//SPI2 TIM
 extern TIM_HandleTypeDef htim12;//RAIM  TIM
 extern TIM_HandleTypeDef sPlcScanTimHandle;//SPLC TIM(时基由 sPlcScanTim.c 程序化配置)
+#ifndef CONFIG_BOOTLOADER_BUILD
+//2026-12-29 M450 boot CubeMX模板已裁剪ADC外设(无ADC初始化/无HAL_ADC_MODULE_ENABLED),
+//boot不采集模拟量, 仅APP使用这组ADC/DMA句柄; boot构建不声明以免ADC_HandleTypeDef未定义.
 extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc3;
 extern DMA_HandleTypeDef hdma_adc1;
 extern DMA_HandleTypeDef hdma_adc3;
+#endif
 extern RNG_HandleTypeDef hrng;
 extern DAC_HandleTypeDef hdac;
 extern USBH_HandleTypeDef hUsbHostFS;//UDISK WFS
