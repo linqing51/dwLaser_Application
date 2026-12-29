@@ -145,6 +145,7 @@
 - **6.1 授权与目标**：允许 AI 通过本机串口直接连接嵌入式设备的 COM 终端、从终端读取诊断信息；并允许 AI 自行**新增、修改诊断输出**，再由主机侧自动读取、解析、判定，按“写诊断 → 读诊断 → 判定 → 改进”循环迭代，形成可复现的设计闭环。
 - **6.2 物理连接（当前 G5 工程）**：调试串口为 USART3（PB10/PB11，115200 8N1，`fputc/fgetc` 经 libdbg.c 重定向），经 ST-Link V3 的虚拟串口读取；目标 MCU 经 STM32CubeProgrammer SWD 复位以触发完整开机日志（工具路径见第 16 章）。屏幕通信走 USART1，与调试串口互不干扰。**屏幕侧波特率运行期可配**：上电按 DM 区 `DM_HMI_BAUD_100`（`DM_START+16`，单位 100baud）初始化，CLI `hmi_baud <rate|default> confirm` 可改并立即落盘；`usart.c`/`main.c` 中的 115200 仅作上电初始与兜底值，调整速率一律走该 DM/命令，不得为改速率去改 CubeMX 生成代码；改速率时触摸屏工程参数必须同步。
 - **6.2.1 物理连接（M450 系列板）**：主机侧串口对应固定为——**调试串口接 COM2**、**触摸屏接口接 COM1**（不得与 G5 的调试 USART3/屏 USART1 口径混用；串口诊断、日志抓取与烧录后验证按此接线核对）。M450 2V0 固件侧调试串口为 UART5（`CONFIG_DEBUG_UART` = `huart5`，115200 8N1），触摸屏通信为 USART3（`CONFIG_GDDC_UART` = `huart3`）。
+- **6.2.2 MCU 调试器按板选择（M450 系列板）**：M450 系列 board 的 MCU 调试使用 **CMSIS-DAP Debugger，不是 ST-LINK**；SWD 烧录、复位、在线调试等工具与流程须对 CMSIS-DAP 单独做适配，禁止沿用 G5 的 ST-LINK / `STM32_Programmer_CLI port=SWD` 默认链路。所有调试/烧录/复位工具必须按目标 board 选择对应调试器（G5 → ST-LINK；M450 系列 → CMSIS-DAP），不得写死单一调试器。
 - **6.3 诊断格式要求**：固件侧诊断统一输出**机器可解析**的结构化行（如 `@DIAG key=value`，用 `BEGIN/END` 界定一次完整快照）；主机侧脚本自动捕获、解析为结构化数据（JSON）并做健康判定。新增诊断项应保持命名稳定、含义明确，便于回归对比。
 - **6.4 安全与边界（强制）**：
    - 诊断采集默认**纯只读、无副作用**，不得为采集诊断而改变业务状态或写入病历数据，诊断函数不得在正常写/提交事务上引入额外 FRAM 写入；
@@ -166,7 +167,7 @@
 - **7.1 授权内容**：仓库所有者明确授权 AI 自主操作本机 Keil MDK（μVision/UV4）及配套工具链开展编译与调试工作，包括但不限于：
    - 经命令行 `UV4.exe` 对工程进行 Build/Rebuild，读取并分析构建日志与 Program Size；
    - 调用 `armcc`/`armclang`/`fromelf` 等工具完成编译、反汇编、段表/尺寸核对等调试分析；
-   - 仅当命令行无法完成（如需改 `<uAC6>` 且脚本不可用）时经 Keil GUI 进行工程选项设置或调试（如复位编译器版本选择、目标选项），并配合 ST-Link 完成烧录、复位与在线调试。
+   - 仅当命令行无法完成（如需改 `<uAC6>` 且脚本不可用）时经 Keil GUI 进行工程选项设置或调试（如复位编译器版本选择、目标选项），并配合对应板型调试器完成烧录、复位与在线调试（G5 用 ST-LINK，M450 系列用 CMSIS-DAP，见第 6 章 6.2.2）。
 - **7.2 操作边界（强制）**：
    - 编译通过标准以第 12 章为准，结果以 Keil 实际日志为依据，不得虚构；
    - 仅允许操作第 13 章第 1 条维护集合内的工程，不得为修复维护集合外工程而改动其工程/源文件；
@@ -328,12 +329,12 @@
    - **Windows（PowerShell 7 或 CMD）**：`Get-Command git, python, py`；`where.exe fromelf armcc armclang`；Keil 安装根取注册表 64 位视图 `HKLM\SOFTWARE\Keil\Products\MDK` 或 32 位视图 `HKLM\SOFTWARE\WOW6432Node\Keil\Products\MDK`（读本机实际存在的那个）的 `/v Path` 与 `/v Version`，Path 形如 `<安装根>\ARM`；也可读 `<安装根>\TOOLS.INI`。AC5 编译器目录**不可假定为固定名**（`ARMCC\bin`、`ARMCC\bin64`、`ARMCC_506\BIN`、`bin`、`bin64` 等各机不同），须在安装根下逐个探测候选，再以 `<候选>\armcc.exe --vsn` 确认。
    - **Linux / macOS**：`command -v git python3 armcc armclang fromelf STM32_Programmer_CLI`；Keil 无原生版本，经 Wine 时安装根在 `~/.wine/drive_c/Keil_v5`（仅可作只读探测，不据此声称已构建）；STM32CubeProgrammer 优先读环境变量 `STM32_PROGRAMMER_CLI`，其次 PATH，再次平台常见目录（Linux `/opt/st/stm32cube/...`、`/usr/local/STMicroelectronics/...`；macOS `/Applications/STMicroelectronics/...`）。
    - 判据统一：`armcc --vsn` 输出含 `ARM Compiler 5.06` 才算可用（只认编译器主版本，不限定 update/build 号，各机装到的 5.06.x 一律按可用处理并原样记录实际 `--vsn` 行）；报 `C9555E/Failed to check out a license` 者不算可用，也不得据此判定本机没有 AC5。
-- **16.7 主机侧脚本探测顺序（强制）**：`host_diag/*.py` 与各工程 `convert.bat` 统一按“环境变量 → PATH → 本平台常见安装目录”探测外部工具（`STM32_Programmer_CLI`、`fromelf`），探测不到显式报错退出，不得静默沿用失效路径；常见目录清单按平台分支（Windows 默认安装目录、Linux `/opt/st/stm32cube` 与 `/usr/local/STMicroelectronics`、macOS `/Applications/STMicroelectronics` 的 `.app` 内 bin），新增平台时补该分支、不改其他平台分支。`host_diag` 的串口一律由 `serial.tools.list_ports` 自动枚举并优先选 ST-Link VCP（`COMx` / `/dev/ttyACM*` / `/dev/cu.usbmodem*`），`--port` 显式指定时优先生效；复位类脚本把 CubeProgrammer 探测推迟到实际复位时才执行，使 `--no-reset` 在未装 CubeProgrammer 的主机上仍可运行。`gen_version.py` 探测 Git 同序（`FW_GIT_EXE` → PATH → 跨平台常见目录），探测不到时打印 `gen_version: WARN git not found ...` 并兜底 `unknown`，退出码仍为 0、不阻断构建（版本号变 `unknown` 即为探测失败的可见信号）。
+- **16.7 主机侧脚本探测顺序（强制）**：`host_diag/*.py` 与各工程 `convert.bat` 统一按“环境变量 → PATH → 本平台常见安装目录”探测外部工具（`STM32_Programmer_CLI`、`fromelf`），探测不到显式报错退出，不得静默沿用失效路径；常见目录清单按平台分支（Windows 默认安装目录、Linux `/opt/st/stm32cube` 与 `/usr/local/STMicroelectronics`、macOS `/Applications/STMicroelectronics` 的 `.app` 内 bin），新增平台时补该分支、不改其他平台分支。`host_diag` 的串口一律由 `serial.tools.list_ports` 自动枚举并优先选 ST-Link VCP（`COMx` / `/dev/ttyACM*` / `/dev/cu.usbmodem*`），`--port` 显式指定时优先生效；复位类脚本把 CubeProgrammer 探测推迟到实际复位时才执行，使 `--no-reset` 在未装 CubeProgrammer 的主机上仍可运行。`gen_version.py` 探测 Git 同序（`FW_GIT_EXE` → PATH → 跨平台常见目录），探测不到时打印 `gen_version: WARN git not found ...` 并兜底 `unknown`，退出码仍为 0、不阻断构建（版本号变 `unknown` 即为探测失败的可见信号）。上文“优先选 ST-Link VCP”及 CubeProgrammer 复位链路仅适用于 G5；M450 系列调试器按第 6 章 6.2.2 使用 CMSIS-DAP，串口按第 6 章 6.2.1 的 COM1/COM2 对应关系选择，工具不得写死单一调试器。
 - **16.8 串口跨系统命名**：ST-Link V3 虚拟串口在 Windows 为 `COMx`、Linux 为 `/dev/ttyACM*`（或 `/dev/ttyUSB*`）、macOS 为 `/dev/cu.usbmodem*`（或 `/dev/tty.usbmodem*`）；一律由脚本 `--port` 传入或按本系统实测，不固化端口号；Linux 下的串口权限按系统用户组处理，不用 root 跑业务脚本。
 - **16.9 钩子生效判据**：主力板 G5 的 app 与 bootloader 工程构建日志都必须出现 `gen_version:` 行（`target=app`/`target=boot`，见第 19 章第 7 条）；bootloader 另判 AfterMake 裸镜像。出现 `CreateProcess failed - 'python'` 或缺少该行，说明解释器探测失效，须先修构建链再讨论编译结果；`version_generated.h` 不入库、禁止手工编辑（见第 12 章第 7 条）。
 - **16.10 命令行完整 Rebuild**：唯一入口是 `tools/build.ps1 -Mode Full`（内部按本条参数调 UV4 并把日志写入各工程 `MDK-ARM/build_logs/`）；仅当脚本不可用时才直接调 UV4：用探测到的全路径执行 `UV4.exe -r <工程.uvprojx> -o <日志文件> -j0`，**必须以 `MDK-ARM` 为工作目录**（否则 AC5 报 C3904U），偶发 C3904U 可重试（脚本默认 2 次）。日志统一写入各工程的 `MDK-ARM/build_logs/`（已被 `.gitignore` 忽略，不纳入提交），不得散落在 `MDK-ARM` 根目录。
 - **16.11 会话级结果不写回本文档**：当次实测的绝对路径只写进构建日志与交付报告；工具版本、目录结构或操作系统适配发生**长期**变化时，更新本条的探测规则与能力矩阵，不写具体路径。
-- **16.12 调试串口物理参数与脚本归属**：ST-Link V3 虚拟串口，115200 8N1；主机侧诊断/捕获脚本统一放 `host_diag/`，其保留与删除按第 6 章第 6 条与第 15 章提交纪律甄别。
+- **16.12 调试串口物理参数与脚本归属**：G5 调试串口为 ST-Link V3 虚拟串口，115200 8N1（M450 系列按第 6 章 6.2.1/6.2.2）；主机侧诊断/捕获脚本统一放 `host_diag/`，其保留与删除按第 6 章第 6 条与第 15 章提交纪律甄别。
 
 ## 第 17 章 FreeRTOS CLI 必开与移植恢复（强制）
 

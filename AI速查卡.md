@@ -17,7 +17,7 @@
 | 构建日志 | 同目录 `build_logs/`，每次构建一个新文件 |
 | 版本头 | `MCU_Application/config/version_generated.h`（git-ignored，Before Build 由 `python ..\..\config\gen_version.py --target app` 生成；完整形态以 AI_RULES 第 19 章第 7 条为唯一源） |
 | 基线（仅主力板 G5，2026-12-03 时点参考基线，非判据，以最新 Keil 日志与 .map 实测为准） | 0 Error / 2 Warning（`usbh_cdc.c` #225-D 固定基线），`Code=324612 / RO=206796 / RW=1804 / ZI=122244` |
-| 端口 | G5：调试 USART3 115200 8N1；HMI USART1，波特率运行期可配。M450 系列主机侧：触摸屏接口接 COM1、调试串口接 COM2（M450 2V0 固件侧 DEBUG=UART5/huart5、GDDC=USART3/huart3） |
+| 端口 | G5：调试 USART3 115200 8N1；HMI USART1，波特率运行期可配；调试器 ST-LINK。M450 系列主机侧：触摸屏接口接 COM1、调试串口接 COM2（M450 2V0 固件侧 DEBUG=UART5/huart5、GDDC=USART3/huart3）；调试器 CMSIS-DAP（非 ST-LINK，工具须按 board 选择调试器） |
 
 构建命令（必须带 `-WorkingDirectory`，否则报 C3904U）：
 
