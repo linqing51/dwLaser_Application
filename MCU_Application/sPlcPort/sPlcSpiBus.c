@@ -159,13 +159,21 @@ sPlcBus_t *sPlcSpiHwAdd(const char *name, SPI_HandleTypeDef *hspi, void (*setCs)
 }
 
 sPlcBusStatus_t sPlcSpiTransaction(sPlcBus_t *bus, const uint8_t *tx, uint8_t *rx, uint16_t len){
+  return sPlcSpiTransaction2(bus, tx, rx, len, NULL, NULL, 0U);
+}
+
+sPlcBusStatus_t sPlcSpiTransaction2(sPlcBus_t *bus,
+                                    const uint8_t *tx1, uint8_t *rx1, uint16_t len1,
+                                    const uint8_t *tx2, uint8_t *rx2, uint16_t len2){
   const sPlcSpiOps_t *ops;
-  sPlcBusStatus_t st;
+  sPlcBusStatus_t st = SPLC_BUS_OK;
   uint8_t locked = 0U;
   sPlcBus_t *root;
 
   if((bus == NULL) || (bus->type != SPLC_BUS_TYPE_SPI) || (bus->ops == NULL) ||
-     (len == 0U) || ((tx == NULL) && (rx == NULL))){
+     ((len1 == 0U) && (len2 == 0U)) ||
+     ((len1 > 0U) && (tx1 == NULL) && (rx1 == NULL)) ||
+     ((len2 > 0U) && (tx2 == NULL) && (rx2 == NULL))){
     return SPLC_BUS_PARAM;
   }
   ops = (const sPlcSpiOps_t *)bus->ops;
@@ -180,7 +188,12 @@ sPlcBusStatus_t sPlcSpiTransaction(sPlcBus_t *bus, const uint8_t *tx, uint8_t *r
   if(ops->setCs != NULL){
     ops->setCs(root->ctx, 1U);
   }
-  st = ops->xfer(root->ctx, tx, rx, len, 0U);
+  if(len1 > 0U){
+    st = ops->xfer(root->ctx, tx1, rx1, len1, 0U);
+  }
+  if((st == SPLC_BUS_OK) && (len2 > 0U)){
+    st = ops->xfer(root->ctx, tx2, rx2, len2, 0U);
+  }
   if(ops->setCs != NULL){
     ops->setCs(root->ctx, 0U);
   }

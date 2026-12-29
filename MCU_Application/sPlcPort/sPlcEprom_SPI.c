@@ -7,6 +7,13 @@
 #include "sPlcEprom.h"
 #include "sPlcWatchdog.h"//长批量访问的进度补喂
 #include <string.h>
+// 总线抽象开关: APP 与 G5 bootloader 默认走 sPlcBus/sPlcSpiBus;
+// 6M3S bootloader 64KB 已超限, 工程定义 CONFIG_EPROM_BOOT_DIRECT 暂时保留直连 HAL 路径。
+#if !defined(CONFIG_BOOTLOADER_BUILD) || !defined(CONFIG_EPROM_BOOT_DIRECT)
+#include "sPlcBus.h"
+#include "sPlcSpiBus.h"
+#define EPROM_SPI_USE_BUS       1
+#endif
 #if !defined(CONFIG_BOOTLOADER_BUILD)
 #include "FreeRTOS.h"
 #include "semphr.h"
@@ -14,6 +21,89 @@
 #endif
 // ***************************************************************************
 #if defined(CONFIG_EPROM_SPI)
+// ---------------------------------------------------------------------------
+// EPROM 底层 SPI 事务封装:
+//   总线模式: 经 sPlcSpiTransaction2 一次片选完成 "命令/地址 -> 数据" 两段传输;
+//   直连模式(仅 6M3S bootloader 临时豁免): 保持原 HAL_SPI_* + NSS 宏实现。
+// ---------------------------------------------------------------------------
+#if defined(EPROM_SPI_USE_BUS)
+static sPlcBus_t *s_epromBus = NULL;
+
+static void prv_epromCs(uint8_t asserted){
+  if(asserted != 0U){
+    EPROM_SPI_NSS_SEL;
+  }
+  else{
+    EPROM_SPI_NSS_DESEL;
+  }
+  __ASM volatile ("NOP");
+}
+
+static void prv_epromBusBind(void){
+  if(s_epromBus == NULL){
+    sPlcBusInit();//幂等: 只清一次表, 不影响驱动更早/更晚注册的其他总线
+    s_epromBus = sPlcBusFind("eprom");
+    if(s_epromBus == NULL){
+      s_epromBus = sPlcSpiHwAdd("eprom", &CONFIG_EPROM_BUS_HANDLE, prv_epromCs, CONFIG_EPROM_TIMEOUT);
+    }
+  }
+  if(s_epromBus != NULL){
+    (void)sPlcDevRegister("eprom", s_epromBus, 0U, NULL, NULL);
+  }
+}
+
+static HAL_StatusTypeDef prv_epromMapStatus(sPlcBusStatus_t st){
+  switch(st){
+    case SPLC_BUS_OK:      return HAL_OK;
+    case SPLC_BUS_BUSY:    return HAL_BUSY;
+    case SPLC_BUS_TIMEOUT: return HAL_TIMEOUT;
+    default:               return HAL_ERROR;
+  }
+}
+
+static HAL_StatusTypeDef prv_epromXfer(const uint8_t *tx1, uint8_t *rx1, uint16_t len1,
+                                       const uint8_t *tx2, uint8_t *rx2, uint16_t len2){
+  if(s_epromBus == NULL){
+    prv_epromBusBind();
+  }
+  if(s_epromBus == NULL){
+    return HAL_ERROR;
+  }
+  return prv_epromMapStatus(sPlcSpiTransaction2(s_epromBus, tx1, rx1, len1, tx2, rx2, len2));
+}
+#else
+static HAL_StatusTypeDef prv_epromDirectPhase(const uint8_t *tx, uint8_t *rx, uint16_t len){
+  if(len == 0U){
+    return HAL_OK;
+  }
+  if((tx != NULL) && (rx != NULL)){
+    return HAL_SPI_TransmitReceive(&CONFIG_EPROM_BUS_HANDLE, (uint8_t*)tx, rx, len, CONFIG_EPROM_TIMEOUT);
+  }
+  if(tx != NULL){
+    return HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, (uint8_t*)tx, len, CONFIG_EPROM_TIMEOUT);
+  }
+  if(rx != NULL){
+    return HAL_SPI_Receive(&CONFIG_EPROM_BUS_HANDLE, rx, len, CONFIG_EPROM_TIMEOUT);
+  }
+  return HAL_ERROR;
+}
+
+static HAL_StatusTypeDef prv_epromXfer(const uint8_t *tx1, uint8_t *rx1, uint16_t len1,
+                                       const uint8_t *tx2, uint8_t *rx2, uint16_t len2){
+  HAL_StatusTypeDef ret;
+  EPROM_SPI_NSS_SEL;
+  __ASM volatile ("NOP");
+  ret = prv_epromDirectPhase(tx1, rx1, len1);
+  if((ret == HAL_OK) && (len2 > 0U)){
+    ret = prv_epromDirectPhase(tx2, rx2, len2);
+  }
+  __ASM volatile ("NOP");
+  EPROM_SPI_NSS_DESEL;
+  __ASM volatile ("NOP");
+  return ret;
+}
+#endif
+
 // EPROM 独占访问锁: 所有数据读写入口都取同一把递归互斥量。
 // 自检程序整段持锁, sPLC/病历/其他任务在自检与清空完成前全部阻塞, 不会穿插读写。
 // Bootloader 无 RTOS, 该构建下锁为空实现。
@@ -309,6 +399,9 @@ void epromInit(void){
     s_epromMutex = xSemaphoreCreateRecursiveMutex();//调度器已启动, 所有任务共用同一把EPROM锁
   }
 #endif
+#if defined(EPROM_SPI_USE_BUS)
+  prv_epromBusBind();//注册 "eprom" 硬件 SPI 总线/设备(幂等, 供首次 eprom 访问使用)
+#endif
   EPROM_SPI_NSS_DESEL;
   epromVerifyDeviceId();//RDID 实测容量(自动容量板实测优先, 同时重建运行期布局), 结果经epromGetIdStatus可查
   // 关闭硬件块保护: 病历记录从区块高端向下增长, 历史遗留 BP1=1 会保护高1/2阵列(0x8000-0xFFFF),
@@ -326,60 +419,24 @@ void epromInit(void){
 }
 
 SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadStatusReg(uint8_t *status){//读状态寄存器
-  HAL_StatusTypeDef ret;
   uint8_t cmd = RDSR;
-  EPROM_SPI_NSS_SEL;
-  __ASM volatile ("NOP");
-  ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, &cmd, 1, CONFIG_EPROM_TIMEOUT);
-  ret = HAL_SPI_Receive(&CONFIG_EPROM_BUS_HANDLE, status, 1, CONFIG_EPROM_TIMEOUT);
-  __ASM volatile ("NOP");
-  EPROM_SPI_NSS_DESEL;
-  __ASM volatile ("NOP");
-  return ret;
+  return prv_epromXfer(&cmd, NULL, 1U, NULL, status, 1U);
 }
 
 SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteStatusReg(uint8_t *status){//写状态寄存器
-  HAL_StatusTypeDef ret;
   uint8_t cmd = WRSR;
-  EPROM_SPI_NSS_SEL;
-  __ASM volatile ("NOP");
-  ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, &cmd, 1, CONFIG_EPROM_TIMEOUT);
-  ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, status, 1, CONFIG_EPROM_TIMEOUT);
-  __ASM volatile ("NOP");
-  EPROM_SPI_NSS_DESEL;
-  __ASM volatile ("NOP");
-  return ret;
+  return prv_epromXfer(&cmd, NULL, 1U, status, NULL, 1U);
 }
 
 SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadDeviceId(uint8_t *id){//读设备ID（4字节：厂商ID+续码+产品ID1+产品ID2）
-  HAL_StatusTypeDef ret;
   uint8_t cmd = RDID;
-  EPROM_SPI_NSS_SEL;
-  __ASM volatile ("NOP");
-  ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, &cmd, 1, CONFIG_EPROM_TIMEOUT);
-  ret = HAL_SPI_Receive(&CONFIG_EPROM_BUS_HANDLE, id, 4, CONFIG_EPROM_TIMEOUT);
-  __ASM volatile ("NOP");
-  EPROM_SPI_NSS_DESEL;
-  __ASM volatile ("NOP");
-  return ret;
+  return prv_epromXfer(&cmd, NULL, 1U, NULL, id, 4U);
 }
 
 SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteEnable(bool en){//写使能（所有写操作前必须调用）
-  HAL_StatusTypeDef ret;
   uint8_t cmd;
-  EPROM_SPI_NSS_SEL;
-  __ASM volatile ("NOP");
-  if(en){
-    cmd = WREN;
-  }
-  else{
-    cmd = WRDI;
-  }
-  ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, &cmd, 1, CONFIG_EPROM_TIMEOUT); // 发送写使能指令
-  __ASM volatile ("NOP");
-  EPROM_SPI_NSS_DESEL;
-  __ASM volatile ("NOP");
-  return ret;
+  cmd = en ? (uint8_t)WREN : (uint8_t)WRDI;
+  return prv_epromXfer(&cmd, NULL, 1U, NULL, NULL, 0U);
 }
 
 SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){//读1字节 addr: 24位地址（MB85RS2MTA 只用低18位） rdat: 输出1字节
@@ -388,8 +445,6 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){
   uint16_t txLen;
   prvEpromAccessProgress();//每1024次访问补喂一次看门狗(自检/整片清空的长遍历不会饿死)
   epromLock();
-  EPROM_SPI_NSS_SEL;
-  __ASM volatile ("NOP");
   if(prvEpromUse24BitAddr() != 0U){
     tempBuf[0] = READ;
     tempBuf[1] = (addr >> 16) & 0xFF;
@@ -407,9 +462,10 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromReadByte(uint32_t addr, uint8_t *rdat){
   //注意: MB85RS FRAM读时序为"命令+地址移入完成后输出数据":
   //512TPN(16bit地址,txLen=3)数据自第4传输字节起, 2MTA(24bit地址,txLen=4)数据自第5传输字节起,
   //故统一从rxBuf[txLen]取数
-  ret = HAL_SPI_TransmitReceive(&CONFIG_EPROM_BUS_HANDLE, tempBuf, rxBuf, (uint16_t)(txLen + 1), CONFIG_EPROM_TIMEOUT);
-  *rdat = rxBuf[txLen];
-  EPROM_SPI_NSS_DESEL;
+  ret = prv_epromXfer(tempBuf, rxBuf, (uint16_t)(txLen + 1U), NULL, NULL, 0U);
+  if(ret == HAL_OK){
+    *rdat = rxBuf[txLen];
+  }
   epromUnlock();
   return ret;
 }
@@ -419,24 +475,24 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteByte(uint32_t addr, uint8_t *wdat)
   uint8_t tempBuf[5];//命令+地址+数据一次发送(减少HAL调用)
   prvEpromAccessProgress();//每1024次访问补喂一次看门狗
   epromLock();
-  epromWriteEnable(true);
-  EPROM_SPI_NSS_SEL;
-  if(prvEpromUse24BitAddr() != 0U){
-    tempBuf[0] = WRITE;
-    tempBuf[1] = (addr >> 16) & 0xFF;
-    tempBuf[2] = (addr >> 8)  & 0xFF;
-    tempBuf[3] =  addr        & 0xFF;
-    tempBuf[4] = *wdat;
-    ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, tempBuf, 5, CONFIG_EPROM_TIMEOUT);
+  ret = epromWriteEnable(true);
+  if(ret == HAL_OK){
+    if(prvEpromUse24BitAddr() != 0U){
+      tempBuf[0] = WRITE;
+      tempBuf[1] = (addr >> 16) & 0xFF;
+      tempBuf[2] = (addr >> 8)  & 0xFF;
+      tempBuf[3] =  addr        & 0xFF;
+      tempBuf[4] = *wdat;
+      ret = prv_epromXfer(tempBuf, NULL, 5U, NULL, NULL, 0U);
+    }
+    else{
+      tempBuf[0] = WRITE;
+      tempBuf[1] = (addr >> 8)  & 0xFF;
+      tempBuf[2] =  addr        & 0xFF;
+      tempBuf[3] = *wdat;
+      ret = prv_epromXfer(tempBuf, NULL, 4U, NULL, NULL, 0U);
+    }
   }
-  else{
-    tempBuf[0] = WRITE;
-    tempBuf[1] = (addr >> 8)  & 0xFF;
-    tempBuf[2] =  addr        & 0xFF;
-    tempBuf[3] = *wdat;
-    ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, tempBuf, 4, CONFIG_EPROM_TIMEOUT);
-  }
-  EPROM_SPI_NSS_DESEL;
   epromUnlock();
   return ret;
 }
@@ -448,7 +504,6 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromRead(uint32_t addr, uint8_t *pBuf, uint
                                //-Otime内联后正好踩进本函数的保存寄存器区, 导致调用者指针被改坏
   uint16_t txLen;
   epromLock();
-  EPROM_SPI_NSS_SEL;
   if(prvEpromUse24BitAddr() != 0U){
     tempBuf[0] = READ;
     tempBuf[1] = (addr >> 16) & 0xFF;
@@ -467,14 +522,14 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromRead(uint32_t addr, uint8_t *pBuf, uint
     //512TPN(16bit地址,txLen=3)数据自第4传输字节起, 2MTA(24bit地址,txLen=4)数据自第5传输字节起,
     //故统一从rxBuf[txLen]取数
     memset(&tempBuf[txLen], 0xFF, len);
-    ret = HAL_SPI_TransmitReceive(&CONFIG_EPROM_BUS_HANDLE, tempBuf, rxBuf, (uint16_t)(txLen + len), CONFIG_EPROM_TIMEOUT);
-    memcpy(pBuf, &rxBuf[txLen], len);
+    ret = prv_epromXfer(tempBuf, rxBuf, (uint16_t)(txLen + len), NULL, NULL, 0U);
+    if(ret == HAL_OK){
+      memcpy(pBuf, &rxBuf[txLen], len);
+    }
   }
-  else{//大批量: 命令/地址与数据分两次(传输大头在数据,合并需大缓冲无收益)
-    ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, tempBuf, txLen, CONFIG_EPROM_TIMEOUT);
-    ret = HAL_SPI_Receive(&CONFIG_EPROM_BUS_HANDLE, pBuf, len, 100);
+  else{//大批量: 同一次片选内先发命令+地址, 再连续接收数据
+    ret = prv_epromXfer(tempBuf, NULL, txLen, NULL, pBuf, len);
   }
-  EPROM_SPI_NSS_DESEL;
   epromUnlock();
   return ret;
 }
@@ -484,30 +539,29 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWrite(uint32_t addr, uint8_t *pBuf, uin
   uint8_t tempBuf[8];//小批量(≤4B)命令+地址+数据合并缓冲
   uint16_t txLen;
   epromLock();
-  epromWriteEnable(true);
-  EPROM_SPI_NSS_SEL;
-  if(prvEpromUse24BitAddr() != 0U){
-    tempBuf[0] = WRITE;
-    tempBuf[1] = (addr >> 16) & 0xFF;
-    tempBuf[2] = (addr >> 8)  & 0xFF;
-    tempBuf[3] =  addr        & 0xFF;
-    txLen = 4;
+  ret = epromWriteEnable(true);
+  if(ret == HAL_OK){
+    if(prvEpromUse24BitAddr() != 0U){
+      tempBuf[0] = WRITE;
+      tempBuf[1] = (addr >> 16) & 0xFF;
+      tempBuf[2] = (addr >> 8)  & 0xFF;
+      tempBuf[3] =  addr        & 0xFF;
+      txLen = 4;
+    }
+    else{
+      tempBuf[0] = WRITE;
+      tempBuf[1] = (addr >> 8)  & 0xFF;
+      tempBuf[2] =  addr        & 0xFF;
+      txLen = 3;
+    }
+    if(len <= 4){//小批量: 命令+地址+数据一次Transmit完成
+      memcpy(&tempBuf[txLen], pBuf, len);
+      ret = prv_epromXfer(tempBuf, NULL, (uint16_t)(txLen + len), NULL, NULL, 0U);
+    }
+    else{//大批量: 同一次片选内先发命令+地址, 再连续发送数据
+      ret = prv_epromXfer(tempBuf, NULL, txLen, pBuf, NULL, len);
+    }
   }
-  else{
-    tempBuf[0] = WRITE;
-    tempBuf[1] = (addr >> 8)  & 0xFF;
-    tempBuf[2] =  addr        & 0xFF;
-    txLen = 3;
-  }
-  if(len <= 4){//小批量: 命令+地址+数据一次Transmit完成
-    memcpy(&tempBuf[txLen], pBuf, len);
-    ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, tempBuf, (uint16_t)(txLen + len), CONFIG_EPROM_TIMEOUT);
-  }
-  else{//大批量: 命令/地址与数据分两次(传输大头在数据,合并需大缓冲无收益)
-    ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, tempBuf, txLen, CONFIG_EPROM_TIMEOUT);
-    ret = HAL_SPI_Transmit(&CONFIG_EPROM_BUS_HANDLE, (uint8_t*)pBuf, len, CONFIG_EPROM_TIMEOUT);
-  }
-  EPROM_SPI_NSS_DESEL;
   epromUnlock();
   return ret;
 }
@@ -531,12 +585,3 @@ SPLC_FORCE_INLINE HAL_StatusTypeDef epromWriteDword(uint32_t addr, uint32_t *wda
 
 
 #endif
-
-
-
-
-
-
-
-
-

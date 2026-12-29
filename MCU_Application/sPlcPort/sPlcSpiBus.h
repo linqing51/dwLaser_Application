@@ -40,6 +40,12 @@ sPlcBus_t *sPlcSpiHwAdd(const char *name, SPI_HandleTypeDef *hspi, void (*setCs)
 // tx 非空时发送 tx; rx 非空时接收写入 rx; 调用方传空表示忽略对应方向
 sPlcBusStatus_t sPlcSpiTransaction(sPlcBus_t *bus, const uint8_t *tx, uint8_t *rx, uint16_t len);
 
+// 两段式 SPI 事务: 同一次片选内依次执行 phase1/phase2, 任一阶段长度可为 0;
+// 每阶段 tx/rx 至少一个非空即可(全双工/只发/只收)。用于 EPROM 等"命令+地址 -> 数据"外设。
+sPlcBusStatus_t sPlcSpiTransaction2(sPlcBus_t *bus,
+                                    const uint8_t *tx1, uint8_t *rx1, uint16_t len1,
+                                    const uint8_t *tx2, uint8_t *rx2, uint16_t len2);
+
 #ifdef __cplusplus
 }
 #endif

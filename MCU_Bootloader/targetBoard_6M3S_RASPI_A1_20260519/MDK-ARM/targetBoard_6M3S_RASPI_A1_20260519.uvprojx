@@ -338,7 +338,7 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls></MiscControls>
-              <Define>USE_HAL_DRIVER,STM32F429xx,CORE_6M3S_JL_FC_1940_1470_635,MCU_BOOTLOADER,CONFIG_BOOTLOADER_BUILD</Define>
+              <Define>USE_HAL_DRIVER,STM32F429xx,CORE_6M3S_JL_FC_1940_1470_635,MCU_BOOTLOADER,CONFIG_BOOTLOADER_BUILD,CONFIG_EPROM_BOOT_DIRECT</Define>
               <Undefine></Undefine>
               <IncludePath>../FATFS/Target;../FATFS/App;../USB_HOST/App;../USB_HOST/Target;../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FatFs/src;../Middlewares/ST/STM32_USB_Host_Library/Core/Inc;../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../../../MCU_Application/config;../../../MCU_Application/lib;../../../MCU_Application/sPlc;../../../MCU_Application/sPlcPort;../../../MCU_Application/MainApp;../../Bootloader;../../../MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940;../../../MCU_Application/lib/term;../../../MCU_Application/config/6M3S_JL_FC</IncludePath>
             </VariousControls>

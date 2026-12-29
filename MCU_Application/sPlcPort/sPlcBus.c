@@ -14,6 +14,7 @@
 
 static sPlcBus_t s_busPool[SPLC_BUS_MAX];
 static sPlcDev_t s_devPool[SPLC_DEV_MAX];
+static uint8_t s_busTableReady = 0U;
 
 static void prv_nameCopy(char *dst, const char *src){
   uint32_t i = 0U;
@@ -46,12 +47,16 @@ static uint8_t prv_canBlock(void){
 
 void sPlcBusInit(void){
   uint8_t i;
+  if(s_busTableReady != 0U){
+    return; // 静态注册表只允许初始化一次; 重复调用不破坏已注册总线/设备
+  }
   for(i = 0U; i < SPLC_BUS_MAX; i++){
     s_busPool[i].used = 0U;
   }
   for(i = 0U; i < SPLC_DEV_MAX; i++){
     s_devPool[i].used = 0U;
   }
+  s_busTableReady = 1U;
 }
 
 sPlcBus_t *sPlcBusRegister(const char *name, sPlcBusType_t type, const void *ops, void *ctx){
@@ -246,15 +251,17 @@ sPlcDev_t *sPlcDevAt(uint8_t index){
 }
 
 sPlcBusStatus_t sPlcBusLock(sPlcBus_t *bus, uint32_t timeoutMs, uint8_t *pLocked){
+#if !defined(CONFIG_BOOTLOADER_BUILD)
   sPlcBus_t *root;
+#endif
   if(pLocked != NULL){
     *pLocked = 0U;
   }
   if(bus == NULL){
     return SPLC_BUS_PARAM;
   }
-  root = sPlcBusRoot(bus);
 #if !defined(CONFIG_BOOTLOADER_BUILD)
+  root = sPlcBusRoot(bus);
   if((root->lock != NULL) && (prv_canBlock() != 0U)){
     TickType_t ticks = (timeoutMs == 0U) ? 0U : pdMS_TO_TICKS(timeoutMs);
     if(xSemaphoreTakeRecursive((SemaphoreHandle_t)root->lock, ticks) == pdTRUE){
@@ -266,6 +273,8 @@ sPlcBusStatus_t sPlcBusLock(sPlcBus_t *bus, uint32_t timeoutMs, uint8_t *pLocked
       return SPLC_BUS_BUSY;
     }
   }
+#else
+  (void)timeoutMs;
 #endif
   return SPLC_BUS_OK;
 }

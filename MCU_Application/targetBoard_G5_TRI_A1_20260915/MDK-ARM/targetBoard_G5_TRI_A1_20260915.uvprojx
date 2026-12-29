@@ -2929,6 +2929,16 @@
               <FilePath>..\..\sPlcPort\sPlcEprom_SPI.c</FilePath>
             </File>
             <File>
+              <FileName>sPlcBus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcBus.c</FilePath>
+            </File>
+            <File>
+              <FileName>sPlcSpiBus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcSpiBus.c</FilePath>
+            </File>
+            <File>
               <FileName>sPlcCli.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\sPlcCli.c</FilePath>
