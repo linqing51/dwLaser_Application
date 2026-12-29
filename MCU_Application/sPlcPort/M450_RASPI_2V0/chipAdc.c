@@ -56,22 +56,19 @@ void sPlcAdcProcessBuffer(void){//循环采集ADC
     }
   }
 
-  NVRAM0[SPREG_ADC_32] = (uint16_t)adcFilterBuf[0];//IN0 散热器HT0_NTC
-  NVRAM0[SPREG_ADC_56] = (uint16_t)adcFilterBuf[1];//IN1 AMB0_TEMP环境温度 NTC
-  NVRAM0[SPREG_ADC_36] = (uint16_t)adcFilterBuf[2];//IN2 冷却液WATER1_NTC->HOT
-  //NVRAM0[SPREG_ADC_2] = (uint16_t)adcFilterBuf[3];//IN3 NC
-  //NVRAM0[SPREG_ADC_51] = (uint16_t)adcFilterBuf[4];//IN6 NC
-  //NVRAM0[SPREG_ADC_1] = (uint16_t)adcFilterBuf[5];//IN7  NC
-  //NVRAM0[SPREG_ADC_0] = (uint16_t)adcFilterBuf[6];//IN8  NC
-  //NVRAM0[SPREG_ADC_6] = (uint16_t)adcFilterBuf[7];//IN9 NC
-  NVRAM0[SPREG_ADC_40] = (uint16_t)adcFilterBuf[8];//IN10 激光器 A DIODE NTC
-  //NVRAM0[SPREG_ADC_36] = (uint16_t)adcFilterBuf[9];//IN11 NC
-  NVRAM0[SPREG_ADC_55] = (uint16_t)adcFilterBuf[10];//IN12 LAS LPD
-  NVRAM0[SPREG_ADC_54] = (uint16_t)adcFilterBuf[11];//IN113 LAS FPD
-  //NVRAM0[SPREG_ADC_52] = (uint16_t)adcFilterBuf[12];//IN13 NC
-  //NVRAM0[SPREG_ADC_33] = (uint16_t)adcFilterBuf[13];//IN14 NC
-  NVRAM0[SPREG_ADC_58] = (uint16_t)adcFilterBuf[14];//TMCU
-  NVRAM0[SPREG_ADC_59] = (uint16_t)adcFilterBuf[15];//VREFINT
+  // 缓冲下标必须对齐 CubeMX ADC1 规则序列 Rank1..16 的通道顺序(.ioc/ adc.c):
+  // rank1..16 = CH10,CH11,CH12,CH13,TS,VREFINT,VBAT,CH1,CH0,CH2,CH3,CH6,CH7,CH14,CH15,CH8
+  NVRAM0[SPREG_ADC_40] = (uint16_t)adcFilterBuf[0];//rank1 CH10 激光器 A DIODE NTC
+  //adcFilterBuf[1] = CH11 未使用
+  NVRAM0[SPREG_ADC_55] = (uint16_t)adcFilterBuf[2];//rank3 CH12 LAS LPD
+  NVRAM0[SPREG_ADC_54] = (uint16_t)adcFilterBuf[3];//rank4 CH13 LAS FPD
+  NVRAM0[SPREG_ADC_58] = (uint16_t)adcFilterBuf[4];//rank5 TEMPSENSOR CHIP TEMP
+  NVRAM0[SPREG_ADC_59] = (uint16_t)adcFilterBuf[5];//rank6 VREFINT
+  //adcFilterBuf[6] = rank7 VBAT 未映射
+  NVRAM0[SPREG_ADC_56] = (uint16_t)adcFilterBuf[7];//rank8 CH1 AMB0_TEMP环境温度 NTC
+  NVRAM0[SPREG_ADC_32] = (uint16_t)adcFilterBuf[8];//rank9 CH0 散热器HT0_NTC
+  NVRAM0[SPREG_ADC_36] = (uint16_t)adcFilterBuf[9];//rank10 CH2 冷却液WATER1_NTC->HOT
+  //adcFilterBuf[10..15] = rank11..16 CH3,CH6,CH7,CH14,CH15,CH8 未使用
 
   //温度采集
   TNTUC(EM_HT0_TEMP, SPREG_ADC_32, CONFIG_HT0_NTC_RS, CONFIG_HT0_NTC_B);

@@ -199,7 +199,7 @@ void TNTUC(uint16_t dist, uint16_t src, float ntc_rs, float ntc_b){//CODE转换�
       ftemp = (CONFIG_MCU_VREF * CONFIG_VREF_CAL * NVRAM0[src]) / (NVRAM0[CONFIG_VREF_ADC] * 4096.0F);//计算电压
     }
     else{
-      ftemp = (CONFIG_MCU_VREF * CONFIG_VREF_CAL * NVRAM0[src]) / 4096.0F;//计算电压
+      ftemp = (CONFIG_MCU_VREF * NVRAM0[src]) / 4096.0F;//无VREFINT采样时按标称VREF计算(不得乘校准码)
     }
     if(ftemp >= CONFIG_NTC_VREF){//满量程:原浮点==判断不可靠,改>=防(CONFIG_NTC_VREF-ftemp)除零
       ftemp = 999999.9F;//计算电阻
@@ -232,7 +232,7 @@ void TNTLC(uint16_t dist, uint16_t src, float ntc_rs, float ntc_b){//CODE转换�
       ftemp = (CONFIG_MCU_VREF * CONFIG_VREF_CAL * NVRAM0[src]) / (NVRAM0[CONFIG_VREF_ADC] * 4096.0F);//计算电压
     }
     else{
-      ftemp = (CONFIG_MCU_VREF * CONFIG_VREF_CAL * NVRAM0[src]) / 4096.0F;//计算电压
+      ftemp = (CONFIG_MCU_VREF * NVRAM0[src]) / 4096.0F;//无VREFINT采样时按标称VREF计算(不得乘校准码)
     }
     if(ftemp >= ntc_rs){//原浮点==判断不可靠,改>=防下拉分压除零
       ftemp = 999999.9F;//计算电阻
@@ -260,7 +260,7 @@ void TENV(uint16_t dist, uint16_t src){//CODE转换为MCU温度
     ftemp = (CONFIG_MCU_VREF * CONFIG_VREF_CAL * NVRAM0[src]) / (NVRAM0[CONFIG_VREF_ADC] * 4096.0F);
   }
   else{
-    ftemp = (CONFIG_MCU_VREF * CONFIG_VREF_CAL * NVRAM0[src]) / 4096.0F;
+    ftemp = (CONFIG_MCU_VREF * NVRAM0[src]) / 4096.0F;//无VREFINT采样时按标称VREF计算(不得乘校准码)
   }
   ftemp = ((ftemp - CONFIG_ADC_V25) / CONFIG_ADC_AVG_SLOPE) + 25.0F;
   if(ftemp >= 100)

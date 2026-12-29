@@ -81,7 +81,7 @@ static void prv_m450BusInit(void){
 // 采样结果按 0.1℃ / 0.1%RH 写入 EM_HDC1080_TEMP / EM_HDC1080_HUMIDITY。
 static const osThreadAttr_t s_hdc1080TaskAttr = {
   .name = "hdc1080",
-  .stack_size = 256U,//软 I2C 读无深调用, 1KB 足够; 任务走 heap, 不宜占太多(configTOTAL_HEAP_SIZE=38912)
+  .stack_size = 1024U,//软 I2C 读无深调用, 1KB; 任务走 heap, 不宜占太多(configTOTAL_HEAP_SIZE=38912)
   .priority = osPriorityLow
 };
 
