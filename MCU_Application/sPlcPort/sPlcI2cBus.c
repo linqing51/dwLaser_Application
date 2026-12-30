@@ -10,6 +10,7 @@
 #define SPLC_I2C_SOFT_MAX      4U     // 软件 I2C 适配器上限
 #define SPLC_I2C_LOCK_TIMEOUT  200U   // 普通事务取根总线锁超时 ms
 #define SPLC_I2C_SOFT_ACK_LOOP 200000U // 软 I2C 等 ACK 最大轮询次数(沿用旧 hdc1080 驱动)
+#define SPLC_I2C_SOFT_PROBE_ACK_LOOP 2000U // 地址扫描专用 ACK 轮询上限(缩短无器件地址耗时)
 
 //***************************************************************************
 // 硬件 I2C 适配器(HAL)
@@ -113,8 +114,8 @@ static void prv_softStop(const sPlcI2cSoftCtx_t *ctx){
   prv_softDelay(ctx);
 }
 
-// 发送 1 字节并等待从机 ACK; 成功返回 OK
-static sPlcBusStatus_t prv_softWriteByte(const sPlcI2cSoftCtx_t *ctx, uint8_t data){
+// 发送 1 字节并等待从机 ACK; ackMax 为 ACK 轮询上限, 成功返回 OK
+static sPlcBusStatus_t prv_softWriteByteLimit(const sPlcI2cSoftCtx_t *ctx, uint8_t data, uint32_t ackMax){
   uint8_t i;
   uint32_t timeout = 0U;
 
@@ -134,7 +135,7 @@ static sPlcBusStatus_t prv_softWriteByte(const sPlcI2cSoftCtx_t *ctx, uint8_t da
   prv_softDelay(ctx);
   while(ctx->getSda() != 0U){
     timeout++;
-    if(timeout > SPLC_I2C_SOFT_ACK_LOOP){
+    if(timeout > ackMax){
       ctx->setScl(0U);
       prv_softDelay(ctx);
       return SPLC_BUS_NACK;
@@ -143,6 +144,10 @@ static sPlcBusStatus_t prv_softWriteByte(const sPlcI2cSoftCtx_t *ctx, uint8_t da
   ctx->setScl(0U);
   prv_softDelay(ctx);
   return SPLC_BUS_OK;
+}
+
+static sPlcBusStatus_t prv_softWriteByte(const sPlcI2cSoftCtx_t *ctx, uint8_t data){
+  return prv_softWriteByteLimit(ctx, data, SPLC_I2C_SOFT_ACK_LOOP);
 }
 
 // 读 1 字节; ack=1 发送 ACK(继续读), ack=0 发送 NACK(最后一个字节)
@@ -280,7 +285,7 @@ static sPlcBusStatus_t prv_softProbe(void *vctx, uint8_t addr8, uint32_t timeout
     return SPLC_BUS_PARAM;
   }
   prv_softStart(ctx);
-  st = prv_softWriteByte(ctx, (uint8_t)(addr8 & 0xFEU));
+  st = prv_softWriteByteLimit(ctx, (uint8_t)(addr8 & 0xFEU), SPLC_I2C_SOFT_PROBE_ACK_LOOP);
   prv_softStop(ctx);
   return st;
 }

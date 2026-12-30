@@ -1615,7 +1615,13 @@ static BaseType_t prvBusScanCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
   }
   term_printf("bus_scan: bus=%s I2C 7bit 0x08..0x77\r\n", bus->name);
   for(a = 0x08U; a <= 0x77U; a++){
-    sPlcBusStatus_t st = sPlcBusProbe(bus, (uint16_t)(((uint16_t)a) << 1));
+    uint16_t addr8 = (uint16_t)(((uint16_t)a) << 1);
+    sPlcBusStatus_t st;
+    // 段扫描跳过父总线上的 MUX 本体地址, 它不属于该下游段挂载设备
+    if((bus->parent != NULL) && (addr8 == bus->parentAddr)){
+      continue;
+    }
+    st = sPlcBusProbe(bus, addr8);
     if(st == SPLC_BUS_OK){
       term_printf("bus_scan: found 0x%02X\r\n", (unsigned)a);
       found++;
