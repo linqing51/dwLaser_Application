@@ -219,6 +219,9 @@ extern "C" {
 
 #define CONFIG_MIN_LASER_POWER_RAIM                0 //指示激光最小功率
 #define CONFIG_MIN_LASER_POWER_GAIM                0 //指示激光最小功率
+#define CONFIG_AIM_LASER_GREEN                     0 //指示光物理通道: 0=红RAIM(DAC16), 1=绿GAIM(DAC17)
+#define CONFIG_AIM_BRG_MAX                         CONFIG_MAX_LASER_POWER_RAIM //公共瞄准亮度上限(逻辑档)
+#define CONFIG_AIM_BRG_MIN                         CONFIG_MIN_LASER_POWER_RAIM //公共瞄准亮度下限(逻辑档)
 
 #define CONFIG_LASER_RAIM_OFFSET                   200
 #define CONFIG_LASER_GAIM_OFFSET                   200

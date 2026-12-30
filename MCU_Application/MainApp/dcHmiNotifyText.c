@@ -197,7 +197,7 @@ void NotifyText(uint16_t screen_id, uint16_t control_id, uint8_t *str){
           if(sValue < 1){
             sValue = 1;
           }
-          deviceConfig.redAimGain = sValue;
+          aimLaserSetGain(sValue);
           break;
         }
         case GDDC_PAGE_DIAGNOSIS_TEXT_FIBER_DETECT:{

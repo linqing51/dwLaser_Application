@@ -880,8 +880,8 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_STANDBY_KEY_POWER_AIM_ADD:{
           if(state){
-            if(NVRAM0[DM_RAIM_BRG] < CONFIG_MAX_LASER_POWER_RAIM){
-              ADDS1(DM_RAIM_BRG);
+            if(NVRAM0[DM_RAIM_BRG] < CONFIG_AIM_BRG_MAX){
+              aimLaserSetLevel(NVRAM0[DM_RAIM_BRG] + 1);
               updateStandbyDisplay();
             }
           }
@@ -889,8 +889,8 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_STANDBY_KEY_POWER_AIM_INC:{
           if(state){
-            if(NVRAM0[DM_RAIM_BRG] > CONFIG_MIN_LASER_POWER_RAIM){
-              DECS1(DM_RAIM_BRG);
+            if(NVRAM0[DM_RAIM_BRG] > CONFIG_AIM_BRG_MIN){
+              aimLaserSetLevel(NVRAM0[DM_RAIM_BRG] - 1);
               updateStandbyDisplay();
             }
           }

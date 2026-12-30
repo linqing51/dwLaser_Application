@@ -479,7 +479,7 @@ void updateDiagnosis(void){//更新诊断信信息
   SetTextInt32(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_GREEN_LED_DC , deviceConfig.greenLedDc, 1, 0);
   SetTextInt32(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_BLUE_LED_DC , deviceConfig.blueLedDc, 1, 0);
 
-  SetTextInt32(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_SET_AIM_GAIN, deviceConfig.redAimGain, 1, 0);
+  SetTextInt32(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_SET_AIM_GAIN, aimLaserGetGain(), 1, 0);
   SetTextInt32(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_FIBER_DETECT, deviceConfig.fiberDetect, 1, 0);
 
   SetTextInt32(GDDC_PAGE_DIAGNOSIS, GDDC_PAGE_DIAGNOSIS_TEXT_DIODE_A_TEMP, deviceConfig.laserDiodeA_Temp, 1, 0);
@@ -2965,7 +2965,7 @@ void dcHmiLoopInit(void){//初始化模块
     SET_BLUE_LED_DC(deviceConfig.blueLedDc);
   }
   standbyKeyTouchEnableStatus = -1;
-  setRedLaserPwm(0);
+  aimLaserOff();
   hmiUartInit();
   restoreScheme(0);//不恢复自定义方案
   loadSelectScheme(NVRAM0[DM_SCHEME_CLASSIFY], NVRAM0[DM_SCHEME_INDEX]);
@@ -2977,8 +2977,9 @@ void dcHmiLoopInit(void){//初始化模块
   LIMS16(DM_BEEM_VOLUME, TMP_REG_0, TMP_REG_1);
 
   NVRAM0[TMP_REG_0] = 0;
-  NVRAM0[TMP_REG_1] = CONFIG_MAX_LASER_POWER_RAIM;
+  NVRAM0[TMP_REG_1] = CONFIG_AIM_BRG_MAX;
   LIMS16(DM_RAIM_BRG, TMP_REG_0, TMP_REG_1);
+  aimLaserSetLevel(NVRAM0[DM_RAIM_BRG]);
 
   NVRAM0[TMP_REG_0] = CONFIG_LCD_MIN_DC;
   NVRAM0[TMP_REG_1] = CONFIG_LCD_MAX_DC;
@@ -3382,8 +3383,7 @@ static void powerManagementLoop(void){//电源管理轮询程序
       NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
       UPDAC0();UPDAC1();UPDAC2();UPDAC3();UPDAC4();UPDAC5();UPDAC6();UPDAC7();
-      NVRAM0[SPREG_DAC_16] = 0;NVRAM0[SPREG_DAC_17] = 0;
-      UPDAC16();UPDAC17();
+      aimLaserOff();
       NVRAM0[EM_HMI_OPERA_STEP] = FSMSTEP_POWEROFF_CONFIRM;//进入关机确认状态
       gddcPoweroffPrevPage = NVRAM0[EM_DC_PAGE];//快照原页, 供弹窗 CANCEL 返回
       NVRAM0[EM_DC_PAGE] = GDDC_PAGE_POPUP_POWEROFF_CONFIRM;
@@ -4410,8 +4410,6 @@ void dcHmiLoop(void){//HMI轮训程序
         NVRAM0[SPREG_DAC_0] = 0;UPDAC0();
         NVRAM0[SPREG_DAC_1] = 0;UPDAC1();
       }
-      NVRAM0[SPREG_DAC_16] = (NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain) + deviceConfig.redAimOffset;
-      UPDAC16();//打开红光
 #endif
 
 #if defined(APP_CONFIG_WAVE_1940_1470_635)
@@ -4431,10 +4429,9 @@ void dcHmiLoop(void){//HMI轮训程序
         NVRAM0[SPREG_DAC_0] = 0;UPDAC0();
         NVRAM0[SPREG_DAC_1] = 0;UPDAC1();
       }
-      NVRAM0[SPREG_DAC_16] = (NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain) + deviceConfig.redAimOffset;
-      UPDAC16();//打开红光
 #endif
 
+      aimLaserApply();//按板级指示光通道输出瞄准亮度(红DAC16/绿DAC17)
       printf("%s,%d,%s:SPREG_DAC_0=0x%04X\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_DAC_0]);
       printf("%s,%d,%s:SPREG_DAC_1=0x%04X\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_DAC_1]);
       printf("%s,%d,%s:SPREG_DAC_2=0x%04X\n", __FILE__, __LINE__, __func__, NVRAM0[SPREG_DAC_2]);
@@ -4504,8 +4501,7 @@ void dcHmiLoop(void){//HMI轮训程序
     NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;
     NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
     UPDAC0();UPDAC1();UPDAC2();UPDAC3();UPDAC4();UPDAC5();UPDAC6();UPDAC7();
-    NVRAM0[SPREG_DAC_16] = 0;UPDAC16();//关闭红激光
-    NVRAM0[SPREG_DAC_17] = 0;UPDAC17();//关闭绿激光
+    aimLaserOff();
     T100MS(T100MS_READY_BEEM_DELAY, false, 3);//停止2秒计时器
     returnStandbyDisplay();//统一返回待机页面(报警消失后不回 READY、不自动恢复出光)
     standbyKeyValue(0);
@@ -4601,8 +4597,7 @@ void dcHmiLoop(void){//HMI轮训程序
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
       UPDAC0();UPDAC1();UPDAC2();UPDAC3();
       UPDAC4();UPDAC5();UPDAC6();UPDAC7();
-      NVRAM0[SPREG_DAC_16] = 0;UPDAC16();//关闭红激光
-      NVRAM0[SPREG_DAC_17] = 0;UPDAC17();//关闭绿激光
+      aimLaserOff();
       T100MS(T100MS_READY_BEEM_DELAY, false, 3);//停止2秒计时器
       //正常点READY键退出: 整个ready有发射则弹一次核对页(累计值), 不再回待机; 故障/无发射走原回待机
       if(LD(R_STANDBY_KEY_STNADBY_UP) && (listTreatmentExitReadyVerify() != 0U)){
@@ -4668,8 +4663,7 @@ void dcHmiLoop(void){//HMI轮训程序
       NVRAM0[SPREG_DAC_0] = 0;NVRAM0[SPREG_DAC_1] = 0;NVRAM0[SPREG_DAC_2] = 0;NVRAM0[SPREG_DAC_3] = 0;
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
       UPDAC0();UPDAC1();UPDAC2();UPDAC3();UPDAC4();UPDAC5();UPDAC6();UPDAC7();
-      NVRAM0[SPREG_DAC_16] = 0;NVRAM0[SPREG_DAC_17] = 0;
-      UPDAC16();UPDAC17();
+      aimLaserOff();
       //正常点READY键退出: 整个ready有发射则弹一次核对页(累计值); 急停/故障不弹, 直接回待机
       if(LD(R_STANDBY_KEY_STNADBY_UP) && (listTreatmentExitReadyVerify() != 0U)){
         RRES(R_STANDBY_KEY_STNADBY_UP);
@@ -5230,9 +5224,7 @@ void dcHmiLoop(void){//HMI轮训程序
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
       UPDAC0();UPDAC1();UPDAC2();UPDAC3();UPDAC4();UPDAC5();UPDAC6();UPDAC7();
 
-      SET_RAIM_SHDN_ON;
-      NVRAM0[SPREG_DAC_16] = (NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain) + deviceConfig.redAimOffset;
-      UPDAC16();
+      aimLaserApply();
 
       SetScreen(NVRAM0[EM_DC_PAGE]);//先切页: SetScreen 排在任何批量刷新之前, 不会被 TX 背压挤掉
       updateDiagnosisCali();//再补本页静态控件(功率表由 200ms 节拍分帧填充)
@@ -5267,10 +5259,7 @@ void dcHmiLoop(void){//HMI轮训程序
       NVRAM0[SPREG_DAC_4] = 0;NVRAM0[SPREG_DAC_5] = 0;NVRAM0[SPREG_DAC_6] = 0;NVRAM0[SPREG_DAC_7] = 0;
       UPDAC0();UPDAC1();UPDAC2();UPDAC3();
       UPDAC4();UPDAC5();UPDAC6();UPDAC7();
-      NVRAM0[SPREG_DAC_16] = 0;NVRAM0[SPREG_DAC_17] = 0;
-      UPDAC16();UPDAC17();
-      SET_RAIM_SHDN_OFF;
-      SET_GAIM_SHDN_OFF;
+      aimLaserOff();
       SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_LAS_PWM_CH0, false);
       SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_LAS_PWM_CH1, false);
       SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_LAS_PWM_CH2, false);
@@ -5310,8 +5299,7 @@ void dcHmiLoop(void){//HMI轮训程序
       SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_LAS_PWM_CH5, false);
       SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_LAS_PWM_CH6, false);
       SetButtonValue(GDDC_PAGE_DIAGNOSIS_CALI, GDDC_PAGE_DIAGNOSIS_CALI_KEY_LAS_PWM_CH7, false);
-      SET_RAIM_SHDN_OFF;
-      SET_GAIM_SHDN_OFF;
+      aimLaserOff();
     }
     if(LDP(SPCOIL_PS200MS)){
       updateDiagnosisCaliInfo();

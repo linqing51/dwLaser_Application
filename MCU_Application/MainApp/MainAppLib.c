@@ -96,7 +96,7 @@ void restoreDefault(void){//恢复默认值
   RRES(R_DISABLE_INTERLOCK_CHECK);
 
   NVRAM0[DM_BEEM_VOLUME] = CONFIG_BEEM_MAX_VOLUME / 2;
-  NVRAM0[DM_RAIM_BRG] = CONFIG_MAX_LASER_POWER_RAIM;
+  aimLaserSetLevel(CONFIG_AIM_BRG_MAX);
   NVRAM0[DM_GAIM_BRG] = CONFIG_MAX_LASER_POWER_GAIM;
   NVRAM0[DM_LCD_BRG] = CONFIG_LCD_MAX_DC;
 #if defined(APP_CONFIG_WAVE_1470_635) || defined(APP_CONFIG_WAVE_1470_980_635)
@@ -122,6 +122,87 @@ void restoreDefault(void){//恢复默认值
 #if (CONFIG_DEBUG_NVRAM == 1)
   printf("%s,%d,%s:[DIAG]restoreDefault exit (FDSAV+NVFSAVE done)\n",__FILE__, __LINE__, __func__);
 #endif
+}
+
+static int16_t prvAimLaserLevelClamp(int16_t level){
+  if(level < CONFIG_AIM_BRG_MIN){
+    level = CONFIG_AIM_BRG_MIN;
+  }
+  if(level > CONFIG_AIM_BRG_MAX){
+    level = CONFIG_AIM_BRG_MAX;
+  }
+  return level;
+}
+
+void aimLaserSetLevel(int16_t level){//公共瞄准亮度逻辑档: 统一存DM_RAIM_BRG, 物理红/绿由板级能力分流
+  NVRAM0[DM_RAIM_BRG] = prvAimLaserLevelClamp(level);
+}
+
+int8_t aimLaserGetGain(void){
+#if (CONFIG_AIM_LASER_GREEN == 1)
+  return deviceConfig.greenAimGain;
+#else
+  return deviceConfig.redAimGain;
+#endif
+}
+
+void aimLaserSetGain(int16_t gain){
+  if(gain < 0){
+    gain = 0;
+  }
+  if(gain > 127){
+    gain = 127;
+  }
+#if (CONFIG_AIM_LASER_GREEN == 1)
+  deviceConfig.greenAimGain = (int8_t)gain;
+#else
+  deviceConfig.redAimGain = (int8_t)gain;
+#endif
+}
+
+void aimLaserApply(void){
+  int16_t level = NVRAM0[DM_RAIM_BRG];
+  int16_t code;
+  if(level < 0){
+    level = 0;
+  }
+  if(level > CONFIG_AIM_BRG_MAX){
+    level = CONFIG_AIM_BRG_MAX;
+  }
+#if (CONFIG_AIM_LASER_GREEN == 1)
+  code = (int16_t)(level * deviceConfig.greenAimGain + deviceConfig.greenAimOffset);
+  if(code < 0){
+    code = 0;
+  }
+#if defined(CONFIG_DAC_MAXBIT_CH17)
+  if(code > CONFIG_DAC_MAXBIT_CH17){
+    code = CONFIG_DAC_MAXBIT_CH17;
+  }
+#endif
+  NVRAM0[SPREG_DAC_17] = code;
+  UPDAC17();
+#else
+  code = (int16_t)(level * deviceConfig.redAimGain + deviceConfig.redAimOffset);
+  if(code < 0){
+    code = 0;
+  }
+#if defined(CONFIG_DAC_MAXBIT_CH16)
+  if(code > CONFIG_DAC_MAXBIT_CH16){
+    code = CONFIG_DAC_MAXBIT_CH16;
+  }
+#endif
+  NVRAM0[SPREG_DAC_16] = code;
+  UPDAC16();
+#endif
+}
+
+void aimLaserOff(void){
+  NVRAM0[SPREG_DAC_16] = 0;
+  NVRAM0[SPREG_DAC_17] = 0;
+  UPDAC16();
+  UPDAC17();
+  SET_RAIM_SHDN_OFF;
+  SET_GAIM_SHDN_OFF;
 }
 
 uint8_t getLcdDuty(int16_t LcdBrg){//屏幕亮度值转换为占空比

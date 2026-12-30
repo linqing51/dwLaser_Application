@@ -499,11 +499,13 @@ void laserStop(void){//按通道选择关闭激光
   SET_LASER_CH5_OFF;
   SET_LASER_CH6_OFF;
   SET_LASER_CH7_OFF;
-  //红瞄准 DAC16 复位同样无条件: G5 的 CH2 红激光功率由 DAC16 承载、CH2 关断宏是空宏,
-  //只关 GPIO 覆盖不到这一路; setRedLaserPwm 只写 CCR/GPIO, 无总线访问,
-  //初始化与栈溢出钩子里重复执行代价可忽略
+  //红瞄准 DAC16 复位只对红指示光板有效: G5 的 CH2 红激光功率由 DAC16 承载、CH2 关断宏是空宏,
+  //只关 GPIO 覆盖不到这一路; M450 绿指示光走 DAC17, 由 MainApp aimLaserApply 管理, 不在此写红路。
+  //setRedLaserPwm 只写 CCR/GPIO, 无总线访问, 初始化与栈溢出钩子里重复执行代价可忽略
+#if (CONFIG_AIM_LASER_GREEN == 0)
   NVRAM0[SPREG_DAC_16] = NVRAM0[DM_RAIM_BRG] * deviceConfig.redAimGain + deviceConfig.redAimOffset;
   UPDAC16();
+#endif
   RRES(R_LASER_FALG_EMITING);
   SET_BEEM_LED_OFF;
 }

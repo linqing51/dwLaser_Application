@@ -37,6 +37,11 @@ void updateCustomScheme(uint8_t index);//FD->EM
 int8_t checkScheme(int8_t cn);//方案检测
 void defaultScheme(void);//恢复默认设置
 void restoreDefault(void);
+void aimLaserSetLevel(int16_t level);//设置公共瞄准亮度逻辑档(按板级红/绿能力自动限幅)
+int8_t aimLaserGetGain(void);//读取当前物理指示光通道的增益
+void aimLaserSetGain(int16_t gain);//写入当前物理指示光通道的增益
+void aimLaserApply(void);//按板级红/绿指示光能力输出当前瞄准亮度
+void aimLaserOff(void);//关闭红/绿两路指示光输出
 uint16_t fitLaserToCode(uint8_t ch, int16_t power, deviceConfig_t *pcfg, bool caliEna);//功率(0.1W)->DAC 码, 表内 PCHIP 反查
 uint8_t pwrCalTableValid(uint8_t ch);//功率标定表是否可反查(严格递增且首点非 0)
 uint8_t pwrCalTableCheck(const uint16_t *pCal, uint8_t *pBad);//整表状态, pBad=首个坏点(0 起), 可为 NULL

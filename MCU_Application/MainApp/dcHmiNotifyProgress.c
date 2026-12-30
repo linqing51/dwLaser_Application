@@ -88,10 +88,10 @@ void NotifyProgress(uint16_t screen_id, uint16_t control_id, uint32_t value){
           break;
         }
         case GDDC_PAGE_STANDBY_PROGRESS_SET_POWER_AIM:{
-          if(value > CONFIG_MAX_LASER_POWER_RAIM){
-            value = CONFIG_MAX_LASER_POWER_RAIM;
+          if(value > CONFIG_AIM_BRG_MAX){
+            value = CONFIG_AIM_BRG_MAX;
           }
-          NVRAM0[DM_RAIM_BRG] = (int16_t)value;
+          aimLaserSetLevel((int16_t)value);
           updateStandbyDisplay();
           break;
         }
