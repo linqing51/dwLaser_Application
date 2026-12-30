@@ -39,6 +39,24 @@ extern const char LaserVendor;
 #include ".\G5_TRI_A1_20260915\sPlcConfig.h"
 #endif
 // ===========================================================================
+// 指示光增益/偏移写入 deviceConfig_t 的 int8_t 字段, 预编译期拦截配置越界(溢出会静默截断)
+#if !defined(CONFIG_LASER_RAIM_GAIN) || !defined(CONFIG_LASER_RAIM_OFFSET) || \
+    !defined(CONFIG_LASER_GAIM_GAIN) || !defined(CONFIG_LASER_GAIM_OFFSET)
+#error "CONFIG_LASER_RAIM_GAIN/OFFSET and CONFIG_LASER_GAIM_GAIN/OFFSET must be defined"
+#endif
+#if (CONFIG_LASER_RAIM_GAIN > 127) || (CONFIG_LASER_RAIM_GAIN < -128)
+#error "CONFIG_LASER_RAIM_GAIN out of int8_t range [-128,127]"
+#endif
+#if (CONFIG_LASER_RAIM_OFFSET > 127) || (CONFIG_LASER_RAIM_OFFSET < -128)
+#error "CONFIG_LASER_RAIM_OFFSET out of int8_t range [-128,127]"
+#endif
+#if (CONFIG_LASER_GAIM_GAIN > 127) || (CONFIG_LASER_GAIM_GAIN < -128)
+#error "CONFIG_LASER_GAIM_GAIN out of int8_t range [-128,127]"
+#endif
+#if (CONFIG_LASER_GAIM_OFFSET > 127) || (CONFIG_LASER_GAIM_OFFSET < -128)
+#error "CONFIG_LASER_GAIM_OFFSET out of int8_t range [-128,127]"
+#endif
+// ===========================================================================
 //定义分类方案个数
 #define CONFIG_PHLEBOLOGY_SIZE          3
 #define CONFIG_PROCTOLOGY_SIZE          6

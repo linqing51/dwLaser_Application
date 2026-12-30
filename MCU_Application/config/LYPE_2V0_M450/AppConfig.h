@@ -245,8 +245,8 @@ extern "C" {
 #define CONFIG_AIM_BRG_MAX                         CONFIG_MAX_LASER_POWER_GAIM //公共瞄准亮度上限(逻辑档)
 #define CONFIG_AIM_BRG_MIN                         CONFIG_MIN_LASER_POWER_GAIM //公共瞄准亮度下限(逻辑档)
 
-#define CONFIG_LASER_RAIM_OFFSET                   200
-#define CONFIG_LASER_GAIM_OFFSET                   200
+#define CONFIG_LASER_RAIM_OFFSET                   20
+#define CONFIG_LASER_GAIM_OFFSET                   1
 #define CONFIG_LASER_RAIM_DEFAULT_GAIN             100
 #define CONFIG_LASER_GAIM_DEFAULT_GAIN             100
 //指示光增益系数(诊断页可再标定, 初值参照 G5 板级常量)
