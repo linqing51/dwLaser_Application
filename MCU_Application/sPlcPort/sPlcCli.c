@@ -1419,6 +1419,7 @@ static const char *prvBusTypeName(sPlcBusType_t type){
   switch(type){
     case SPLC_BUS_TYPE_I2C: return "I2C";
     case SPLC_BUS_TYPE_SPI: return "SPI";
+    case SPLC_BUS_TYPE_CAN: return "CAN";
     default:                return "?";
   }
 }
@@ -1609,7 +1610,7 @@ static BaseType_t prvBusScanCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
     return prvDbgDone(pcWriteBuffer);
   }
   if(bus->type != SPLC_BUS_TYPE_I2C){
-    term_printf("bus_scan: %s type=%s, only I2C supports address scan; use bus_tree/dev_list for SPI\r\n",
+    term_printf("bus_scan: %s type=%s, only I2C supports address scan; use bus_tree/dev_list for SPI/CAN\r\n",
                 bus->name, prvBusTypeName(bus->type));
     return prvDbgDone(pcWriteBuffer);
   }

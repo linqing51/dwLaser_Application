@@ -13,6 +13,7 @@
 //   ③ 无 ACK 时不要留下"陈旧帧": 发送等邮箱超时会主动 AbortTxRequest, 否则 AutoRetransmission
 //      会把失败帧一直挂在邮箱里, 等对端上线后突然补发一串过期请求。
 #include "sPlcCanBus.h"
+#include "sPlcBus.h"
 
 #if CONFIG_BOARD_HAS_CAN
 
@@ -109,6 +110,7 @@ uint8_t sPlcCanBusInit(void){
     return 1u;
   }
 
+  sPlcBusInit();//先置注册表就绪, 防止后续 epromInit 的首次 sPlcBusInit 把已注册的 can2 清掉
   s_canHandle = &CONFIG_BOARD_CAN_HANDLE;
   memset(&s_stat, 0, sizeof(s_stat));
   memset(s_hist, 0, sizeof(s_hist));
@@ -156,6 +158,13 @@ uint8_t sPlcCanBusInit(void){
 
   s_stat.inited = 1u;
   s_inited = 1u;
+  // 注册到公共总线拓扑表: G5 等含 sPlcBus 的工程在 bus_list/bus_tree 可见 can2
+  {
+    sPlcBus_t *bus = sPlcBusRegister("can2", SPLC_BUS_TYPE_CAN, NULL, NULL);
+    if(bus != NULL){
+      bus->backend = SPLC_BUS_BACKEND_HW;
+    }
+  }
   return 1u;
 }
 

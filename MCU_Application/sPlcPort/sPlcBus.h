@@ -30,8 +30,8 @@ extern "C" {
 typedef enum {
   SPLC_BUS_TYPE_NONE = 0U,
   SPLC_BUS_TYPE_I2C  = 1U,
-  SPLC_BUS_TYPE_SPI  = 2U
-  // 后续: SPLC_BUS_TYPE_CAN = 3U
+  SPLC_BUS_TYPE_SPI  = 2U,
+  SPLC_BUS_TYPE_CAN  = 3U
 } sPlcBusType_t;
 
 // 适配器后端类别: 仅用于拓扑诊断显示, 不参与事务分发

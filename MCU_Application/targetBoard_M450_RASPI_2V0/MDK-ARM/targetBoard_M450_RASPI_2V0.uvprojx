@@ -981,6 +981,11 @@
               <FilePath>..\..\sPlcPort\sPlcFlowSensor.c</FilePath>
             </File>
             <File>
+              <FileName>sPlcMcp3424.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\sPlcPort\sPlcMcp3424.c</FilePath>
+            </File>
+            <File>
               <FileName>hdc1080.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\sPlcPort\M450_RASPI_2V0\hdc1080.c</FilePath>

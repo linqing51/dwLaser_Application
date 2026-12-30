@@ -297,7 +297,7 @@ extern "C" {
 #define EM_LASER_POWER_CH5                             (EM_START + 59) //备用通道5
 #define EM_LASER_POWER_CH6                             (EM_START + 60) //备用通道6
 #define EM_LASER_POWER_CH7                             (EM_START + 61) //备用通道7
-#define EM_LASER_POWER_AIM                             (EM_START + 61) //指示激光功率
+#define EM_LASER_POWER_AIM                             (EM_START + 64) //指示激光功率(与CH7分开)
 #define EM_LASER_POSWIDTH                              (EM_START + 62) //多脉冲正脉宽
 #define EM_LASER_NEGWIDTH                              (EM_START + 63) //多脉冲负脉宽
 #define EM_ENTER_TREATMENT_HINT_HIDDEN                 (EM_START + 70) //进入治疗引导高亮本次运行已隐藏(EM掉电不保持, 开机清零=每次开机重新显示)

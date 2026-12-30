@@ -193,8 +193,6 @@ extern "C" {
 #define CONFIG_AMBIENT3_TEMP_LOW                   -2000 //环境3低温报警
 
 #define CONFIG_HDC1080_HUMIDITY_HIGH               9999
-#define CONFIG_HDC1080_HUMIDITY_HIGH               9999
-#define CONFIG_HDC1080_HUMIDITY_LOW                -9999
 #define CONFIG_HDC1080_HUMIDITY_LOW                -9999
 
 #define CONFIG_HDC1080_TEMP_HIGH                   9999
