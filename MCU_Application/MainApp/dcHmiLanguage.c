@@ -138,7 +138,7 @@ const INFO_MSG_T info_msg = {
   .WAVELENGTH             = "WAVE LENGTH: 1470nm+980nm+635nm"
 #endif
 
-#if defined(LYPE_MCU_1V0_20260106)
+#if defined(M450_2V0)
   .TYPE                = "TYPE: PVGLS - DUAL",
   .LASER_POWER             = "LASER_POWER: 200w+50w+5mw",
   .WAVELENGTH             = "WAVE LENGTH: 450nm+980nm+635nm"

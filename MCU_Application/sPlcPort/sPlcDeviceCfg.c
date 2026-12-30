@@ -617,7 +617,7 @@ void loadDeviceConfig(void){//从EPROM载入配置文件
     deviceConfig.greenAimGain = CONFIG_LASER_GAIM_GAIN;
     deviceConfig.greenAimOffset = CONFIG_LASER_GAIM_OFFSET;
     deviceConfig.fiberDetect = CONFIG_FIBER_PD_THRESHOLD;
-#if defined(LYPE_MCU_1V0_20260106)
+#if defined(M450_2V0)
     deviceConfig.normalOpenInterLock = 0;//默认常开联锁
 #else
     deviceConfig.normalOpenInterLock = 1;//默认常开联锁

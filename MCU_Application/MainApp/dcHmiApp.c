@@ -370,7 +370,7 @@ void updateDebugInfo(void){//更新调试栏信息(Standby/Ready/List共用同�
     //患者注册/编辑页无调试文本控件, 不在此更新
     default:break;
   }
-#if defined(LYPE_MCU_1V0_20260106)
+#if defined(M450_2V0)
   sprintf(dispBuf, "LT:%05d,WHT:%05d,WCT%05d,AT%05d,MT:%05d,FPD:%05d,LPD:%05d,PID:%05d,FAN0:%04d", \
   NVRAM0[EM_LASER_A_DIODE_TEMP], NVRAM0[EM_HWATER_TEMP], NVRAM0[EM_CWATER_TEMP], NVRAM0[EM_HDC1080_TEMP], NVRAM0[EM_MCU_TEMP], \
   NVRAM0[EM_LASER_FPD], NVRAM0[EM_LASER_LPD], NVRAM0[EM_TPID0_OUT], NVRAM0[EM_FAN0_GET_SPEED]);
