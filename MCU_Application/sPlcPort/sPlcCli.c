@@ -20,6 +20,10 @@
 #include "tempCtrLoop.h"  //cal fan: 标定结果接入风扇闭环(fanCalApply)与控制器实例
 #include "hmiLib.h"       //HMI串口运行期波特率(hmiUartGetBaud/hmiUartSetBaud)
 #include "sPlcWatchdog.h" //独立看门狗状态只读查询(watchdog 命令)
+#if defined(CONFIG_I2CMUX_BUS)
+#include "sPlcBus.h"      //总线/设备注册表查询(i2c_mux 命令)
+#include "sPlcI2cMux.h"   //PCA9546 多路复用器通道读写(i2c_mux 命令)
+#endif
 #include "term.h"         //统一终端输出: 彩色/串行化, 多行输出走 term_printf 不经共享输出缓冲
 #include <stdio.h>
 #include <string.h>
@@ -87,6 +91,11 @@ static BaseType_t prvHmiBaudCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 // 独立看门狗命令(状态查询与上电使能开关)
 static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString);
+#if defined(CONFIG_I2CMUX_BUS)
+// PCA9546 I2C 多路复用器通信自检命令(i2c_mux)
+static BaseType_t prvI2cMuxCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                   const char *pcCommandString);
+#endif
 #if (defined(CONFIG_FAN0_TIM) && (CONFIG_FAN_CLOSED_LOOP == 1))
 // 风扇转速范围自动标定命令(扫描占空比-转速, 结果写 EPROM 配置区)
 static BaseType_t prvFanCalCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -246,6 +255,14 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     prvWatchdogCommand,
     -1
   }
+#if defined(CONFIG_I2CMUX_BUS)
+  ,{
+    "i2c_mux",
+    "\r\ni2c_mux [test|ch <0-3>|raw <hex>]:\r\n Reads PCA9546 control register; 'test' verifies all channels, 'ch n' one channel, 'raw m' raw mask 0-F\r\n",
+    prvI2cMuxCommand,
+    -1
+  }
+#endif
 };
 
 // 工具: 将非 null 结尾的参数复制并转为整数
@@ -1361,6 +1378,174 @@ static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen
   term_printf("watchdog: read-only, usage: watchdog [status]\r\n");
   return prvDbgDone(pcWriteBuffer);
 }
+
+#if defined(CONFIG_I2CMUX_BUS)
+static const char *prvI2cMuxHalName(HAL_StatusTypeDef st){
+  switch(st){
+    case HAL_OK:      return "OK";
+    case HAL_ERROR:   return "ERROR";
+    case HAL_BUSY:    return "BUSY";
+    case HAL_TIMEOUT: return "TIMEOUT";
+    default:          return "UNKNOWN";
+  }
+}
+
+// i2c_mux: 验证 PCA9546 自身硬 I2C 通信(控制寄存器回读 + CH0..CH3 选通/回读)
+static BaseType_t prvI2cMuxCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                   const char *pcCommandString){
+  static const sPlcI2cMuxChannel_t masks[5] = {
+    SPLC_I2CMUX_CH_NONE, SPLC_I2CMUX_CH0, SPLC_I2CMUX_CH1,
+    SPLC_I2CMUX_CH2, SPLC_I2CMUX_CH3
+  };
+  static const char *const names[5] = {"NONE", "CH0", "CH1", "CH2", "CH3"};
+  const char *p;
+  BaseType_t len;
+  uint8_t doTest = 0U;
+  uint8_t single = 0xFFU;
+  uint8_t raw = 0U;
+  uint8_t hasRaw = 0U;
+  uint8_t fail = 0U;
+  uint8_t i;
+  sPlcBus_t *bus = sPlcBusFind(CONFIG_I2CMUX_BUS_NAME);
+  sPlcDev_t *dev = sPlcDevFind("pca9546");
+  HAL_StatusTypeDef st;
+  sPlcI2cMuxChannel_t cur = SPLC_I2CMUX_CH_NONE;
+
+  (void)xWriteBufferLen;
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if(p != NULL){
+    if((len == 4) && (strncmp(p, "test", 4) == 0)){
+      doTest = 1U;
+    }
+    else if((len == 2) && (strncmp(p, "ch", 2) == 0)){
+      const char *p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+      if((p2 != NULL) && (len == 1) && (p2[0] >= '0') && (p2[0] <= '3')){
+        single = (uint8_t)(p2[0] - '0');
+      }
+      else{
+        term_printf("i2c_mux: usage i2c_mux [test|ch <0-3>|raw <hex>]\r\n");
+        return prvDbgDone(pcWriteBuffer);
+      }
+    }
+    else if((len == 3) && (strncmp(p, "raw", 3) == 0)){
+      const char *p2 = FreeRTOS_CLIGetParameter(pcCommandString, 2, &len);
+      if((p2 != NULL) && (len == 1)){
+        char c = p2[0];
+        if((c >= '0') && (c <= '9')){
+          raw = (uint8_t)(c - '0');
+          hasRaw = 1U;
+        }
+        else if((c >= 'a') && (c <= 'f')){
+          raw = (uint8_t)(10 + (c - 'a'));
+          hasRaw = 1U;
+        }
+        else if((c >= 'A') && (c <= 'F')){
+          raw = (uint8_t)(10 + (c - 'A'));
+          hasRaw = 1U;
+        }
+      }
+      if((hasRaw == 0U) || (raw > 0x0FU)){
+        term_printf("i2c_mux: usage i2c_mux [test|ch <0-3>|raw <hex>]\r\n");
+        return prvDbgDone(pcWriteBuffer);
+      }
+    }
+    else{
+      term_printf("i2c_mux: usage i2c_mux [test|ch <0-3>|raw <hex>]\r\n");
+      return prvDbgDone(pcWriteBuffer);
+    }
+  }
+
+  term_printf("i2c_mux: root=%s bus=%s pca9546=%s addr=0x%02X\r\n",
+              CONFIG_I2CMUX_BUS_NAME, (bus != NULL) ? "found" : "missing",
+              (dev != NULL) ? "found" : "missing", (unsigned)CONFIG_I2CMUX_DEV_ADDR);
+  if((bus == NULL) || (dev == NULL)){
+    term_printf("i2c_mux: RESULT FAIL (bus/device not registered)\r\n");
+    return prvDbgDone(pcWriteBuffer);
+  }
+
+  st = sPlcI2cMuxReadChannel(&cur);
+  term_printf("i2c_mux: read ctrl=%s val=0x%02X\r\n",
+              prvI2cMuxHalName(st), (unsigned)((uint8_t)cur));
+  if(st != HAL_OK){
+    fail = 1U;
+  }
+
+  if(hasRaw != 0U){
+    sPlcI2cMuxChannel_t val = SPLC_I2CMUX_CH_NONE;
+    sPlcI2cMuxChannel_t mask = (sPlcI2cMuxChannel_t)raw;
+    HAL_StatusTypeDef stW = sPlcI2cMuxSelectChannel(mask);
+    HAL_StatusTypeDef stR = sPlcI2cMuxReadChannel(&val);
+    uint8_t ok = ((stW == HAL_OK) && (stR == HAL_OK) &&
+                  (val == mask)) ? 1U : 0U;
+    term_printf("i2c_mux: RAW mask=0x%02X write=%s read=%s val=0x%02X %s\r\n",
+                (unsigned)raw, prvI2cMuxHalName(stW), prvI2cMuxHalName(stR),
+                (unsigned)((uint8_t)val), (ok != 0U) ? "PASS" : "FAIL");
+    if(ok != 0U){
+      st = sPlcI2cMuxSelectChannel(SPLC_I2CMUX_CH0);
+      term_printf("i2c_mux: restore CH0=%s\r\n", prvI2cMuxHalName(st));
+      if(st != HAL_OK){
+        fail = 1U;
+      }
+    }
+    else{
+      fail = 1U;
+      term_printf("i2c_mux: FAIL leaves bus busy, run reset_mcu before next test\r\n");
+    }
+  }
+
+  if(single != 0xFFU){
+    sPlcI2cMuxChannel_t val = SPLC_I2CMUX_CH_NONE;
+    HAL_StatusTypeDef stW = sPlcI2cMuxSelectChannel(masks[single + 1U]);
+    HAL_StatusTypeDef stR = sPlcI2cMuxReadChannel(&val);
+    uint8_t ok = ((stW == HAL_OK) && (stR == HAL_OK) &&
+                  (val == masks[single + 1U])) ? 1U : 0U;
+    term_printf("i2c_mux: CH%u mask=0x%02X write=%s read=%s val=0x%02X %s\r\n",
+                (unsigned)single, (unsigned)masks[single + 1U], prvI2cMuxHalName(stW),
+                prvI2cMuxHalName(stR), (unsigned)((uint8_t)val),
+                (ok != 0U) ? "PASS" : "FAIL");
+    if(ok != 0U){
+      st = sPlcI2cMuxSelectChannel(SPLC_I2CMUX_CH0);
+      term_printf("i2c_mux: restore CH0=%s\r\n", prvI2cMuxHalName(st));
+      if(st != HAL_OK){
+        fail = 1U;
+      }
+    }
+    else{
+      fail = 1U;
+      term_printf("i2c_mux: FAIL leaves bus busy, run reset_mcu before next test\r\n");
+    }
+  }
+
+  if(doTest != 0U){
+    for(i = 0U; i < 5U; i++){
+      sPlcI2cMuxChannel_t val = SPLC_I2CMUX_CH_NONE;
+      HAL_StatusTypeDef stW = sPlcI2cMuxSelectChannel(masks[i]);
+      HAL_StatusTypeDef stR = sPlcI2cMuxReadChannel(&val);
+      uint8_t ok = ((stW == HAL_OK) && (stR == HAL_OK) &&
+                    (val == masks[i])) ? 1U : 0U;
+      term_printf("i2c_mux: %s mask=0x%02X write=%s read=%s val=0x%02X %s\r\n",
+                  names[i], (unsigned)masks[i], prvI2cMuxHalName(stW),
+                  prvI2cMuxHalName(stR), (unsigned)((uint8_t)val),
+                  (ok != 0U) ? "PASS" : "FAIL");
+      if(ok == 0U){
+        fail = 1U;
+        term_printf("i2c_mux: stop at first failure, run reset_mcu before next test\r\n");
+        break;
+      }
+    }
+    if(fail == 0U){
+      st = sPlcI2cMuxSelectChannel(SPLC_I2CMUX_CH0);
+      term_printf("i2c_mux: restore CH0=%s\r\n", prvI2cMuxHalName(st));
+      if(st != HAL_OK){
+        fail = 1U;
+      }
+    }
+  }
+
+  term_printf("i2c_mux: RESULT %s\r\n", (fail == 0U) ? "PASS" : "FAIL");
+  return prvDbgDone(pcWriteBuffer);
+}
+#endif
 
 //============================================================================
 // 风扇转速范围自动标定(cal fan):

@@ -68,6 +68,7 @@ static void prv_m450BusInit(void){
   for(i = 0U; (i < 4U) && (i2cHw != NULL); i++){
     (void)sPlcI2cSegmentAdd(s_muxSegName[i], i2cHw, (uint8_t)CONFIG_I2CMUX_DEV_ADDR, s_muxSegMask[i]);
   }
+  (void)sPlcDevRegister("pca9546", i2cHw, (uint16_t)CONFIG_I2CMUX_DEV_ADDR, NULL, NULL);
   (void)sPlcI2cSoftAdd("i2c_soft0", &s_hdcI2cSoftCtx);
   (void)sPlcDevRegister("hdc1080", sPlcBusFind("i2c_soft0"), (uint16_t)HDC1080_ADDR, NULL, NULL);
   (void)sPlcSpiSoftAdd("spi_soft0", &s_dacSpiSoftCtx);
