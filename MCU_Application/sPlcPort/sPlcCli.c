@@ -364,6 +364,15 @@ static BaseType_t prvEpromClearCommand(char *pcWriteBuffer, size_t xWriteBufferL
         }
       }
       clearEprom(map[i].cmd);
+      if(map[i].cmd == CLEAR_EPROM_TREATMENT){
+        //同步清零DM计数与内部序号, 避免清区后rec_check因DM计数未归零判FAIL
+        treatmentEpromErr_t te = treatmentEpromClear();
+        if(te != TREATMENT_EPROM_OK){
+          sprintf(pcWriteBuffer, "EPROM region 'treatment' cleared, counter sync failed (%d).\r\n", (int)te);
+          found = 1;
+          break;
+        }
+      }
       sprintf(pcWriteBuffer, "EPROM region '%s' cleared.\r\n", map[i].name);
       found = 1;
       break;
