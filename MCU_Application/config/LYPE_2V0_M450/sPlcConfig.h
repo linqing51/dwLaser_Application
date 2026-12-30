@@ -300,6 +300,7 @@ extern "C" {
 #define EM_LASER_POWER_AIM                             (EM_START + 61) //指示激光功率
 #define EM_LASER_POSWIDTH                              (EM_START + 62) //多脉冲正脉宽
 #define EM_LASER_NEGWIDTH                              (EM_START + 63) //多脉冲负脉宽
+#define EM_ENTER_TREATMENT_HINT_HIDDEN                 (EM_START + 70) //进入治疗引导高亮本次运行已隐藏(EM掉电不保持, 开机清零=每次开机重新显示)
 // --------------------------------------------------------------------------
 #define EM_LASER_AVERAGE_POWER_CH0                     (EM_START + 80) //当前模式平均功率 1470/1940
 #define EM_LASER_AVERAGE_POWER_CH1                     (EM_START + 81) //当前模式平均功率 980
@@ -591,6 +592,13 @@ extern "C" {
 #define DM_DC_OLD_PASSCODE2                            (DM_START + 8) //屏旧密码0-1
 #define DM_DC_OLD_PASSCODE3                            (DM_START + 9) //屏旧密码2-3
 #define DM_LANGUAGE                                    (DM_START + 10) //语言代码
+#define DM_TREATMENT_NUM                               (DM_START + 11) //EPROM中已储存治疗记录总数 R
+#define DM_TREATMENT_FW_CRC_L                          (DM_START + 12) //上次运行固件CRC32低16位(固件变化清空病历判据)
+#define DM_TREATMENT_FW_CRC_H                          (DM_START + 13) //上次运行固件CRC32高16位(固件变化清空病历判据)
+#define DM_TREATMENT_PATIENT_NUM                       (DM_START + 14) //EPROM中已储存患者(人数)总数 P
+#define DM_TREATMENT_NEXT_ID                           (DM_START + 15) //患者编号高水位(最小空缺回收, 补空缺不拉低)
+// 2026-12-30 DEF-M450-013: 与 G5_TRI_A1_20260915 统一病历/治疗数据寄存器契约。
+// 原 LYPE_SURGI_LDR5_20260519 兼容块对 M450 不生效（该宏未定义），保留原样。
 
 #if defined(LYPE_SURGI_LDR5_20260519)
 #define DM_LASER_POWER_CH0                             (DM_START + 11) //LAS0 通道功率储存
@@ -727,6 +735,11 @@ extern "C" {
 #define R_DCHMI_KEY_STANDBY_ENABLE                     (R_START * 16 + 90) //STANDBY 使能
 #define R_USB_DISK_PLUG                                (R_START * 16 + 91) //U盘插入标志
 #define R_WIRELESS_ADAPTER_FAULT                       (R_START * 16 + 92) //无线脚踏模式适配器不在线故障
+//激光控制相关状态
+#define R_LASER_FALG_EMITING                           (R_START * 16 + 95) //激光发射中标志(位95-97, 避开R_STANDBY按键位100-124)
+#define R_LASER_FLAG_REQUEST                           (R_START * 16 + 96) //激光发射脚踏请求
+#define R_LASER_FLAG_EMITOVER                          (R_START * 16 + 97) //激光发射完毕标志
+#define R_EMULATOR_FSW_PRESS                           (R_START * 16 + 98) //工程模式仿真脚踏按下标志(瞬态按键, 仅工程模式生效)
 // --------------------------------------------------------------------------
 #define R_STANDBY_KEY_POSWIDTH_ADD_DOWN                (R_START * 16 + 100)
 #define R_STANDBY_KEY_POSWIDTH_ADD_UP                  (R_START * 16 + 101)
@@ -752,7 +765,7 @@ extern "C" {
 #define R_STANDBY_KEY_MODE_SP_DOWN                     (R_START * 16 + 121)
 #define R_STANDBY_KEY_MODE_MP_DOWN                     (R_START * 16 + 122)
 #define R_STANDBY_KEY_MODE_GP_DOWN                     (R_START * 16 + 123)
-#define R_STANDBY_KEY_SAVE_TREATMENT_DOWN              (R_START * 16 + 124) //待机界面保存病历
+#define R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN        (R_START * 16 + 124) //进入治疗列表键
 // --------------------------------------------------------------------------
 #define R_READY_KEY_READY_DOWN                         (R_START * 16 + 130)
 #define R_READY_KEY_READY_UP                           (R_START * 16 + 131)
@@ -856,22 +869,12 @@ extern "C" {
 //       (0x40024000 / 0x40024800), 与 1024 字 x 2 组恰好铺满
 #define CONFIG_BKRAM_SIZE                              1024L
 // --------------------------------------------------------------------------
-// 2026-12-11 补齐主线数据契约（供 MainApp/dcHmiApp.c、treatment 等共享代码使用）
-// 板级差异说明: 本板 DM 段 0..14 已被方案/亮度/密码/激光功率/ADC 偏置占用，
-//   与 G5 的 11..17 布局不同，故病历书统计槽位从 +15 起；R 线圈 0..302 已被
-//   按键与状态位占用，故新增位从 303 起；EM 已用到 305，故从 306 起。
-// 这些偏移是本板内部映射，未纳入既有 HMI/上位机地址表，需规格确认后固化。
-#define DM_TREATMENT_NUM                               (DM_START + 15) //已储存治疗记录总数 R
-#define DM_TREATMENT_FW_CRC_L                          (DM_START + 16) //上次运行固件CRC32低16位
-#define DM_TREATMENT_FW_CRC_H                          (DM_START + 17) //上次运行固件CRC32高16位
-#define DM_TREATMENT_PATIENT_NUM                       (DM_START + 18) //已储存患者(人数)总数 P
-#define DM_TREATMENT_NEXT_ID                           (DM_START + 19) //患者编号高水位(最小空缺回收)
-#define R_LASER_FALG_EMITING                           (R_START * 16 + 303) //激光发射中标志
-#define R_LASER_FLAG_REQUEST                           (R_START * 16 + 304) //激光发射脚踏请求
-#define R_LASER_FLAG_EMITOVER                          (R_START * 16 + 305) //激光发射完毕标志
-#define R_EMULATOR_FSW_PRESS                           (R_START * 16 + 306) //工程模式仿真脚踏按下
-#define R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN        (R_START * 16 + 307) //进入治疗列表键(需 HMI 同步下发)
-#define EM_ENTER_TREATMENT_HINT_HIDDEN                 (EM_START + 306) //进入治疗引导高亮已隐藏(掉电不保持, 开机清零)
+// 2026-12-30 DEF-M450-013: 病历/治疗数据寄存器契约已按 G5_TRI_A1_20260915 布局固化：
+//   DM_TREATMENT_NUM/FW_CRC_L/FW_CRC_H/PATIENT_NUM/NEXT_ID = DM_START + 11..15
+//   R_LASER_FALG_EMITING/FLAG_REQUEST/FLAG_EMITOVER/R_EMULATOR_FSW_PRESS = R_START*16 + 95..98
+//   R_STANDBY_KEY_ENTER_LIST_TREATMENT_DOWN = R_START*16 + 124
+//   EM_ENTER_TREATMENT_HINT_HIDDEN = EM_START + 70
+// 与 G5 共用同一套 HMI/上位机地址表，不再使用本板自定义偏移。
 #define SPCOIL_DM_CRC_FAIL                             (SPCOIL_START * 16 + 60) //DM区域校验失败
 #define SPCOIL_MR_CRC_FAIL                             (SPCOIL_START * 16 + 61) //MR区域校验失败
 #define SPCOIL_FD_CRC_FAIL                             (SPCOIL_START * 16 + 62) //FD区域校验失败

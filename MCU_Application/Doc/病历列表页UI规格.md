@@ -1,4 +1,4 @@
-# 病历功能 UI 行为规格（全硬件板通用）— 覆盖 GDDC_PAGE_LIST_PATIENT 等 12 个病历相关页面
+﻿# 病历功能 UI 行为规格（全硬件板通用）— 覆盖 GDDC_PAGE_LIST_PATIENT 等 12 个病历相关页面
 
 本文件固化 12 个病历相关页面（页面清单见第十六节 16.1）的**强制交互行为**，涵盖 `GDDC_PAGE_LIST_PATIENT` 的页码、搜索、关闭按钮、患者选择闭环、删除患者确认，`GDDC_PAGE_OPERATOR_USB` 及导出/导入确认页，`GDDC_PAGE_REVIEW_TREATMENT_NEW`/`GDDC_PAGE_REVIEW_TREATMENT_USER` 两个核对页的现场新建与只读确认保存，以及全部病历页面的**按键互锁**（第十六节）。任何 AI 维护这些页面前必须先读完本文件，并按此实现，不得擅自更改匹配口径、排序规则、显示格式、页面跳转出口、患者选择归属、删除确认流程与按键互锁规则。
 
@@ -376,7 +376,7 @@
 
 > **控件行为现状**：B1 03 对该 button 的**隐藏（en=0）有效，但重新显示（en=1）在 HMI 持续运行时无效**；`SetScreen` 切页（包括先切到别的页再切回待机页）同样不能恢复已隐藏控件。**只有 HMI 自身软复位（`resetGddcHmi`，EE 07 35 5A 53 A5）后，控件才恢复工程默认显示。** 因此“重新显示”只能靠开机软复位 HMI 实现，不能依赖 B1 03 en=1 或切页。
 
-1. **运行期标志（EM 寄存器，不持久化）**：用 EM 字 `EM_ENTER_TREATMENT_HINT_HIDDEN`（EM 偏移以板级 `config/<board>/sPlcConfig.h` 的定义为准：G5 为 `EM_START + 70`、M450 为 `EM_START + 306`；EM 区不写 EPROM、开机清零）记录“本次运行是否已隐藏”：
+1. **运行期标志（EM 寄存器，不持久化）**：用 EM 字 `EM_ENTER_TREATMENT_HINT_HIDDEN`（G5/M450 统一为 `EM_START + 70`；EM 区不写 EPROM、开机清零）记录“本次运行是否已隐藏”：
    - 0（开机默认）：高亮按键显示并使能；
    - 1（本次运行已点击）：高亮按键禁用并隐藏。
 2. **点击即禁用隐藏（强制）**：控件 47 的按键回调（state=1）必须依次：
