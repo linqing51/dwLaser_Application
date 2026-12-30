@@ -20,8 +20,8 @@
 #include "tempCtrLoop.h"  //cal fan: 标定结果接入风扇闭环(fanCalApply)与控制器实例
 #include "hmiLib.h"       //HMI串口运行期波特率(hmiUartGetBaud/hmiUartSetBaud)
 #include "sPlcWatchdog.h" //独立看门狗状态只读查询(watchdog 命令)
+#include "sPlcBus.h"      //总线/设备注册表查询(bus_list/dev_list/bus_tree/bus_scan 与 i2c_mux)
 #if defined(CONFIG_I2CMUX_BUS)
-#include "sPlcBus.h"      //总线/设备注册表查询(i2c_mux 命令)
 #include "sPlcI2cMux.h"   //PCA9546 多路复用器通道读写(i2c_mux 命令)
 #endif
 #include "term.h"         //统一终端输出: 彩色/串行化, 多行输出走 term_printf 不经共享输出缓冲
@@ -91,6 +91,15 @@ static BaseType_t prvHmiBaudCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
 // 独立看门狗命令(状态查询与上电使能开关)
 static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
                                      const char *pcCommandString);
+// 公共总线/设备拓扑诊断命令
+static BaseType_t prvBusListCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString);
+static BaseType_t prvDevListCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString);
+static BaseType_t prvBusTreeCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString);
+static BaseType_t prvBusScanCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString);
 #if defined(CONFIG_I2CMUX_BUS)
 // PCA9546 I2C 多路复用器通信自检命令(i2c_mux)
 static BaseType_t prvI2cMuxCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
@@ -263,6 +272,30 @@ static const CLI_Command_Definition_t s_cliCommands[] = {
     -1
   }
 #endif
+  ,{
+    "bus_list",
+    "\r\nbus_list:\r\n Lists registered I2C/SPI buses (type, backend, parent, mux channel, device count)\r\n",
+    prvBusListCommand,
+    0
+  }
+  ,{
+    "dev_list",
+    "\r\ndev_list:\r\n Lists registered devices (name, bus, address/CS, driver/priv flags)\r\n",
+    prvDevListCommand,
+    0
+  }
+  ,{
+    "bus_tree",
+    "\r\nbus_tree:\r\n Prints ASCII topology tree of registered buses, MUX segments and devices\r\n",
+    prvBusTreeCommand,
+    0
+  }
+  ,{
+    "bus_scan",
+    "\r\nbus_scan <bus>:\r\n Scans I2C addresses 0x08..0x77 on a registered bus/segment (SPI has no ACK scan)\r\n",
+    prvBusScanCommand,
+    -1
+  }
 };
 
 // 工具: 将非 null 结尾的参数复制并转为整数
@@ -1376,6 +1409,236 @@ static BaseType_t prvWatchdogCommand(char *pcWriteBuffer, size_t xWriteBufferLen
     return prvDbgDone(pcWriteBuffer);
   }
   term_printf("watchdog: read-only, usage: watchdog [status]\r\n");
+  return prvDbgDone(pcWriteBuffer);
+}
+
+//============================================================================
+// 总线/设备拓扑诊断命令(bus_list / dev_list / bus_tree / bus_scan)
+//============================================================================
+static const char *prvBusTypeName(sPlcBusType_t type){
+  switch(type){
+    case SPLC_BUS_TYPE_I2C: return "I2C";
+    case SPLC_BUS_TYPE_SPI: return "SPI";
+    default:                return "?";
+  }
+}
+
+static const char *prvBusBackendName(sPlcBusBackend_t backend){
+  switch(backend){
+    case SPLC_BUS_BACKEND_HW:   return "HW";
+    case SPLC_BUS_BACKEND_SOFT: return "SW";
+    default:                    return "?";
+  }
+}
+
+static const char *prvBusStatusName(sPlcBusStatus_t st){
+  switch(st){
+    case SPLC_BUS_OK:          return "OK";
+    case SPLC_BUS_ERR:         return "ERR";
+    case SPLC_BUS_BUSY:        return "BUSY";
+    case SPLC_BUS_TIMEOUT:     return "TIMEOUT";
+    case SPLC_BUS_NACK:        return "NACK";
+    case SPLC_BUS_PARAM:       return "PARAM";
+    case SPLC_BUS_NOTFOUND:    return "NOTFOUND";
+    case SPLC_BUS_UNSUPPORTED: return "UNSUPPORTED";
+    default:                   return "UNKNOWN";
+  }
+}
+
+static uint8_t prvBusDeviceCount(const sPlcBus_t *bus){
+  uint8_t i, n = 0U;
+  for(i = 0U; i < SPLC_DEV_MAX; i++){
+    sPlcDev_t *dev = sPlcDevAt(i);
+    if((dev != NULL) && (dev->bus == bus)){
+      n++;
+    }
+  }
+  return n;
+}
+
+static BaseType_t prvBusListCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+  uint8_t slot;
+  uint8_t ord = 0U;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+
+  term_printf("bus_list: total=%u\r\n", (unsigned)sPlcBusCount());
+  for(slot = 0U; slot < SPLC_BUS_MAX; slot++){
+    sPlcBus_t *bus = sPlcBusAt(slot);
+    if(bus == NULL){
+      continue;
+    }
+    if(bus->parent == NULL){
+      term_printf("bus_list: [%u] %s type=%s backend=%s class=ROOT devs=%u\r\n",
+                  (unsigned)ord, bus->name, prvBusTypeName(bus->type),
+                  prvBusBackendName(bus->backend), (unsigned)prvBusDeviceCount(bus));
+    }
+    else{
+      term_printf("bus_list: [%u] %s type=%s backend=%s class=SEG parent=%s mux=0x%02X ch=0x%02X devs=%u\r\n",
+                  (unsigned)ord, bus->name, prvBusTypeName(bus->type),
+                  prvBusBackendName(bus->backend), bus->parent->name,
+                  (unsigned)bus->parentAddr, (unsigned)bus->parentChannel,
+                  (unsigned)prvBusDeviceCount(bus));
+    }
+    ord++;
+  }
+  return prvDbgDone(pcWriteBuffer);
+}
+
+static BaseType_t prvDevListCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+  uint8_t slot;
+  uint8_t ord = 0U;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+
+  term_printf("dev_list: total=%u\r\n", (unsigned)sPlcDevCount());
+  for(slot = 0U; slot < SPLC_DEV_MAX; slot++){
+    sPlcDev_t *dev = sPlcDevAt(slot);
+    if(dev == NULL){
+      continue;
+    }
+    if((dev->bus != NULL) && (dev->bus->type == SPLC_BUS_TYPE_SPI)){
+      term_printf("dev_list: [%u] %s bus=%s type=SPI cs=%u drv=%s priv=%s\r\n",
+                  (unsigned)ord, dev->name, dev->bus->name, (unsigned)dev->addr,
+                  (dev->drv != NULL) ? "set" : "-", (dev->priv != NULL) ? "set" : "-");
+    }
+    else{
+      term_printf("dev_list: [%u] %s bus=%s type=%s addr=0x%02X drv=%s priv=%s\r\n",
+                  (unsigned)ord, dev->name, (dev->bus != NULL) ? dev->bus->name : "-",
+                  (dev->bus != NULL) ? prvBusTypeName(dev->bus->type) : "?",
+                  (unsigned)dev->addr, (dev->drv != NULL) ? "set" : "-",
+                  (dev->priv != NULL) ? "set" : "-");
+    }
+    ord++;
+  }
+  return prvDbgDone(pcWriteBuffer);
+}
+
+static void prvBusTreePrint(const sPlcBus_t *bus, uint8_t depth){
+  char pad[SPLC_BUS_MAX * 2U + 1U];
+  uint8_t i, n;
+  uint8_t slot;
+  uint8_t d = (depth < SPLC_BUS_MAX) ? depth : (uint8_t)(SPLC_BUS_MAX - 1U);
+
+  n = (uint8_t)(d * 2U);
+  if(n > (SPLC_BUS_MAX * 2U)){
+    n = (uint8_t)(SPLC_BUS_MAX * 2U);
+  }
+  for(i = 0U; i < n; i++){
+    pad[i] = ' ';
+  }
+  pad[n] = '\0';
+  if(bus->parent == NULL){
+    term_printf("%s%s (%s,%s)\r\n", pad, bus->name, prvBusTypeName(bus->type),
+                prvBusBackendName(bus->backend));
+  }
+  else{
+    term_printf("%s%s (%s,%s) mux@0x%02X ch=0x%02X\r\n", pad, bus->name,
+                prvBusTypeName(bus->type), prvBusBackendName(bus->backend),
+                (unsigned)bus->parentAddr, (unsigned)bus->parentChannel);
+  }
+  for(slot = 0U; slot < SPLC_DEV_MAX; slot++){
+    sPlcDev_t *dev = sPlcDevAt(slot);
+    if((dev != NULL) && (dev->bus == bus)){
+      if(bus->type == SPLC_BUS_TYPE_SPI){
+        term_printf("%s  dev %s cs=%u\r\n", pad, dev->name, (unsigned)dev->addr);
+      }
+      else{
+        term_printf("%s  dev %s @0x%02X\r\n", pad, dev->name, (unsigned)dev->addr);
+      }
+    }
+  }
+  if(d < (uint8_t)(SPLC_BUS_MAX - 1U)){
+    for(slot = 0U; slot < SPLC_BUS_MAX; slot++){
+      sPlcBus_t *child = sPlcBusAt(slot);
+      if((child != NULL) && (child->parent == bus)){
+        prvBusTreePrint(child, (uint8_t)(d + 1U));
+      }
+    }
+  }
+}
+
+static BaseType_t prvBusTreeCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+  uint8_t slot;
+  uint8_t roots = 0U;
+  (void)xWriteBufferLen;
+  (void)pcCommandString;
+
+  term_printf("BUS TREE (static registry)\r\n");
+  for(slot = 0U; slot < SPLC_BUS_MAX; slot++){
+    sPlcBus_t *bus = sPlcBusAt(slot);
+    if((bus != NULL) && (bus->parent == NULL)){
+      prvBusTreePrint(bus, 0U);
+      roots++;
+    }
+  }
+  if(roots == 0U){
+    term_printf("(no bus registered)\r\n");
+  }
+  term_printf("bus_tree: buses=%u devs=%u\r\n",
+              (unsigned)sPlcBusCount(), (unsigned)sPlcDevCount());
+  return prvDbgDone(pcWriteBuffer);
+}
+
+static BaseType_t prvBusScanCommand(char *pcWriteBuffer, size_t xWriteBufferLen,
+                                    const char *pcCommandString){
+  const char *p;
+  BaseType_t len;
+  char name[SPLC_BUS_NAME_MAX];
+  sPlcBus_t *bus;
+  uint8_t a;
+  uint8_t found = 0U;
+
+  (void)xWriteBufferLen;
+  p = FreeRTOS_CLIGetParameter(pcCommandString, 1, &len);
+  if((p == NULL) || (len <= 0)){
+    term_printf("bus_scan: usage bus_scan <bus> (use bus_list to see bus names)\r\n");
+    return prvDbgDone(pcWriteBuffer);
+  }
+  if(len >= (BaseType_t)sizeof(name)){
+    len = (BaseType_t)sizeof(name) - 1;
+  }
+  memcpy(name, p, (size_t)len);
+  name[len] = '\0';
+  bus = sPlcBusFind(name);
+  if(bus == NULL){
+    term_printf("bus_scan: bus '%s' not found (use bus_list)\r\n", name);
+    return prvDbgDone(pcWriteBuffer);
+  }
+  if(bus->type != SPLC_BUS_TYPE_I2C){
+    term_printf("bus_scan: %s type=%s, only I2C supports address scan; use bus_tree/dev_list for SPI\r\n",
+                bus->name, prvBusTypeName(bus->type));
+    return prvDbgDone(pcWriteBuffer);
+  }
+  term_printf("bus_scan: bus=%s I2C 7bit 0x08..0x77\r\n", bus->name);
+  for(a = 0x08U; a <= 0x77U; a++){
+    sPlcBusStatus_t st = sPlcBusProbe(bus, (uint16_t)(((uint16_t)a) << 1));
+    if(st == SPLC_BUS_OK){
+      term_printf("bus_scan: found 0x%02X\r\n", (unsigned)a);
+      found++;
+    }
+    else if(st == SPLC_BUS_NACK){
+      continue;
+    }
+    else if(st == SPLC_BUS_UNSUPPORTED){
+      term_printf("bus_scan: unsupported by adapter (use bus_tree/dev_list)\r\n");
+      return prvDbgDone(pcWriteBuffer);
+    }
+    else{
+      term_printf("bus_scan: aborted at 0x%02X: %s (run reset_mcu if bus is stuck)\r\n",
+                  (unsigned)a, prvBusStatusName(st));
+      return prvDbgDone(pcWriteBuffer);
+    }
+  }
+  if(found == 0U){
+    term_printf("bus_scan: no device ACK\r\n");
+  }
+  else{
+    term_printf("bus_scan: done, found=%u\r\n", (unsigned)found);
+  }
   return prvDbgDone(pcWriteBuffer);
 }
 

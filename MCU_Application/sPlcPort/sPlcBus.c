@@ -78,6 +78,7 @@ sPlcBus_t *sPlcBusRegister(const char *name, sPlcBusType_t type, const void *ops
   prv_nameCopy(bus->nameBuf, name);
   bus->name = bus->nameBuf;
   bus->type = type;
+  bus->backend = SPLC_BUS_BACKEND_UNKNOWN;
   bus->ops = ops;
   bus->ctx = ctx;
   bus->parent = NULL;
@@ -110,6 +111,7 @@ sPlcBus_t *sPlcBusRegisterSegment(const char *name, sPlcBus_t *parent, uint16_t 
   prv_nameCopy(bus->nameBuf, name);
   bus->name = bus->nameBuf;
   bus->type = parent->type;
+  bus->backend = parent->backend;
   bus->ops = parent->ops;
   bus->ctx = parent->ctx;
   bus->lock = NULL;          // 段总线不单独建锁, 统一锁根总线
@@ -248,6 +250,15 @@ sPlcDev_t *sPlcDevAt(uint8_t index){
     return NULL;
   }
   return (s_devPool[index].used != 0U) ? &s_devPool[index] : NULL;
+}
+
+// 默认弱实现: 未接入支持地址探测的总线适配器时返回 UNSUPPORTED
+__weak sPlcBusStatus_t sPlcBusProbe(sPlcBus_t *bus, uint16_t addr8){
+  (void)addr8;
+  if(bus == NULL){
+    return SPLC_BUS_PARAM;
+  }
+  return SPLC_BUS_UNSUPPORTED;
 }
 
 sPlcBusStatus_t sPlcBusLock(sPlcBus_t *bus, uint32_t timeoutMs, uint8_t *pLocked){

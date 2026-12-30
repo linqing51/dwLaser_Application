@@ -30,6 +30,7 @@ typedef struct {
   sPlcBusStatus_t (*read)(void *ctx, uint8_t addr8, uint8_t *buf, uint16_t len, uint32_t timeoutMs);
   sPlcBusStatus_t (*memWrite)(void *ctx, uint8_t addr8, uint8_t memAddr, const uint8_t *data, uint16_t len, uint32_t timeoutMs);
   sPlcBusStatus_t (*memRead)(void *ctx, uint8_t addr8, uint8_t memAddr, uint8_t *buf, uint16_t len, uint32_t timeoutMs);
+  sPlcBusStatus_t (*probe)(void *ctx, uint8_t addr8, uint32_t timeoutMs);
 } sPlcI2cOps_t;
 
 // 软件模拟 I2C 上下文: 引脚读写与延时由板级提供, 适配器只负责时序与 ACK 判定

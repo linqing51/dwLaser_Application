@@ -130,13 +130,18 @@ static const sPlcSpiOps_t s_spiHwOps = {
 //***************************************************************************
 sPlcBus_t *sPlcSpiSoftAdd(const char *name, const sPlcSpiSoftCtx_t *soft){
   uint8_t i;
+  sPlcBus_t *bus;
   if((name == NULL) || (soft == NULL)){
     return NULL;
   }
   for(i = 0U; i < SPLC_SPI_SOFT_MAX; i++){
     if(s_spiSoftPool[i].setSck == NULL){
       s_spiSoftPool[i] = *soft;
-      return sPlcBusRegister(name, SPLC_BUS_TYPE_SPI, &s_spiSoftOps, &s_spiSoftPool[i]);
+      bus = sPlcBusRegister(name, SPLC_BUS_TYPE_SPI, &s_spiSoftOps, &s_spiSoftPool[i]);
+      if(bus != NULL){
+        bus->backend = SPLC_BUS_BACKEND_SOFT;
+      }
+      return bus;
     }
   }
   return NULL;
@@ -144,6 +149,7 @@ sPlcBus_t *sPlcSpiSoftAdd(const char *name, const sPlcSpiSoftCtx_t *soft){
 
 sPlcBus_t *sPlcSpiHwAdd(const char *name, SPI_HandleTypeDef *hspi, void (*setCs)(uint8_t asserted), uint32_t timeoutMs){
   uint8_t i;
+  sPlcBus_t *bus;
   if((name == NULL) || (hspi == NULL)){
     return NULL;
   }
@@ -152,7 +158,11 @@ sPlcBus_t *sPlcSpiHwAdd(const char *name, SPI_HandleTypeDef *hspi, void (*setCs)
       s_spiHwPool[i].hspi = hspi;
       s_spiHwPool[i].setCs = setCs;
       s_spiHwPool[i].timeoutMs = (timeoutMs == 0U) ? SPLC_BUS_DEFAULT_TIMEOUT : timeoutMs;
-      return sPlcBusRegister(name, SPLC_BUS_TYPE_SPI, &s_spiHwOps, &s_spiHwPool[i]);
+      bus = sPlcBusRegister(name, SPLC_BUS_TYPE_SPI, &s_spiHwOps, &s_spiHwPool[i]);
+      if(bus != NULL){
+        bus->backend = SPLC_BUS_BACKEND_HW;
+      }
+      return bus;
     }
   }
   return NULL;

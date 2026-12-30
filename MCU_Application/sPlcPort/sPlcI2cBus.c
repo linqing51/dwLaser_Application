@@ -68,11 +68,20 @@ static sPlcBusStatus_t prv_hwMemRead(void *vctx, uint8_t addr8, uint8_t memAddr,
                                            buf, len, prv_timeout(ctx, timeoutMs)));
 }
 
+static sPlcBusStatus_t prv_hwProbe(void *vctx, uint8_t addr8, uint32_t timeoutMs){
+  sPlcI2cHwCtx_t *ctx = (sPlcI2cHwCtx_t *)vctx;
+  if((ctx == NULL) || (ctx->hi2c == NULL)){
+    return SPLC_BUS_PARAM;
+  }
+  return prv_mapHalStatus(HAL_I2C_IsDeviceReady(ctx->hi2c, addr8, 1U, prv_timeout(ctx, timeoutMs)));
+}
+
 static const sPlcI2cOps_t s_hwOps = {
   .write = prv_hwWrite,
   .read = prv_hwRead,
   .memWrite = prv_hwMemWrite,
-  .memRead = prv_hwMemRead
+  .memRead = prv_hwMemRead,
+  .probe = prv_hwProbe
 };
 
 //***************************************************************************
@@ -262,11 +271,26 @@ static sPlcBusStatus_t prv_softMemRead(void *vctx, uint8_t addr8, uint8_t memAdd
   return st;
 }
 
+static sPlcBusStatus_t prv_softProbe(void *vctx, uint8_t addr8, uint32_t timeoutMs){
+  const sPlcI2cSoftCtx_t *ctx = (const sPlcI2cSoftCtx_t *)vctx;
+  sPlcBusStatus_t st;
+  (void)timeoutMs;
+
+  if((ctx == NULL) || (ctx->setScl == NULL) || (ctx->setSda == NULL) || (ctx->getSda == NULL)){
+    return SPLC_BUS_PARAM;
+  }
+  prv_softStart(ctx);
+  st = prv_softWriteByte(ctx, (uint8_t)(addr8 & 0xFEU));
+  prv_softStop(ctx);
+  return st;
+}
+
 static const sPlcI2cOps_t s_softOps = {
   .write = prv_softWrite,
   .read = prv_softRead,
   .memWrite = prv_softMemWrite,
-  .memRead = prv_softMemRead
+  .memRead = prv_softMemRead,
+  .probe = prv_softProbe
 };
 
 //***************************************************************************
@@ -274,6 +298,7 @@ static const sPlcI2cOps_t s_softOps = {
 //***************************************************************************
 sPlcBus_t *sPlcI2cHwAdd(const char *name, I2C_HandleTypeDef *hi2c, uint32_t timeoutMs){
   uint8_t i;
+  sPlcBus_t *bus;
   if((name == NULL) || (hi2c == NULL)){
     return NULL;
   }
@@ -281,7 +306,11 @@ sPlcBus_t *sPlcI2cHwAdd(const char *name, I2C_HandleTypeDef *hi2c, uint32_t time
     if(s_hwCtxPool[i].hi2c == NULL){
       s_hwCtxPool[i].hi2c = hi2c;
       s_hwCtxPool[i].timeoutMs = (timeoutMs == 0U) ? SPLC_BUS_DEFAULT_TIMEOUT : timeoutMs;
-      return sPlcBusRegister(name, SPLC_BUS_TYPE_I2C, &s_hwOps, &s_hwCtxPool[i]);
+      bus = sPlcBusRegister(name, SPLC_BUS_TYPE_I2C, &s_hwOps, &s_hwCtxPool[i]);
+      if(bus != NULL){
+        bus->backend = SPLC_BUS_BACKEND_HW;
+      }
+      return bus;
     }
   }
   return NULL;
@@ -289,13 +318,18 @@ sPlcBus_t *sPlcI2cHwAdd(const char *name, I2C_HandleTypeDef *hi2c, uint32_t time
 
 sPlcBus_t *sPlcI2cSoftAdd(const char *name, const sPlcI2cSoftCtx_t *soft){
   uint8_t i;
+  sPlcBus_t *bus;
   if((name == NULL) || (soft == NULL)){
     return NULL;
   }
   for(i = 0U; i < SPLC_I2C_SOFT_MAX; i++){
     if(s_softCtxPool[i].setScl == NULL){
       s_softCtxPool[i] = *soft;
-      return sPlcBusRegister(name, SPLC_BUS_TYPE_I2C, &s_softOps, &s_softCtxPool[i]);
+      bus = sPlcBusRegister(name, SPLC_BUS_TYPE_I2C, &s_softOps, &s_softCtxPool[i]);
+      if(bus != NULL){
+        bus->backend = SPLC_BUS_BACKEND_SOFT;
+      }
+      return bus;
     }
   }
   return NULL;
@@ -456,6 +490,41 @@ sPlcBusStatus_t sPlcI2cMemRead(sPlcBus_t *bus, uint8_t addr8, uint8_t memAddr, u
     return st;
   }
   st = prv_rawMemRead(bus, addr8, memAddr, buf, len, 0U);
+  sPlcBusUnlock(bus, locked);
+  return st;
+}
+
+// 主动探测(强符号, 覆盖 sPlcBus.c 弱默认实现): 取根锁 + 段总线自动选通 MUX 后调用适配器 probe
+static sPlcBusStatus_t prv_rawProbe(sPlcBus_t *bus, uint8_t addr8, uint32_t timeoutMs){
+  const sPlcI2cOps_t *ops;
+  if((bus == NULL) || (bus->ops == NULL)){
+    return SPLC_BUS_PARAM;
+  }
+  if(bus->parent != NULL){
+    sPlcBusStatus_t st = prv_selectSegment(bus, timeoutMs);
+    if(st != SPLC_BUS_OK){
+      return st;
+    }
+    return prv_rawProbe(bus->parent, addr8, timeoutMs);
+  }
+  ops = (const sPlcI2cOps_t *)bus->ops;
+  if(ops->probe == NULL){
+    return SPLC_BUS_UNSUPPORTED;
+  }
+  return ops->probe(bus->ctx, addr8, timeoutMs);
+}
+
+sPlcBusStatus_t sPlcBusProbe(sPlcBus_t *bus, uint16_t addr8){
+  sPlcBusStatus_t st;
+  uint8_t locked = 0U;
+  if((bus == NULL) || (bus->type != SPLC_BUS_TYPE_I2C) || (addr8 > 0xFEU)){
+    return SPLC_BUS_PARAM;
+  }
+  st = sPlcBusLock(bus, SPLC_I2C_LOCK_TIMEOUT, &locked);
+  if(st != SPLC_BUS_OK){
+    return st;
+  }
+  st = prv_rawProbe(bus, (uint8_t)(addr8 & 0xFEU), 0U);
   sPlcBusUnlock(bus, locked);
   return st;
 }

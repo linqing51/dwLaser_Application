@@ -34,6 +34,13 @@ typedef enum {
   // 后续: SPLC_BUS_TYPE_CAN = 3U
 } sPlcBusType_t;
 
+// 适配器后端类别: 仅用于拓扑诊断显示, 不参与事务分发
+typedef enum {
+  SPLC_BUS_BACKEND_UNKNOWN = 0U,
+  SPLC_BUS_BACKEND_HW      = 1U,
+  SPLC_BUS_BACKEND_SOFT    = 2U
+} sPlcBusBackend_t;
+
 // 统一状态码: 适配器负责把 HAL/位 bang 结果翻译到此枚举
 typedef enum {
   SPLC_BUS_OK = 0U,
@@ -51,6 +58,7 @@ typedef struct sPlcBus sPlcBus_t;
 struct sPlcBus {
   const char *name;          // 实例名, 如 "i2c2"、"i2c_soft0"、"spi_soft0"、"i2c2.mux0.ch1"
   sPlcBusType_t type;
+  sPlcBusBackend_t backend;  // 适配器后端: HW / SOFT / UNKNOWN
   const void *ops;           // 适配器操作表(sPlcI2cOps_t / sPlcSpiOps_t ...)
   void *ctx;                 // 适配器上下文
   void *lock;                // 根总线递归互斥量(bit-bang/hw 共用)
@@ -85,6 +93,8 @@ sPlcDev_t *sPlcDevFind(const char *name);
 sPlcDev_t *sPlcDevFindByBus(sPlcBus_t *bus, uint16_t addr);
 uint8_t sPlcDevCount(void);
 sPlcDev_t *sPlcDevAt(uint8_t index);
+// 主动探测一个挂载点地址(I2C: 7bit 地址左移 1 位; 默认弱实现返回 UNSUPPORTED)
+sPlcBusStatus_t sPlcBusProbe(sPlcBus_t *bus, uint16_t addr8);
 // 取根总线递归锁: 可调度上下文才真正取锁; 调度前/中断中直接返回 OK 且 *pLocked=0.
 sPlcBusStatus_t sPlcBusLock(sPlcBus_t *bus, uint32_t timeoutMs, uint8_t *pLocked);
 void sPlcBusUnlock(sPlcBus_t *bus, uint8_t locked);
