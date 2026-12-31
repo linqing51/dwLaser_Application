@@ -63,7 +63,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
   //恢复默认方案
   i = 0;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA Thigh cw i");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_CW;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 40;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -73,7 +73,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 1;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA Thigh Pulse i");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_MP;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 40;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -83,7 +83,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 2;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA Thigh Cw ii");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_CW;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 50;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -93,7 +93,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 3;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA Thigh Pulse ii");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_MP;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 50;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -103,7 +103,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 4;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA Thigh Cw iii");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_CW;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 60;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -113,7 +113,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 5;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA Thigh Pulse iii");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_MP;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 60;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -123,7 +123,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 6;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA calf cw i");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_CW;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 20;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -133,7 +133,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 7;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA calf Pulse i");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_MP;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 20;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -143,7 +143,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 8;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA calf CW ii");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_CW;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 30;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -153,7 +153,7 @@ void restoreScheme(uint8_t reDef){//治疗方案初始化
 
   i = 9;
   sprintf(((char*)&FDRAM0[FD_LASER_SCHEME_NAME + (i * 64)]), "EVLA calf Pulse ii");
-  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0 | LASER_CHANNEL_CH1;
+  FDRAM0[FD_LASER_CHANNEL_SELECT + (i * 64)] = LASER_CHANNEL_CH0;
   FDRAM0[FD_LASER_PULSE_MODE + (i * 64)] = LASER_MODE_MP;
   FDRAM0[FD_LASER_POWER_CH0 + (i * 64)] = 30;
   FDRAM0[FD_LASER_POWER_CH1 + (i * 64)] = 1;
@@ -169,6 +169,12 @@ void loadSelectScheme(int16_t classify, int16_t index){//将方案写入EM
   }
   memcpy((char*)(&NVRAM0[EM_LASER_SCHEME_NAME]), (char*)(&FDRAM0[index * 64 + FD_LASER_SCHEME_NAME]) , 112);
   NVRAM0[EM_LASER_CHANNEL_SELECT] = FDRAM0[index * 64 + FD_LASER_CHANNEL_SELECT];
+  //通道选择字段是单选值(CH0/CH1/CH2), 不是位图: 旧方案或组合值会导致待机页无功率显示/拖动条
+  if((NVRAM0[EM_LASER_CHANNEL_SELECT] != LASER_CHANNEL_CH0) &&\
+     (NVRAM0[EM_LASER_CHANNEL_SELECT] != LASER_CHANNEL_CH1) &&\
+     (NVRAM0[EM_LASER_CHANNEL_SELECT] != LASER_CHANNEL_CH2)){
+    NVRAM0[EM_LASER_CHANNEL_SELECT] = LASER_CHANNEL_CH0;
+  }
   NVRAM0[EM_LASER_PULSE_MODE] = FDRAM0[index * 64 + FD_LASER_PULSE_MODE];
   NVRAM0[EM_LASER_POWER_CH0] = FDRAM0[index * 64 + FD_LASER_POWER_CH0];
   NVRAM0[EM_LASER_POWER_CH1] = FDRAM0[index * 64 + FD_LASER_POWER_CH1];
