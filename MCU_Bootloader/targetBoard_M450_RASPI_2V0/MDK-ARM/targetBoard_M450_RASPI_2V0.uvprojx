@@ -709,7 +709,8 @@
               <FilePath>../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Src/usbh_msc_scsi.c</FilePath>
             </File>
           </Files>
-        </Group>        <Group>
+        </Group>
+        <Group>
           <GroupName>Bootloader</GroupName>
           <Files>
             <File>
