@@ -2,24 +2,26 @@
 
 本文件固化 12 个病历相关页面（页面清单见第十六节 16.1）的**强制交互行为**，涵盖 `GDDC_PAGE_LIST_PATIENT` 的页码、搜索、关闭按钮、患者选择闭环、删除患者确认，`GDDC_PAGE_OPERATOR_USB` 及导出/导入确认页，`GDDC_PAGE_REVIEW_TREATMENT_NEW`/`GDDC_PAGE_REVIEW_TREATMENT_USER` 两个核对页的现场新建与只读确认保存，以及全部病历页面的**按键互锁**（第十六节）。任何 AI 维护这些页面前必须先读完本文件，并按此实现，不得擅自更改匹配口径、排序规则、显示格式、页面跳转出口、患者选择归属、删除确认流程与按键互锁规则。
 
-> **适用范围（2026-11-27 起全硬件板通用）**：本规格不绑定任何具体 targetBoard 板，对仓库内全部硬件板（含主力板 `targetBoard_G5_TRI_A1_20260915` 与 `AI_RULES.md` 第 13 章第 1 条维护集合内的其他板）统一生效；其引用的 `GDDC_PAGE_*` 控件宏定义于全板共享的 `MainApp/dcHmiRes.h`，故规则对所有板具有同等约束力。停止维护板仅冻结代码改动，不改变本规格的适用效力。
+> **适用范围（全硬件板通用）**：本规格不绑定任何具体 targetBoard 板，对仓库内全部硬件板（含主力板 `targetBoard_G5_TRI_A1_20260915` 与 `AI_RULES.md` 第 13 章第 1 条维护集合内的其他板）统一生效；其引用的 `GDDC_PAGE_*` 控件宏定义于全板共享的 `MainApp/dcHmiRes.h`，故规则对所有板具有同等约束力。停止维护板仅冻结代码改动，不改变本规格的适用效力。
 
 > **层级关系**：本文件从属于仓库根目录 `AI_RULES.md`。`AI_RULES.md` 中的规则描述具有最高优先级；本文件是其在病历 HMI 交互上的具体规格补充，与 `AI_RULES.md` 冲突时一律以 `AI_RULES.md` 为准。
 
-> **强制规格（2026-11-20）：导出后机内病历数据不清空。** 从设备导出病历到 U 盘后，机内患者表与治疗记录必须完整保留，不得删除或清空。本规则在本文件范围内强制，任何软件功能改动与页面文案不得违背；确需“导出后清空本机病历”时，必须**先修改本规格并经用户明确确认**，之后才允许进行软件修改。任何 AI 不得擅自在导出流程中加入清空逻辑（详见第八节）。
->
-> **范围限定（2026-12-16 所有者定案）**：本条与第八节约束的是“导出流程”与任何隐藏/间接清空；诊断页 `Clear EPROM` 是**明示全清入口**，语义为“清除 EPROM 内全部数据，包括机内病历”，其口径见第八节第 7 条，不属于本节禁止范围。
+> **体例（强制）**：正文只写现行规则，不写规则的制定/修订时点与演进过程。规则的时点、演进与"曾经误用/旧口径"过程一律记入同目录《病历列表页UI规格_过程叙事归档_20261218.md》（`N26-xx` / `N27-xx`），正文只在必要处引条目号。正文中出现的日期仅限两类：界面示例里的时间戳、实测取证的日期。历史变更日志仍见《病历规格变更日志归档.md》，正文不再累积。
 
-> **强制规格（2026-11-27 制定，2026-12-02 修订；2026-12-08 按所有者确认补性别两键例外，本文件交互总纲）：当前 12 个病历页面的按键除三页性别两键外均为瞬变按钮（`button_style = 0`，编号 14/15/16/17/18/19/20/21/22/23/24/25）；三页性别两键（见本纲第 5 条与 17.4）为 `button_type = 1`、`button_style = 2`（按下置位，2026-12-08 所有者确认目标风格，承认屏工程现状）；将来若确需改回自锁，必须先修改本规格、由仓库所有者明确授权，并按第 9 章在 VisualTFT 中手工改按键类型，AI 不得自行改回。** 以下两种风格的语义与释放责任作为口径定义保留，供将来授权变更时直接引用：
+> **强制规格：导出后机内病历数据不清空。** 从设备导出病历到 U 盘后，机内患者表与治疗记录必须完整保留，不得删除或清空。本规则在本文件范围内强制，任何软件功能改动与页面文案不得违背；确需“导出后清空本机病历”时，必须**先修改本规格并经用户明确确认**，之后才允许进行软件修改。任何 AI 不得擅自在导出流程中加入清空逻辑（详见第八节）。
+>
+> **范围限定（所有者定案）**：本条与第八节约束的是“导出流程”与任何隐藏/间接清空；诊断页 `Clear EPROM` 是**明示全清入口**，语义为“清除 EPROM 内全部数据，包括机内病历”，其口径见第八节第 7 条，不属于本节禁止范围。
+
+> **强制规格（本文件交互总纲；性别两键为所有者确认的例外）：当前 12 个病历页面的按键除三页性别两键外均为瞬变按钮（`button_style = 0`，编号 14/15/16/17/18/19/20/21/22/23/24/25）；三页性别两键（见本纲第 5 条与 17.4）为 `button_type = 1`、`button_style = 2`（按下置位，承认屏工程现状；目标风格由所有者确认）；将来若确需改回自锁，必须先修改本规格、由仓库所有者明确授权，并按第 9 章在 VisualTFT 中手工改按键类型，AI 不得自行改回。** 以下两种风格的语义与释放责任作为口径定义保留，供将来授权变更时直接引用：
 > 1. 瞬变按钮（操作风格 `button_style = 0`）：手指按下上报 `state = 1`，手指松开时屏幕自身自动把按钮弹起并上报 `state = 0`；MCU 无需为“让按钮弹起”下发 `SetButtonValue(...,0)`，`state = 1` 分支执行业务动作，`state = 0` 分支用于解除按键互锁。
 > 2. 自锁按钮（屏幕不会自行补发 `state = 0`）：按键在 `NotifyButton` 的 `state = 1` 分支、功能函数调用之后无条件调用 `treatmentReleaseButton(screen, control)`，由其**实时解除互锁**；该函数**不下发** `SetButtonValue(...,0)`——按键视觉复位一律由屏幕在手指松开时自行完成（`AI_RULES.md` 24.14② 禁止固件写 0 复位按键视觉，`treatmentHmi.c` 现实现即只调 `treatmentBtnLockRelease()`）；将来若确需启用自锁键，必须先修改本条并取得仓库所有者明确授权，再由驱动层单独下发复位帧。即使功能函数因空槽位、边界或忙状态提前 return（空操作），也必须释放，严禁出现“按下后无任何路径释放”的死锁。
 > 3. 翻页键（`GDDC_PAGE_LIST_PATIENT_KEY_PAGE_UP`/`GDDC_PAGE_LIST_PATIENT_KEY_PAGE_DOWN`、`GDDC_PAGE_LIST_RECORD_KEY_PAGE_PREVIOUS`/`GDDC_PAGE_LIST_RECORD_KEY_PAGE_NEXT`）按各页面章节口径处理，并按边界收敛"显示+使能"：列表页 14 与记录页 16 同构——首页隐藏并禁用向前键、末页隐藏并禁用向后键（见 16.7）。
 > 4. 校验类按键（如 `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`、`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD`/`GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD`）输入非法时，在对应提示文本框显示英文错误并停留本页；其弹起与释放按该键所属风格（瞬变/自锁）的上述口径执行。
-> 5. 三页性别选择改为"男/女两键互斥"（2026-12-01 起，2026-12-02 随核对页拆分调整页面；2026-12-08 所有者确认按键风格）：`GDDC_PAGE_EDIT_PATIENT_KEY_MALE`/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`、`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`、`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE`/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE` 三页两键实测与目标风格均为 `button_type = 1`（type=1 为按下/抬起均通知，以屏幕工程手动配置为准，禁止为对齐本规格反改屏幕工程按键类型）、`button_style = 2`（按下置位，承认屏工程现状），按下 `state = 1` 即由 `NotifyButton` 回写 `treatmentLog.gender`；两键的选中态由固件对选中键下发 `SetButtonValue(...,1)`、对另一键下发 `0` 表达（按下图形＝已选），互斥由固件保证。`GDDC_PAGE_REVIEW_TREATMENT_USER` 不设性别两键，性别以合并文本显示。原 `GDDC_PAGE_*_MENU_GENDER` 下拉菜单与 `GDDC_PAGE_*_TEXT_GENDER` 文本控件已废止，屏幕工程与固件均不得再引用（详见 17.4）。
+> 5. 三页性别选择改为"男/女两键互斥"（按键风格按所有者确认，承认屏工程现状）：`GDDC_PAGE_EDIT_PATIENT_KEY_MALE`/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`、`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`、`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE`/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE` 三页两键实测与目标风格均为 `button_type = 1`（type=1 为按下/抬起均通知，以屏幕工程手动配置为准，禁止为对齐本规格反改屏幕工程按键类型）、`button_style = 2`（按下置位，承认屏工程现状），按下 `state = 1` 即由 `NotifyButton` 回写 `treatmentLog.gender`；两键的选中态由固件对选中键下发 `SetButtonValue(...,1)`、对另一键下发 `0` 表达（按下图形＝已选），互斥由固件保证。`GDDC_PAGE_REVIEW_TREATMENT_USER` 不设性别两键，性别以合并文本显示。原 `GDDC_PAGE_*_MENU_GENDER` 下拉菜单与 `GDDC_PAGE_*_TEXT_GENDER` 文本控件已废止，屏幕工程与固件均不得再引用（详见 17.4）。
 > 6. 异步确认键 `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`/`GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK` 按下只授权（`usbState` 6→7），实际 CSV 读写在 `listTreatmentUsbLoop` 完成后才释放；确认页被切走时由 loop 中止路径统一弹起（见 4.4、16.3）。
 > 7. 各页面/控件当前究竟为瞬变还是自锁，以对应章节的具体规格为准；真实属性与手感最终由仓库所有者上板确认，AI 不做虚拟屏验证。
 
-- 实现位置（2026-11-26 起按三层三文件组织，详见 `病历规格变更日志归档.md` 第 62 条）：
+- 实现位置（按三层三文件组织，详见 `病历规格变更日志归档.md` 第 62 条）：
   - `MainApp/treatment.c/.h`：病历领域逻辑 + EPROM 存储（含断电原子提交、ID 回收、诊断），**不依赖 HMI**；可调配置经 `AppConfig.h`。
   - `MainApp/treatmentCsv.c/.h`：病历 U 盘 CSV 数据层，经 `treatmentReportProgress` 进度回调上报，**不直接调 HMI**。
   - `MainApp/treatmentHmi.c/.h`：病历全部 HMI 交互（过滤/排序/刷新/各页面与弹窗），含进度回调适配；按键通知仍在 `dcHmiNotifyButton.c`、文本输入在 `dcHmiNotifyText.c`，经本头调用。
@@ -92,7 +94,7 @@
    - `Y` = `listTreatmentGetCount()`（即 `NVRAM0[DM_TREATMENT_NUM]`，负值防御返回 0），累计历史治疗记录数。
    - 该文本框在进入本页与页面冷加载完成时都必须刷新，不受列表页搜索过滤影响（全局口径）。
    - 文案为纯 ASCII，不存在屏幕字库中文编码（GB2312/UTF-8）不匹配导致乱码的风险。
-3. `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（控件 2）在进入本页时显示 U 盘在位状态：`USB disk ready for patient record transfer.` / `No USB disk detected.`（2026-12-10 由原 `UDISK OK` / `NO UDISK` 改为完整英文句，纯 ASCII）；导出/导入完成后显示本次结果，从确认页取消返回时清空。其内容统一由 `listTreatmentCtx.usbText` 维护、经 `refreshOperatorUsbDisplay()` 下发，页面冷加载重发同一内容，不会被在位状态覆盖；从列表页重新进入本页时才恢复为在位状态。
+3. `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（控件 2）在进入本页时显示 U 盘在位状态：`USB disk ready for patient record transfer.` / `No USB disk detected.`（完整英文句，纯 ASCII）；导出/导入完成后显示本次结果，从确认页取消返回时清空。其内容统一由 `listTreatmentCtx.usbText` 维护、经 `refreshOperatorUsbDisplay()` 下发，页面冷加载重发同一内容，不会被在位状态覆盖；从列表页重新进入本页时才恢复为在位状态。
 4. `GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK`（控件 3）按下调用 `listTreatmentSaveUsbStart()`，进入导出确认页 `GDDC_PAGE_OPERATOR_USB_SAVE`，不得直接读写 U 盘。
 5. `GDDC_PAGE_OPERATOR_USB_KEY_LOAD_UDISK`（控件 4）按下调用 `listTreatmentLoadUsbStart()`，进入导入确认页 `GDDC_PAGE_OPERATOR_USB_LOAD`，不得直接覆盖机内病历。
 6. `GDDC_PAGE_OPERATOR_USB_KEY_CLOSE`（控件 5）按下调用 `listTreatmentOperatorUsbBack()`：不改动 EPROM，置 `NVRAM0[EM_DC_PAGE] = GDDC_PAGE_LIST_PATIENT`，刷新列表后 `SetScreen(GDDC_PAGE_LIST_PATIENT)`，返回上一级病历列表页。
@@ -104,7 +106,7 @@
 
 ### 4.2 导出 SAVE（usbOp = 1，点 GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK）
 
-1. 本页只刷新一个动态文本框（屏幕工程该页只有控件 1）：标题 `Export Patient Backup?` 与提示 `Device records will be retained. Any existing patient backup on the USB drive will be replaced.` 已烧进背景图 `Images\P21\21_USB_SAVE_0.png`，固件不得再向控件 2/3/4 写入；`GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_1/2/3` 三个宏已于 2026-12-07 随屏幕工程导出删除（当时工程内 2/3/4 已是空号），不得恢复。
+1. 本页只刷新一个动态文本框（屏幕工程该页只有控件 1）：标题 `Export Patient Backup?` 与提示 `Device records will be retained. Any existing patient backup on the USB drive will be replaced.` 已烧进背景图 `Images\P21\21_USB_SAVE_0.png`，固件不得再向控件 2/3/4 写入；`GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_1/2/3` 三个宏已随屏幕工程导出删除（当时工程内 2/3/4 已是空号），不得恢复。
    - `GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0`（控件 1，动态）：`Export X patients and Y records to USB?`
      - “确认将机内共 X 位患者、Y 条治疗记录导出至 USB？”（句中 records 即治疗记录，与导入页句式一致）
      - 文案长度限制（强制）：控件 602px 宽、`font = 6`（2027-01-02 读 `.tft` 实测：`GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0` 为 602×35、位置 (208,222)、`text_align = 0` 左对齐），字号按 20px 等宽字体（10px/字符）假设，单行约 59 字符上限（`[代码推算]`：602 px ÷ 10 px/字符 = 60.2，取 59 留 1 位余量；10 px/字符为屏工程 20 px 等宽字体的等宽假设，字号实测待确认），超过即被截断；当前文案双 4 位数也仅 46 字符，后续改文案不得超出该上限。
@@ -114,7 +116,7 @@
 4. 写入完成后自动返回 `GDDC_PAGE_OPERATOR_USB`，并在 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（控件 2）显示本次备份概况：
    - 成功：`USB backup: X patients, Y treatment records`
      - `X` = 机内患者数 `treatmentEpromGetPatientCount()`；`Y` = 本次实际写入 U 盘的治疗记录数 `listTreatmentCtx.usbCount`。
-   - 失败按错误码显示完整英文句（2026-12-10 起，替代 `NO UDISK` / `NO RECORDS` / `USB OPEN FAILED` / `USB BACKUP FAILED` 缩写）：
+   - 失败按错误码显示完整英文句（完整英文句）：
      - `TREATMENT_USB_ERR_MOUNT`（无盘/挂载失败/写中途拔出）：`USB disk not detected or removed. Export cancelled.`
      - `TREATMENT_USB_ERR_EMPTY`（机内无病历）：`No device records to export.`
      - `TREATMENT_USB_ERR_OPEN`（U 盘上无法创建临时文件）：`Cannot create the backup file on the USB disk.`
@@ -124,7 +126,7 @@
 
 ### 4.3 导入 LOAD（usbOp = 2，点 GDDC_PAGE_OPERATOR_USB_KEY_LOAD_UDISK）
 
-1. 本页只刷新一个动态文本框（屏幕工程该页只有控件 1）：标题 `Replace Device Records?` 与提示 `Existing device records will be replaced. Export them to another USB drive first if needed. This action cannot be undone.` 已烧进背景图 `Images\P22\20_USB_LOAD_0.png`，固件不得再向控件 2/3/4 写入；`GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_1/2/3` 三个宏已于 2026-12-07 删除（工程内 2/3/4 为空号），不得恢复。`X`/`Y` 取**进入本页时**的机内当前值。
+1. 本页只刷新一个动态文本框（屏幕工程该页只有控件 1）：标题 `Replace Device Records?` 与提示 `Existing device records will be replaced. Export them to another USB drive first if needed. This action cannot be undone.` 已烧进背景图 `Images\P22\20_USB_LOAD_0.png`，固件不得再向控件 2/3/4 写入；`GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_1/2/3` 三个宏已删除（工程内 2/3/4 为空号），不得恢复。`X`/`Y` 取**进入本页时**的机内当前值。
    - `GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0`（控件 1，动态）：`Replace X patients and Y records with USB backup?`
      - “确认用 USB 备份替换设备中 X 位患者、Y 条治疗记录？”（`X`/`Y` 均为**机内**现有数量，U 盘备份内容由回读核对保证一致）
      - 文案长度限制（强制）：控件 611px 宽、`font = 6`（2027-01-02 读 `.tft` 实测：`GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0` 为 611×35、位置 (209,278)、`text_align = 0` 左对齐），字号按 20px 等宽字体（10px/字符）假设，单行约 60 字符上限（`[代码推算]`：611 px ÷ 10 px/字符 = 61.1，取 60 留 1 位余量；10 px/字符前提同上，字号实测待确认），超过即被截断；当前文案双 4 位数也仅 55 字符，后续改文案不得超出该上限。
@@ -134,7 +136,7 @@
 4. 载入完成后自动返回 `GDDC_PAGE_OPERATOR_USB`，**必须再回读核对**：`treatmentLogVerifyUdisk()` 重新打开 U 盘同一 CSV，按索引逐条与本机 EPROM 病历比较全部字段（ID/姓名/性别/年龄/功率/波长/方案/能量/治疗时间），并要求 U 盘数据行数与机内条数完全一致。`GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（控件 2）按下述口径显示：
    - 载入成功**且**回读比较完全相同：`Backup imported from USB. Device records have been replaced.`（“已从 USB 导入备份，设备档案已替换。”）
    - 已写入但回读比较存在差异（行数不一致、任一字段不同、U 盘拔出）：`Backup verification failed. Please retry the import.`
-   - 按失败原因显示明确英文提示（2026-12-10 替代原统一 `USB backup import failed!`，便于操作者区分“无盘 / 无文件 / 文件非法 / 读写中断”）：
+   - 按失败原因显示明确英文提示（便于操作者区分“无盘 / 无文件 / 文件非法 / 读写中断”）：
      - `TREATMENT_USB_ERR_MOUNT`（U 盘不在位/挂载失败/预检或写中途拔出）：`No USB disk detected. Import cancelled.`（预检阶段返回，机内病历不变）
      - `TREATMENT_USB_ERR_OPEN`（U 盘无 `TREATMENTLOG_FILENAME` 指定文件）：`No backup file found on the USB disk.`
      - `TREATMENT_USB_ERR_FORMAT`（文件存在但无有效数据行、表头/字段非法）：`Invalid backup file. Import cancelled.`
@@ -152,7 +154,7 @@
 3. 确认/取消回调导出/导入通用：`listTreatmentUsbConfirm`（状态 6→7）、`listTreatmentUsbCancel`（状态 6→0 回操作页）。
 4. 若确认页被别处切走（如关机确认/休眠），轮询检测到当前页不符即放弃本次流程、弹起两键并恢复使能后退出忙状态，避免触摸被永久屏蔽。
 
-### 4.5 进度条控件（PROGRESS，起始值 0、终止值 100，强制规格，2026-11-26 新增）
+### 4.5 进度条控件（PROGRESS，起始值 0、终止值 100，强制规格）
 
 两个确认页各有一个进度条控件，屏幕工程中类型为 `progress`，起始值 `min_value = 0`、终止值 `max_value = 100`、初始值 `value = 0`，禁止滑动（`enable_sliding = 0`，只读显示、不接受触摸拖动）；固件经 `SetProgressValue` 下发 0–100 的整数百分比，控件按起始/终止值自行换算填充长度，固件不做浮点运算。**读写期间 MCU 不重发刷新**：进度值按本节序列逐段下发、由屏侧自行换算显示；“进度动画持续刷新”属另行授权事项，见 §4.6 第 10 条。
 
@@ -168,7 +170,7 @@
 3. 100% 完成停留：状态 7 执行完毕（进度条到 100%）后，`listTreatmentUsbLoop` 记录 `usbDoneTick = HAL_GetTick()` 并切到状态 8（完成态），不立即切页；状态 8 非阻塞轮询，经过 `CONFIG_USB_DONE_HOLD_MS`（默认 1000 毫秒）后，才按本确认页（SAVE 或 LOAD：两页共用控件 ID，源码按 `usbOp` 选择 `confirmPage`）恢复 OK/CANCEL 使能并 `SetScreen` 切回 `GDDC_PAGE_OPERATOR_USB`。停留期间触摸保持屏蔽（状态非 0），导入/导出统一走该停留；若停留期间页面被别处切走，函数开头的中止分支同样弹起按键、恢复使能并复位状态。
 4. 进度条仅在确认页可见期间更新；流程结束切回操作页后，下次进入确认页由 `enterOperatorUsbConfirmPage` 重新清零，不残留上一次的 100%。错误中止时进度条停在当前值，随页面切走并在下次进入时清零，不影响错误提示。
 
-### 4.6 读/写阶段 U 盘异常处理（强制规格，2026-12-10 新增）
+### 4.6 读/写阶段 U 盘异常处理（强制规格）
 
 1. **在位轮询**：`treatmentLogSaveToUdisk` 的写记录循环与 `treatmentLogLoadFromUdisk` 的写机内循环，每处理一条前调用 `treatmentUsbDiskPresent()`；返回 0 立即中止。拔盘不等同于普通 `IO`，导出/导入分别按 `MOUNT`（预检/写入中止）与 `WRITE_ABORT`（清空后写入中止）上报。
 2. **预检真错误判定（强制）**：导入第一遍 `f_gets` 返回 NULL 可能是正常 EOF，也可能是拔盘/读错误；必须在该循环结束后检查 `f_error(&file)` 与 `treatmentUsbDiskPresent()`。任一项异常即中止，**不得执行 `treatmentEpromClear()`**，防止把半份文件当完整备份覆盖机内数据。
@@ -180,10 +182,10 @@
    目的：机内只允许“完整旧数据”或“完整新数据”或“空病历”三种状态，禁止半写入态进入列表与后续治疗。
 5. **全部写完但核对失败**：若 `written == validCount` 且计数一致，导入数据完整；随后 `treatmentLogVerifyUdisk()` 因拔盘/文件不可读失败时**不得回滚清空**，保留完整导入数据并提示 `Backup verification failed. Please retry the import.`。
 6. **进度条**：中止时停在当前百分比，不强行置 100%；错误提示与实际机内状态以本条为准。
-7. **卷访问互斥（2026-12-10 加固）**：导入 `treatmentLogLoadFromUdisk` 与核对 `treatmentLogVerifyUdisk` 的公开入口都必须先取 `sPlcUsbLock`（最多等 3 秒），与 CLI `disk`/`dir`/`copy` 等磁盘命令共用同一把锁；等锁超时按 `IO` 返回，不得无锁并发访问同一 `USBHFatFS`（FatFs 非可重入）。
-8. **挂载等待上限（2026-12-10 加固）**：`USBH_FatFsMount()` 等待其他任务释放 `s_usbhMountBusy` 的循环增加 20 秒上限，超时返回 `FR_NOT_READY`，调用方按 `MOUNT`/`IO` 提示；禁止无限等锁导致主循环永久卡死。
+7. **卷访问互斥（加固）**：导入 `treatmentLogLoadFromUdisk` 与核对 `treatmentLogVerifyUdisk` 的公开入口都必须先取 `sPlcUsbLock`（最多等 3 秒），与 CLI `disk`/`dir`/`copy` 等磁盘命令共用同一把锁；等锁超时按 `IO` 返回，不得无锁并发访问同一 `USBHFatFS`（FatFs 非可重入）。
+8. **挂载等待上限（加固）**：`USBH_FatFsMount()` 等待其他任务释放 `s_usbhMountBusy` 的循环增加 20 秒上限，超时返回 `FR_NOT_READY`，调用方按 `MOUNT`/`IO` 提示；禁止无限等锁导致主循环永久卡死。
 9. **最坏阻塞边界**：底层 `USBH_MSC_Read/Write` 对每次传输有 `10000 ms × 扇区数` 超时，且 U 盘拔出会置 `PortEnabled=0` 立即返回；FatFs 单次调用有界，导入/导出循环在每次记录前后还会检查在位。因此任何 USB 异常最终都会返回错误码并回到操作页，不会永久挂死。
-10. **UI 同步锁死口径（2026-12-10 所有者确认，强制）**：U 盘导入/导出/核对执行期间**允许整个 UI 锁死**——主循环同步执行 CSV 读写，界面可不刷新、触摸与按键可不响应，直到操作完成或返回错误码；该现象不属于死机，不得因此改为异步或多任务架构，也不得把“界面长时间无响应”当作缺陷。唯一强制要求是：操作必须有界并最终返回、把错误显示到结果栏、恢复页面与按键使能，禁止永久挂死。若后续确需进度动画持续刷新，须另行授权并重做任务模型。
+10. **UI 同步锁死口径（所有者确认，强制）**：U 盘导入/导出/核对执行期间**允许整个 UI 锁死**——主循环同步执行 CSV 读写，界面可不刷新、触摸与按键可不响应，直到操作完成或返回错误码；该现象不属于死机，不得因此改为异步或多任务架构，也不得把“界面长时间无响应”当作缺陷。唯一强制要求是：操作必须有界并最终返回、把错误显示到结果栏、恢复页面与按键使能，禁止永久挂死。若后续确需进度动画持续刷新，须另行授权并重做任务模型。
 
 ---
 
@@ -210,9 +212,9 @@
 
 1. 待机页患者名由 `updateStandbyDisplay()` 统一刷新（`returnStandbyDisplay()` 会先调用它预刷新），保证任何路径回到待机页显示都一致：
    - `selectedPatientId != 0`（已选患者）：`SetTextValue(GDDC_PAGE_STANDBY, GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME, selectedPatientName)`，显示刚选中的患者名字。
-   - `selectedPatientId == 0`（开机后尚未选择）：向该控件写固定占位串 **`no patient selected`**（全小写、纯 ASCII），表示“尚未选择患者”；**不得留空、不得残留上一次患者名、不得残留屏幕工程默认内容**（强制，2026-12-05 所有者口径）。
+   - `selectedPatientId == 0`（开机后尚未选择）：向该控件写固定占位串 **`no patient selected`**（全小写、纯 ASCII），表示“尚未选择患者”；**不得留空、不得残留上一次患者名、不得残留屏幕工程默认内容**（强制，所有者口径）。
 2. 显示内容为患者姓名原文（`patientRecord_t.name`），不追加编号、不做大小写转换。
-3. **占位串只是显示提示，不是患者姓名（强制，2026-12-05）**：
+3. **占位串只是显示提示，不是患者姓名（强制）**：
    - `no patient selected` **只能**作为 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 的显示内容，**禁止**写入任何患者数据字段（`patientRecord_t.name`、`treatmentLog.name`、`listTreatmentCtx.selectedPatientName`），也**禁止**作为 `GDDC_PAGE_EDIT_PATIENT_TEXT_NAME`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`、`GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME` 等任何姓名输入控件的初值或回填内容；
    - **禁止**用 `GetTextValue` 或任何方式回读该控件来判断“是否已选患者”或还原患者姓名——判定只认 `selectedPatientId != 0`，姓名只认 `selectedPatientName`；该控件是纯显示出口（`text_display`，无输入路径）；
    - 因此“未选择患者”状态下进入病历编辑/注册/核对页时，姓名输入框必须是空白（或按该页既有规则清空），**不得出现 `no patient selected`**；上板验收必须专门核对这一条。
@@ -224,7 +226,7 @@
 2. **手动新建旁路（仅列表页入口；激光记录一律走 5.5）**：点 `GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW`（控件 39）直接进入注册页 `GDDC_PAGE_REGISTER_PATIENT`（19），链路为 `GDDC_PAGE_REGISTER_PATIENT_KEY_OK` → `treatmentPatientCreate` 建 24 字节患者行；若存在待存快照（`pendingValid != 0`），同一次点击内再 `treatmentEpromAddToPatient` 追加 28 字节记录并回待机页，否则只建患者并回列表页 14。该旁路**不经** `GDDC_PAGE_EDIT_PATIENT`，也不再使用 `treatmentEpromAdd` 自动建患者的旧机制（现行模型已由 `treatmentPatientCreate` 取代）。
    - 已选患者的后续治疗由 5.5/5.7 的核对页自动归属，不在本条重复；本条只描述“无本次治疗记录时手动补建患者”的场景。
 3. 本闭环为强制规格：选中患者后任何保存路径都不得再为该次治疗新建重复患者；同一患者的多次治疗只在其名下追加记录，患者主表中该患者仍只出现一次。
-4. **治疗完成即清空选中患者（强制，2026-12-05 新增，当日修正口径）**：一次 ready 会话**确实完成了一次治疗**（即有实际发射、并已有核对页结论["保存成功"或"放弃记录"]）后，**无论本次是否储存病历**，回到 `GDDC_PAGE_STANDBY` 时都必须是"未选择任何患者"的状态，即 `selectedPatientId = 0`、`selectedPatientName` 清空、待机页 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 显示 `no patient selected`（见 5.3 第 1 条）。目的：杜绝下一位患者沿用上一位的归属，把记录误存到上一位名下。
+4. **治疗完成即清空选中患者（强制）**：一次 ready 会话**确实完成了一次治疗**（即有实际发射、并已有核对页结论["保存成功"或"放弃记录"]）后，**无论本次是否储存病历**，回到 `GDDC_PAGE_STANDBY` 时都必须是"未选择任何患者"的状态，即 `selectedPatientId = 0`、`selectedPatientName` 清空、待机页 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 显示 `no patient selected`（见 5.3 第 1 条）。目的：杜绝下一位患者沿用上一位的归属，把记录误存到上一位名下。
    - **不计为治疗完成、必须保留原选中患者的两类退出（强制）**：① 进入过 READY 但**整场无发射**直接按 READY 键退出（`pendingValid == 0`，不弹核对页，直接回待机）；② 发射中**急停 `X_ESTOP_NC` 或故障 `R_FAULT`** 退出（这两类事件不弹核对页，直接回待机）。两者都不产生本次病历，且操作者并未换患者，故回待机页必须仍是原患者姓名，**不得显示 `no patient selected`**。
    - 实现为单一入口 `listTreatmentClearSelection()`（只清 RAM 态、不写 EPROM、并立即刷新待机页姓名栏），共在三条路径各调用一次：① 核对页保存成功经 5.9 弹窗回待机（`listTreatmentSavePopupFinish()` 的 `LIST_SAVE_POPUP_NAV_STANDBY` 分支）；② 放弃页 CANCEL 确认放弃后回待机（`listTreatmentDiscardCancel()`）；③ 列表页 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT` 取消选中（`listTreatmentClearSelectKey()`，语义与 ①② 同为“只清 RAM 态、不写 EPROM”，交互细节见 5.11）。
    - **禁止在以下位置清空**：`listTreatmentExitReadyVerify()` 任一返回分支（该函数只做"是否弹核对页"判定与 `treatmentLog` 固化，不清会话态）；`dcHmiApp.c` 两条 ready 退出分支的 `returnStandbyDisplay()` 之前；`returnStandbyDisplay()`/`updateStandbyDisplay()` 内部（被 10 余处非治疗场景共用）。
@@ -232,9 +234,9 @@
    - 例外（不得据此清空）：`GDDC_PAGE_LIST_PATIENT` 选中患者后自动回待机（`listTreatmentSelect`）属于"选择患者"；`GDDC_PAGE_EDIT_PATIENT` 保存回记录页、`GDDC_PAGE_REGISTER_PATIENT` 手动新建回列表页、`GDDC_PAGE_DISCARD_TREATMENT_KEY_RETURN` 取消放弃回到核对页，均不属于治疗完成，不触发清空。
    - 后果（已确认口径）：完成一次治疗并保存完成后，下一次治疗必须重新选择患者；核对页 USER 路径的归属只对本次会话有效，不得依赖上一疗程的残留选择。
 
-### 5.5 以一次 ready 会话为单位的病历保存与核对页自动归属（强制规格，2026-12-02 修订）
+### 5.5 以一次 ready 会话为单位的病历保存与核对页自动归属（强制规格）
 
-本节固化病历记录的保存口径：**记录单位是一次 ready 会话，不是单次脚踏发射周期**；保存的是整个 ready 期间累计的发射时间/能量。与 5.4 的旧 CREATE 链路相互独立，激光流程以本节为准。2026-12-02 起，退出 ready 后按“是否已有选中患者”进入两个核对页之一：`GDDC_PAGE_REVIEW_TREATMENT_NEW`（页面 23，未选患者、现场新建）与 `GDDC_PAGE_REVIEW_TREATMENT_USER`（页面 24，已选患者、归其名下保存）。
+本节固化病历记录的保存口径：**记录单位是一次 ready 会话，不是单次脚踏发射周期**；保存的是整个 ready 期间累计的发射时间/能量。与 5.4 的旧 CREATE 链路相互独立，激光流程以本节为准。退出 ready 后按“是否已有选中患者”进入两个核对页之一：`GDDC_PAGE_REVIEW_TREATMENT_NEW`（页面 23，未选患者、现场新建）与 `GDDC_PAGE_REVIEW_TREATMENT_USER`（页面 24，已选患者、归其名下保存）。
 
 1. **ready 会话边界与累计口径**：
    - 进入 ready（`updateReadyDisplay`）时 `clearReleaseTimeEnergy()` 清零一次发射计数；此后整个 ready 期间（含多次踩下/弹起脚踏）`EM_LASER_TRIG_TIME` 等持续累加。脚踏弹起只是从 `FSMSTEP_LASER_EMITING` 回到 `FSMSTEP_LASER_WAIT_TRIGGER`，**不清零、不弹核对页**，用户可继续踩脚踏，发射时间/能量在原有基础上继续累加。
@@ -243,7 +245,7 @@
    - 整个 ready 确有发射（`EM_LASER_TRIG_TIME > 0`，`pendingValid = 1`）：调 `listTreatmentVerifyAfterLaser()`，由 `listTreatmentPrefillSelectedPatient()` 的返回值决定入口——返回 1 进 `GDDC_PAGE_REVIEW_TREATMENT_USER`（页面 24）；返回 0 先清空姓名/年龄/性别，再进 `GDDC_PAGE_REVIEW_TREATMENT_NEW`（页面 23）。整个 ready 只弹这一次。
    - 整个 ready 没有发射（`EM_LASER_TRIG_TIME = 0`，`pendingValid = 0`）：**不进入任何一个核对页、不进行患者新建或选择后储存**，直接经 `returnStandbyDisplay()` 回待机页。
    - 急停（`X_ESTOP_NC`）、故障（`R_FAULT`）、`FSMSTEP_READY_ERROR` 等异常退出路径不弹核对页，按原导航立即回待机，不打断安全处置。
-   - **停光与停提示音必须同拍（强制，2026-12-05，缺陷 DEF-HMI-001）**：退出 ready 的每条路径（发射中弹核对页的早退分支、`FSMSTEP_LASER_WAIT_TRIGGER` 退出分支、急停/故障分支、无发射直接回待机分支）在 `EDLAR()` 之后必须调用 `prvSpeakerStop()` 清 `SPCOIL_BEEM_ENABLE`。该位是提示音的唯一总开关：`speakerLoop()` 的 else 分支负责 `sPlcSpeakerDisable()`、清 `SPCOIL_BEEM_BUSY`、把 `SPREG_BEEM_COUNTER` 归 0；`BEEM_MODE_2/4/5` 的节奏只认该位、不看激光状态，一旦漏清就是“功率表确认已停光、发射提示音继续循环”。**禁止只停激光不停提示音**，也禁止新增“提前 return”分支时不带这一步。
+   - **停光与停提示音必须同拍（强制，缺陷 DEF-HMI-001）**：退出 ready 的每条路径（发射中弹核对页的早退分支、`FSMSTEP_LASER_WAIT_TRIGGER` 退出分支、急停/故障分支、无发射直接回待机分支）在 `EDLAR()` 之后必须调用 `prvSpeakerStop()` 清 `SPCOIL_BEEM_ENABLE`。该位是提示音的唯一总开关：`speakerLoop()` 的 else 分支负责 `sPlcSpeakerDisable()`、清 `SPCOIL_BEEM_BUSY`、把 `SPREG_BEEM_COUNTER` 归 0；`BEEM_MODE_2/4/5` 的节奏只认该位、不看激光状态，一旦漏清就是“功率表确认已停光、发射提示音继续循环”。**禁止只停激光不停提示音**，也禁止新增“提前 return”分支时不带这一步。
 3. **自动预填与分页判定**：`listTreatmentVerifyAfterLaser` 先把 `treatmentLog.id` 置 0，再调 `listTreatmentPrefillSelectedPatient()`：
    - **返回 1（已选患者且仍存在）**：经 `treatmentPatientFind` + `treatmentPatientGetByIndex` 取出该患者，把 `treatmentLog` 的 `id`/`name`/`age`/`gender` 覆盖为该患者，进入 `GDDC_PAGE_REVIEW_TREATMENT_USER`（页面 24）；本页只读展示，本次 ready 的累计治疗默认归其名下，无需再手动选患者。
    - **返回 0（未选择或选中患者已被删除）**：保持 `id = 0`，并把 `age = 0`、`gender = 0`、`name` 清空，进入 `GDDC_PAGE_REVIEW_TREATMENT_NEW`（页面 23）现场录入，避免外键悬空与上一位患者的字段残留。
@@ -256,11 +258,11 @@
    - `GDDC_PAGE_REVIEW_TREATMENT_USER`：`treatmentLog.id != 0`，调 `treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog)` 只追加 28 字节治疗记录，患者主表 24 字节不变；成功后清待存、先经 5.9 的储存提示页（页面 39）停留 1 秒，再 `returnStandbyDisplay()` 回待机页；回待机前按 5.4 第 4 条清空 `selectedPatientId`（治疗完成不再保留选择）。
    - `GDDC_PAGE_REVIEW_TREATMENT_NEW`：`treatmentLog.id == 0`，先在本页校验姓名/年龄/性别（见 5.6 第 2 条），通过后 `treatmentPatientCreate` 建 24 字节患者（最小空缺 ID）、再 `treatmentEpromAddToPatient` 追加 28 字节记录；成功后设 `selectedPatientId = newId`、`selectedPatientName`（**仅 RAM、掉电不保持**，见 5.4 第 1 条），清待存、先经 5.9 的储存提示页（页面 39）停留 1 秒，**再按 5.4 第 4 条清空选择**回待机页；**全程不跳注册页 `GDDC_PAGE_REGISTER_PATIENT`**。
    - 落盘失败（强制）：`treatmentPatientCreate` 或 `treatmentEpromAddToPatient` 返回非 `TREATMENT_EPROM_OK` 时，在所属页的 `TEXT_MSG` 显示 `Save failed, please retry!`，**保留 `pendingValid`、待存数据与当前页**，不回待机；`GDDC_PAGE_REVIEW_TREATMENT_NEW` 若患者已建（`treatmentLog.id` 已非 0），重试自动走“已有患者”分支，不重复建患者。
-   - 患者已建但记录未存的锁定态（强制，2026-12-02 所有者口径）：`GDDC_PAGE_REVIEW_TREATMENT_NEW` 上 `treatmentPatientCreate` 成功、`treatmentEpromAddToPatient` 失败时，该患者已真实落盘且本页显示的三项资料就是它的最终资料，故本页对 `GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME`（2）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_AGE`（3）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE`（23）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE`（24）四项下发 `SetControlEnable(...,0)` 锁死输入，**不切页、不改写患者**；`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD`（20）保持可用，重试只追加记录；重试成功、离开本页或重新进入本页时，必须对这四项恢复 `SetControlEnable(...,1)`，不得把锁定态带到下一次进入。`treatmentPatientCreate` 本身失败（`treatmentLog.id` 仍为 0）时不锁输入，用户可就地改资料后重试。
-   - 锁定态下的放弃与改选（强制，2026-12-02 所有者口径）：`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_DISCARD_RECORD`（21）与 `GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SELECT_TREATMENT`（22）**保持可用**，不得禁用；两者都等于放弃本次新建的患者，故在离开本页（切列表页或回待机）之前，若 `treatmentLog.id != 0` 且 `treatmentGetRecordCountForPatient(treatmentLog.id) == 0`，必须先调 `treatmentPatientDelete(treatmentLog.id)` 级联删除该患者（此时其名下无记录，等价于只空白 24 字节患者行），杜绝“0 条记录的患者”残留；删除失败不得阻断导航，残留留给 `GDDC_PAGE_LIST_RECORD` 的管理流程手工删除。该清理只针对本页本次新建的患者，USER 页与既有患者不受影响。
+   - 患者已建但记录未存的锁定态（强制，所有者口径）：`GDDC_PAGE_REVIEW_TREATMENT_NEW` 上 `treatmentPatientCreate` 成功、`treatmentEpromAddToPatient` 失败时，该患者已真实落盘且本页显示的三项资料就是它的最终资料，故本页对 `GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME`（2）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_AGE`（3）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE`（23）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE`（24）四项下发 `SetControlEnable(...,0)` 锁死输入，**不切页、不改写患者**；`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD`（20）保持可用，重试只追加记录；重试成功、离开本页或重新进入本页时，必须对这四项恢复 `SetControlEnable(...,1)`，不得把锁定态带到下一次进入。`treatmentPatientCreate` 本身失败（`treatmentLog.id` 仍为 0）时不锁输入，用户可就地改资料后重试。
+   - 锁定态下的放弃与改选（强制，所有者口径）：`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_DISCARD_RECORD`（21）与 `GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SELECT_TREATMENT`（22）**保持可用**，不得禁用；两者都等于放弃本次新建的患者，故在离开本页（切列表页或回待机）之前，若 `treatmentLog.id != 0` 且 `treatmentGetRecordCountForPatient(treatmentLog.id) == 0`，必须先调 `treatmentPatientDelete(treatmentLog.id)` 级联删除该患者（此时其名下无记录，等价于只空白 24 字节患者行），杜绝“0 条记录的患者”残留；删除失败不得阻断导航，残留留给 `GDDC_PAGE_LIST_RECORD` 的管理流程手工删除。该清理只针对本页本次新建的患者，USER 页与既有患者不受影响。
 6. 本链路为强制规格：一 ready 一条记录；脚踏弹起不弹页、不拆记录；已有患者不得重复建患者；**不设每患者记录条数上限**——记录总量只受病历区块物理容量约束，全局满额时 `treatmentEpromAddToPatient` 返回 `TREATMENT_EPROM_ERR_FULL`，按落盘失败处理。
 
-### 5.6 核对页 GDDC_PAGE_REVIEW_TREATMENT_NEW（页面 23）：未选患者时现场新建患者并保存（强制规格，2026-12-02 新增）
+### 5.6 核对页 GDDC_PAGE_REVIEW_TREATMENT_NEW（页面 23）：未选患者时现场新建患者并保存（强制规格）
 
 本节固化 `GDDC_PAGE_REVIEW_TREATMENT_NEW` 的控件、必填校验与保存流程。本页只在“本次 ready 退出时没有有效选中患者”时进入；**页面只显示即将保存的这一条治疗数据，不显示任何历史记录**，也不承担历史记录管理。患者姓名/年龄/性别必须在本页录入，SAVE 不得跳注册页。
 
@@ -293,14 +295,14 @@
 5. **`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SELECT_TREATMENT`（控件 22）**：置 `verifySelectMode = 1`，进 `GDDC_PAGE_LIST_PATIENT`（页面 14）。锁定态（`treatmentLog.id != 0` 且该患者 0 条记录）进列表前先按 5.5 第 5 条删除该患者并把 `treatmentLog.id` 置 0，清理失败不阻断切页：
    - 选中患者：`listTreatmentSelect` 回填 `id`/`name`/`age`/`gender`，更新 `selectedPatientId`/`selectedPatientName`，清 `verifySelectMode`，进入 `GDDC_PAGE_REVIEW_TREATMENT_USER`（页面 24）保存，**不再回本页**。
    - `GDDC_PAGE_LIST_PATIENT_KEY_CLOSE`（不选择）：`listTreatmentVerifySelectCancel` 清 `verifySelectMode`，回本页 23，待存数据保留；因进入列表前已把 `treatmentLog.id` 置 0，回页时必须恢复 `TEXT_NAME`（2）/`TEXT_AGE`（3）/`KEY_MALE`（23）/`KEY_FEMALE`（24）四项使能，回到可编辑态。
-   - **核对流程不提供新建患者入口、也不允许借道 USB 操作页（强制，2026-12-02 / 2026-12-05 所有者口径）**：`verifySelectMode = 1` 期间，`GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW`（控件 39）、`GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER`（控件 40）与 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，2026-12-07 并入同组，见 5.11 第 4 条）必须**同时隐藏并禁止触摸**：隐藏一律调用 HMI 驱动函数 `SetControlVisiable(GDDC_PAGE_LIST_PATIENT, 控件号, 0/1)`，使能一律调用 `SetControlEnable(..., 0/1)`，本模式下两键均下发 `0`，正常模式恢复 `1`。**禁止在业务代码里写死/拼装大彩协议帧（不得出现硬编码的指令字节或 `TX_8`/`TX_16` 序列），协议帧只能由驱动函数内部生成**；这样屏幕协议一旦变动只需改驱动，业务层不必跟随（2026-12-05 所有者口径）。不得进注册页、不得进 USB 导入导出页，杜绝借注册页间接建患者、借 USB 页绕过核对流程。禁用不改变列表浏览与选中功能，退出核对模式（回到列表页正常入口）后恢复显示与使能。现场新建患者只能走本页 5.6 第 2 条三项录入或列表页正常入口，注册页 19 仍只服务列表页手动新建（见 17.1）。
+   - **核对流程不提供新建患者入口、也不允许借道 USB 操作页（强制，所有者口径）**：`verifySelectMode = 1` 期间，`GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW`（控件 39）、`GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER`（控件 40）与 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，与新建/USB 键同组，见 5.11 第 4 条）必须**同时隐藏并禁止触摸**：隐藏一律调用 HMI 驱动函数 `SetControlVisiable(GDDC_PAGE_LIST_PATIENT, 控件号, 0/1)`，使能一律调用 `SetControlEnable(..., 0/1)`，本模式下两键均下发 `0`，正常模式恢复 `1`。**禁止在业务代码里写死/拼装大彩协议帧（不得出现硬编码的指令字节或 `TX_8`/`TX_16` 序列），协议帧只能由驱动函数内部生成**；这样屏幕协议一旦变动只需改驱动，业务层不必跟随（所有者口径）。不得进注册页、不得进 USB 导入导出页，杜绝借注册页间接建患者、借 USB 页绕过核对流程。禁用不改变列表浏览与选中功能，退出核对模式（回到列表页正常入口）后恢复显示与使能。现场新建患者只能走本页 5.6 第 2 条三项录入或列表页正常入口，注册页 19 仍只服务列表页手动新建（见 17.1）。
    - **收敛方式（强制）**：两键的显示/使能不做"进入时一次性设置"，而是由列表页渲染函数每轮收敛（`refreshListTreatmentDisplay()` 调 `listTreatmentApplyListKeyMode()`），保证页面冷加载、翻页、搜索、删除返回等任何重绘后都仍隐藏；`dcHmiNotifyButton` 的两键通知处理中各加一道防御判断，`verifySelectMode != 0` 时直接丢弃输入。
 6. **`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_DISCARD_RECORD`（控件 21）**：进放弃页 `GDDC_PAGE_DISCARD_TREATMENT`（25）；RETURN 回本页 23 并保持原状态（含锁定态）；CANCEL 先按 5.5 第 5 条清理 0 记录患者（若存在），再清待存回待机，清理失败不阻断回待机。
-7. **进入清空与按键基线（强制）**：每次进入先清 `TEXT_NAME`（2）/`TEXT_AGE`（3）/`TEXT_MSG`（10）并把两键弹起，再按 `treatmentLog` 渲染；同时对 `TEXT_NAME`（2）/`TEXT_AGE`（3）/`KEY_MALE`（23）/`KEY_FEMALE`（24）四项使能**按 `treatmentLog.id` 收敛**：`treatmentLog.id == 0`（全新录入）下发 `SetControlEnable(...,1)` 解除上次“患者已建、记录未存”的锁定态，`treatmentLog.id != 0`（锁定态从放弃页 RETURN 回来）保持 `0` 继续锁死，与第 6 条“RETURN 保持原状态（含锁定态）”一致；这两条按同一判据落地，不得出现“新进入仍锁死”或“RETURN 后被解锁”两种偏差（2026-12-05 审计口径）。`NotifyScreen` 冷加载后重发同一渲染与同一使能（按 `id` 收敛，不再无条件下发 `1`）。`listTreatmentReleaseVerifyKeys` 对本页只发 `KEY_SAVE_RECORD`（20）/`KEY_DISCARD_RECORD`（21）/`KEY_SELECT_TREATMENT`（22）三键弹起；性别两键的按下态只由 17.4 的刷新逻辑管理，**不得列入该基线**。
-    **切页后必须重下发基线（强制，2026-12-11）**：本工程 `DeviceScreenNotify=0`，冷加载回传不可靠，且屏幕加载画面时会把控件恢复成工程默认态/上次残留态，**切页前**下发的弹起帧会被这次加载覆盖。因此两核对页的进入函数统一走 `listTreatmentShowVerifyPage()`：`SetScreenUpdateEnable(0)` 冻结 → `SetScreen(页)` → 重发 `listTreatmentReleaseVerifyKeys()`（三键弹起）与 `dcHmiGenderPageShow(页, treatmentLog.gender)`（性别两键选中态）→ `SetScreenUpdateEnable(1)` 解冻，与记录页（页面 16）的“冻结切页+解冻前重下发”同一口径。切页前的基线帧保留（幂等），但**不得**作为唯一保障。另外 `listTreatmentShowVerifyPage()` 末尾调 `listTreatmentVerifyResendArm()` 置 3 次、`dcHmiLoop()` 每拍跑 `listTreatmentVerifyResendLoop()`，在切页后按 100 ms 节拍再重发同一基线 3 次（幂等，页面被切走即放弃），用于兜住"屏幕画面加载晚于切页帧"的时序；本工程收不到画面切换回传（缺陷登记见 `软件缺陷列表.md` DEF-HMI-006），故兜底只能放在 MCU 侧定时重发。
+7. **进入清空与按键基线（强制）**：每次进入先清 `TEXT_NAME`（2）/`TEXT_AGE`（3）/`TEXT_MSG`（10）并把两键弹起，再按 `treatmentLog` 渲染；同时对 `TEXT_NAME`（2）/`TEXT_AGE`（3）/`KEY_MALE`（23）/`KEY_FEMALE`（24）四项使能**按 `treatmentLog.id` 收敛**：`treatmentLog.id == 0`（全新录入）下发 `SetControlEnable(...,1)` 解除上次“患者已建、记录未存”的锁定态，`treatmentLog.id != 0`（锁定态从放弃页 RETURN 回来）保持 `0` 继续锁死，与第 6 条“RETURN 保持原状态（含锁定态）”一致；这两条按同一判据落地，不得出现“新进入仍锁死”或“RETURN 后被解锁”两种偏差（审计口径）。`NotifyScreen` 冷加载后重发同一渲染与同一使能（按 `id` 收敛，不再无条件下发 `1`）。`listTreatmentReleaseVerifyKeys` 对本页只发 `KEY_SAVE_RECORD`（20）/`KEY_DISCARD_RECORD`（21）/`KEY_SELECT_TREATMENT`（22）三键弹起；性别两键的按下态只由 17.4 的刷新逻辑管理，**不得列入该基线**。
+    **切页后必须重下发基线（强制）**：本工程 `DeviceScreenNotify=0`，冷加载回传不可靠，且屏幕加载画面时会把控件恢复成工程默认态/上次残留态，**切页前**下发的弹起帧会被这次加载覆盖。因此两核对页的进入函数统一走 `listTreatmentShowVerifyPage()`：`SetScreenUpdateEnable(0)` 冻结 → `SetScreen(页)` → 重发 `listTreatmentReleaseVerifyKeys()`（三键弹起）与 `dcHmiGenderPageShow(页, treatmentLog.gender)`（性别两键选中态）→ `SetScreenUpdateEnable(1)` 解冻，与记录页（页面 16）的“冻结切页+解冻前重下发”同一口径。切页前的基线帧保留（幂等），但**不得**作为唯一保障。另外 `listTreatmentShowVerifyPage()` 末尾调 `listTreatmentVerifyResendArm()` 置 3 次、`dcHmiLoop()` 每拍跑 `listTreatmentVerifyResendLoop()`，在切页后按 100 ms 节拍再重发同一基线 3 次（幂等，页面被切走即放弃），用于兜住"屏幕画面加载晚于切页帧"的时序；本工程收不到画面切换回传（缺陷登记见 `软件缺陷列表.md` DEF-HMI-006），故兜底只能放在 MCU 侧定时重发。
 8. **ID 显示**：`GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_ID`（1）按第十五节显示 `AR %04u`（不足 4 位补零）；`treatmentPatientSuggestId()` 返回 0 时显示 `----`。
 
-### 5.7 核对页 GDDC_PAGE_REVIEW_TREATMENT_USER（页面 24）：已选患者只读确认并归其名下保存（强制规格，2026-12-02 新增）
+### 5.7 核对页 GDDC_PAGE_REVIEW_TREATMENT_USER（页面 24）：已选患者只读确认并归其名下保存（强制规格）
 
 本节固化 `GDDC_PAGE_REVIEW_TREATMENT_USER`。本页只在“本次 ready 退出时存在有效选中患者”时进入；**患者资料只读展示，治疗记录直接追加到该患者名下**，本页不新建患者、不修改患者主表。
 
@@ -325,7 +327,7 @@
 3. **患者信息行格式（强制）**：`GDDC_PAGE_REVIEW_TREATMENT_USER_TEXT_SUMMARY_ID_YEAR`（2）显示
    `AR %04u - %u years - Male` 或 `AR %04u - %u years - Female`；
    三段之间统一用“空格-空格”分隔，**全 ASCII**，禁止使用 `·` 等非 ASCII 符号。
-   - 患者资料视为**必然完整**：姓名/年龄/性别由 NEW 页（5.6 第 2 条）强制必填后才建患者，且固件升级清除会话数据与病历区、保留设备配置区（见 `AI_RULES.md` 第 0 章 0.8 与第 14 章第 7 条）；病历区不按旧格式兼容，设备配置区按第 0 章 0.8 保留，故本页不设“资料不完整”状态——`GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD` **永不禁用、不置灰、不隐藏**（2026-12-02 所有者口径）。
+   - 患者资料视为**必然完整**：姓名/年龄/性别由 NEW 页（5.6 第 2 条）强制必填后才建患者，且固件升级清除会话数据与病历区、保留设备配置区（见 `AI_RULES.md` 第 0 章 0.8 与第 14 章第 7 条）；病历区不按旧格式兼容，设备配置区按第 0 章 0.8 保留，故本页不设“资料不完整”状态——`GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD` **永不禁用、不置灰、不隐藏**（所有者口径）。
    - 渲染层仅保留纯防御：`age = 0` 时年龄段显示 `-- years`；`gender` 非 `MALE`/`FEMALE` 时性别段显示 `--`（例：`AR 0002 - -- years - --`）；该防御显示不改变 SAVE 可用性，也不产生额外提示文案。
 4. **`GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD`（控件 20）**：`treatmentLog.id != 0`，直接调 `treatmentEpromAddToPatient(treatmentLog.id, &treatmentLog)` 追加一条 28 字节治疗记录；成功后清待存、先经 5.9 的储存提示页（页面 39）停留 1 秒，再 `returnStandbyDisplay()` 回待机（回待机前按 5.4 第 4 条清空 `selectedPatientId`）；失败在 `TEXT_MSG`（8）显示 `Save failed, please retry!`，保留当前页与待存。**本页不新建患者、不修改患者主表。**
 5. **`GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SELECT_TREATMENT`（控件 22）**：置 `verifySelectMode = 1`，进列表页 14；选中患者后回填并仍进入本页 24（只更换归属患者）；`GDDC_PAGE_LIST_PATIENT_KEY_CLOSE` 取消回本页 24；核对模式下列表页 `GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW`、`GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER` 与 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT` 均隐藏并禁用，不提供新建患者入口、不能进 USB 操作页、也不能清空归属患者（同 5.6 第 5 条、5.11 第 4 条）。
@@ -334,7 +336,7 @@
 8. **无条数上限且无资料门槛（强制）**：不设每患者记录条数上限，SAVE 不因历史条数置灰，也不因患者字段缺失置灰（资料完整性由 NEW 页录入保证，见 5.7 第 3 条）；记录区块全局满额时按落盘失败提示 `Save failed, please retry!`。
 9. **进入清空与按键基线（强制）**：每次进入先清 `TEXT_MSG`（8），再按 `treatmentLog` 渲染姓名/患者信息行/摘要；`NotifyScreen` 冷加载后重发同一渲染。`listTreatmentReleaseVerifyKeys` 对本页发 `KEY_SAVE_RECORD`（20）/`KEY_DISCARD_RECORD`（21）/`KEY_SELECT_TREATMENT`（22）/`KEY_MANAGE_RECORD`（23）四键弹起。
 
-### 5.8 进入 READY 页画面冻结防闪烁（强制规格，2026-11-25 新增；2026-12-02 顺延编号）
+### 5.8 进入 READY 页画面冻结防闪烁（强制规格）
 
 点 `GDDC_PAGE_STANDBY_KEY_STANDBY` 从待机进入 `GDDC_PAGE_READY` 时，主循环必须在 `updateReadyDisplay` 预刷新与 `SetScreen` 切页前后用画面更新指令成对包裹，消除整屏重绘造成的“闪一下”：
 
@@ -345,7 +347,7 @@
    - 最后 `SetScreenUpdateEnable(1)` 立即更新，把完整 READY 页（背景图＋已预填控件）一次性重绘，无中间清屏/逐元素过程，故不闪烁。
 3. **配对纪律**：冻结期间屏幕仍正常接收并缓存指令，仅暂停视觉输出；`SetScreenUpdateEnable(0)` 与 `(1)` 必须严格成对，中间不得有提前 `return`/`continue` 分支，防止屏幕被永久冻结。
 
-### 5.9 病历储存弹出提示页 GDDC_PAGE_POPUP_RECORD_SAVE（页面 39，强制规格，2026-12-05 新增）
+### 5.9 病历储存弹出提示页 GDDC_PAGE_POPUP_RECORD_SAVE（页面 39，强制规格）
 
 四个“储存病历”按键在**写盘成功后**必须先把画面切到 `GDDC_PAGE_POPUP_RECORD_SAVE`（页面 39），在该页 `GDDC_PAGE_POPUP_RECORD_SAVE_TEXT_NAME`（控件 1）上显示本次储存的患者姓名与编号，停留 `CONFIG_SAVE_POPUP_HOLD_MS`（默认 1000 毫秒）后自动关闭，再继续该按键原本的导航（回记录页 / 回列表页 / 回待机页）。目的：储存瞬间让操作者看到“存的是谁”，避免误存到上一位患者名下。
 
@@ -368,7 +370,7 @@
 8. **故障/急停不额外插页**：1 秒停留期间的安全处置（`EDLAR()`、`prvSpeakerStop()` 等）照常生效；故障文案仍由 `updateWarnMsgDisplay` 写待机页，停留结束后按第 7 条继续导航，不在中间另插故障页。
 9. **按钮互锁**：页面 39 无按键，不参与第十六节的 12 页按键互锁；停留期间触摸无效属正常现象。
 
-### 5.10 待机页进入治疗引导高亮按键 GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT（控件 47，强制规格，2026-12-06 新增）
+### 5.10 待机页进入治疗引导高亮按键 GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT（控件 47，强制规格）
 
 待机页 `GDDC_PAGE_STANDBY_KEY_HIGHLIGHT_TREATMENT`（控件 47，**button 按钮控件，置于最上层**，与底层常驻入口 `GDDC_PAGE_STANDBY_KEY_ENTER_TREATMENT`（控件 46）同位置 874,20、60×60）是“进入治疗”入口的新手引导高亮按键：**每次开机/复位后默认显示并使能；本次运行一旦点过控件 47 即禁用并隐藏，之后在本次运行内不再出现；每次开机固件会主动软复位 HMI 使其恢复工程默认显示，因此掉电或仅复位 MCU（HMI 不复位）后重新开机都会再次显示并使能**；其按下效果与控件 46 完全相同（进入治疗列表）。
 
@@ -392,12 +394,12 @@
    - 冷启动与热复位（仅 MCU 复位）统一执行，保证 HMI 控件状态确定、控件 47 每次开机都按工程默认显示。
 6. **工程边界**：控件 47 由所有者在屏幕工程中添加（button 类型，最上层），AI 不擅改 `vTFT_HMI` 工程文件（`AI_RULES.md` 第 9 章）；显隐/使能/复位一律经 `SetControlVisiable()`/`SetControlEnable()`/`resetGddcHmi()` 下发，禁止业务代码写死协议帧。
 
-### 5.11 列表页取消患者选择 GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT（控件 30，强制规格，2026-12-07 新增；2026-12-10 改为“清选择后退出待机”）
+### 5.11 列表页取消患者选择 GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT（控件 30，强制规格；点击后退出到待机页）
 
-`GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，button、瞬变键 `button_style = 0`，底图 “Clear Select”，位于页底 190,533、212×44，夹在 `KEY_CLOSE`（38）与 `KEY_PAGE_UP`（36）之间）用于在列表页**取消当前已选定的患者并立即退出到待机页**：点一次即把设备恢复为“未选择任何患者”、返回 `GDDC_PAGE_STANDBY`，本次 ready 退出后改走核对 NEW 页（23）现场录入，不再沿用上一位患者（2026-12-10 所有者口径变更：清选择后不再停留列表页）。
+`GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，button、瞬变键 `button_style = 0`，底图 “Clear Select”，位于页底 190,533、212×44，夹在 `KEY_CLOSE`（38）与 `KEY_PAGE_UP`（36）之间）用于在列表页**取消当前已选定的患者并立即退出到待机页**：点一次即把设备恢复为“未选择任何患者”、返回 `GDDC_PAGE_STANDBY`，本次 ready 退出后改走核对 NEW 页（23）现场录入，不再沿用上一位患者（所有者口径：清选择后不再停留列表页）。
 
 1. **控件编号核对**：屏幕工程 `vTFT_HMI/GDDC_PAGE_LIST_PATIENT.tft` 实测 id = 30，宏 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT = 30` 由 VisualTFT 导出生成，两者必须一致；不得手改序号（同 4.0 节首段：控件编号必须与屏幕工程实测编号完全一致）。
-2. **点击行为（强制，2026-12-10 变更）**：`state = 1` 时唯一入口 `listTreatmentClearSelectKey()`，随后由回调退出待机，依次：
+2. **点击行为（强制）**：`state = 1` 时唯一入口 `listTreatmentClearSelectKey()`，随后由回调退出待机，依次：
    - `listTreatmentClearSelection()`：`selectedPatientId = 0`、`selectedPatientName` 清空，并立即把待机页 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 改写为占位串 `no patient selected`（见 5.3）；
    - `selectedIndex = 0`：列表内选中位置复位；
    - `refreshListTreatmentDisplay()`：重发各槽位姓名/ID/病历数、槽位三键、页码、翻页键边界与按键模式，杜绝旧选中态残留；
@@ -405,8 +407,8 @@
    - 回调内最后调用 `returnStandbyDisplay()`：统一置 `FSMSTEP_STANDBY`、`EM_DC_PAGE = GDDC_PAGE_STANDBY`、刷新待机页并 `SetScreen` 切页；因选择已清，待机页姓名栏为占位串。
 3. **数据边界（强制）**：只清 RAM 态，**不写 EPROM、不删患者、不删记录、不改 `findText` 与窗口 `topIndex`**；患者表与治疗记录逐字节不变，禁止调用 `treatmentPatientDelete()`/`treatmentEpromDelete()`/`treatmentEpromClear()`。
 4. **与核对改选模式的关系（强制）**：`verifySelectMode = 1`（见 5.6 第 5 条、5.7 第 5 条）期间，本键与 `KEY_CREATE_NEW`（39）/`KEY_USB_TRANSFER`（40）同组**隐藏并禁止触摸**——由 `listTreatmentApplyListKeyMode()` 每轮收敛、`SetControlVisiable()`/`SetControlEnable()` 同值下发；`dcHmiNotifyButton` 回调再加一道 `listTreatmentIsVerifySelectMode()` 防御，命中直接丢弃。理由：核对流程必须有且仅有一个归属患者，清空选择会使 22/23 页归属悬空。退出核对模式（回列表页正常入口）后恢复显示与使能。
-5. **点击后退出到待机页（强制，2026-12-10 所有人口径，替代原“不切页”）**：点击后不再停留列表页，按第 2 条顺序清选择、释放按键后调用 `returnStandbyDisplay()` 统一退出到 `GDDC_PAGE_STANDBY`（状态机 `FSMSTEP_STANDBY`，页面地址由该函数写入 `NVRAM0[EM_DC_PAGE]`）；禁止只清选择留在本页，也禁止由回调自行拼 `SetScreen` 或直接写页面寄存器绕过统一返回函数。操作者如需另选患者，须从待机页重新进入列表页。
-6. **常显常亮（所有者口径，2026-12-07；2026-12-10 补充）**：本键在正常模式下**始终显示并使能**，不按 `selectedPatientId` 收敛显隐——未选患者时点击不改变任何数据（幂等），但仍按第 5 条退出到待机页；不得因“当前无选中患者”而隐藏或置灰。
+5. **点击后退出到待机页（强制，所有者口径）**：点击后不再停留列表页，按第 2 条顺序清选择、释放按键后调用 `returnStandbyDisplay()` 统一退出到 `GDDC_PAGE_STANDBY`（状态机 `FSMSTEP_STANDBY`，页面地址由该函数写入 `NVRAM0[EM_DC_PAGE]`）；禁止只清选择留在本页，也禁止由回调自行拼 `SetScreen` 或直接写页面寄存器绕过统一返回函数。操作者如需另选患者，须从待机页重新进入列表页。
+6. **常显常亮（所有者口径）**：本键在正常模式下**始终显示并使能**，不按 `selectedPatientId` 收敛显隐——未选患者时点击不改变任何数据（幂等），但仍按第 5 条退出到待机页；不得因“当前无选中患者”而隐藏或置灰。
 7. **语义即“回到刚开机状态”（强制）**：点击后的设备状态必须与**刚开机、尚未选择任何患者**时等价：`selectedPatientId = 0`、`selectedPatientName` 为空、待机页 `TEXT_PATIENT_NAME` 显示 `no patient selected`、后续 ready 退出走核对 NEW 页（23）、不自动预填任何患者（见 5.7 的 `listTreatmentPrefillSelectedPatient` 只认 `selectedPatientId != 0`）。只清归属，不清患者表/治疗记录/搜索词/窗口；点击后设备停留在待机页（不再停在列表页），与“刚开机”一致。
 8. **冷加载与页面重载**：本页基线由 `refreshListTreatmentDisplay()` 每轮重发；`dcHmiApp.c` 的 `NotifyScreen(GDDC_PAGE_LIST_PATIENT)` 冷加载分支已在调用 `listTreatmentApplyListKeyMode()`，本键随该调用一并恢复显示/使能，无需另加分支。本键为无状态瞬变键，运行期不新增 EM/EPROM 寄存器。
 
@@ -458,27 +460,27 @@
 
 ---
 
-## 八、导出后机内病历数据保留（强制规格；2026-12-16 补第 7 条：诊断页明示全清入口）
+## 八、导出后机内病历数据保留（强制规格；第 7 条为诊断页明示全清入口）
 
 1. 执行导出（`GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK` → `GDDC_PAGE_OPERATOR_USB_SAVE` → `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`，最终调用 `treatmentLogSaveToUdisk`）后，机内患者表与治疗记录必须**完整保留**，患者数、记录数与导出前一致。
 2. 导出流程中**禁止**调用任何删除/清空病历的接口，包括 `treatmentEpromClear()`、`treatmentPatientDelete()`、`treatmentEpromDelete()`，也不得以“释放空间”“防止重复导入”等理由间接清空。
 3. 不论 CSV 写入成功、失败，或 U 盘中途拔出，机内数据都不得被修改；失败只允许在操作页结果栏提示错误码。
 4. 导出完成返回 `GDDC_PAGE_OPERATOR_USB` 时，`GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY` 的患者数/记录数照常按机内实际数量刷新（正常情况下与导出前相同）。
 5. **本规格优先于任何软件功能改动与页面文案。** 确需“导出后清空本机病历”时，必须先修改本节并经用户明确确认，确认后才允许修改代码；任何 AI 不得擅自添加、预留或预埋清空逻辑。
-6. 代码核对（2026-11-20；正文按函数名 + 语义指代，具体行号属时变坐标，已移入《病历规格变更日志归档》第 113 条）：`treatmentLogSaveToUdisk` 只按槽位读取并写 CSV，不调用任何删除接口；`treatmentEpromClear()` 的调用点（包括但不限于）——固件 CRC 变化清空（`dcHmiApp.c` 启动自检分支）、工程模式“清空 EPROM”（`dcHmiApp.c` 诊断 YES 分支）、U 盘导入回滚/重建（`treatmentCsv.c` 两处）、演示填充（`treatment.c`）、CLI `eprom_clear treatment`（`sPlcPort/sPlcCli.c`），均与导出路径无关，符合本节要求。
-7. **明示全清入口（2026-12-16 所有者定案，不属于第 1–5 条禁止范围）**：诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_CLEAR_EPROM`（屏上文案 `Clear EPROM`，按下态 `Clearing`）的语义固定为“**清除 EPROM 内全部数据，包括机内病历**”——会话数据（NVRAM/FDRAM）+ 设备配置区（序列号/功率表/风扇与热管理标定）+ 病历区一次清完并重启，不提供“保留病历”选项。它属人工维护口，不是导出流程，按下列条件执行：
+6. 代码核对（正文按函数名 + 语义指代，具体行号属时变坐标，已移入《病历规格变更日志归档》第 113 条）：`treatmentLogSaveToUdisk` 只按槽位读取并写 CSV，不调用任何删除接口；`treatmentEpromClear()` 的调用点（包括但不限于）——固件 CRC 变化清空（`dcHmiApp.c` 启动自检分支）、工程模式“清空 EPROM”（`dcHmiApp.c` 诊断 YES 分支）、U 盘导入回滚/重建（`treatmentCsv.c` 两处）、演示填充（`treatment.c`）、CLI `eprom_clear treatment`（`sPlcPort/sPlcCli.c`），均与导出路径无关，符合本节要求。
+7. **明示全清入口（所有者定案，不属于第 1–5 条禁止范围）**：诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_CLEAR_EPROM`（屏上文案 `Clear EPROM`，按下态 `Clearing`）的语义固定为“**清除 EPROM 内全部数据，包括机内病历**”——会话数据（NVRAM/FDRAM）+ 设备配置区（序列号/功率表/风扇与热管理标定）+ 病历区一次清完并重启，不提供“保留病历”选项。它属人工维护口，不是导出流程，按下列条件执行：
    - **前置条件**：仅工程模式可进诊断页（开机管理员密码 → `R_ENGINEER_MODE`；MCU 侧在 `R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN` 分支二次校验，非工程模式打印 `diagnosis refused, engineer mode required` 并拒绝）。
    - **二次确认**：按下 `Clear EPROM` 不立即执行，只上屏确认提示（复用 `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES/NO` 与 `GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO`）；提示文案必须写明将清除**全部数据（含病历、序列号与标定）**；按 YES 才执行，按 NO 只撤提示、不动 EPROM。
    - **确认与失败处理**：确认提示必须带数量（`Erase ALL: <patients> patients, <records> records, serial & cal? YES/NO`）；执行后若配置区或病历区任一段清除失败，**不得重启**——停在确认页显示 `Erase FAILED (cfg=x rec=y)`，YES 为重试、NO 为退出，防止操作者误以为已清完。
    - **审计**：执行前后必须串口打印清除范围与清除前序列号，清除失败必须报警，不得静默重启。
    - **数据后果（执行前已知）**：病历区整区写空、`DM_TREATMENT_PATIENT_NUM`/`DM_TREATMENT_NUM` 归零、下一个患者 ID 从 1 开始（`treatmentEpromClear()`），不做逐条墓碑；配置区清空后按 `BoardCalib.h` 默认值播种，未标定通道不出光。
-   - **适用前提（2026-12-16 所有者澄清）**：本入口只用于设备已**退出现役、返厂维护**的场景（供应商/厂家在自有工位操作），此时不存在“终端临床用户是否同意清空”的授权问题，因此不要求用户确认、也不需要为此另改规格；返厂前是否导出备份属厂家维护流程，不由本规格约束。除此之外任何新增清空病历路径（尤其是设备仍在现役现场的）仍须先改本节并经所有者重新确认。
+   - **适用前提（所有者澄清）**：本入口只用于设备已**退出现役、返厂维护**的场景（供应商/厂家在自有工位操作），此时不存在“终端临床用户是否同意清空”的授权问题，因此不要求用户确认、也不需要为此另改规格；返厂前是否导出备份属厂家维护流程，不由本规格约束。除此之外任何新增清空病历路径（尤其是设备仍在现役现场的）仍须先改本节并经所有者重新确认。
 
 ---
 
 ## 九、病历数据规则：治疗时刻 RTC 与姓名长度（强制规格）
 
-1. **治疗时刻必须落盘**：每条治疗记录保存“退出 ready 回待机瞬间”（一次 ready 会话结束）的 RTC 时刻（完整 4 位年 + 月/日/时/分/秒），用于病历追溯；不得只保存不显示、也不得留空。**口径明确（2026-11-29 所有者拍板）**：记录时刻就是退出 READY 页回待机那一刻，不是激光最后一次停止的瞬时；停光后仍停留在 READY 页的时间不计入记录时刻。
+1. **治疗时刻必须落盘**：每条治疗记录保存“退出 ready 回待机瞬间”（一次 ready 会话结束）的 RTC 时刻（完整 4 位年 + 月/日/时/分/秒），用于病历追溯；不得只保存不显示、也不得留空。**口径明确（所有者拍板）**：记录时刻就是退出 READY 页回待机那一刻，不是激光最后一次停止的瞬时；停光后仍停留在 READY 页的时间不计入记录时刻。
 2. 数据结构：RAM 复合视图 `treatmentLog_t` 与片上 `treatmentRecord_t` 均带 `rtcYear/rtcMonth/rtcDay/rtcHour/rtcMinute/rtcSecond`，片上存年份后两位（实际年 = +2000，0 = 未记录）。
 3. 采集与保存链路：`listTreatmentPendingCapture()` 在退出 ready 时抓取 RTC，经 `listTreatmentCtx.pending` 整条复制进 `treatmentLog`（ready 会话内只在退出时抓一次），再由 5.5 第 5 条的 SAVE 路径按页调 `treatmentEpromAddToPatient` 落盘；**编辑页 `GDDC_PAGE_EDIT_PATIENT` 只做既有患者资料更新（`treatmentPatientUpdate`），不再承担记录落盘，不得从编辑页写 RTC**；漏抓兜底路径（发射时间计数判断）必须用当前 RTC 补齐。
 4. **U 盘 CSV 必须带时间并带回**：当前 `rtc` 为第 10 列，格式 `YYYY-MM-DD HH:MM:SS`；未记录时间时该列留空。当前完整表头为 13 列（`id` 加 AR 前缀，`rtc` 后追加 `pulseMode,posWidth,negWidth`）；列序与表头文本以 `treatmentCsv.c` 的 `TREATMENT_CSV_COLUMNS*` 常量与表头生成函数为单一事实源，本节不另列列清单。
@@ -492,19 +494,19 @@
 
 ---
 
-## 十、空槽位控件隐藏与搜索框清空（强制规格，2026-11-20）
+## 十、空槽位控件隐藏与搜索框清空（强制规格）
 
 1. **空槽位判定**：窗口内槽位 `i` 的视图位置 `viewPos = topIndex + i`，当 `viewPos >= filteredCount` 时该槽位为空（搜索命中不足一屏、空视图、末页未满均适用）。用户所述“搜索后只有 2 个对应患者时，槽位 2–4 全部空白”即本条的具体情形；本条对 0–4 任意数量空槽位统一生效，不只限于 2 个患者的场景。
 2. **空槽位文本**：`GDDC_PAGE_LIST_PATIENT_TEXT_NAME_i`、`GDDC_PAGE_LIST_PATIENT_TEXT_ID_i`、`GDDC_PAGE_LIST_PATIENT_TEXT_RECORD_COUNT_i` 三个文本框一律下发空串，不显示任何内容。
 3. **空槽位按键**：`GDDC_PAGE_LIST_PATIENT_KEY_SELECT_PATIENT_i`、`GDDC_PAGE_LIST_PATIENT_KEY_DELETE_i`、`GDDC_PAGE_LIST_PATIENT_KEY_EDIT_RECORD_i` 三个按键必须同时 `SetControlVisiable(..., 0)` 隐藏、`SetControlEnable(..., 0)` 禁止触摸；各回调函数既有的空槽位 `viewPos >= filteredCount` 直接返回防护继续保留，作为双保险。
-4. **有效槽位恢复与冷加载重发**：每次 `refreshListTreatmentDisplay()` 对全部 5 个槽位显式下发状态——有效槽位三个按键 `SetControlVisiable/Enable(..., 1)`，保证过滤、翻页、删除后重新占用的槽位按键能正常显示与触摸，不依赖屏幕工程的默认控件状态；页面冷加载（`NotifyScreen(GDDC_PAGE_LIST_PATIENT)`）必须整页重发一次同一渲染，防止屏幕工程默认可见状态把空槽位的三类按键重新显示出来（2026-12-05 补强）。
+4. **有效槽位恢复与冷加载重发**：每次 `refreshListTreatmentDisplay()` 对全部 5 个槽位显式下发状态——有效槽位三个按键 `SetControlVisiable/Enable(..., 1)`，保证过滤、翻页、删除后重新占用的槽位按键能正常显示与触摸，不依赖屏幕工程的默认控件状态；页面冷加载（`NotifyScreen(GDDC_PAGE_LIST_PATIENT)`）必须整页重发一次同一渲染，防止屏幕工程默认可见状态把空槽位的三类按键重新显示出来（补强）。
 5. **交互后果（强制）**：患者不足一屏时，空槽位区域不得出现任何"可选/可删/可编辑"入口——既不显示也不可触摸；槽位从空变有效（翻页、搜索放宽、新建患者后返回）时必须同一次刷新内恢复显示与使能，不得等下一次交互才生效。
 6. **搜索框清空**：每次经 `enterListTreatmentPage()` 进入本页（含点 `GDDC_PAGE_LIST_PATIENT_KEY_CLOSE` 回到待机页后再次进入），除清空 RAM 中 `findText` 外，必须向 `GDDC_PAGE_LIST_PATIENT_TEXT_SEARCH_NAME` 下发空串，使屏幕搜索框同步清空，随后按空串重建视图、显示全部患者。
 7. **例外路径**：`listTreatmentOperatorUsbBack()` 从 USB 操作页返回时保留当前搜索内容与窗口位置，不清空搜索框，不适用本条第 6 点。
 
 ---
 
-## 十一、病历数量文本框 TEXT_RECORD_COUNT_0–4 显示格式（强制规格，2026-11-20）
+## 十一、病历数量文本框 TEXT_RECORD_COUNT_0–4 显示格式（强制规格）
 
 1. **有效槽位（有对应患者）**：`GDDC_PAGE_LIST_PATIENT_TEXT_RECORD_COUNT_i` 显示固定英文格式 `Records: X`，其中 `X` 为该患者实际已记录的病历数量；**X 可以为 0**，此时显示 `Records: 0`。`X` 由 `refreshListTreatmentDisplay()` 预读窗口 5 行后，**单遍记录 id 轻读（2 字节/条）一次性统计**窗口各患者的记录数，不再为每个患者各做一次整行全表扫描。
 2. **空槽位**：仍按第十节下发空串，不显示任何内容。
@@ -513,7 +515,7 @@
 
 ---
 
-## 十二、USB 三页面按键瞬变（强制规格，2026-11-26 修订；原 2026-11-21 自锁口径已修订为瞬变）
+## 十二、USB 三页面按键瞬变（强制规格；一律瞬变）
 
 1. **适用范围**：`GDDC_PAGE_OPERATOR_USB`、`GDDC_PAGE_OPERATOR_USB_SAVE`、`GDDC_PAGE_OPERATOR_USB_LOAD` 三个页面上的**全部 7 个按键控件**——`GDDC_PAGE_OPERATOR_USB` 页 `GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK`（控件 3）、`GDDC_PAGE_OPERATOR_USB_KEY_LOAD_UDISK`（控件 4）、`GDDC_PAGE_OPERATOR_USB_KEY_CLOSE`（控件 5）；`GDDC_PAGE_OPERATOR_USB_SAVE`/`GDDC_PAGE_OPERATOR_USB_LOAD` 页 `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`（控件 11）/`GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK`（控件 11）、`GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL`（控件 10）/`GDDC_PAGE_OPERATOR_USB_LOAD_KEY_CANCEL`（控件 10）。屏幕工程中 7 个按键均为 `button_style = 0`（瞬变型，按下上报 1、松开屏幕自动弹起并上报 0），该属性为强制配置。
 2. **互锁与切页安全不另立规则**：这 7 个按键的互锁放行、切页安全解锁与中止路径，统一遵循第十六节；`treatmentReleaseButton` 在瞬变语义下只解除互锁、不再下发 `SetButtonValue(...,0)`。
@@ -523,7 +525,7 @@
 
 ---
 
-## 十三、患者历史治疗记录页 GDDC_PAGE_LIST_RECORD（页面 ID 16，强制规格，2026-11-21）
+## 十三、患者历史治疗记录页 GDDC_PAGE_LIST_RECORD（页面 ID 16，强制规格）
 
 ### 13.1 进入与数据来源
 
@@ -584,7 +586,7 @@
 
 ---
 
-## 十四、单条治疗记录删除确认页 GDDC_PAGE_DELETE_RECORD（页面 ID 17，强制规格，2026-11-21）
+## 十四、单条治疗记录删除确认页 GDDC_PAGE_DELETE_RECORD（页面 ID 17，强制规格）
 
 1. **进入确认页（不直接删除）**：记录页 `GDDC_PAGE_LIST_RECORD` 点击 `GDDC_PAGE_LIST_RECORD_KEY_DELETE_0–4`（控件 20–24）由统一入口 `listTreatmentRecordDeleteKey(slot)` 处理：先禁用 5 个 DELETE 键关闭触摸窗口，再由 `listTreatmentRecordDeleteStart(slot)` 缓存待删记录全局索引到 `deleteRecordGlobalIndex`、下发确认页内容，并在切页前对 `GDDC_PAGE_DELETE_RECORD_KEY_OK`/`GDDC_PAGE_DELETE_RECORD_KEY_CANCEL` 建立未按下基线后 `SetScreen(GDDC_PAGE_DELETE_RECORD)`，即按下 DELETE 后先弹出确认页；不在记录页直接删除，也不在手指仍触摸时立即清零（防卡按下，见 16.10）。
 2. **控件**：`GDDC_PAGE_DELETE_RECORD_TEXT_NAME`（控件 1）、`GDDC_PAGE_DELETE_RECORD_TEXT_SUMMARY_0`（控件 2）、`GDDC_PAGE_DELETE_RECORD_KEY_CANCEL`（控件 10）、`GDDC_PAGE_DELETE_RECORD_KEY_OK`（控件 11）。
@@ -597,7 +599,7 @@
 
 ---
 
-## 十五、患者 ID 编码规则（AR 前缀，强制规格，2026-11-21）
+## 十五、患者 ID 编码规则（AR 前缀，强制规格）
 
 1. **编码格式**：`AR` + 一个空格 + 至少 4 位递增数字，不足 4 位前面补零，例如 `AR 0001`、`AR 0002`、`AR 0011`。
 2. **EPROM 只存数字**：为节省空间，患者行 `patientRecord_t.id` 与记录外键均只存 `uint16_t` 递增数字，不存 `AR` 前缀或空格；在 HMI 显示与 CSV 导出/导入时由软件自动加/去 `AR ` 前缀。
@@ -609,7 +611,7 @@
 
 ---
 
-## 十六、病历相关 12 页按键互锁（强制规格，2026-11-21；2026-12-02 增至 12 页）
+## 十六、病历相关 12 页按键互锁（强制规格；覆盖 12 页）
 
 ### 16.1 适用范围与目标
 
@@ -695,7 +697,7 @@
 
 ---
 
-## 十七、新建患者注册页 GDDC_PAGE_REGISTER_PATIENT（页面 ID 19，强制规格，2026-11-22）
+## 十七、新建患者注册页 GDDC_PAGE_REGISTER_PATIENT（页面 ID 19，强制规格）
 
 ### 17.1 进入入口
 
@@ -703,14 +705,14 @@
 
 - **列表页手动新建（与 ready 流程完全无关）**：在 `GDDC_PAGE_LIST_PATIENT` 点击 `GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW`（控件 39）进入注册页 `GDDC_PAGE_REGISTER_PATIENT`，仅用于手动建立新患者；该入口不要求发射过激光，也不依赖 ready -> standby 的状态转换，随时可从列表页发起。
 
-> 注：现场新建患者只在核对页 `GDDC_PAGE_REVIEW_TREATMENT_NEW`（23）本页录入姓名/年龄/性别（见 5.6），**不再跳转注册页 `GDDC_PAGE_REGISTER_PATIENT`**；已有患者的确认在 `GDDC_PAGE_REVIEW_TREATMENT_USER`（24）只读显示（见 5.7）。注册页不再承担激光流程的患者录入。另按 2026-12-02 / 2026-12-05 所有者口径：核对流程（`verifySelectMode = 1`）只允许 `SELECT` 已有患者，列表页 `GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW` 与 `GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER` 在核对模式下**一律隐藏并禁用**（见 5.6 第 5 条），注册页与 USB 操作页均不参与核对流程。
+> 注：现场新建患者只在核对页 `GDDC_PAGE_REVIEW_TREATMENT_NEW`（23）本页录入姓名/年龄/性别（见 5.6），**不再跳转注册页 `GDDC_PAGE_REGISTER_PATIENT`**；已有患者的确认在 `GDDC_PAGE_REVIEW_TREATMENT_USER`（24）只读显示（见 5.7）。注册页不再承担激光流程的患者录入。另按所有者口径：核对流程（`verifySelectMode = 1`）只允许 `SELECT` 已有患者，列表页 `GDDC_PAGE_LIST_PATIENT_KEY_CREATE_NEW` 与 `GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER` 在核对模式下**一律隐藏并禁用**（见 5.6 第 5 条），注册页与 USB 操作页均不参与核对流程。
 
 ### 17.2 按键出口
 
 - `GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL`（控件 21；编辑页对应 `GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL`）：**不写入任何数据**，按 `listTreatmentCtx.registerReturnPage` 返回来源页：列表页 `GDDC_PAGE_LIST_PATIENT`（唯一来源，当前恒为 14）。
 - `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`（控件 20）：校验通过后按“有无待存快照”分两种出口——
   - 列表页手动新建（`pendingValid == 0`）：`treatmentPatientCreate` 只建 24 字节患者行，不追加治疗记录，随后先经 5.9 的储存提示页（页面 39）停留 1 秒，再回列表页 14，新建患者出现在过滤视图首屏。
-  - 存在待存快照（`pendingValid != 0`，编辑器/漏抓兜底路径）：**本分支当前无导航入口（注册页唯一入口是列表页 `CREATE_NEW`），属防御性保留，见《软件缺陷列表》DEF-HMI-004；启用前须先改本节、补入口与验收项，不得按现有措辞当作已上线行为。** `treatmentPatientCreate` 建患者后，同一次点击内以新 id 调 `treatmentEpromAddToPatient` 追加 28 字节记录，成功先经 5.9 的储存提示页停留 1 秒，**再按 5.4 第 4 条清空选择**回待机页；追加失败保留待存、留本页提示重试（与 5.5 第 5 条锁定态同理），锁死的是**本注册页**的 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（2）/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（3）/`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）四项（`SetControlEnable(...,0)`，`treatmentLog.id != 0` 时该锁定态在渲染时保持，`id == 0` 时恢复 `1`），不得把锁定函数作用到核对页 23 的控件上（2026-12-05 审计口径）。
+  - 存在待存快照（`pendingValid != 0`，编辑器/漏抓兜底路径）：**本分支当前无导航入口（注册页唯一入口是列表页 `CREATE_NEW`），属防御性保留，见《软件缺陷列表》DEF-HMI-004；启用前须先改本节、补入口与验收项，不得按现有措辞当作已上线行为。** `treatmentPatientCreate` 建患者后，同一次点击内以新 id 调 `treatmentEpromAddToPatient` 追加 28 字节记录，成功先经 5.9 的储存提示页停留 1 秒，**再按 5.4 第 4 条清空选择**回待机页；追加失败保留待存、留本页提示重试（与 5.5 第 5 条锁定态同理），锁死的是**本注册页**的 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（2）/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（3）/`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）四项（`SetControlEnable(...,0)`，`treatmentLog.id != 0` 时该锁定态在渲染时保持，`id == 0` 时恢复 `1`），不得把锁定函数作用到核对页 23 的控件上（审计口径）。
   - 该键**不再**经 `treatmentEpromAdd` 隐式建患者，也不存在“只建患者再回核对页”的分支（核对流程不走注册页，见 17.1 注）。
 - `registerReturnPage` 为 RAM 态字段（`listTreatmentCtx`），不落盘；当前注册页唯一入口是列表页 `CREATE_NEW`，故取值恒为 `GDDC_PAGE_LIST_PATIENT`。
 
@@ -725,14 +727,14 @@
 ### 17.4 姓名、年龄、性别字段
 
 - **姓名** `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（控件 2）：输入内容作为患者名称；长度超过系统约定 `CONFIG_TREATMENT_NAME_LEN`（18 个字符）时，**截断到 18 个字符**并补字符串结束符。
-- **年龄** `GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（控件 3）：对应数值作为患者年龄，**按实际人类有效年龄判断**输入是否合法（非数字、负数、0 或超出人类有效年龄上限均判非法）。**进入本页时若年龄未填写（`age = 0`）必须保持完全空白、不得显示数字 `0`（强制，2026-11-25 新增）**：`dcHmiShowTreatmentCommon` 仅在 `age != 0` 时才格式化输出数字，`age = 0` 时下发空串；该口径同时适用于复用此函数的 `GDDC_PAGE_EDIT_PATIENT` 及待存记录显示。
+- **年龄** `GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（控件 3）：对应数值作为患者年龄，**按实际人类有效年龄判断**输入是否合法（非数字、负数、0 或超出人类有效年龄上限均判非法）。**进入本页时若年龄未填写（`age = 0`）必须保持完全空白、不得显示数字 `0`（强制）**：`dcHmiShowTreatmentCommon` 仅在 `age != 0` 时才格式化输出数字，`age = 0` 时下发空串；该口径同时适用于复用此函数的 `GDDC_PAGE_EDIT_PATIENT` 及待存记录显示。
 - **性别（全局编码，强制）**：全工程统一 `GENDER_ENUM` 逻辑编码——**男性 `MALE = 1`，女性 `FEMALE = 2`，未选择 `0`**（treatment.h 定义，持久层与 `treatmentLog` 均用此值）；`0` 只在录入阶段出现，保存时判非法。
-- **性别输入＝男/女两键互斥（强制，2026-12-01 起；2026-12-02 随核对页拆分调整；过程叙事已按 N-26 迁入《病历列表页UI规格_过程叙事归档_20261218.md》N26-07）**：`GDDC_PAGE_EDIT_PATIENT`、`GDDC_PAGE_REGISTER_PATIENT`、`GDDC_PAGE_REVIEW_TREATMENT_NEW` 三页各用两个按键表达性别，男键在前、女键在后——`GDDC_PAGE_EDIT_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`（23）、`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）、`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE`（23）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE`（24）。三页原来的性别菜单（`GDDC_PAGE_EDIT_PATIENT_MENU_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_MENU_GENDER`、原 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`）与性别文本控件（`GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER`、原 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`）**一律删除**，屏幕工程、`dcHmiRes.h`、固件均不得再引用；性别不再有任何文本输入或菜单选择路径，`NotifyMenu` 不得再承担性别回写。`GDDC_PAGE_REVIEW_TREATMENT_USER` 不设性别两键，性别只在本页合并文本中显示（见 5.7）。
-- **两键互斥与选中态（强制；按键风格 2026-12-08 所有者确认）**：两键在屏幕工程实测为 `button_type = 1`（type=1 为按下/抬起均通知，以屏幕工程手动配置为准，项目规则禁止为对齐规格反改大彩按键类型）、`button_style = 2`（按下置位，承认屏工程现状）；按下上报 `state = 1`，松开由屏幕上报 `state = 0`；固件在 `NotifyButton` 的 `state = 1` 分支把 `treatmentLog.gender` 置为 `MALE`/`FEMALE`，并在同一次动作内对选中键下发 `SetButtonValue(screen, 选中键, 1)`、对另一键下发 `SetButtonValue(screen, 另一键, 0)`，以"按下图形（实心圆）＝已选、弹起图形（空心圆）＝未选"表达当前选择，任一时刻最多一键按下。`gender = 0` 时两键均下发 `0`。按下置位键在手指松开时屏幕会重绘该键，按下帧清掉的另一键可能被重绘覆盖；因此 `state = 0` 分支必须再调用 `listTreatmentGenderRefresh(screen)`，按 `treatmentLog.gender` 重发"选中键 1、另一键 0"，保证松开后仍严格互斥；重复按已选键时同样保持该键按下，不允许两键都弹起。
+- **性别输入＝男/女两键互斥（强制；过程叙事见《病历列表页UI规格_过程叙事归档_20261218.md》N26-07、N27-10）**：`GDDC_PAGE_EDIT_PATIENT`、`GDDC_PAGE_REGISTER_PATIENT`、`GDDC_PAGE_REVIEW_TREATMENT_NEW` 三页各用两个按键表达性别，男键在前、女键在后——`GDDC_PAGE_EDIT_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_EDIT_PATIENT_KEY_FEMALE`（23）、`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）、`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_MALE`（23）/`GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_FEMALE`（24）。三页原来的性别菜单（`GDDC_PAGE_EDIT_PATIENT_MENU_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_MENU_GENDER`、原 `GDDC_PAGE_VERIFY_TREATMENT_MENU_GENDER`）与性别文本控件（`GDDC_PAGE_EDIT_PATIENT_TEXT_GENDER`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_GENDER`、原 `GDDC_PAGE_VERIFY_TREATMENT_TEXT_GENDER`）**一律删除**，屏幕工程、`dcHmiRes.h`、固件均不得再引用；性别不再有任何文本输入或菜单选择路径，`NotifyMenu` 不得再承担性别回写。`GDDC_PAGE_REVIEW_TREATMENT_USER` 不设性别两键，性别只在本页合并文本中显示（见 5.7）。
+- **两键互斥与选中态（强制；按键风格按所有者确认）**：两键在屏幕工程实测为 `button_type = 1`（type=1 为按下/抬起均通知，以屏幕工程手动配置为准，项目规则禁止为对齐规格反改大彩按键类型）、`button_style = 2`（按下置位，承认屏工程现状）；按下上报 `state = 1`，松开由屏幕上报 `state = 0`；固件在 `NotifyButton` 的 `state = 1` 分支把 `treatmentLog.gender` 置为 `MALE`/`FEMALE`，并在同一次动作内对选中键下发 `SetButtonValue(screen, 选中键, 1)`、对另一键下发 `SetButtonValue(screen, 另一键, 0)`，以"按下图形（实心圆）＝已选、弹起图形（空心圆）＝未选"表达当前选择，任一时刻最多一键按下。`gender = 0` 时两键均下发 `0`。按下置位键在手指松开时屏幕会重绘该键，按下帧清掉的另一键可能被重绘覆盖；因此 `state = 0` 分支必须再调用 `listTreatmentGenderRefresh(screen)`，按 `treatmentLog.gender` 重发"选中键 1、另一键 0"，保证松开后仍严格互斥；重复按已选键时同样保持该键按下，不允许两键都弹起。
 - **键面文字与选中图形（分工，强制）**：固件只负责用 `SetButtonValue` 表达"哪一键处于按下态"，不下发任何图形或圆点文本；键面文字（ASCII `Male`/`Female`）与选中/未选中的圆形标记由美工在屏幕工程里做成按键的按下/弹起两态图片。两态图片到位前，屏幕工程以 `font_color_down`（按下文字变色）作为临时可视提示。固件侧禁止把 `●`/`○` 等非 ASCII 符号当文本下发（《AI_RULES.md》第 1 章），但图片内容本身不在固件规格范围内。
 - **进入页面按性别刷新两键（强制）**：跳转到三页之前/之后，固件按当前 `treatmentLog.gender` 刷新两键按下态——男性：男键 1、女键 0；女性：男键 0、女键 1；未选择：两键均 0。该刷新不依赖用户点击，也不允许残留上一页的按下态；`GDDC_PAGE_REVIEW_TREATMENT_USER` 不设性别两键，性别只在合并文本中显示（见 5.7）。
 - **刷新时序兜底**：选中态由固件置位，若上板发现屏幕在松手/冷加载后自行清掉该按下态，必须在 `NotifyScreen` 冷加载完成分支与所在页的分段刷新函数内重发同一组 `SetButtonValue`，不得改用文本控件或菜单回显。
-- **进入注册页前无条件清空（强制，2026-11-25 新增；2026-12-01 随双键改造调整）**：每次经 `listTreatmentEnterRegisterPage` 进入 `GDDC_PAGE_REGISTER_PATIENT` 时，函数在最开头先调用 `listTreatmentClearRegisterFields()`，把 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（控件 2）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（控件 3）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0`（控件 4）下发空串清空，并把 `GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）下发 `SetButtonValue(...,0)`（原 `TEXT_GENDER`（4）已删除），再执行“先清后绘”（随后由 `dcHmiShowTreatmentCommon` 与性别两键刷新逻辑按当前 `treatmentLog` 回填，未选择则两键保持弹起），杜绝上一次录入内容残留。
+- **进入注册页前无条件清空（强制）**：每次经 `listTreatmentEnterRegisterPage` 进入 `GDDC_PAGE_REGISTER_PATIENT` 时，函数在最开头先调用 `listTreatmentClearRegisterFields()`，把 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（控件 2）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（控件 3）、`GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0`（控件 4）下发空串清空，并把 `GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）下发 `SetButtonValue(...,0)`（原 `TEXT_GENDER`（4）已删除），再执行“先清后绘”（随后由 `dcHmiShowTreatmentCommon` 与性别两键刷新逻辑按当前 `treatmentLog` 回填，未选择则两键保持弹起），杜绝上一次录入内容残留。
 
 ### 17.5 非法输入提示
 
@@ -742,19 +744,19 @@
 
 用户重新填写至全部合法后，按 `GDDC_PAGE_REGISTER_PATIENT_KEY_OK` 才允许新建患者。
 
-### 17.6 校验类按键瞬变（强制，2026-11-26 按瞬变口径重写；原事件驱动/定时释放口径已废止）
+### 17.6 校验类按键瞬变（强制，按瞬变口径；事件驱动/定时释放口径已废止）
 
 1. `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`（控件 20）与两个核对页的 `GDDC_PAGE_REVIEW_TREATMENT_NEW_KEY_SAVE_RECORD`（控件 20）、`GDDC_PAGE_REVIEW_TREATMENT_USER_KEY_SAVE_RECORD`（控件 20）在屏幕工程中均为瞬变按钮（`button_style = 0`）：按下上报 `state = 1`，执行业务校验/落盘；松开时屏幕自动把按钮弹起并上报 `state = 0`，由 `treatmentButtonLockAllowed` 解除互锁。
 2. 输入非法时，动作函数在对应提示文本框（如 `GDDC_PAGE_REGISTER_PATIENT_TEXT_SUMMARY_0`）显示英文错误并停留本页，不发任何清零帧；按钮随手指松开自动弹起，短按、长按行为一致，从机制上消除卡按下。
 
-### 17.7 弹出层返回与字段清空（强制，2026-11-26 按瞬变口径修订）
+### 17.7 弹出层返回与字段清空（强制，按瞬变口径）
 
-1. 点 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE` 弹出系统键盘，弹出层关闭返回时屏幕重绘本页；瞬变按钮重绘后默认弹起，不再需要弹出层延迟释放（原 `treatmentPopupReleaseArm`/`treatmentPopupReleaseLoop` 已删除）。**性别两键不再有弹出层**：`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）为 `button_style = 2`（按下置位）按键，点一下即回写性别并置位选中态，不弹菜单、不弹键盘（2026-12-01 起，原 `GDDC_PAGE_REGISTER_PATIENT_KEY_GENDER` 弹菜单路径已废止）。
+1. 点 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE` 弹出系统键盘，弹出层关闭返回时屏幕重绘本页；瞬变按钮重绘后默认弹起，不再需要弹出层延迟释放（原 `treatmentPopupReleaseArm`/`treatmentPopupReleaseLoop` 已删除）。**性别两键不再有弹出层**：`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）为 `button_style = 2`（按下置位）按键，点一下即回写性别并置位选中态，不弹菜单、不弹键盘（原 `GDDC_PAGE_REGISTER_PATIENT_KEY_GENDER` 弹菜单路径已废止）。
 2. 字段清空仍按“预刷新 + 冷加载完成重发”保证：`listTreatmentRenderRegisterDisplay` 封装“先清空再渲染”，`listTreatmentEnterRegisterPage` 在 `SetScreenUpdateEnable(0)` 冻结后预刷新后台页，再 `SetScreen`、`SetScreenUpdateEnable(1)` 解冻；`NotifyScreen` 的 `GDDC_PAGE_REGISTER_PATIENT` 分支在冷加载完成后再次调用该渲染函数重发，可靠清空上一次输入。
 
 ---
 
-## 十八、病历容量进度条 GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY（控件 ID 50，强制规格，2026-12-02 新增）
+## 十八、病历容量进度条 GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY（控件 ID 50，强制规格）
 
 1. 列表页病历容量只用进度条表达，**不再使用文本控件**：原 `GDDC_PAGE_LIST_PATIENT_TEXT_CAPACITY`（历史控件号 16——该号现行归搜索框 `GDDC_PAGE_LIST_PATIENT_TEXT_SEARCH_NAME`，见 4.0 节首段；当时显示 `P:患者数/R:记录数`）已删除，固件不得再引用；屏幕工程与固件均不得恢复该文本控件。
 2. 控件属性以屏幕工程 `vTFT_HMI/GDDC_PAGE_LIST_PATIENT.tft` **实测**为准（2027-01-02 读工程 XML，控件 `id = 50`）：`type = progress`、`min_value = 0`、`max_value = 100`、`value = 0`、`enable_sliding = 0`（只读，不接受触摸拖动）、`show_text = 0` 且 `show_percent = 0`（控件内**不**显示数值/百分比，容量只由填充长度表达）、位置 x=231 / y=54、尺寸 343×10、`font = 5`。本条第 2 版原写 `show_text = 1`、位置 x=29 / y=20、尺寸 166×24，与工程不符，已按实测订正（2027-01-02 审计 S-08）。
@@ -770,13 +772,13 @@
 
 ## 附录 A：变更日志（已全量外迁）
 
-> **2026-12-02 起，变更日志与历史核对记录已全部迁出本文件**，见同目录 `病历规格变更日志归档.md`：原第 1–79 条**逐字保留**（未删改一字），并附《落点索引》逐条给出各条目的现行落点，其中 16 条已标注「已废止/被后续条目取代」。
+> **变更日志与历史核对记录已全部迁出本文件**，见同目录 `病历规格变更日志归档.md`：原第 1–79 条**逐字保留**（未删改一字），并附《落点索引》逐条给出各条目的现行落点，其中 16 条已标注「已废止/被后续条目取代」。
 > **审计口径**：本文件正文第一至十八节即**全部现行强制规则**，审计代码只读正文逐节核对即可；需要追溯"某条规则何时、为何而定、是否已被取代"时查归档文件。正文今后不再累积变更日志，每次修改正文须在归档「后续变更记录」追加一条（编号自 80 起）并补落点索引。
 
 ---
 
-## 附录 B：页面/资源命名分叉收口记录（2026-12-08 第四轮复核登记，2026-12-20 已收口）
+## 附录 B：页面/资源命名分叉收口记录（已收口）
 
-> 原 2026-12-08 登记的屏工程资源与代码宏/引用命名分叉已按所有者 2026-12-20 授权收口，本附录仅留追溯，不再有待登记项。屏幕页面名必须与 `dcHmiRes.h` 页面宏一一对应，后续改页名或工程名仍须逐次授权，登记口径见《工程质量门检查清单》6.1 节。
+> 原登记的屏工程资源与代码宏/引用命名分叉已按所有者授权收口（收口明细见《过程叙事归档》N27-13），本附录仅留追溯，不再有待登记项。屏幕页面名必须与 `dcHmiRes.h` 页面宏一一对应，后续改页名或工程名仍须逐次授权，登记口径见《工程质量门检查清单》6.1 节。
 
 1. **已收口**：页面 `GDDC_PAGE_POWERUP_DUAL_1940_635.tft`（位于 `vTFT_HMI/`）已改名对齐页面宏 `GDDC_PAGE_POWERUP_DUAL_1940_635`（`MainApp/dcHmiRes.h:33`，页面 2）；`vTFT_HMI/dwLaser.tftprj` 与测试 golden 同步，`audit_rules.ps1` 的旧页名豁免已删除。原分叉名 `GDDC_PAGE_POWERUP_DUAL_1940_636.tft` 仅作历史追溯，不再存在。
