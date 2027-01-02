@@ -1099,7 +1099,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
             if(listTreatmentIsVerifySelectMode()){//核对页改选模式: 本键已隐藏+禁用, 不允许借道USB页(规格5.6第5条)
               break;
             }
-            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_KEY_USB_TRANSFER);//先释放再切页: 当前页仍在时只解除互锁(不写0, 瞬变键由屏在弹起时自复位)
             enterOperatorUsbPage();
           }
           break;
@@ -1146,7 +1146,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
         }
         case GDDC_PAGE_LIST_RECORD_KEY_BACK_TO_REVIEW:{//返回病历列表页(13)
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_BACK_TO_REVIEW);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_LIST_RECORD, GDDC_PAGE_LIST_RECORD_KEY_BACK_TO_REVIEW);//先释放再切页: 当前页仍在时只解除互锁(不写0, 瞬变键由屏在弹起时自复位)
             listTreatmentRecordClose();
           }
           break;
@@ -1214,21 +1214,21 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       switch(control_id){
         case GDDC_PAGE_OPERATOR_USB_KEY_CLOSE:{//返回病历列表页
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB, GDDC_PAGE_OPERATOR_USB_KEY_CLOSE);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB, GDDC_PAGE_OPERATOR_USB_KEY_CLOSE);//先释放再切页: 当前页仍在时只解除互锁(不写0, 瞬变键由屏在弹起时自复位)
             listTreatmentOperatorUsbBack();
           }
           break;
         }
         case GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK:{//存储到U盘: 检测U盘后弹保存提示页(写入在轮询中完成)
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB, GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB, GDDC_PAGE_OPERATOR_USB_KEY_SAVE_UDISK);//先释放再切页: 当前页仍在时只解除互锁(不写0, 瞬变键由屏在弹起时自复位)
             listTreatmentSaveUsbStart();
           }
           break;
         }
         case GDDC_PAGE_OPERATOR_USB_KEY_LOAD_UDISK:{//从U盘载入: 检测U盘后弹载入确认页(不直接覆盖机内病历)
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB, GDDC_PAGE_OPERATOR_USB_KEY_LOAD_UDISK);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB, GDDC_PAGE_OPERATOR_USB_KEY_LOAD_UDISK);//先释放再切页: 当前页仍在时只解除互锁(不写0, 瞬变键由屏在弹起时自复位)
             listTreatmentLoadUsbStart();
           }
           break;
@@ -1243,7 +1243,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       switch(control_id){
         case GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL:{//取消: 不读写, 返回USB操作页
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB_SAVE, GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB_SAVE, GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL);//先释放再切页: 当前页仍在时只解除互锁(不写0, 瞬变键由屏在弹起时自复位)
             listTreatmentUsbCancel();
           }
           break;
@@ -1264,7 +1264,7 @@ void NotifyButton(uint16_t screen_id, uint16_t control_id, uint8_t state){
       switch(control_id){
         case GDDC_PAGE_OPERATOR_USB_LOAD_KEY_CANCEL:{//取消: 不读写, 返回USB操作页
           if(state){
-            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB_LOAD, GDDC_PAGE_OPERATOR_USB_LOAD_KEY_CANCEL);//先释放再切页: 当前页仍在时下发清零
+            treatmentReleaseButton(GDDC_PAGE_OPERATOR_USB_LOAD, GDDC_PAGE_OPERATOR_USB_LOAD_KEY_CANCEL);//先释放再切页: 当前页仍在时只解除互锁(不写0, 瞬变键由屏在弹起时自复位)
             listTreatmentUsbCancel();
           }
           break;

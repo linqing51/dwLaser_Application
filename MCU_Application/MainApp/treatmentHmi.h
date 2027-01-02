@@ -113,7 +113,7 @@ void listTreatmentVerifyResendLoop(void);
 void listTreatmentApplyListKeyMode(void);
 //列表页"取消患者选择"键(控件30): 清空当前已选患者(待机页姓名栏立即显示未选择), 回调随后返回待机页(规格5.11第5条)
 void listTreatmentClearSelectKey(void);
-//治疗完成清空"当前选中患者"(回待机即未选择任何患者): 仅核对页保存成功(5.9弹窗回待机)与放弃记录两条路径调用
+//治疗完成清空"当前选中患者"(回待机即未选择任何患者): 共三条路径: 核对页保存成功(5.9弹窗回待机)、放弃记录、列表页“取消患者选择”键(listTreatmentClearSelectKey, 规格5.11第2条)
 void listTreatmentClearSelection(void);
 
 #ifdef __cplusplus
