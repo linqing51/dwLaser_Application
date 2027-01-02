@@ -1,8 +1,8 @@
-﻿ AI_RULES.md — AI 智能体改动本仓库前的强制规则（必读）
+ AI_RULES.md — AI 智能体改动本仓库前的强制规则（必读）
 
 > 本文件是所有 AI 智能体（含任何工具、任何新建会话/工作）在本仓库做任何修改、编译、提交之前，必须先完整阅读并严格遵守的规则。
 > 本文件是面向 AI 执行的**权威规则主文件**，独立于根目录 AGENTS.md；各工具入口（`AGENTS.md`、`.cursorrules` 等）只负责把智能体引导到本文件，规则只在本文件维护一份。
-> 最后更新：2026-12-28
+> 最后更新：2026-12-31
 
 ## 第 0 章 总则
 
@@ -267,7 +267,7 @@
 - **主力板 G5**：app 工程 `MCU_Application/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（芯片 STM32F405，板型宏 `G5_TRI_A1_20260915`），配套 bootloader 工程 `MCU_Bootloader/targetBoard_G5_TRI_A1_20260915/MDK-ARM`（同一芯片与板型宏），板级配置 `MCU_Application/config/G5_TRI_A1_20260915`。bootloader 仅允许维护其**自编源码与构建链**（`.uvprojx` 钩子、`convert.bat`、`.sct`、板级/CLI 移植），不得改动其第三方库、分区与容量配置（microlib/printf 级别见第 12 章）。
 - **G5 通道与配置事实**：G5_TRI_A1 分支 **CH0 = 1470 nm、CH1 = 980 nm**、CH2 = 635 nm（红指示/瞄准）。**同一种 G5 电路板元件全部贴装**（含 980 支路 `PWR_OUT1`/U20 LT3759 与两路 DAC），两种配置的唯一差别是**第二只 980 激光器是否安装**，不得用外设存在性判断 980 是否可用。**980 驱动为降压（buck）拓扑，开路空载不会产生输出过压、无硬件安全风险**，故单路固件封锁 CH1（DAC=0、驱动关断）属**功能一致性要求**而非安全兜底，不得以「防过压」为技术理由。配置差异采用**双固件**（`AppConfig.h` 的 `MODLE_*` 宏编译期切换），通道存在性统一由 `CONFIG_LASER_CH_MASK` 表达，禁止用 `CONFIG_MAX_LASER_POWER_CHn != 0` 代替。0xA7 型号（`MODLE_JL_FC_980_1470_30W_200_22_1B`）的波长与页面由板级常量按型号分支（0xA7 → `APP_CONFIG_WAVE_1470_980_635` + 三通道页 4/12；其余 → `APP_CONFIG_WAVE_1470_635` + 双通道页 1/9），该块必须写在型号宏之后；bootloader 的 `CONFIG_LASER_VENDOR_CODE`（单路 0xA0 / 双路 0xA7，与 `BoardConfig.h` 的 `LASER_VENDOR_ENUM` 同值）派生 `bootload.bin` 尾字节，APP `sPlcInit()` 读回自检，不一致时打印 `laser vendor mismatch`。设计、型号分支、出厂功率表与通道守卫细则见 `MCU_Application/Doc/G5配置与双固件方案.md`。
    - 变体与机检：位图/变体名/断言/七处判断/单路 CH1 全链封锁已落地；机检项 16「通道位图与功率上限自洽」、机检项 17「出厂功率表末点覆盖声明上限」（型号声明的 CH1 上限必须 ≤ 该型号出厂表 `calibrationPwr1[19]`，否则装机即整通道封锁）；`build.ps1` 打印 variant。
-- **RASPI 系列**：名称含 `RASPI` 的 `targetBoard_*` 工程（目录名统一为大写 `RASPI`），app 与 bootloader 两侧均含，**当前维护集合内的该系列工程**为——`MCU_Application/targetBoard_M450_RASPI_2V0`（原 `targetBoard_M450_RASPI_2V0_20260703`，2026-12-28 目录改名）、`MCU_Application/targetBoard_M450_RASPI_3V0`（2026-12-28 新增，当前仅含 CubeMX 配置/原理图/维护状态说明，无源码工程，待建工程后纳入编译验证）、`MCU_Application/targetBoard_G5_TRI_A1_RASPI`、`MCU_Application/targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_M450_RASPI_20260106`、`MCU_Bootloader/targetBoard_M450_RASPI_2V0`（2026-12-28 自旧名改名入库；2026-12-29 补齐 CubeMX 裁剪源码工程并接入 bootLoader/共享驱动，编译通过，待上板验证）、`MCU_Bootloader/targetBoard_6M3S_RASPI_A1_20260519`；及其配套板级层 `MCU_Application/sPlcPort/M450_RASPI_2V0`、`MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`MCU_Application/config/LYPE_2V0_M450`、`MCU_Application/config/6M3S_JL_FC`。`MCU_Application/targetBoard_M450_RASPI_1V0`（仅 app 侧）、`targetBoard_G9_TRI_A1_RASPI`（app 与 bootloader 两侧）见下方维护状态表（暂时停止维护，不属本维护集合）。该系列各板芯片与板型宏以各自 `.uvprojx`/`.ioc` 实测为准，改前先探测确认。
+- **RASPI 系列**：名称含 `RASPI` 的 `targetBoard_*` 工程（目录名统一为大写 `RASPI`），app 与 bootloader 两侧均含，**当前维护集合内的该系列工程**为——`MCU_Application/targetBoard_M450_RASPI_2V0`（原 `targetBoard_M450_RASPI_2V0_20260703`，2026-12-28 目录改名）、`MCU_Application/targetBoard_M450_RASPI_3V0`（2026-12-28 新增，当前仅含 CubeMX 配置/原理图/维护状态说明，无源码工程，待建工程后纳入编译验证）、`MCU_Application/targetBoard_G5_TRI_A1_RASPI`、`MCU_Application/targetBoard_FreeRTOS_6M3S_RASPI_A1_20260519`、`MCU_Bootloader/targetBoard_M450_RASPI_2V0`（2026-12-28 自旧名改名入库；2026-12-29 补齐 CubeMX 裁剪源码工程并接入 bootLoader/共享驱动，编译通过，待上板验证）、`MCU_Bootloader/targetBoard_6M3S_RASPI_A1_20260519`；及其配套板级层 `MCU_Application/sPlcPort/M450_RASPI_2V0`、`MCU_Application/sPlcPort/CORE_6M3S_JL_FC_1470_1940`、`MCU_Application/config/LYPE_2V0_M450`、`MCU_Application/config/6M3S_JL_FC`。`MCU_Application/targetBoard_M450_RASPI_1V0`（app 与 bootloader 两侧均含；boot 侧 `MCU_Bootloader/targetBoard_M450_RASPI_1V0` 于 2026-12-31 自旧名 `targetBoard_M450_RASPI_20260106` 改名）、`targetBoard_G9_TRI_A1_RASPI`（app 与 bootloader 两侧）见下方维护状态表（暂时停止维护，不属本维护集合）。该系列各板芯片与板型宏以各自 `.uvprojx`/`.ioc` 实测为准，改前先探测确认。
 - **维护状态表（扫描/改动边界，与上方维护集合并列）**：下表对象不属于当前维护集合；表内对象 AI 每次**无需扫描**其目录内容、**不得修改**其中任何文件，也**不得删除或重命名**实体文件（保留文件现状）。状态变更属规则变更，按第 0 章 0.3 由所有者明确授权后修改本条；本条与 13.2 第 3 项同时生效，口径冲突时以本表的状态口径为准。
 
   | 对象 | 状态 | 扫描/改动口径 |
@@ -276,7 +276,7 @@
   | `vTFT_Bootload/` 目录下项目（bootloader 屏幕工程，含 Project） | **永久停止更新但未废弃** | AI 每次无需扫描该目录内容；保留文件，不删除、不修改；第 9 章第 1 条的授权保护与第 13.2 条“不因维护集合自动开放”继续有效 |
   | `targetBoard_G5_A0`、`targetBoard_G5_A1`、`targetBoard_G5_TRI_A1`（`MCU_Application` 与 `MCU_Bootloader` 两侧） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改；主力板仍为 `targetBoard_G5_TRI_A1_20260915`（不在本行范围） |
   | `targetBoard_G9_A1`、`targetBoard_G9_TRI_A1_RASPI`、`targetBoard_M12_A1`（三者在 `MCU_Application` 与 `MCU_Bootloader` 两侧均存在；`MCU_Application/targetBoard_M12_A1` 与上表已废弃的 `EC_Application/targetBoard_M12_A1` 互不隶属，须区分标注） | **暂时停止维护** | 状态改变前 AI 每次无需扫描两侧目录内容；保留文件不删除、不修改 |
-  | `targetBoard_M450_RASPI_1V0`（当前仅 `MCU_Application` 侧；对应 `MCU_Bootloader` 侧目前仍是旧名 `targetBoard_M450_RASPI_20260106`） | **暂时停止维护** | 状态改变前 AI 每次无需扫描其目录内容；保留文件不删除、不修改（目录名已改为 1V0，内部工程文件名/内容保持原样）；bootloader 侧是否同步改名待所有者另行决定，AI 不得自行改名 |
+  | `targetBoard_M450_RASPI_1V0`（`MCU_Application` 与 `MCU_Bootloader` 两侧均含；boot 侧 `MCU_Bootloader/targetBoard_M450_RASPI_1V0` 于 2026-12-31 自旧名 `targetBoard_M450_RASPI_20260106` 改名） | **暂时停止维护** | 状态改变前 AI 每次无需扫描两侧目录内容；保留文件不删除、不修改（目录名已改为 1V0，内部工程文件名/内容保持原样） |
 - **板无关公共层**（对全部维护板共用，属维护范围）：`MCU_Application/{MainApp,sPlc,dcHmi,lib}` 与 `MCU_Application/sPlcPort/` 根目录文件、`MCU_Application/config/myConfig.h`。改动须按第 17 章第 2 条用能力开关与 `CONFIG_*` 宏表达板级差异，不得为单块板把裸句柄写进公共区。
 
 ### 13.2 改动范围按“路径层”判定（不再只看工程目录）
