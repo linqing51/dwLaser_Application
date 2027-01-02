@@ -218,7 +218,7 @@
    - `no patient selected` **只能**作为 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 的显示内容，**禁止**写入任何患者数据字段（`patientRecord_t.name`、`treatmentLog.name`、`listTreatmentCtx.selectedPatientName`），也**禁止**作为 `GDDC_PAGE_EDIT_PATIENT_TEXT_NAME`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`、`GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME` 等任何姓名输入控件的初值或回填内容；
    - **禁止**用 `GetTextValue` 或任何方式回读该控件来判断“是否已选患者”或还原患者姓名——判定只认 `selectedPatientId != 0`，姓名只认 `selectedPatientName`；该控件是纯显示出口（`text_display`，无输入路径）；
    - 因此“未选择患者”状态下进入病历编辑/注册/核对页时，姓名输入框必须是空白（或按该页既有规则清空），**不得出现 `no patient selected`**；上板验收必须专门核对这一条。
-4. 显示宽度备注：`GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 在屏幕工程中为 180×30、`font = 7`、居中（`text_align = 1`），而占位串 19 字符（比 18 字符上限的患者姓名长 1 位）。若上板发现末字符被截断，只允许两种处置：改短文案（如 `no patient`）或由所有者授权改宽该控件后再改屏幕工程；**AI 不得擅自改 `vTFT_HMI` 工程文件**（`AI_RULES.md` 第 9 章）。该截断风险已登记台账 `DEF-HMI-012`（`软件缺陷列表.md`），上板验收项见该条。
+4. 控件几何与容量（强制）：`GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 在屏幕工程中为 **220×30**、`font = 7`、居中（`text_align = 1`、`text_align_v = 1`），`x = 36`、`y = 79`；五个待机页变体（`STANDBY_DUAL_1470_635`、`STANDBY_DUAL_1940_635`、`STANDBY_DUAL_450_980`、`STANDBY_TRI_1470_980_635`、`STANDBY_TRI_1940_1470_635`）几何一致（2027-01-02 读 `.tft` 实测）。`font = 7`（`ASC_CHS_22`）为等宽字体 11 px/字符，220 px 容 20 个 ASCII 字符：占位串 19 字符需 209 px、18 字符姓名字符上限需 198 px，均在控件内（`[代码推算]`：220 ÷ 11 = 20）。**控件宽度不得小于 209 px**（占位串），亦不得小于 198 px（18 字符姓名）；姓名一律完整显示，**不得靠固件截断**。改控件几何属屏幕工程变更，须按 `AI_RULES.md` 第 9 章取得所有者逐次授权并完成 VisualTFT 编译；屏侧显示效果由所有者上板确认。截断类缺陷与残余边界见台账 `DEF-HMI-012`（`软件缺陷列表.md`）。
 
 ### 5.4 后续病历在该患者名下储存
 
@@ -791,7 +791,7 @@
 | 4.5 进度条 | `S`+`G` | 只下发 0–100 整数；控件 `show_text = 0`、`show_percent = 0`、343×10 at (231,54) `[实测]`；屏侧自行换算填充长度 | 规格内 `[实测]` 标注 |
 | 4.6 U 盘异常处理 | `S`+`B` | 卷访问互斥等锁 3 s、挂载等待 20 s 均超时返回错误码而非死等；`TREATMENT_USB_ERR_*` 分支与文案一一对应 | 拔盘 / 插错盘 / 非 FAT 上板 |
 | 五、患者选择闭环 | `B`+`C` | 选中后自动回待机且在 `TEXT_PATIENT_NAME` 显示患者名；`rec_pat <id>` 与屏上姓名一致 | 上板 + CLI 回显 |
-| 5.3 占位串 | `B`+`C` | `no patient selected` 全小写 ASCII、19 字符完整可见、居中不偏移 | `DEF-HMI-012` 上板验收项 |
+| 5.3 占位串 | `B`+`C` | `no patient selected` 全小写 ASCII、19 字符完整可见（209 px ≤ 控件 220×30、`font = 7`、11 px/字符）、居中不偏移 | `DEF-HMI-012` 上板目检项 |
 | 5.4 / 5.5 会话单位与清空 | `C`+`S` | 一次 ready 会话 = 1 条记录；`rec_show` 各字段自洽；治疗完成回待机后 `selectedPatientId = 0` 且占位串重现 | CLI 回显 |
 | 5.5 锁定态 | `S`+`C` | `treatmentEpromAddToPatient` 失败后四项 `SetControlEnable(...,0)`、`KEY_SAVE_RECORD` 仍可用；离开或重进恢复 `1` | 见 19.3 注入 |
 | 5.6 NEW 页（23） | `B`+`S` | 三项必填后才建患者；核对模式下 `CREATE_NEW`(39) / `USB_TRANSFER`(40) / `CLEAR_SELECT`(30) 同时隐藏禁用；两键互斥唯一选中 | 目检记录 |
