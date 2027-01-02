@@ -13,6 +13,10 @@
 #   - BOM 口径(2026-12-18 所有者定案, 严格; AI_RULES 第 4 章第 2 条): 扫描根内自编 .c/.h
 #     一律带 BOM, 缺 BOM 即记违规, 不设欠账白名单; 既有无 BOM 文件不做批量转换, 改动时即时补 BOM;
 #     扫描范围与排除项(第三方库 / CubeMX 生成文件)不因该口径变化;
+#   - 文档编码口径(AI_RULES 第 4 章第 5 条, 2026-12-06 起): 现行规则与工作文档(.md)一律
+#     UTF-8 无 BOM + CRLF; 历史归档与审核报告类保持原状、不做批量转换, 故本项只机检脚本内
+#     显式白名单(docRuleFiles), 不按通配扫全仓 .md, 避免把归档/报告类按违规误报;
+#     新增现行文档须登记白名单, 由现行转归档后须从白名单移除(腐烂检测判违规);
 #   - 只能判"可机检项"（编码、字符、缩进、注释形态、未完成标记、CLI 基线命令、工程引用存在性）,
 #     页面流程、门控放行集合、时序与断电原子性仍需上板/人工复核, 本脚本不替代;
 #   - 第 18 项 UVPROJX: 维护集合内 .uvprojx 的 FilePath 存在性机检(2026-12-19 落地,
@@ -434,6 +438,48 @@ if ($uvprojxKnown -gt 0) {
   Write-Host ("audit: UVPROJX 登记在案的所有者裁决欠账 {0} 条(未判违规, 见工程质量门 6.1)" -f $uvprojxKnown)
 }
 
+# ------------------- 19) 文档编码(.md 无 BOM + CRLF, AI_RULES 4.5) -------------------
+# 白名单口径: 只列现行规则/工作文档; 历史归档、审核报告及其附件、待办类按 4.5 保持原状、不机检。
+# 登记原则: ①被 AI_RULES 25.1 点名为核心文档的一律在内; ②长期维护的台账/部署文档在内;
+#           ③一次性报告、会诊原文、复核记录、待办不在内(它们不进制度, 只做追溯)。
+$docRuleFiles = @(
+  'AI_RULES.md',
+  'AGENTS.md',
+  'AI速查卡.md',
+  'MCU_Application/AGENTS.md',
+  'MCU_Application/Doc/工程质量门检查清单.md',
+  'MCU_Application/Doc/病历列表页UI规格.md',
+  'MCU_Application/Doc/病历规格变更日志归档.md',
+  'MCU_Application/Doc/软件缺陷列表.md'
+)
+$docScanned = 0
+foreach ($docRel in $docRuleFiles) {
+  $docFull = Join-Path $repoRoot ($docRel -replace '/', '\')
+  if (-not (Test-Path -LiteralPath $docFull)) {
+    Add-Finding 'DOCENC' $docRel 0 '白名单内现行文档不存在(改名/移动后须同步 docRuleFiles)'
+    continue
+  }
+  $docScanned++
+  $docBytes = [System.IO.File]::ReadAllBytes($docFull)
+  if ($docBytes.Length -ge 3 -and $docBytes[0] -eq 0xEF -and $docBytes[1] -eq 0xBB -and $docBytes[2] -eq 0xBF) {
+    Add-Finding 'DOCENC' $docRel 0 '现行文档带 UTF-8 BOM(4.5 要求无 BOM)'
+  }
+  try { $docText = $utf8Strict.GetString($docBytes) }
+  catch {
+    Add-Finding 'DOCENC' $docRel 0 '不是合法 UTF-8(可能是 GBK/ANSI)'
+    continue
+  }
+  if ($docText.Length -gt 0 -and $docText[0] -eq [char]0xFEFF) { $docText = $docText.Substring(1) }
+  $docLf = ([regex]::Matches($docText, "`n")).Count
+  $docCrlf = ([regex]::Matches($docText, "`r`n")).Count
+  if ($docLf -eq 0) {
+    Add-Finding 'DOCENC' $docRel 0 '无换行符(空文件或单行未换行)'
+  }
+  elseif ($docLf -ne $docCrlf) {
+    Add-Finding 'DOCENC' $docRel 0 ("换行不是纯 CRLF(LF {0} 处, 其中 CRLF {1} 处; 4.5 要求 CRLF)" -f $docLf, $docCrlf)
+  }
+}
+
 # ---------------------------- 输出 ----------------------------
 $checkNames = [ordered]@{
   'BOM'          = '编码 BOM'
@@ -454,9 +500,11 @@ $checkNames = [ordered]@{
   'CHMASK'       = '通道位图与功率上限自洽'
   'PWRTLB'       = '出厂功率表末点覆盖声明上限'
   'UVPROJX'      = 'uvprojx 引用存在性'
+  'DOCENC'       = '文档编码(.md 无 BOM + CRLF)'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)
+Write-Host ("audit: 扫描现行文档 {0} 个 (.md; 归档/报告类按 4.5 不机检)" -f $docScanned)
 foreach ($key in $checkNames.Keys) {
   $n = 0
   foreach ($x in $findings) { if ($x.Check -eq $key) { $n++ } }
