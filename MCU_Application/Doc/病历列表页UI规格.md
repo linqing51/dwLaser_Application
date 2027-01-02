@@ -218,7 +218,7 @@
    - `no patient selected` **只能**作为 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 的显示内容，**禁止**写入任何患者数据字段（`patientRecord_t.name`、`treatmentLog.name`、`listTreatmentCtx.selectedPatientName`），也**禁止**作为 `GDDC_PAGE_EDIT_PATIENT_TEXT_NAME`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`、`GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME` 等任何姓名输入控件的初值或回填内容；
    - **禁止**用 `GetTextValue` 或任何方式回读该控件来判断“是否已选患者”或还原患者姓名——判定只认 `selectedPatientId != 0`，姓名只认 `selectedPatientName`；该控件是纯显示出口（`text_display`，无输入路径）；
    - 因此“未选择患者”状态下进入病历编辑/注册/核对页时，姓名输入框必须是空白（或按该页既有规则清空），**不得出现 `no patient selected`**；上板验收必须专门核对这一条。
-4. 控件几何与容量（强制）：`GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 在屏幕工程中为 **220×30**、`font = 7`、居中（`text_align = 1`、`text_align_v = 1`），`x = 36`、`y = 79`；五个待机页变体（`STANDBY_DUAL_1470_635`、`STANDBY_DUAL_1940_635`、`STANDBY_DUAL_450_980`、`STANDBY_TRI_1470_980_635`、`STANDBY_TRI_1940_1470_635`）几何一致（2027-01-02 读 `.tft` 实测）。`font = 7`（`ASC_CHS_22`）为等宽字体 11 px/字符，220 px 容 20 个 ASCII 字符：占位串 19 字符需 209 px、18 字符姓名字符上限需 198 px，均在控件内（`[代码推算]`：220 ÷ 11 = 20）。**控件宽度不得小于 209 px**（占位串），亦不得小于 198 px（18 字符姓名）；姓名一律完整显示，**不得靠固件截断**。改控件几何属屏幕工程变更，须按 `AI_RULES.md` 第 9 章取得所有者逐次授权并完成 VisualTFT 编译；屏侧显示效果由所有者上板确认。截断类缺陷与残余边界见台账 `DEF-HMI-012`（`软件缺陷列表.md`）。
+4. 控件几何与容量（强制）：`GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 在屏幕工程中为 **220×30**、`font = 7`、居中（`text_align = 1`、`text_align_v = 1`），`x = 36`、`y = 79`；五个待机页变体（`STANDBY_DUAL_1470_635`、`STANDBY_DUAL_1940_635`、`STANDBY_DUAL_450_980`、`STANDBY_TRI_1470_980_635`、`STANDBY_TRI_1940_1470_635`）几何一致（2027-01-02 读 `.tft` 实测）。`font = 7`（`ASC_CHS_22`）为等宽字体 11 px/字符，220 px 容 20 个 ASCII 字符：占位串 19 字符需 209 px、18 字符姓名字符上限需 198 px，均在控件内（`[代码推算]`：220 ÷ 11 = 20）。**控件宽度不得小于 209 px**（占位串），亦不得小于 198 px（18 字符姓名）；姓名一律完整显示，**不得靠固件截断**。患者姓名按 **ASCII 字节口径**处理——HMI 不提供中文显示与输入支持（`AI_RULES.md` 第 1 章第 4 条），18 字符即 18 个 ASCII 字节，不存在中文字形双宽适配问题。改控件几何属屏幕工程变更，须按 `AI_RULES.md` 第 9 章取得所有者逐次授权并完成 VisualTFT 编译；屏侧显示效果由所有者上板确认。截断类缺陷与残余边界见台账 `DEF-HMI-012`（`软件缺陷列表.md`）。
 
 ### 5.4 后续病历在该患者名下储存
 
@@ -511,7 +511,7 @@
 1. **有效槽位（有对应患者）**：`GDDC_PAGE_LIST_PATIENT_TEXT_RECORD_COUNT_i` 显示固定英文格式 `Records: X`，其中 `X` 为该患者实际已记录的病历数量；**X 可以为 0**，此时显示 `Records: 0`。`X` 由 `refreshListTreatmentDisplay()` 预读窗口 5 行后，**单遍记录 id 轻读（2 字节/条）一次性统计**窗口各患者的记录数，不再为每个患者各做一次整行全表扫描。
 2. **空槽位**：仍按第十节下发空串，不显示任何内容。
 3. 文案为纯 ASCII（英文字母、冒号、空格与数字），符合根目录 `AI_RULES.md` 显示文本一律英文的至高规格，屏幕现有字体（font 6，ASC_CHS_20）可直接渲染，无需改屏幕工程。
-4. 中文“病历数量X”显示**不采用**（过程叙事已按 N-26 迁入《病历列表页UI规格_过程叙事归档_20261218.md》N26-06）：与 `AI_RULES.md` 英文显示至高规格冲突，且屏幕资源无中文字体（`dwLaser.fidx` 仅含 30 个 ASCII 字体，`charset.txt` 不含“病历数量”字形）。将来若要恢复中文显示，必须先经仓库所有者人工授权并修改 `AI_RULES.md` 至高规格，再完成屏幕中文字体工程（VisualTFT 配置中文字体、加入字形、重建并烧录屏幕资源），固件按 GB2312/GBK 编码下发。
+4. 中文“病历数量X”显示**不采用**（过程叙事已按 N-26 迁入《病历列表页UI规格_过程叙事归档_20261218.md》N26-06）：与 `AI_RULES.md` 英文显示至高规格冲突，且屏幕资源无中文字体（`dwLaser.fidx` 仅含 30 个 ASCII 字体，`charset.txt` 不含“病历数量”字形）。**HMI 不提供中文显示与输入支持，也不需要中文支持**（`AI_RULES.md` 第 1 章第 4 条，所有者口径，属能力边界而非待办）：不存在“将来恢复中文显示”的默认路径，不得据此预留中文编码、中文字库或双宽布局；确有中文需求须由所有者另行裁决并重做屏幕字库、编码与规格，在此之前一律按不支持处理。
 
 ---
 
