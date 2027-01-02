@@ -555,9 +555,9 @@
 ### 13.3 空槽位隐藏（不足 5 条）
 
 1. 当槽位 `i` 的记录位置 `recordTop + i >= recordCount` 时该槽为空（如仅 3 条记录，则槽 3–4 为空）。
-2. 空槽的 `GDDC_PAGE_LIST_RECORD_TEXT_TIME_ENERGY_i`、`GDDC_PAGE_LIST_RECORD_TEXT_SCHEME_WIDTH_i` 两个文本控件必须 `SetControlVisiable(..., 0)` 隐藏、不显示任何内容；`GDDC_PAGE_LIST_RECORD_KEY_DELETE_i` 必须同时隐藏并 `SetControlEnable(..., 0)` 禁止点击。
+2. 空槽的 `GDDC_PAGE_LIST_RECORD_TEXT_TIME_ENERGY_i`、`GDDC_PAGE_LIST_RECORD_TEXT_SCHEME_WIDTH_i` 两个文本控件必须 `SetControlVisiable(..., 0)` 隐藏、不显示任何内容（**仅隐藏、不写空串**，与列表页 §10.2 的三文本框“写空串”策略不同，理由见 13.3.4）；`GDDC_PAGE_LIST_RECORD_KEY_DELETE_i` 必须同时隐藏并 `SetControlEnable(..., 0)` 禁止点击。
 3. 有效槽位每次刷新显式恢复可见/可点状态，不依赖屏幕默认值。
-4. **删除后不足 5 条的具体口径（强制，承接 13.4 示例）**：删除 c 后只剩 a、b、d、e 共 4 条，第 5 槽（`i = 4`）为空——`GDDC_PAGE_LIST_RECORD_TEXT_TIME_ENERGY_4`（控件 6）、`GDDC_PAGE_LIST_RECORD_TEXT_SCHEME_WIDTH_4`（控件 11）必须清空（`SetControlVisiable(..., 0)` 隐藏、不显示任何内容），`GDDC_PAGE_LIST_RECORD_KEY_DELETE_4`（控件 24）必须同时隐藏并 `SetControlEnable(..., 0)` 禁止点击；其余空槽同理。该规则由 `refreshListRecordDisplay()` 在每次删除确认返回后统一执行，不依赖手动刷新。
+4. **删除后不足 5 条的具体口径（强制，承接 13.4 示例）**：删除 c 后只剩 a、b、d、e 共 4 条，第 5 槽（`i = 4`）为空——`GDDC_PAGE_LIST_RECORD_TEXT_TIME_ENERGY_4`（控件 6）、`GDDC_PAGE_LIST_RECORD_TEXT_SCHEME_WIDTH_4`（控件 11）必须隐藏（`SetControlVisiable(..., 0)`；**仅隐藏、不写空串**，与列表页 §10.2 不同），`GDDC_PAGE_LIST_RECORD_KEY_DELETE_4`（控件 24）必须同时隐藏并 `SetControlEnable(..., 0)` 禁止点击；其余空槽同理。该规则由 `refreshListRecordDisplay()` 在每次删除确认返回后统一执行，不依赖手动刷新。
 
 ### 13.4 翻页与按键
 
@@ -640,7 +640,7 @@
 2. **锁定**：在途期间，凡画面或控件 ID 与在途按键不一致的其他按键上报 `state = 1`，一律拒绝（`NotifyButton` 直接 `return`，不执行任何功能）；锁定对同页其他按键与跨页按键同等生效。
 3. **同一按键重复通知放行**：在途按键自身重复上报 `state = 1`（屏幕重发/轮询）时放行，不视为新按键，保证在途动作自身的事件链路不被自己的锁阻断。
 4. **弹起释放（统一在 notify 层无条件执行）**：
-   - 12 页除三页性别两键外的按键（性别两键仅存在于 `GDDC_PAGE_EDIT_PATIENT`/`GDDC_PAGE_REGISTER_PATIENT`/`GDDC_PAGE_REVIEW_TREATMENT_NEW`）在屏幕工程均为瞬变按钮（`button_style = 0`，手指松开时屏幕自动弹起并补发 `state = 0`），故**每个按键都在 `NotifyButton` 对应分支 `if(state)` 内、调用功能函数之后无条件调用 `treatmentReleaseButton(screen, control)`**；瞬变语义下该函数只同步解除互锁、不再下发 `SetButtonValue(..., 0)`，物理弹起由屏幕完成。三页性别两键为 `button_type = 1`、`button_style = 2`（按下置位，见本纲第 5 条与 17.4）；其"选中按下态"是固件按 17.4 主动置位的显示态、不是物理按下，`treatmentReleaseButton` 与 16.6 的弹起基线都不得清零它。
+   - 12 页除三页性别两键外的按键（性别两键仅存在于 `GDDC_PAGE_EDIT_PATIENT`/`GDDC_PAGE_REGISTER_PATIENT`/`GDDC_PAGE_REVIEW_TREATMENT_NEW`）在屏幕工程均为瞬变按钮（`button_style = 0`，手指松开时屏幕自动弹起并补发 `state = 0`），故**每个按键都在 `NotifyButton` 对应分支 `if(state)` 内、调用功能函数之后无条件调用 `treatmentReleaseButton(screen, control)`**；瞬变语义下该函数只同步解除互锁、不再下发 `SetButtonValue(..., 0)`，物理弹起由屏幕完成。**例外定义（不构成对“无条件释放”要求的违反）**：被业务防御直接丢弃的输入——如核对页改选模式 `verifySelectMode != 0` 时对跨键 `state = 1` 的 `break` 丢弃——并不形成在途动作、也不存在在途按键，无需调用 `treatmentReleaseButton`；除此之外“无条件释放”的要求不变。三页性别两键为 `button_type = 1`、`button_style = 2`（按下置位，见本纲第 5 条与 17.4）；其"选中按下态"是固件按 17.4 主动置位的显示态、不是物理按下，`treatmentReleaseButton` 与 16.6 的弹起基线都不得清零它。
    - 释放不得放在功能函数内部的守卫之后：即使功能函数因空槽位、边界、忙状态或校验失败而提前 return（空操作），互锁仍必须解除，严禁出现“按下后互锁无任何路径释放”的死锁。
    - **唯一例外（异步确认键）**：`GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`/`GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK` 按下只授权（`usbState` 6→7），实际 CSV 读写在 `listTreatmentUsbLoop` 中完成；该确认键在 loop 工作全部执行完毕后才解除互锁，不在 notify 释放。
    - 若确认页被别处切走（中止路径），由 loop 对该页确认键/取消键统一处理（见 16.3）。
@@ -710,7 +710,7 @@
 - `GDDC_PAGE_REGISTER_PATIENT_KEY_CANCEL`（控件 21；编辑页对应 `GDDC_PAGE_EDIT_PATIENT_KEY_CANCEL`）：**不写入任何数据**，按 `listTreatmentCtx.registerReturnPage` 返回来源页：列表页 `GDDC_PAGE_LIST_PATIENT`（唯一来源，当前恒为 14）。
 - `GDDC_PAGE_REGISTER_PATIENT_KEY_OK`（控件 20）：校验通过后按“有无待存快照”分两种出口——
   - 列表页手动新建（`pendingValid == 0`）：`treatmentPatientCreate` 只建 24 字节患者行，不追加治疗记录，随后先经 5.9 的储存提示页（页面 39）停留 1 秒，再回列表页 14，新建患者出现在过滤视图首屏。
-  - 存在待存快照（`pendingValid != 0`，编辑器/漏抓兜底路径）：`treatmentPatientCreate` 建患者后，同一次点击内以新 id 调 `treatmentEpromAddToPatient` 追加 28 字节记录，成功先经 5.9 的储存提示页停留 1 秒，**再按 5.4 第 4 条清空选择**回待机页；追加失败保留待存、留本页提示重试（与 5.5 第 5 条锁定态同理），锁死的是**本注册页**的 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（2）/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（3）/`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）四项（`SetControlEnable(...,0)`，`treatmentLog.id != 0` 时该锁定态在渲染时保持，`id == 0` 时恢复 `1`），不得把锁定函数作用到核对页 23 的控件上（2026-12-05 审计口径）。
+  - 存在待存快照（`pendingValid != 0`，编辑器/漏抓兜底路径）：**本分支当前无导航入口（注册页唯一入口是列表页 `CREATE_NEW`），属防御性保留，见《软件缺陷列表》DEF-HMI-004；启用前须先改本节、补入口与验收项，不得按现有措辞当作已上线行为。** `treatmentPatientCreate` 建患者后，同一次点击内以新 id 调 `treatmentEpromAddToPatient` 追加 28 字节记录，成功先经 5.9 的储存提示页停留 1 秒，**再按 5.4 第 4 条清空选择**回待机页；追加失败保留待存、留本页提示重试（与 5.5 第 5 条锁定态同理），锁死的是**本注册页**的 `GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`（2）/`GDDC_PAGE_REGISTER_PATIENT_TEXT_AGE`（3）/`GDDC_PAGE_REGISTER_PATIENT_KEY_MALE`（22）/`GDDC_PAGE_REGISTER_PATIENT_KEY_FEMALE`（23）四项（`SetControlEnable(...,0)`，`treatmentLog.id != 0` 时该锁定态在渲染时保持，`id == 0` 时恢复 `1`），不得把锁定函数作用到核对页 23 的控件上（2026-12-05 审计口径）。
   - 该键**不再**经 `treatmentEpromAdd` 隐式建患者，也不存在“只建患者再回核对页”的分支（核对流程不走注册页，见 17.1 注）。
 - `registerReturnPage` 为 RAM 态字段（`listTreatmentCtx`），不落盘；当前注册页唯一入口是列表页 `CREATE_NEW`，故取值恒为 `GDDC_PAGE_LIST_PATIENT`。
 
