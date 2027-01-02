@@ -1,4 +1,4 @@
-﻿# 病历功能 UI 行为规格（全硬件板通用）— 覆盖 GDDC_PAGE_LIST_PATIENT 等 12 个病历相关页面
+# 病历功能 UI 行为规格（全硬件板通用）— 覆盖 GDDC_PAGE_LIST_PATIENT 等 12 个病历相关页面
 
 本文件固化 12 个病历相关页面（页面清单见第十六节 16.1）的**强制交互行为**，涵盖 `GDDC_PAGE_LIST_PATIENT` 的页码、搜索、关闭按钮、患者选择闭环、删除患者确认，`GDDC_PAGE_OPERATOR_USB` 及导出/导入确认页，`GDDC_PAGE_REVIEW_TREATMENT_NEW`/`GDDC_PAGE_REVIEW_TREATMENT_USER` 两个核对页的现场新建与只读确认保存，以及全部病历页面的**按键互锁**（第十六节）。任何 AI 维护这些页面前必须先读完本文件，并按此实现，不得擅自更改匹配口径、排序规则、显示格式、页面跳转出口、患者选择归属、删除确认流程与按键互锁规则。
 
@@ -24,7 +24,7 @@
   - `MainApp/treatmentCsv.c/.h`：病历 U 盘 CSV 数据层，经 `treatmentReportProgress` 进度回调上报，**不直接调 HMI**。
   - `MainApp/treatmentHmi.c/.h`：病历全部 HMI 交互（过滤/排序/刷新/各页面与弹窗），含进度回调适配；按键通知仍在 `dcHmiNotifyButton.c`、文本输入在 `dcHmiNotifyText.c`，经本头调用。
 - 控件 ID 定义：`MainApp/dcHmiRes.h`
-- 列表页病历容量只用进度条 `GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY`（控件 50）表达，口径见第十八节；原容量文本控件 `TEXT_CAPACITY`（16）已删除，不得恢复。**控件编号一律以屏幕工程 `GDDC_PAGE_LIST_PATIENT.tft` 实测 id 为准**：搜索框 `GDDC_PAGE_LIST_PATIENT_TEXT_SEARCH_NAME` 为 **16**、页码文本框 `GDDC_PAGE_LIST_PATIENT_TEXT_PAGE_NUM` 为 **17**，18/19 号为空号——删除容量文本后屏幕工程并未顺移编号；固件一律引用宏，不得写死数字。
+- 列表页病历容量只用进度条 `GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY`（控件 50）表达，口径见第十八节；原容量文本控件 `TEXT_CAPACITY`（历史控件号 16；该号现已归搜索框，见下句）已删除，不得恢复。**控件编号一律以屏幕工程 `GDDC_PAGE_LIST_PATIENT.tft` 实测 id 为准**：搜索框 `GDDC_PAGE_LIST_PATIENT_TEXT_SEARCH_NAME` 为 **16**、页码文本框 `GDDC_PAGE_LIST_PATIENT_TEXT_PAGE_NUM` 为 **17**，18/19 号为空号——删除容量文本后屏幕工程并未顺移编号；固件一律引用宏，不得写死数字。
 - 每页固定显示 `LIST_TREATMENT_WINDOW_SIZE = 5` 个患者；**记录数**无任何业务硬上限（只受患者表与记录表之间的剩余空间 `FreeBytesPR` 以及病历区块物理容量约束，动态致密增长）；**患者数**受 `TREATMENT_PATIENT_VIEW_CAP`（与 HMI 静态索引数组等长，见 `AI_RULES.md` 14.4）与区块物理容量双重约束——视图上限由 `TREATMENT_PATIENT_VIEW_CAP` 决定，写入侧各路径（手动新建、U 盘导入等）均须各自校验该上限，不得让运行期容量决定静态数组尺寸。RAM 侧不恢复按业务上限定尺寸的整行大数组，仅保留：
   - **紧凑排序索引** `sortedIndex`（`uint16`，2 字节/患者，按物理容量 `TREATMENT_PHYSICAL_PATIENT_CAP` 定尺寸，最坏 4642 字节 = 2321 项 × 2 字节），只存全局索引、不存整行；翻页/选择经该索引 O(1) 定位。
   - **RAM 排序键 + 患者表批量读**：重建时用 `treatmentPatientReadRows()` 分块连续批量读患者表（每块 16 行、1 次 FRAM 事务，地址自增），把命中患者的“全局索引 + 姓名”写入固定大小的 `ramKeys`（256 个），随后在 RAM 内纯 CPU 堆排序、排序过程零 FRAM 回读，再生成 `sortedIndex`。命中数超过 256 时自动回退到 FRAM 堆排序（正确、仅更慢）——这是 RAM 策略阈值，不是业务上限，不限制写入。
@@ -396,7 +396,7 @@
 
 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT`（控件 30，button、瞬变键 `button_style = 0`，底图 “Clear Select”，位于页底 190,533、212×44，夹在 `KEY_CLOSE`（38）与 `KEY_PAGE_UP`（36）之间）用于在列表页**取消当前已选定的患者并立即退出到待机页**：点一次即把设备恢复为“未选择任何患者”、返回 `GDDC_PAGE_STANDBY`，本次 ready 退出后改走核对 NEW 页（23）现场录入，不再沿用上一位患者（2026-12-10 所有者口径变更：清选择后不再停留列表页）。
 
-1. **控件编号核对**：屏幕工程 `vTFT_HMI/GDDC_PAGE_LIST_PATIENT.tft` 实测 id = 30，宏 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT = 30` 由 VisualTFT 导出生成，两者必须一致；不得手改序号（同第 25 条口径）。
+1. **控件编号核对**：屏幕工程 `vTFT_HMI/GDDC_PAGE_LIST_PATIENT.tft` 实测 id = 30，宏 `GDDC_PAGE_LIST_PATIENT_KEY_CLEAR_SELECT = 30` 由 VisualTFT 导出生成，两者必须一致；不得手改序号（同 4.0 节首段：控件编号必须与屏幕工程实测编号完全一致）。
 2. **点击行为（强制，2026-12-10 变更）**：`state = 1` 时唯一入口 `listTreatmentClearSelectKey()`，随后由回调退出待机，依次：
    - `listTreatmentClearSelection()`：`selectedPatientId = 0`、`selectedPatientName` 清空，并立即把待机页 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 改写为占位串 `no patient selected`（见 5.3）；
    - `selectedIndex = 0`：列表内选中位置复位；
@@ -465,7 +465,7 @@
 3. 不论 CSV 写入成功、失败，或 U 盘中途拔出，机内数据都不得被修改；失败只允许在操作页结果栏提示错误码。
 4. 导出完成返回 `GDDC_PAGE_OPERATOR_USB` 时，`GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY` 的患者数/记录数照常按机内实际数量刷新（正常情况下与导出前相同）。
 5. **本规格优先于任何软件功能改动与页面文案。** 确需“导出后清空本机病历”时，必须先修改本节并经用户明确确认，确认后才允许修改代码；任何 AI 不得擅自添加、预留或预埋清空逻辑。
-6. 代码核对（2026-11-20）：`treatmentLogSaveToUdisk` 只按槽位读取并写 CSV，不调用任何删除接口；`treatmentEpromClear()` 的调用点（以当前源码为准，包括但不限于）——固件 CRC 变化清空（`dcHmiApp.c:2818`）、工程模式“清空 EPROM”（`dcHmiApp.c:5055`）、U 盘导入回滚/重建（`treatmentCsv.c:461/533`）、演示填充（`treatment.c:1279`），均与导出路径无关，符合本节要求。
+6. 代码核对（2026-11-20；正文按函数名 + 语义指代，具体行号属时变坐标，已移入《病历规格变更日志归档》第 113 条）：`treatmentLogSaveToUdisk` 只按槽位读取并写 CSV，不调用任何删除接口；`treatmentEpromClear()` 的调用点（包括但不限于）——固件 CRC 变化清空（`dcHmiApp.c` 启动自检分支）、工程模式“清空 EPROM”（`dcHmiApp.c` 诊断 YES 分支）、U 盘导入回滚/重建（`treatmentCsv.c` 两处）、演示填充（`treatment.c`）、CLI `eprom_clear treatment`（`sPlcPort/sPlcCli.c`），均与导出路径无关，符合本节要求。
 7. **明示全清入口（2026-12-16 所有者定案，不属于第 1–5 条禁止范围）**：诊断页 `GDDC_PAGE_DIAGNOSIS_KEY_CLEAR_EPROM`（屏上文案 `Clear EPROM`，按下态 `Clearing`）的语义固定为“**清除 EPROM 内全部数据，包括机内病历**”——会话数据（NVRAM/FDRAM）+ 设备配置区（序列号/功率表/风扇与热管理标定）+ 病历区一次清完并重启，不提供“保留病历”选项。它属人工维护口，不是导出流程，按下列条件执行：
    - **前置条件**：仅工程模式可进诊断页（开机管理员密码 → `R_ENGINEER_MODE`；MCU 侧在 `R_OPTION_KEY_ENTER_DIAGNOSIS_DOWN` 分支二次校验，非工程模式打印 `diagnosis refused, engineer mode required` 并拒绝）。
    - **二次确认**：按下 `Clear EPROM` 不立即执行，只上屏确认提示（复用 `GDDC_PAGE_DIAGNOSIS_KEY_UPDATE_BOOTLOAD_YES/NO` 与 `GDDC_PAGE_DIAGNOSIS_TEXT_FIRMWARE_INFO`）；提示文案必须写明将清除**全部数据（含病历、序列号与标定）**；按 YES 才执行，按 NO 只撤提示、不动 EPROM。
@@ -481,7 +481,7 @@
 1. **治疗时刻必须落盘**：每条治疗记录保存“退出 ready 回待机瞬间”（一次 ready 会话结束）的 RTC 时刻（完整 4 位年 + 月/日/时/分/秒），用于病历追溯；不得只保存不显示、也不得留空。**口径明确（2026-11-29 所有者拍板）**：记录时刻就是退出 READY 页回待机那一刻，不是激光最后一次停止的瞬时；停光后仍停留在 READY 页的时间不计入记录时刻。
 2. 数据结构：RAM 复合视图 `treatmentLog_t` 与片上 `treatmentRecord_t` 均带 `rtcYear/rtcMonth/rtcDay/rtcHour/rtcMinute/rtcSecond`，片上存年份后两位（实际年 = +2000，0 = 未记录）。
 3. 采集与保存链路：`listTreatmentPendingCapture()` 在退出 ready 时抓取 RTC，经 `listTreatmentCtx.pending` 整条复制进 `treatmentLog`（ready 会话内只在退出时抓一次），再由 5.5 第 5 条的 SAVE 路径按页调 `treatmentEpromAddToPatient` 落盘；**编辑页 `GDDC_PAGE_EDIT_PATIENT` 只做既有患者资料更新（`treatmentPatientUpdate`），不再承担记录落盘，不得从编辑页写 RTC**；漏抓兜底路径（发射时间计数判断）必须用当前 RTC 补齐。
-4. **U 盘 CSV 必须带时间并带回**：当前 `rtc` 为第 10 列，格式 `YYYY-MM-DD HH:MM:SS`；未记录时间时该列留空。当前完整表头为 13 列（`id` 加 AR 前缀，`rtc` 后追加 `pulseMode,posWidth,negWidth`），详见第十三至十五节。
+4. **U 盘 CSV 必须带时间并带回**：当前 `rtc` 为第 10 列，格式 `YYYY-MM-DD HH:MM:SS`；未记录时间时该列留空。当前完整表头为 13 列（`id` 加 AR 前缀，`rtc` 后追加 `pulseMode,posWidth,negWidth`）；列序与表头文本以 `treatmentCsv.c` 的 `TREATMENT_CSV_COLUMNS*` 常量与表头生成函数为单一事实源，本节不另列列清单。
    - 导入解析：列数 ≥ 9 即接受，旧版 9 列/10 列备份仍可载入，时间按“未记录”、脉冲按 CW 处理；有新列但格式/范围非法则整行载入失败。
    - 导入回读核对（`treatmentLogVerifyUdisk`）必须同时比较 RTC 6 个字段与脉冲三字段，不允许跳过。
    - 客户端如 Excel 另存，需保持该列格式（空格分隔日期与时间，不拆成两列）。
@@ -756,7 +756,7 @@
 
 ## 十八、病历容量进度条 GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY（控件 ID 50，强制规格，2026-12-02 新增）
 
-1. 列表页病历容量只用进度条表达，**不再使用文本控件**：原 `GDDC_PAGE_LIST_PATIENT_TEXT_CAPACITY`（控件 16，显示 `P:患者数/R:记录数`）已删除，固件不得再引用；屏幕工程与固件均不得恢复该文本控件。
+1. 列表页病历容量只用进度条表达，**不再使用文本控件**：原 `GDDC_PAGE_LIST_PATIENT_TEXT_CAPACITY`（历史控件号 16——该号现行归搜索框 `GDDC_PAGE_LIST_PATIENT_TEXT_SEARCH_NAME`，见 4.0 节首段；当时显示 `P:患者数/R:记录数`）已删除，固件不得再引用；屏幕工程与固件均不得恢复该文本控件。
 2. 控件属性以屏幕工程 `vTFT_HMI/GDDC_PAGE_LIST_PATIENT.tft` 现状为准：`type = progress`、`min_value = 0`、`max_value = 100`、`value = 0`、`enable_sliding = 0`（只读，不接受触摸拖动）、`show_text = 1`（控件内显示数值文本）、位置 x=29 / y=20 / 166×24。
 3. 数值语义为**病历区块已用百分比**，0 = 全空、100 = 全满，越满数值越大；固件经 `SetProgressValue(GDDC_PAGE_LIST_PATIENT, GDDC_PAGE_LIST_PATIENT_PROGRESS_CAPACITY, percent)` 下发 0–100 的整数，控件按起始/终止值自行换算填充长度，固件不做浮点运算。
 4. 计算公式固定为 `percent = (CONFIG_EPROM_TREATMENT_SIZE - treatmentGetFreeBytes()) * 100 / CONFIG_EPROM_TREATMENT_SIZE`：
