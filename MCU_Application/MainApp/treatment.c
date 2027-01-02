@@ -484,28 +484,43 @@ uint16_t treatmentPatientReadRows(uint16_t startIndex, uint8_t *buf, uint16_t bu
   return rows;
 }
 
-// 新建患者(两阶段: 先写正文, id 最后提交)
-treatmentEpromErr_t treatmentPatientCreate(const patientRecord_t *in, uint16_t *newId){
-  uint16_t p, r, id;
-  patientRecord_t row;
-  if(in == NULL){ return TREATMENT_EPROM_ERR_PARAM; }
-  {
-    treatmentEpromErr_t ge = writeGateCheck();
-    if(ge != TREATMENT_EPROM_OK){ return ge; }
+// 内部: 在患者表尾部追加一行(两阶段: 先写正文, id 最后提交)并推进计数与高水位。
+// 患者数上限只在这里判一次: 恢复扫描口径(TREATMENT_PATIENT_VIEW_CAP) + 区块剩余空间(FreeBytesPR)。
+// 新建/带外键导入等所有"新增患者"路径都必须走本函数: 只查剩余空间不查视图上限时,
+// 导入可以把患者数推过 Recovery 认账的上限, 机内出现"恢复后被抹掉"的黑数患者(2027-01-02 审计 C-01)。
+static treatmentEpromErr_t PatientRowAppend(uint16_t id, const patientRecord_t *row, uint16_t *indexOut){
+  uint16_t p, r;
+  patientRecord_t tmp;
+  if((id == 0U) || (id == CONFIG_EPROM_TREATMENT_SLOT_EMPTY) || (id > PATIENT_ID_LIMIT)){
+    return TREATMENT_EPROM_ERR_PARAM;
   }
   p = CntP(); r = CntR();
   if(p >= (uint16_t)TREATMENT_PATIENT_VIEW_CAP){ return TREATMENT_EPROM_ERR_FULL; }//患者索引视图上限
   if(FreeBytesPR(p, r) < PAT_BYTES){ return TREATMENT_EPROM_ERR_FULL; }
+  tmp = (row != NULL) ? *row : (patientRecord_t){0};
+  tmp.id = id;
+  (void)RowWrite(PatientAddr(p) + PAT_BODY_OFFSET, &tmp.age, (uint16_t)(PAT_BYTES - PAT_BODY_OFFSET));// 正文
+  if(RowWrite(PatientAddr(p), &tmp.id, 2U) != TREATMENT_EPROM_OK){ return TREATMENT_EPROM_ERR_IO; }
+  SetAt(DM_TREATMENT_PATIENT_NUM, (uint16_t)(p + 1U));
+  //高水位仅在新编号超过它时推进, 补空缺编号不会拉低 NEXT_ID
+  if((uint16_t)(id + 1U) > CntNext()){ SetAt(DM_TREATMENT_NEXT_ID, (uint16_t)(id + 1U)); }
+  if(indexOut != NULL){ *indexOut = p; }
+  return TREATMENT_EPROM_OK;
+}
+
+// 新建患者(编号取最小空缺; 上限判据与导入共用 PatientRowAppend)
+treatmentEpromErr_t treatmentPatientCreate(const patientRecord_t *in, uint16_t *newId){
+  treatmentEpromErr_t ge, ae;
+  uint16_t id;
+  if(in == NULL){ return TREATMENT_EPROM_ERR_PARAM; }
+  ge = writeGateCheck();
+  if(ge != TREATMENT_EPROM_OK){ return ge; }
   id = FirstFreePatientId();//最小空缺优先, 无空缺取最大+1
   if((id == 0U) || (id == CONFIG_EPROM_TREATMENT_SLOT_EMPTY) || (id > PATIENT_ID_LIMIT)){
     return TREATMENT_EPROM_ERR_FULL;
   }
-  row = *in; row.id = id;
-  (void)RowWrite(PatientAddr(p) + PAT_BODY_OFFSET, &row.age, (uint16_t)(PAT_BYTES - PAT_BODY_OFFSET));// 正文
-  if(RowWrite(PatientAddr(p), &row.id, 2U) != TREATMENT_EPROM_OK){ return TREATMENT_EPROM_ERR_IO; }
-  SetAt(DM_TREATMENT_PATIENT_NUM, (uint16_t)(p + 1U));
-  //高水位仅在新编号超过它时推进, 补空缺编号不会拉低 NEXT_ID
-  if((uint16_t)(id + 1U) > CntNext()){ SetAt(DM_TREATMENT_NEXT_ID, (uint16_t)(id + 1U)); }
+  ae = PatientRowAppend(id, in, NULL);
+  if(ae != TREATMENT_EPROM_OK){ return ae; }
   if(newId != NULL){ *newId = id; }
   return TREATMENT_EPROM_OK;
 }
@@ -519,24 +534,11 @@ static treatmentEpromErr_t EnsurePatientWithId(uint16_t id, const patientRecord_
     return TREATMENT_EPROM_OK;
   }
   {
-    uint16_t p = CntP(), r = CntR();
-    patientRecord_t row;
-    treatmentEpromErr_t ge;
-    ge = writeGateCheck();
+    treatmentEpromErr_t ge = writeGateCheck();
     if(ge != TREATMENT_EPROM_OK){ return ge; }
-    if((id == 0U) || (id == CONFIG_EPROM_TREATMENT_SLOT_EMPTY) || (id > PATIENT_ID_LIMIT)){
-      return TREATMENT_EPROM_ERR_PARAM;
-    }
-    if(FreeBytesPR(p, r) < PAT_BYTES){ return TREATMENT_EPROM_ERR_FULL; }
-    row = (tpl != NULL) ? *tpl : (patientRecord_t){0};
-    row.id = id;
-    (void)RowWrite(PatientAddr(p) + PAT_BODY_OFFSET, &row.age, (uint16_t)(PAT_BYTES - PAT_BODY_OFFSET));
-    if(RowWrite(PatientAddr(p), &row.id, 2U) != TREATMENT_EPROM_OK){ return TREATMENT_EPROM_ERR_IO; }
-    SetAt(DM_TREATMENT_PATIENT_NUM, (uint16_t)(p + 1U));
-    if((uint16_t)(id + 1U) > CntNext()){ SetAt(DM_TREATMENT_NEXT_ID, (uint16_t)(id + 1U)); }
-    if(indexOut != NULL){ *indexOut = p; }
   }
-  return TREATMENT_EPROM_OK;
+  //id 合法性/视图上限/剩余空间统一在 PatientRowAppend 内判定, 导入与新建不再各写一套
+  return PatientRowAppend(id, tpl, indexOut);
 }
 
 // 原地更新患者信息: id 保持不变, 仅覆盖姓名/性别/年龄(不新建患者、不动其治疗记录)
