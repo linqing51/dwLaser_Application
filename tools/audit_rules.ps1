@@ -17,6 +17,7 @@
 #     UTF-8 无 BOM + CRLF; 历史归档与审核报告类保持原状、不做批量转换, 故本项只机检脚本内
 #     显式白名单(docRuleFiles), 不按通配扫全仓 .md, 避免把归档/报告类按违规误报;
 #     新增现行文档须登记白名单, 由现行转归档后须从白名单移除(腐烂检测判违规);
+#     唯一例外(2027-01-02 所有者定案): 缺陷台账 软件缺陷列表.md 按"带 BOM + CRLF"判(docBomRequired 列表);
 #   - 只能判"可机检项"（编码、字符、缩进、注释形态、未完成标记、CLI 基线命令、工程引用存在性）,
 #     页面流程、门控放行集合、时序与断电原子性仍需上板/人工复核, 本脚本不替代;
 #   - 第 18 项 UVPROJX: 维护集合内 .uvprojx 的 FilePath 存在性机检(2026-12-19 落地,
@@ -452,6 +453,10 @@ $docRuleFiles = @(
   'MCU_Application/Doc/病历规格变更日志归档.md',
   'MCU_Application/Doc/软件缺陷列表.md'
 )
+# 4.5 唯一例外: 缺陷台账带 BOM(其余白名单文档无 BOM)
+$docBomRequired = @(
+  'MCU_Application/Doc/软件缺陷列表.md'
+)
 $docScanned = 0
 foreach ($docRel in $docRuleFiles) {
   $docFull = Join-Path $repoRoot ($docRel -replace '/', '\')
@@ -461,8 +466,14 @@ foreach ($docRel in $docRuleFiles) {
   }
   $docScanned++
   $docBytes = [System.IO.File]::ReadAllBytes($docFull)
-  if ($docBytes.Length -ge 3 -and $docBytes[0] -eq 0xEF -and $docBytes[1] -eq 0xBB -and $docBytes[2] -eq 0xBF) {
-    Add-Finding 'DOCENC' $docRel 0 '现行文档带 UTF-8 BOM(4.5 要求无 BOM)'
+  $docHasBom = ($docBytes.Length -ge 3 -and $docBytes[0] -eq 0xEF -and $docBytes[1] -eq 0xBB -and $docBytes[2] -eq 0xBF)
+  if ($docBomRequired -contains $docRel) {
+    if (-not $docHasBom) {
+      Add-Finding 'DOCENC' $docRel 0 '缺陷台账按 4.5 例外须带 UTF-8 BOM(当前无 BOM)'
+    }
+  }
+  elseif ($docHasBom) {
+    Add-Finding 'DOCENC' $docRel 0 '现行文档带 UTF-8 BOM(4.5 要求无 BOM; 例外见 docBomRequired)'
   }
   try { $docText = $utf8Strict.GetString($docBytes) }
   catch {
@@ -500,7 +511,7 @@ $checkNames = [ordered]@{
   'CHMASK'       = '通道位图与功率上限自洽'
   'PWRTLB'       = '出厂功率表末点覆盖声明上限'
   'UVPROJX'      = 'uvprojx 引用存在性'
-  'DOCENC'       = '文档编码(.md 无 BOM + CRLF)'
+  'DOCENC'       = '文档编码(.md 无 BOM + CRLF; 台账例外带 BOM)'
 }
 
 Write-Host ("audit: 扫描自编源文件 {0} 个 (MainApp / sPlc / sPlcPort / config 板级)" -f $files.Count)
