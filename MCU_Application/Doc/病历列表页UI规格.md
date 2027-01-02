@@ -107,7 +107,7 @@
 1. 本页只刷新一个动态文本框（屏幕工程该页只有控件 1）：标题 `Export Patient Backup?` 与提示 `Device records will be retained. Any existing patient backup on the USB drive will be replaced.` 已烧进背景图 `Images\P21\21_USB_SAVE_0.png`，固件不得再向控件 2/3/4 写入；`GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_1/2/3` 三个宏已于 2026-12-07 随屏幕工程导出删除（当时工程内 2/3/4 已是空号），不得恢复。
    - `GDDC_PAGE_OPERATOR_USB_SAVE_TEXT_SUMMARY_0`（控件 1，动态）：`Export X patients and Y records to USB?`
      - “确认将机内共 X 位患者、Y 条治疗记录导出至 USB？”（句中 records 即治疗记录，与导入页句式一致）
-     - 文案长度限制（强制）：控件 602px 宽、20px 等宽字体（10px/字符）单行约 59 字符上限，超过即被截断；当前文案双 4 位数也仅 46 字符，后续改文案不得超出该上限。
+     - 文案长度限制（强制）：控件 602px 宽、20px 等宽字体（10px/字符）单行约 59 字符上限（`[代码推算]`：控件 602 px ÷ 10 px/字符 = 60.2，取 59 留 1 位余量；10 px/字符为屏工程 20 px 等宽字体的等宽假设，字号实测待确认），超过即被截断；当前文案双 4 位数也仅 46 字符，后续改文案不得超出该上限。
      - `X` = 机内患者数 `treatmentEpromGetPatientCount()`；`Y` = 机内治疗记录数 `listTreatmentGetCount()`（即 `NVRAM0[DM_TREATMENT_NUM]`，负值防御返回 0），取**进入本页时**的机内当前值。
 2. `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_CANCEL`（控件 10）：取消写入，不修改 U 盘与机内 EPROM，返回操作页 `GDDC_PAGE_OPERATOR_USB`，并**清空**该页 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`（写空串）；该页 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY` 保持进入本页前显示的内容不变。
 3. `GDDC_PAGE_OPERATOR_USB_SAVE_KEY_OK`（控件 11）：授权把机内病历转换成 CSV 写入 U 盘，复用 `treatmentLogSaveToUdisk`，文件名由 `TREATMENTLOG_FILENAME` 宏指定（`/treatment_v1.csv`，覆盖同名文件）；实际写入在 `listTreatmentUsbLoop` 中执行一次，不在按键回调里阻塞。
@@ -127,7 +127,7 @@
 1. 本页只刷新一个动态文本框（屏幕工程该页只有控件 1）：标题 `Replace Device Records?` 与提示 `Existing device records will be replaced. Export them to another USB drive first if needed. This action cannot be undone.` 已烧进背景图 `Images\P22\20_USB_LOAD_0.png`，固件不得再向控件 2/3/4 写入；`GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_1/2/3` 三个宏已于 2026-12-07 删除（工程内 2/3/4 为空号），不得恢复。`X`/`Y` 取**进入本页时**的机内当前值。
    - `GDDC_PAGE_OPERATOR_USB_LOAD_TEXT_SUMMARY_0`（控件 1，动态）：`Replace X patients and Y records with USB backup?`
      - “确认用 USB 备份替换设备中 X 位患者、Y 条治疗记录？”（`X`/`Y` 均为**机内**现有数量，U 盘备份内容由回读核对保证一致）
-     - 文案长度限制（强制）：控件 611px 宽、20px 等宽字体（10px/字符）单行约 60 字符上限，超过即被截断；当前文案双 4 位数也仅 55 字符，后续改文案不得超出该上限。
+     - 文案长度限制（强制）：控件 611px 宽、20px 等宽字体（10px/字符）单行约 60 字符上限（`[代码推算]`：控件 611 px ÷ 10 px/字符 = 61.1，取 60 留 1 位余量；10 px/字符前提同上，字号实测待确认），超过即被截断；当前文案双 4 位数也仅 55 字符，后续改文案不得超出该上限。
      - `X` = 机内患者数 `treatmentEpromGetPatientCount()`；`Y` = 机内治疗记录数 `listTreatmentGetCount()`（即 `NVRAM0[DM_TREATMENT_NUM]`，负值防御返回 0）。
 2. `GDDC_PAGE_OPERATOR_USB_LOAD_KEY_CANCEL`（控件 10）：取消载入，不读写 U 盘、不修改机内 EPROM，返回操作页 `GDDC_PAGE_OPERATOR_USB`（与导出共用 `listTreatmentUsbCancel()`，返回时同时清空该页 `GDDC_PAGE_OPERATOR_USB_TEXT_SUMMARY_USB`）。
 3. `GDDC_PAGE_OPERATOR_USB_LOAD_KEY_OK`（控件 11）：授权从 U 盘读取由 `TREATMENTLOG_FILENAME` 宏指定文件名的 CSV（`/treatment_v1.csv`）并载入本机病历空间，复用 `treatmentLogLoadFromUdisk`；实际读写在 `listTreatmentUsbLoop` 中执行一次，不在按键回调里阻塞。**授权后该键立即 `SetControlEnable(...,0)` 物理禁用，读取过程中重复按下不产生任何通知；读取与回读核对完成、恢复使能后才返回操作页**（见 4.4）。
@@ -154,11 +154,11 @@
 
 ### 4.5 进度条控件（PROGRESS，起始值 0、终止值 100，强制规格，2026-11-26 新增）
 
-两个确认页各有一个进度条控件，屏幕工程中类型为 `progress`，起始值 `min_value = 0`、终止值 `max_value = 100`、初始值 `value = 0`，禁止滑动（`enable_sliding = 0`，只读显示、不接受触摸拖动）；固件经 `SetProgressValue` 下发 0–100 的整数百分比，控件按起始/终止值自行换算填充长度，固件不做浮点运算。
+两个确认页各有一个进度条控件，屏幕工程中类型为 `progress`，起始值 `min_value = 0`、终止值 `max_value = 100`、初始值 `value = 0`，禁止滑动（`enable_sliding = 0`，只读显示、不接受触摸拖动）；固件经 `SetProgressValue` 下发 0–100 的整数百分比，控件按起始/终止值自行换算填充长度，固件不做浮点运算。**读写期间 MCU 不重发刷新**：进度值按本节序列逐段下发、由屏侧自行换算显示；“进度动画持续刷新”属另行授权事项，见 §4.6 第 10 条。
 
 1. `GDDC_PAGE_OPERATOR_USB_SAVE_PROGRESS_SDISK`（控件 20，导出确认页 `GDDC_PAGE_OPERATOR_USB_SAVE`）：关联介质校验与机内病历写入 U 盘 CSV 的进度，分两段映射、全程不回退，边界由 `TREATMENT_USB_EXPORT_PRECHECK_END = 20` 固化：
    - 进入确认页（`enterOperatorUsbConfirmPage`）与 `treatmentLogSaveToUdisk` 开始前各下发一次 0，等待确认期间显示 0%；
-   - 介质校验段（0–20%）：确认 U 盘在位（MSC 单元就绪）→ 挂载共享卷 → 读取剩余空间并核对可容纳“表头 + 全部病历单行最坏 512 字节”的容量；过程中依次下发 0、5、10、20%，校验失败停在当前值并进入错误提示；
+   - 介质校验段（0–20%）：确认 U 盘在位（MSC 单元就绪）→ 挂载共享卷 → 读取剩余空间并核对可容纳“表头 + 全部病历单行最坏 512 字节”的容量（512 = 单行序列化缓冲 `treatmentCsvLineBuf` 容量，`treatmentCsv.c:36`；导出侧 `needBytes` 亦按该容量估算，`:305`。`[代码推算]`）；过程中依次下发 0、5、10、20%，校验失败停在当前值并进入错误提示；
    - 写入段（20–100%）：打开临时文件、写入表头后从 20% 起，每成功 `f_write` 一条病历记录按 `20 + written * 80 / count` 下发（上限 99%）；全部记录关闭并完成原子改名（临时文件→正式文件）后才到 100%。`count` 为机内病历总数（已保证非 0）。导出不做回读核对，故无独立核对段；写入失败只清理临时文件，旧正式文件保持原样。
 2. `GDDC_PAGE_OPERATOR_USB_LOAD_PROGRESS_LDISK`（控件 20，导入确认页 `GDDC_PAGE_OPERATOR_USB_LOAD`）：同时关联 U 盘读取与软件处理（含回读核对），分三段映射、全程不回退，进度边界由 `TREATMENT_USB_PROGRESS_PRECHECK_END = 30`、`TREATMENT_USB_PROGRESS_WRITE_END = 70`、`TREATMENT_USB_PROGRESS_VERIFY_END = 100` 固化：
    - 进入确认页与 `treatmentLogLoadFromUdisk` 开始读取前各下发一次 0；
@@ -216,7 +216,7 @@
    - `no patient selected` **只能**作为 `GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 的显示内容，**禁止**写入任何患者数据字段（`patientRecord_t.name`、`treatmentLog.name`、`listTreatmentCtx.selectedPatientName`），也**禁止**作为 `GDDC_PAGE_EDIT_PATIENT_TEXT_NAME`、`GDDC_PAGE_REGISTER_PATIENT_TEXT_NAME`、`GDDC_PAGE_REVIEW_TREATMENT_NEW_TEXT_NAME` 等任何姓名输入控件的初值或回填内容；
    - **禁止**用 `GetTextValue` 或任何方式回读该控件来判断“是否已选患者”或还原患者姓名——判定只认 `selectedPatientId != 0`，姓名只认 `selectedPatientName`；该控件是纯显示出口（`text_display`，无输入路径）；
    - 因此“未选择患者”状态下进入病历编辑/注册/核对页时，姓名输入框必须是空白（或按该页既有规则清空），**不得出现 `no patient selected`**；上板验收必须专门核对这一条。
-4. 显示宽度备注：`GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 在屏幕工程中为 180×30、`font = 7`、居中（`text_align = 1`），而占位串 19 字符（比 18 字符上限的患者姓名长 1 位）。若上板发现末字符被截断，只允许两种处置：改短文案（如 `no patient`）或由所有者授权改宽该控件后再改屏幕工程；**AI 不得擅自改 `vTFT_HMI` 工程文件**（`AI_RULES.md` 第 9 章）。
+4. 显示宽度备注：`GDDC_PAGE_STANDBY_TEXT_PATIENT_NAME` 在屏幕工程中为 180×30、`font = 7`、居中（`text_align = 1`），而占位串 19 字符（比 18 字符上限的患者姓名长 1 位）。若上板发现末字符被截断，只允许两种处置：改短文案（如 `no patient`）或由所有者授权改宽该控件后再改屏幕工程；**AI 不得擅自改 `vTFT_HMI` 工程文件**（`AI_RULES.md` 第 9 章）。该截断风险已登记台账 `DEF-HMI-012`（`软件缺陷列表.md`），上板验收项见该条。
 
 ### 5.4 后续病历在该患者名下储存
 
